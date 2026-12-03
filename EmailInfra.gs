@@ -59,7 +59,9 @@ const REGION_RECIPIENTS_SHEET_ = 'Region_Recipients';
 // ops -> the Spreadsheet's owner; CH-level and Futwork -> the ops address; leadership Cc -> skipped. The hourly watchdog
 // (emailConfigProblemsGs_) alerts ops once a day while any of that is true.
 const OPS_ALERT_NAME_ = 'Snehil Chhimwal';
-const CH_LEVEL_NAME_ = 'Ashish Ivlekar';
+// 2026-12-01 (user request: "remove Ashish Ivlekar from all emails"): the CH-level reports and the "no RM_Hierarchy match" backstop
+// now go to the ops person only (chLevelReportRealToGs_ sends to ops alone when both names resolve to the same address).
+const CH_LEVEL_NAME_ = 'Snehil Chhimwal';
 const FUTWORK_ROUTE_NAME_ = 'Snehil Chhimwal';
 
 // The address from the private employee table for a person's name — lower-cased, or '' when the table or the person is absent.

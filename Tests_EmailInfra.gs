@@ -1210,7 +1210,8 @@ function runEmailInfraTests_() {
       const fullTable = function () {
         const t = {};
         t[OPS_ALERT_NAME_] = TEST_EMAIL_PRIMARY_;
-        t[CH_LEVEL_NAME_] = TEST_EMAIL_CH_.toUpperCase();   // mixed case on purpose: resolved addresses are lower-cased
+        // 2026-12-01: the CH-level person IS the ops person now (Ashish Ivlekar removed from all emails) - one address for both.
+        if (CH_LEVEL_NAME_ !== OPS_ALERT_NAME_) t[CH_LEVEL_NAME_] = TEST_EMAIL_CH_.toUpperCase();
         t[FUTWORK_ROUTE_NAME_] = TEST_EMAIL_PRIMARY_;
         t[LEADERSHIP_NAMES_[0]] = TEST_EMAIL_SECONDARY_;
         t[LEADERSHIP_NAMES_[1]] = TEST_EMAIL_CH_;
@@ -1224,13 +1225,13 @@ function runEmailInfraTests_() {
 
         // ---- resolution from the private table ----
         TestAssertEqual_(opsAlertEmailGs_(), TEST_EMAIL_PRIMARY_, 'opsAlertEmailGs_: resolved from the private table by name');
-        TestAssertEqual_(chLevelEmailGs_(), TEST_EMAIL_CH_, 'chLevelEmailGs_: resolved by name and LOWER-CASED (the table may hold mixed case)');
+        TestAssertEqual_(chLevelEmailGs_(), TEST_EMAIL_PRIMARY_, 'chLevelEmailGs_: resolved by name - the ops person (2026-12-01)');
         TestAssertEqual_(futworkRouteEmailGs_(), TEST_EMAIL_PRIMARY_, 'futworkRouteEmailGs_: resolved by name');
         TestAssertEqual_(alwaysCcEmailsGs_().join(','), TEST_EMAIL_SECONDARY_ + ',' + TEST_EMAIL_CH_, 'alwaysCcEmailsGs_: the two leadership names resolved, in order');
         TestAssertEqual_(leadershipEmailByNameGs_('ashish kukreja'), TEST_EMAIL_SECONDARY_, 'leadershipEmailByNameGs_: a lowercase name resolves');
         TestAssertEqual_(leadershipEmailByNameGs_('Saurabh Mishra'), TEST_EMAIL_CH_, 'leadershipEmailByNameGs_: a display-case name resolves too');
         TestAssertEqual_(leadershipEmailByNameGs_('Someone Else'), '', 'leadershipEmailByNameGs_: a name that is not leadership gets nothing');
-        TestAssertEqual_(chLevelReportToGs_(), TEST_EMAIL_PRIMARY_ + ',' + TEST_EMAIL_CH_, 'chLevelReportToGs_: ops + CH, both resolved');
+        TestAssertEqual_(chLevelReportToGs_(), TEST_EMAIL_PRIMARY_, 'chLevelReportToGs_: ops only - CH is the same person, never "a,a" (2026-12-01)');
         TestAssertEqual_(emailConfigProblemsGs_().length, 0, 'emailConfigProblemsGs_: nothing to report when every name resolves');
 
         // The private lookup being absent or failing never throws.
@@ -1249,7 +1250,7 @@ function runEmailInfraTests_() {
         // A PARTIAL override: only ops is overridden — Futwork and CH still come from the table (they do not borrow the override).
         blankOverrides();
         OPS_ALERT_EMAIL_ = TEST_EMAIL_SECONDARY_;
-        TestAssertEqual_(opsAlertEmailGs_() + '|' + futworkRouteEmailGs_() + '|' + chLevelEmailGs_(), TEST_EMAIL_SECONDARY_ + '|' + TEST_EMAIL_PRIMARY_ + '|' + TEST_EMAIL_CH_, 'overrides: overriding ONE role leaves the others resolved from the private table');
+        TestAssertEqual_(opsAlertEmailGs_() + '|' + futworkRouteEmailGs_() + '|' + chLevelEmailGs_(), TEST_EMAIL_SECONDARY_ + '|' + TEST_EMAIL_PRIMARY_ + '|' + TEST_EMAIL_PRIMARY_, 'overrides: overriding ONE role leaves the others resolved from the private table');
         blankOverrides();
 
         // ---- missing people: safe, loud fallbacks ----
@@ -1279,7 +1280,7 @@ function runEmailInfraTests_() {
         try { runWeeklyOpsChecklist_({}, new Date()); } finally { buildWeeklyOpsChecklistSummary_ = realChecklist; }
         TestAssertEqual_(TestGmailLog_.sent.length - weeklyBefore === 1 && TestGmailLog_.sent[TestGmailLog_.sent.length - 1].to === TEST_EMAIL_PRIMARY_, true, 'weekly Ops Checklist email: addressed to the ops address resolved from the private table');
         const backstop = resolveRecipientEmailsForRegion_(ss, 'Test Region', ['Some Totally Unknown RM'], {}, { fireAlerts: false });
-        TestAssertEqual_(backstop.results[0].to, TEST_EMAIL_CH_, 'CH backstop bucket: addressed to the CH person resolved from the private table');
+        TestAssertEqual_(backstop.results[0].to, TEST_EMAIL_PRIMARY_, 'CH backstop bucket: addressed to the CH-level (= ops) person resolved from the private table');
         const fwRes = resolveRecipientEmailsForRegion_(ss, 'Test Region', ['Kajal Futwork'], {}, { fireAlerts: false });
         TestAssertEqual_(fwRes.results[0].to, TEST_EMAIL_PRIMARY_, 'Futwork bucket: addressed to the Futwork person resolved from the private table');
         const legacyRes = resolveRecipientEmailsForRegion_(ss, 'Pune', ['Some Totally Unknown RM'], { Pune: { to: TEST_EMAIL_SECONDARY_, cc: '' } }, { fireAlerts: false });
@@ -1305,7 +1306,7 @@ function runEmailInfraTests_() {
           setTable(Object.assign(fullTable(), (function () { const m = {}; m[CH_LEVEL_NAME_] = ''; return m; })()));
           const first = alertsAfter(function () { checkEmailJobsCompletedGs_(at(early)); });
           TestAssertEqual_(first.length, 1, 'watchdog config check: an unresolvable address produces ONE alert');
-          TestAssert_(/Ashish Ivlekar/.test(first[0].body) && /RmHierarchy\.private\.gs/.test(first[0].body) && /showEmailConfigNow/.test(first[0].body), 'watchdog config check: …naming the person, the private file and how to check it');
+          TestAssert_(first[0].body.indexOf(CH_LEVEL_NAME_) !== -1 && /RmHierarchy\.private\.gs/.test(first[0].body) && /showEmailConfigNow/.test(first[0].body), 'watchdog config check: …naming the person, the private file and how to check it');
           TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-07T10:00:00+05:30')); }).length, 0, 'watchdog config check: the next hourly run the same day does NOT repeat it');
           setTable(Object.assign(fullTable(), (function () { const m = {}; m[CH_LEVEL_NAME_] = ''; m[LEADERSHIP_NAMES_[1]] = ''; return m; })()));
           TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-07T11:00:00+05:30')); }).length, 1, 'watchdog config check: a DIFFERENT set of problems alerts again');

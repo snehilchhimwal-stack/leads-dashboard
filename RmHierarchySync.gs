@@ -36,7 +36,8 @@ const RMSYNC_APPLY_PROPERTY_ = 'RM_HIERARCHY_SYNC_APPLY';
 const RMSYNC_STATE_PROPERTY_ = 'RM_HIERARCHY_SYNC_STATE';
 // Who gets the nightly report: looked up by NAME in the private employee table (the repository is public — no addresses here).
 // A name the table does not have falls back to the address on that person's own HR-sheet row.
-const RMSYNC_REPORT_NAMES_ = ['Snehil Chhimwal', 'Sushil Kannojiya', 'Ashish Ivlekar'];
+// 2026-12-01 (user request): Ashish Ivlekar removed from all emails.
+const RMSYNC_REPORT_NAMES_ = ['Snehil Chhimwal', 'Sushil Kannojiya'];
 const RMSYNC_MIN_PEOPLE_ = 250;     // the HR sheet listed 322 on 2026-10-08; far fewer means a broken read, not 70 resignations
 const RMSYNC_MAX_CHANGES_ = 25;     // more writes than this in one night are held for a person to review
 const RMSYNC_LIST_LIMIT_ = 60;      // lines per report section; the rest is "and N more"

@@ -230,7 +230,8 @@ function runRmHierarchySyncTests_() {
       TestAssertEqual_(JSON.stringify(world.dir._data), dirBefore, 'run (report-only): Manager_Directory is untouched');
       TestAssertEqual_(TestGmailLog_.sent.length, sentBefore + 1, 'run (report-only): one report email goes out');
       const mail = TestGmailLog_.sent[TestGmailLog_.sent.length - 1];
-      TestAssertEqual_(mail.to.split(',').sort(), allThree, 'run: the report goes to the three named people (addresses resolved by name)');
+      // 2026-12-01: Ashish Ivlekar removed from all emails - the report goes to the two remaining named people.
+      TestAssertEqual_(mail.to.split(',').sort(), [TEST_EMAIL_CH_, TEST_EMAIL_PRIMARY_].sort(), 'run: the report goes to the named people (addresses resolved by name), not Ashish Ivlekar');
       TestAssertContains_(mail.subject, 'REPORT-ONLY', 'run: the subject says report-only');
       TestAssertContains_(mail.subject, '4 change(s)', 'run: the subject counts the pending changes (1 manager change + 3 new people)');
       TestAssertContains_(mail.body, 'WOULD BE APPLIED', 'run (report-only): the changes are labelled "would be applied"');
@@ -407,7 +408,7 @@ function runRmHierarchySyncTests_() {
       const before = TestGmailLog_.sent.length;
       runRmHierarchySyncGs_({ now: RMSYNC_TEST_THU_ });
       const mail = TestGmailLog_.sent[before];
-      TestAssertEqual_(mail.to.split(',').sort(), [TEST_EMAIL_PRIMARY_, TEST_EMAIL_SECONDARY_].sort(), 'recipients: a name the private table lacks falls back to the address on their HR row; a person in neither is left out');
+      TestAssertEqual_(mail.to.split(',').sort(), [TEST_EMAIL_PRIMARY_], 'recipients: a name the private table lacks falls back to the address on their HR row; a person in neither is left out');
       TestAssertContains_(mail.body, 'no email address found for Sushil Kannojiya', 'recipients: the report says who it could not reach');
 
       const nobody = rmSyncTestWorld_({ people: rmSyncTestPeople_().filter(function (p) { return ['Snehil Chhimwal', 'Sushil Kannojiya', 'Ashish Ivlekar'].indexOf(p.name) === -1; }) });
