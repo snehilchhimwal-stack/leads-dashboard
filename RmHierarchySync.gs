@@ -747,7 +747,7 @@ function runRmHierarchySyncGs_(opts) {
 // Edit this list (and RM_HIERARCHY_RAW_) the next time a person confirms leavers; the 2026-10-16 batch is below.
 // 2026-10-19: Sanket Yadav (Thane TM; address bounced 2026-10-19) - run applyRmHierarchyReassignmentsNow first (his three S1s), then this.
 // A confirmed leaver is also never re-added by the nightly sync as a "new joiner" while HR Live still lists them (RULE-092).
-const RMSYNC_CONFIRMED_LEAVERS_ = ['Jitendra Phulwaria', 'Atharva Belose', 'Atharva P Belose', 'Sanket Yadav', 'Rahul Chauhan', 'Sachin Rana', 'Zoya Fathima', 'Angad Yadav', 'Lovkesh Pandey', 'Maagathoti Adilakshmi', 'Vadlapudi Divya', 'G Anand Kumar', 'G Kumar', 'Tharun Chalumuri', 'Rajesh Gugulothu']; // Rahul Chauhan: user-confirmed leaver 2026-11-02 (not in HR Live, no leads); Sachin Rana 2026-11-03 (team moved to Sanket Patil / Kumar Babu, no leads); Zoya Fathima, Angad Yadav, Lovkesh Pandey 2026-11-13 (user-confirmed, not in HR Live)
+const RMSYNC_CONFIRMED_LEAVERS_ = ['Jitendra Phulwaria', 'Atharva Belose', 'Atharva P Belose', 'Sanket Yadav', 'Rahul Chauhan', 'Sachin Rana', 'Zoya Fathima', 'Angad Yadav', 'Lovkesh Pandey', 'Maagathoti Adilakshmi', 'Vadlapudi Divya', 'G Anand Kumar', 'G Kumar', 'Tharun Chalumuri', 'Rajesh Gugulothu', 'Swapnil Waghmode', 'Pravin Kharat', 'Shubham Raj', 'Pritesh Shankhat', 'Arbaaz Ansari', 'Aditya Gera', 'Zain Ahmed', 'Saurabh Pandey', 'Vishwanath Zalake', 'Mahesh V', 'Pramod Ghaytadak', 'Neelam Singh', 'Manan Bhatt', 'Mohammed Rafiq Khan', 'Rohit Gupta', 'Mohammed Hidayathulla', 'Krish Sinha', 'Gayatri Kukade', 'Divya Dalvi', 'Farid Shaikh', 'Mohd Ali Abdul Gaffar', 'Kavya B R', 'Mohammed Khan', 'Kavya Gowda', 'Tisha Valecha', 'Disha Singh', 'Bhargav Parghi', 'Kanhaiya Kumar']; // 2026-12-05: 28 people not in HR Live, user-confirmed leavers (Remove all 28) // Rahul Chauhan: user-confirmed leaver 2026-11-02 (not in HR Live, no leads); Sachin Rana 2026-11-03 (team moved to Sanket Patil / Kumar Babu, no leads); Zoya Fathima, Angad Yadav, Lovkesh Pandey 2026-11-13 (user-confirmed, not in HR Live)
 const RMSYNC_LEAVER_LEAD_ID_LOG_LIMIT_ = 200;
 
 // Open leads per normalised RM name, for the names given. All open leads count (not only Google ones): every open lead under a
@@ -954,11 +954,11 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   // 2026-10-19 (confirmed by the user): Thane TM Sanket Yadav left - his address bounced on 2026-10-19 (Email_Reroutes sends his mail to Bipin More).
   { name: 'Mohit Manwani', set: { tl: 'Ganesh Saroj', tm: '', rh: 'Swapnil Gowalkar', ch: 'Bipin More' }, was: ['Sanket Yadav'], since: '2026-10-19', why: 'TM Sanket Yadav left; reassigned to A1 Ganesh Saroj by the user' },
   { name: 'Riyan Jamadar', set: { tl: 'Mayuresh Jadhav', tm: '', rh: '', ch: 'Bipin More' }, was: ['Sanket Yadav'], since: '2026-10-19', why: 'TM Sanket Yadav left; reassigned to A1 Mayuresh Jadhav by the user' },
-  { name: 'Tisha Valecha', set: { tl: 'Mayuresh Jadhav', tm: '', rh: '', ch: 'Bipin More' }, was: ['Sanket Yadav'], since: '2026-10-19', why: 'TM Sanket Yadav left; reassigned to A1 Mayuresh Jadhav by the user' },
+  { name: 'Tisha Valecha', leaver: true, since: '2026-12-05', why: 'left (user-confirmed 2026-12-05) - not in HR Live' },
   { name: 'Sanket Yadav', leaver: true, since: '2026-10-19', why: 'left - address bounced 2026-10-19' },
   // 2026-11-03 (confirmed by the user, matches HR Live): Central A1 Sachin Rana left; the sync cannot place the tier on its own.
   { name: 'Khushal Soni', set: { tl: '', tm: 'Sanket Patil', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to TM Sanket Patil (HR Live)' },
-  { name: 'Shubham Raj', set: { tl: '', tm: 'Sanket Patil', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to TM Sanket Patil (HR Live)' },
+  { name: 'Shubham Raj', leaver: true, since: '2026-12-05', why: 'left (user-confirmed 2026-12-05) - not in HR Live' },
   { name: 'Gurmohit Singh Sandhu', set: { tl: '', tm: 'Sanket Patil', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to TM Sanket Patil (HR Live)' },
   { name: 'Mihir Jivani', set: { tl: 'Kumar Babu', tm: '', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to A1 Kumar Babu (HR Live)' },
   { name: 'Zeya Shaikh', set: { tl: 'Kumar Babu', tm: '', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to A1 Kumar Babu (HR Live)' },
@@ -967,14 +967,13 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Nitin Devariya', set: { tl: 'Yash Sharma', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'TM Akash A Ugale added (HR Live)' },
   { name: 'Aakash Dhole', set: { tl: 'Yash Sharma', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'TM Akash A Ugale added (HR Live)' },
   { name: 'Bisma Shah', set: { tl: 'Yash Sharma', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'TM Akash A Ugale added (HR Live)' },
-  { name: 'Manan Bhatt', set: { tl: 'Yash Sharma', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'TM Akash A Ugale added (HR Live)' },
+  { name: 'Manan Bhatt', leaver: true, since: '2026-12-05', why: 'left (user-confirmed 2026-12-05) - not in HR Live' },
   { name: 'Kishan Patel', set: { tl: 'Prajwal Shetty', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'now under Prajwal Shetty (HR Live)' },
   { name: 'Sumeet Pal', set: { tl: 'Prajwal Shetty', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'now under Prajwal Shetty (HR Live)' },
   { name: 'Shreyang Chudasama', set: { tl: 'Prajwal Shetty', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'now under Prajwal Shetty (HR Live)' },
   { name: 'Danish Shaikh', set: { tl: 'Prajwal Shetty', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'now under Prajwal Shetty (HR Live)' },
   { name: 'Kamlesh Tawale', set: { tl: 'Niraj Patil', tm: '', rh: 'Swapnil Gowalkar', ch: 'Bipin More' }, since: '2026-11-11', why: 'now under A1 Niraj Patil (HR Live)' },
   { name: 'Joshi Dhairya', set: { tl: 'Avinash Kumar', tm: '', rh: '', ch: 'Vidya Jadhav' }, since: '2026-11-11', why: 'now under A1 Avinash Kumar (HR Live)' },
-  { name: 'Bhanu Singh', set: { tl: 'Pritesh Shankhat', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, since: '2026-11-11', why: 'now under A1 Pritesh Shankhat (HR Live)' },
   { name: 'Reshma Shaikh', set: { tl: 'Mayuresh Jadhav', tm: '', rh: '', ch: 'Bipin More' }, since: '2026-11-11', why: 'now under A1 Mayuresh Jadhav (HR Live)' },
   // 2026-11-13 (user-confirmed, checked against HR Live row by row): Hyderabad Cluster Head Zoya Fathima left; her team moved to
   // new joiner RH Rahul Attada (H6608), CH Mukesh Mishra kept - except Balamurali Sivakumar, who reports to RH Romen Singh in Bangalore.
@@ -999,6 +998,13 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   // alias row (not in HR Live by that spelling) is set too.
   { name: 'Jay Renavikar', set: { tl: 'Nayan Pabale', tm: 'Rahul Poudel', rh: '', ch: 'Sourabh Sareen' }, since: '2026-11-16', why: 'A1 Nayan Pabale (CRM + HR Live)' },
   { name: 'Jay Renaviker', set: { tl: 'Nayan Pabale', tm: 'Rahul Poudel', rh: '', ch: 'Sourabh Sareen' }, since: '2026-11-16', why: 'alias of Jay Renavikar - A1 Nayan Pabale' },
+  // 2026-12-05 (user-confirmed, HR Live): HNI A1 Pritesh Shankhat left with 27 others; his S1s now report directly to CH Abhhijjit Gandhii.
+  { name: 'Sahil Gupta', set: { tl: '', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, was: ['Pritesh Shankhat'], since: '2026-12-05', why: 'A1 Pritesh Shankhat left; reports directly to CH Abhhijjit Gandhii (HR Live)' },
+  { name: 'Hetal Gohil', set: { tl: '', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, was: ['Pritesh Shankhat'], since: '2026-12-05', why: 'A1 Pritesh Shankhat left; reports directly to CH Abhhijjit Gandhii (HR Live)' },
+  { name: 'Shivani Ilahabadi', set: { tl: '', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, was: ['Pritesh Shankhat'], since: '2026-12-05', why: 'A1 Pritesh Shankhat left; reports directly to CH Abhhijjit Gandhii (HR Live)' },
+  { name: 'Bhanu Singh', set: { tl: '', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, was: ['Pritesh Shankhat'], since: '2026-12-05', why: 'A1 Pritesh Shankhat left; reports directly to CH Abhhijjit Gandhii (HR Live)' },
+  { name: 'Shantanu Patil', add: true, team: 'NRI', role: 'S1', set: { tl: '', tm: '', rh: '', ch: 'Mukesh Mishra' }, since: '2026-12-05', why: 'new joiner (HR Live H6602, chain blank) - user: reports to Saurabh Mishra (Leadership) and Mukesh Mishra' },
+  { name: 'Pritesh Shankhat', leaver: true, since: '2026-12-05', why: 'left (user-confirmed 2026-12-05) - not in HR Live' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).
 function rmSyncPinnedOverridesGs_() { return RMSYNC_PINNED_OVERRIDES_; }

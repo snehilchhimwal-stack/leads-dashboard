@@ -260,8 +260,9 @@ function runRmHierarchyTests_() {
     // as the existing "Kavya B R" row; must resolve to that EXACT chain.
     const kavyaBR = realResolved.find(function (p) { return p.name === 'Kavya B R'; });
     const kavyaGowda = realResolved.find(function (p) { return p.name === 'Kavya Gowda'; });
-    TestAssert_(!!kavyaBR && !!kavyaGowda, 'resolveRmHierarchy_: both "Kavya B R" and its alias "Kavya Gowda" have rows');
-    TestAssertEqual_(JSON.stringify({ tl: kavyaGowda.tl, tm: kavyaGowda.tm, rh: kavyaGowda.rh, ch: kavyaGowda.ch }), JSON.stringify({ tl: kavyaBR.tl, tm: kavyaBR.tm, rh: kavyaBR.rh, ch: kavyaBR.ch }), 'resolveRmHierarchy_: "Kavya Gowda" resolves to the exact same chain as "Kavya B R"');
+    // 2026-12-05: Kavya B R / Kavya Gowda left (user-confirmed, not in HR Live) - both alias rows are gone together.
+    TestAssert_(!kavyaBR && !kavyaGowda, 'resolveRmHierarchy_: "Kavya B R" and its alias "Kavya Gowda" were removed together (left 2026-12-05)');
+    if (kavyaBR && kavyaGowda) TestAssertEqual_(JSON.stringify({ tl: kavyaGowda.tl, tm: kavyaGowda.tm, rh: kavyaGowda.rh, ch: kavyaGowda.ch }), JSON.stringify({ tl: kavyaBR.tl, tm: kavyaBR.tm, rh: kavyaBR.rh, ch: kavyaBR.ch }), 'resolveRmHierarchy_: "Kavya Gowda" resolves to the exact same chain as "Kavya B R"');
 
     // "Shamakuri Goud" was confirmed by the user directly as the same person as "Nikhil Goud" (his full HR name is
     // "Nikhil Shamakuri Goud") -- unlike "Kavya Gowda"/"Kavya B R" above, that person had ALSO independently been
@@ -293,9 +294,10 @@ function runRmHierarchyTests_() {
     TestAssertEqual_(JSON.stringify({ tl: ayesha && ayesha.tl, rh: ayesha && ayesha.rh, ch: ayesha && ayesha.ch }), JSON.stringify({ tl: '', rh: 'Swapnil Gowalkar', ch: 'Bipin More' }), 'resolveRmHierarchy_: Ayesha Shaikh reports straight to RH Swapnil Gowalkar, no A1 between');
 
     const tisha = realResolved.find(function (p) { return p.name === 'Tisha Valecha'; });
-    TestAssert_(!!tisha, 'resolveRmHierarchy_: new hire "Tisha Valecha" has a row');
+    // 2026-12-05: Tisha Valecha left (user-confirmed, not in HR Live) - her row is gone.
+    TestAssert_(!tisha, 'resolveRmHierarchy_: "Tisha Valecha" left on 2026-12-05 and has no row');
     // 2026-10-19: TM Sanket Yadav left (confirmed by the user) -- Tisha now reports to A1 Mayuresh Jadhav (pinned in RmHierarchySync.gs).
-    TestAssertEqual_(JSON.stringify({ tl: tisha && tisha.tl, tm: tisha && tisha.tm, ch: tisha && tisha.ch }), JSON.stringify({ tl: 'Mayuresh Jadhav', tm: '', ch: 'Bipin More' }), 'resolveRmHierarchy_: Tisha Valecha reports to A1 Mayuresh Jadhav since TM Sanket Yadav left (2026-10-19)');
+    if (tisha) TestAssertEqual_(JSON.stringify({ tl: tisha && tisha.tl, tm: tisha && tisha.tm, ch: tisha && tisha.ch }), JSON.stringify({ tl: 'Mayuresh Jadhav', tm: '', ch: 'Bipin More' }), 'resolveRmHierarchy_: Tisha Valecha reports to A1 Mayuresh Jadhav since TM Sanket Yadav left (2026-10-19)');
 
     // ---- 2026-09-30: 15 people confirmed departed against the 2026-09-29 HR Live export (compared against the
     // prior 2026-09-21/23 exports before touching anything, not guessed from a blind re-derive; same discipline as

@@ -724,7 +724,7 @@ function runRmHierarchySyncTests_() {
         const real = realPins();
         const byName = {};
         real.forEach(function (p) { byName[p.name] = p; });
-        TestAssertEqual_(Object.keys(byName).sort(), ['Aakash Dhole', 'Angad Yadav', 'Balamurali Sivakumar', 'Bhanu Singh', 'Bisma Shah', 'Chandrababu Seenathur', 'Danish Shaikh', 'G Anand Kumar', 'G Kumar', 'Gurmohit Singh Sandhu', 'Jay Renavikar', 'Jay Renaviker', 'Joshi Dhairya', 'Kamlesh Tawale', 'Khushal Soni', 'Kishan Patel', 'Lovkesh Pandey', 'Maagathoti Adilakshmi', 'Manan Bhatt', 'Mihir Jivani', 'Mohit Manwani', 'Nitin Devariya', 'Parusharothu Vinay Varma', 'Peddapally Shivaji', 'Peddapally Veera Shivaji', 'Rahul Attada', 'Rajesh Gugulothu', 'Reshma Shaikh', 'Riyan Jamadar', 'Sachin Rana', 'Sanket Yadav', 'Shreyang Chudasama', 'Shubham Raj', 'Sumeet Pal', 'Tharun Chalumuri', 'Tisha Valecha', 'Vadlapudi Divya', 'Zeya Shaikh', 'Zoya Fathima'], 'real pins: 2026-10-19 + 2026-11-03 Sachin Rana team + 2026-11-11 HR Live reassignments + 2026-11-13 Zoya Fathima team / leavers (Bangalore four removed: HR matches)');
+        TestAssertEqual_(Object.keys(byName).sort(), ['Aakash Dhole', 'Angad Yadav', 'Balamurali Sivakumar', 'Bhanu Singh', 'Bisma Shah', 'Chandrababu Seenathur', 'Danish Shaikh', 'G Anand Kumar', 'G Kumar', 'Gurmohit Singh Sandhu', 'Hetal Gohil', 'Jay Renavikar', 'Jay Renaviker', 'Joshi Dhairya', 'Kamlesh Tawale', 'Khushal Soni', 'Kishan Patel', 'Lovkesh Pandey', 'Maagathoti Adilakshmi', 'Manan Bhatt', 'Mihir Jivani', 'Mohit Manwani', 'Nitin Devariya', 'Parusharothu Vinay Varma', 'Peddapally Shivaji', 'Peddapally Veera Shivaji', 'Pritesh Shankhat', 'Rahul Attada', 'Rajesh Gugulothu', 'Reshma Shaikh', 'Riyan Jamadar', 'Sachin Rana', 'Sahil Gupta', 'Sanket Yadav', 'Shantanu Patil', 'Shivani Ilahabadi', 'Shreyang Chudasama', 'Shubham Raj', 'Sumeet Pal', 'Tharun Chalumuri', 'Tisha Valecha', 'Vadlapudi Divya', 'Zeya Shaikh', 'Zoya Fathima'], 'real pins: 2026-10-19 + 2026-11-03 Sachin Rana team + 2026-11-11 HR Live reassignments + 2026-11-13 Zoya Fathima team / leavers (Bangalore four removed: HR matches)');
         ['Zoya Fathima', 'Angad Yadav', 'Lovkesh Pandey', 'Maagathoti Adilakshmi', 'Vadlapudi Divya', 'G Anand Kumar', 'G Kumar', 'Tharun Chalumuri', 'Rajesh Gugulothu'].forEach(function (n) { TestAssert_(byName[n].leaver === true && RMSYNC_CONFIRMED_LEAVERS_.indexOf(n) !== -1, 'real pins: ' + n + ' is a pinned, confirmed leaver'); });
         TestAssert_(RM_HIERARCHY_RAW_.every(function (r) { return [r[3], r[4], r[5], r[6]].every(function (v) { return normPersonName_(v) !== 'zoya fathima'; }); }), 'real pins: nobody in RM_HIERARCHY_RAW_ still reports to Zoya Fathima');
         TestAssertEqual_(byName['Rahul Attada'].add === true && byName['Rahul Attada'].team, 'Hyderabad', 'real pins: Rahul Attada is added as a Hyderabad row');
@@ -738,10 +738,18 @@ function runRmHierarchySyncTests_() {
         RM_HIERARCHY_RAW_.forEach(function (r) { raw[normPersonName_(r[2])] = r; });
         TestAssert_(!raw['sanket yadav'], 'real pins: Sanket Yadav is gone from RM_HIERARCHY_RAW_');
         TestAssertEqual_(raw['mohit manwani'], ['Thane', 'S1', 'Mohit Manwani', 'Ganesh Saroj', '', 'Swapnil Gowalkar', 'Bipin More'], 'real pins: Mohit Manwani reports to A1 Ganesh Saroj in RM_HIERARCHY_RAW_');
-        ['Riyan Jamadar', 'Tisha Valecha'].forEach(function (n) {
+        // 2026-12-05: Tisha Valecha left (user-confirmed) - her pin is now a leaver pin and her row is gone.
+        TestAssert_(byName['Tisha Valecha'].leaver === true && !raw['tisha valecha'] && RMSYNC_CONFIRMED_LEAVERS_.indexOf('Tisha Valecha') !== -1, 'real pins: Tisha Valecha is a pinned, confirmed leaver (2026-12-05)');
+        ['Pritesh Shankhat', 'Shubham Raj', 'Manan Bhatt'].forEach(function (n) { TestAssert_(byName[n].leaver === true && !raw[normPersonName_(n)] && RMSYNC_CONFIRMED_LEAVERS_.indexOf(n) !== -1, 'real pins: ' + n + ' is a pinned, confirmed leaver (2026-12-05)'); });
+        ['Sahil Gupta', 'Hetal Gohil', 'Shivani Ilahabadi', 'Bhanu Singh'].forEach(function (n) {
+          TestAssertEqual_(raw[normPersonName_(n)], ['HNI', 'S1', n, '', '', '', 'Abhhijjit Gandhii'], 'real pins: ' + n + ' reports directly to CH Abhhijjit Gandhii in RM_HIERARCHY_RAW_');
+          TestAssertEqual_([byName[n].set.tl, byName[n].set.ch, byName[n].was.join()], ['', 'Abhhijjit Gandhii', 'Pritesh Shankhat'], 'real pins: ' + n + '\'s pin moves them off Pritesh Shankhat');
+        });
+        TestAssert_(RM_HIERARCHY_RAW_.every(function (r) { return [r[3], r[4], r[5], r[6]].every(function (v) { return normPersonName_(v) !== 'pritesh shankhat'; }); }), 'real pins: nobody in RM_HIERARCHY_RAW_ still reports to Pritesh Shankhat');
+        ['Riyan Jamadar'].forEach(function (n) {
           TestAssertEqual_(raw[normPersonName_(n)], ['Thane', 'S1', n, 'Mayuresh Jadhav', '', '', 'Bipin More'], 'real pins: ' + n + ' reports to A1 Mayuresh Jadhav in RM_HIERARCHY_RAW_');
         });
-        ['Mohit Manwani', 'Riyan Jamadar', 'Tisha Valecha'].forEach(function (n) {
+        ['Mohit Manwani', 'Riyan Jamadar'].forEach(function (n) {
           const r = raw[normPersonName_(n)];
           TestAssertEqual_([byName[n].set.tl, byName[n].set.tm, byName[n].set.rh, byName[n].set.ch], [r[3], r[4], r[5], r[6]], 'real pins: ' + n + '\'s pin equals the RM_HIERARCHY_RAW_ row');
           TestAssertEqual_(byName[n].was, ['Sanket Yadav'], 'real pins: ' + n + ' was under Sanket Yadav');
@@ -753,14 +761,13 @@ function runRmHierarchySyncTests_() {
           ['Thane', 'S1', 'Mohit Manwani', '', 'Sanket Yadav', '', 'Bipin More', false, '', ''],
           ['Thane', 'TM', 'Sanket Yadav', '', '', '', 'Bipin More', false, '', ''],
           ['Thane', 'S1', 'Riyan Jamadar', '', 'Sanket Yadav', '', 'Bipin More', false, '', ''],
-          ['Thane', 'S1', 'Tisha Valecha', '', 'Sanket Yadav', '', 'Bipin More', false, '', ''],
         ]);
         const world = rmSyncTestWorld_({ tabRows: tab });
         world.ss._sheets['leads'] = TestMockSheet_('leads', [['banner'], ['lead_id', 'RM', 'current_stage', 'closing_reason', 'lead_closing_reason'], ['L-SY-1', 'Sanket Yadav', 'Suspect', '', '']]);
         const resA = applyRmHierarchyReassignmentsGs_(real, { now: RMSYNC_TEST_THU_ });
-        TestAssertEqual_(resA.changed, ['Mohit Manwani', 'Riyan Jamadar', 'Tisha Valecha'], 'real reassign: exactly the three S1s change');
-        TestAssertEqual_(['Mohit Manwani', 'Riyan Jamadar', 'Tisha Valecha'].map(function (n) { const r = rmSyncTestRow_(world.tab, n); return [r.tl, r.tm, r.rh, r.ch].join('/'); }),
-          ['Ganesh Saroj//Swapnil Gowalkar/Bipin More', 'Mayuresh Jadhav///Bipin More', 'Mayuresh Jadhav///Bipin More'], 'real reassign: the confirmed managers are on the live rows');
+        TestAssertEqual_(resA.changed, ['Mohit Manwani', 'Riyan Jamadar'], 'real reassign: exactly the two S1s still on staff change (Tisha Valecha left 2026-12-05)');
+        TestAssertEqual_(['Mohit Manwani', 'Riyan Jamadar'].map(function (n) { const r = rmSyncTestRow_(world.tab, n); return [r.tl, r.tm, r.rh, r.ch].join('/'); }),
+          ['Ganesh Saroj//Swapnil Gowalkar/Bipin More', 'Mayuresh Jadhav///Bipin More'], 'real reassign: the confirmed managers are on the live rows');
         const blocked = removeRmHierarchyLeaversGs_(RMSYNC_CONFIRMED_LEAVERS_, { now: RMSYNC_TEST_THU_ });
         TestAssertEqual_(blocked.blocked.map(function (b) { return b.name + ':' + b.leadIds.join(','); }), ['Sanket Yadav:L-SY-1'], 'real leaver: Sanket Yadav is refused while he has an open lead, and the lead is listed');
         TestAssert_(rmSyncTestTabNames_(world.tab).indexOf('Sanket Yadav') !== -1, 'real leaver: ... and stays in the tab');
@@ -946,7 +953,7 @@ function runRmHierarchySyncTests_() {
         TestAssertEqual_(rmSyncTestState_(), null, 'leavers test mode: no state is saved');
       }
 
-      TestAssertEqual_(RMSYNC_CONFIRMED_LEAVERS_, ['Jitendra Phulwaria', 'Atharva Belose', 'Atharva P Belose', 'Sanket Yadav', 'Rahul Chauhan', 'Sachin Rana', 'Zoya Fathima', 'Angad Yadav', 'Lovkesh Pandey', 'Maagathoti Adilakshmi', 'Vadlapudi Divya', 'G Anand Kumar', 'G Kumar', 'Tharun Chalumuri', 'Rajesh Gugulothu'], 'leavers: the 2026-10-16 confirmed list + Sanket Yadav (2026-10-19) + Rahul Chauhan (2026-11-02) + Sachin Rana (2026-11-03) + Zoya Fathima, Angad Yadav, Lovkesh Pandey and 6 Hyderabad S1s (2026-11-13)');
+      TestAssertEqual_(RMSYNC_CONFIRMED_LEAVERS_, ['Jitendra Phulwaria', 'Atharva Belose', 'Atharva P Belose', 'Sanket Yadav', 'Rahul Chauhan', 'Sachin Rana', 'Zoya Fathima', 'Angad Yadav', 'Lovkesh Pandey', 'Maagathoti Adilakshmi', 'Vadlapudi Divya', 'G Anand Kumar', 'G Kumar', 'Tharun Chalumuri', 'Rajesh Gugulothu', 'Swapnil Waghmode', 'Pravin Kharat', 'Shubham Raj', 'Pritesh Shankhat', 'Arbaaz Ansari', 'Aditya Gera', 'Zain Ahmed', 'Saurabh Pandey', 'Vishwanath Zalake', 'Mahesh V', 'Pramod Ghaytadak', 'Neelam Singh', 'Manan Bhatt', 'Mohammed Rafiq Khan', 'Rohit Gupta', 'Mohammed Hidayathulla', 'Krish Sinha', 'Gayatri Kukade', 'Divya Dalvi', 'Farid Shaikh', 'Mohd Ali Abdul Gaffar', 'Kavya B R', 'Mohammed Khan', 'Kavya Gowda', 'Tisha Valecha', 'Disha Singh', 'Bhargav Parghi', 'Kanhaiya Kumar'], 'leavers: (+ 28 not in HR Live, 2026-12-05) the 2026-10-16 confirmed list + Sanket Yadav (2026-10-19) + Rahul Chauhan (2026-11-02) + Sachin Rana (2026-11-03) + Zoya Fathima, Angad Yadav, Lovkesh Pandey and 6 Hyderabad S1s (2026-11-13)');
       const rawNames = RM_HIERARCHY_RAW_.map(function (r) { return normPersonName_(r[2]); });
       RMSYNC_CONFIRMED_LEAVERS_.forEach(function (n) { TestAssert_(rawNames.indexOf(normPersonName_(n)) === -1, 'leavers: ' + n + ' is gone from RM_HIERARCHY_RAW_ too (a rebuild cannot restore them)'); });
     }
