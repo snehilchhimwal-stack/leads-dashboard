@@ -234,6 +234,13 @@ const RM_HIERARCHY_RAW_ = [
   // 2026-11-13: Zoya Fathima LEFT (user-confirmed; gone from HR Live) -- row removed, her team moved to new joiner
   // RH Rahul Attada (H6608, HR Live: RH, Hyderabad); CH Mukesh Mishra kept as the effective Hyderabad CH.
   ['Hyderabad','RH','Rahul Attada','','','','Mukesh Mishra'],
+  // 2026-12-05 (user: check and fix): Maagathoti Adilakshmi is back in HR Live (H6619, Hyderabad S1, RH Rahul Attada) and gets new
+  // leads again - no longer a leaver. The leads sheet spells her "Magathoti Adilakshmi", so that alias row carries the same chain.
+  ['Hyderabad','S1','Maagathoti Adilakshmi','','','Rahul Attada','Mukesh Mishra'],
+  ['Hyderabad','S1','Magathoti Adilakshmi','','','Rahul Attada','Mukesh Mishra'], // alias (leads-sheet spelling) of Maagathoti Adilakshmi
+  // 2026-12-05: the leads sheet spells HR Live's "Ajay Boharde" (H6585, Central S1; row added by the nightly sync 2026-11-02) as
+  // "Ajay Borhade" - alias row with the same chain so his leads stop going to the Unmatched backstop.
+  ['Central','S1','Ajay Borhade','','Sanket Patil','Rajkumar Ombase','Sanjyota Bhosale'], // alias (leads-sheet spelling) of Ajay Boharde
   // 2026-11-13 (user-confirmed, none in HR Live, no leads): Maagathoti Adilakshmi, Vadlapudi Divya, G Anand Kumar / G Kumar (same person),
   // Tharun Chalumuri and Rajesh Gugulothu left -- rows removed. "Peddapally Shivaji" is KEPT: it is the leads-sheet name of current
   // Peddapally Veera Shivaji (H6393) and still gets new leads (56 on 2026-11-13, latest assigned that day).
@@ -477,7 +484,9 @@ const RM_HIERARCHY_RAW_ = [
 // name text is the only link between them, and the two spell some names
 // slightly differently: case, extra spaces, a trailing period).
 function normPersonName_(name) {
-  return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/\.$/, '');
+  // 2026-12-05: strip trailing dots AND the spaces before them ("Jugnu ." in the leads sheet must match the "Jugnu" row; the old
+  // /\.$/ left "jugnu " with a trailing space, so his leads went to the Unmatched backstop).
+  return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\s.]+$/, '');
 }
 
 // RmHierarchy.private.gs — a companion Apps Script file, deliberately NOT
