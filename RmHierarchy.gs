@@ -438,6 +438,7 @@ const RM_HIERARCHY_RAW_ = [
   // all 7 of these names carried real live leads (25-498 each) with literally no RM_Hierarchy row at all, so any
   // SLA-issue email for them was silently falling all the way back to the generic region recipient.
   ['Pre Sales','City Lead','Snehil Chhimwal','','','',''],
+  ['Pre Sales','City Lead','Snehil chhimwal 1','','','',''], // 2026-12-07 (user): CRM holding account of Snehil Chhimwal - same person, see SAME_PERSON_AS_
   ['Pre Sales','A1','Rajesh Muni','','','Snehil Chhimwal',''],
   ['Pre Sales','A1','Manisha rathod','','','Snehil Chhimwal',''],
   ['Pre Sales','S1','Jagruti Borude','Rajesh Muni','','Snehil Chhimwal',''],
@@ -1149,6 +1150,10 @@ let LOAN_TEAM_CH_NAME_ = 'mayur panjari';
 // just stay unresolved (prompting a human to check it) rather than
 // silently being treated as self-CH-alertable.
 const TOP_OF_ORG_ROLES_ = ['cluster head', 'city lead', 'commercial head'];
+// 2026-12-07 (user: "snehil chhimwal and snehil chhimwal 1 are same, combine the emails for both"): a top-of-org alias row whose
+// leads must land in the SAME CH-level email as the named person (one email per run, regions combined), not a separate one under
+// the alias's own name. Keyed by normPersonName_ of the alias; value = the person's own RM_Hierarchy / Manager_Directory name.
+const SAME_PERSON_AS_ = { 'snehil chhimwal 1': 'Snehil Chhimwal' };
 function isTopOfOrgRole_(role) {
   return TOP_OF_ORG_ROLES_.indexOf(String(role || '').trim().toLowerCase()) !== -1;
 }
@@ -1300,7 +1305,8 @@ function resolveRecipientBucketsForRms_(ss, rmNames, hierarchyData) {
     if (!chain.tl && !chain.tm && !chain.rh && !chain.ch && isTopOfOrgRole_(chain.role)) {
       // 2026-10-21: or the row's own email - an alias row (e.g. "Mukesh Mishra Admin", same person as "Mukesh Mishra") has no
       // Manager_Directory row of its own, so its leads fell to the "Unmatched RMs (backstop)" email instead of the CH-level report.
-      const selfEmail = data.emailByManagerNameLower[String(rmName).trim().toLowerCase()] || chain.email || '';
+      const sameAs = SAME_PERSON_AS_[normPersonName_(rmName)] || '';
+      const selfEmail = (sameAs && data.emailByManagerNameLower[sameAs.toLowerCase()]) || data.emailByManagerNameLower[String(rmName).trim().toLowerCase()] || chain.email || '';
       if (selfEmail) {
         // Real recorded role (e.g. "Cluster Head", "City Lead", "Commercial
         // Head") — whichever of the three isTopOfOrgRole_ matched, not a
@@ -1309,7 +1315,9 @@ function resolveRecipientBucketsForRms_(ss, rmNames, hierarchyData) {
         // top-of-org for routing purposes, but the email should show what's
         // actually on record for him, not a label that reads as the wrong
         // title.
-        chLevelRms.push({ rmName: rmName, chName: rmName, chEmail: selfEmail, chRole: chain.role });
+        // SAME_PERSON_AS_: an alias reports under the person's own name, so its leads join that person's CH-level email.
+        const sameRow = sameAs && data.byRmNameLower[sameAs.toLowerCase()];
+        chLevelRms.push({ rmName: rmName, chName: sameAs || rmName, chEmail: selfEmail, chRole: sameRow ? sameRow.role : chain.role });
         return;
       }
       // No resolvable email even for themselves — genuinely nothing to

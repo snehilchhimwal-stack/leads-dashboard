@@ -1009,6 +1009,9 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Maagathoti Adilakshmi', add: true, team: 'Hyderabad', role: 'S1', set: { tl: '', tm: '', rh: 'Rahul Attada', ch: 'Mukesh Mishra' }, since: '2026-12-05', why: 'back in HR Live (H6619, RH Rahul Attada) - no longer a leaver' },
   { name: 'Magathoti Adilakshmi', add: true, team: 'Hyderabad', role: 'S1', set: { tl: '', tm: '', rh: 'Rahul Attada', ch: 'Mukesh Mishra' }, since: '2026-12-05', why: 'leads-sheet spelling of Maagathoti Adilakshmi (alias row)' },
   { name: 'Ajay Borhade', add: true, team: 'Central', role: 'S1', set: { tl: '', tm: 'Sanket Patil', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, since: '2026-12-05', why: 'leads-sheet spelling of Ajay Boharde (HR Live H6585) (alias row)' },
+  // 2026-12-07 (user): "Snehil chhimwal 1" is Snehil Chhimwal's CRM holding account (same person) - alias row; its leads join his
+  // own CH-level email via SAME_PERSON_AS_ (RmHierarchy.gs) instead of the Unmatched backstop.
+  { name: 'Snehil chhimwal 1', add: true, team: 'Pre Sales', role: 'City Lead', set: { tl: '', tm: '', rh: '', ch: '' }, since: '2026-12-07', why: 'CRM holding account of Snehil Chhimwal (same person, alias row)' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).
 function rmSyncPinnedOverridesGs_() { return RMSYNC_PINNED_OVERRIDES_; }

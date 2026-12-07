@@ -27,6 +27,15 @@ function runRmHierarchyTests_() {
       const res = resolveRecipientBucketsForRms_(null, ['Test Alias Admin', 'Test No Email'], hd);
       TestAssertEqual_(res.chLevelRms.map(function (c) { return c.rmName + ':' + c.chEmail; }).join(',') + '|' + res.unresolved.map(function (u) { return u.rmName; }).join(','), 'Test Alias Admin:alias@test.invalid|Test No Email', 'alias self-holder: the row email routes it to the CH-level report; no email anywhere stays unresolved');
     }
+    // 2026-12-07: SAME_PERSON_AS_ - "Snehil chhimwal 1" (CRM holding account) joins Snehil Chhimwal's own CH-level email.
+    {
+      const sr = { role: 'City Lead', tl: '', tm: '', rh: '', ch: '', excluded: false, email: '' };
+      const hd = { emailByManagerNameLower: { 'snehil chhimwal': 'snehil@test.invalid' }, byRmNameLower: { 'snehil chhimwal': sr, 'snehil chhimwal 1': Object.assign({}, sr) } };
+      const res = resolveRecipientBucketsForRms_(null, ['Snehil Chhimwal', 'Snehil chhimwal 1'], hd);
+      TestAssertEqual_(res.chLevelRms.map(function (c) { return c.rmName + '>' + c.chName + ':' + c.chEmail; }).join(',') + '|' + res.unresolved.length, 'Snehil Chhimwal>Snehil Chhimwal:snehil@test.invalid,Snehil chhimwal 1>Snehil Chhimwal:snehil@test.invalid|0', 'SAME_PERSON_AS_: the alias resolves under the person own name and email');
+      TestAssertEqual_(Object.keys(groupChLevelRmsByCh_(res.chLevelRms)), ['Snehil Chhimwal'], 'SAME_PERSON_AS_: both names land in ONE CH-level email');
+      TestAssert_(RM_HIERARCHY_RAW_.some(function (r) { return r[2] === 'Snehil chhimwal 1' && r[1] === 'City Lead' && !r[3] && !r[4] && !r[5] && !r[6]; }), 'RM_HIERARCHY_RAW_: "Snehil chhimwal 1" alias row is a blank-chain City Lead');
+    }
     TestAssert_(isTopOfOrgRole_('') === false, 'isTopOfOrgRole_: blank role is not top-of-org');
 
     // ---- lookupRmChain_: exact + role-suffix-stripped fallback ----
