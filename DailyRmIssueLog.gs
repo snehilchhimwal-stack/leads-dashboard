@@ -1248,6 +1248,7 @@ const RM_PERF_NAME_ALIASES_GS_ = {
   'mohmmad azaz izhar anasair': 'Mohammad Azaz Izhar Ansari',
   'kavya gowda': 'Kavya B R',
   'shamakuri goud': 'Nikhil Goud',
+  'shivani pathak nri': 'Shivani Pathak', // 2026-12-07 (user): same person
 };
 
 // Resolves a raw Movement_Log RM name to its canonical spelling via

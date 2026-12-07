@@ -1012,6 +1012,8 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   // 2026-12-07 (user): "Snehil chhimwal 1" is Snehil Chhimwal's CRM holding account (same person) - alias row; its leads join his
   // own CH-level email via SAME_PERSON_AS_ (RmHierarchy.gs) instead of the Unmatched backstop.
   { name: 'Snehil chhimwal 1', add: true, team: 'Pre Sales', role: 'City Lead', set: { tl: '', tm: '', rh: '', ch: '' }, since: '2026-12-07', why: 'CRM holding account of Snehil Chhimwal (same person, alias row)' },
+  // 2026-12-07 (user): "Shivani Pathak Nri" is the leads-sheet name of Shivani Pathak (same person) - alias row, same chain.
+  { name: 'Shivani Pathak Nri', add: true, team: 'Pre Sales', role: 'S1', set: { tl: 'Rajesh Muni', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-07', why: 'leads-sheet alias of Shivani Pathak (alias row)' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).
 function rmSyncPinnedOverridesGs_() { return RMSYNC_PINNED_OVERRIDES_; }

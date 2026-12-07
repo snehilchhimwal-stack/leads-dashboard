@@ -444,6 +444,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Pre Sales','S1','Jagruti Borude','Rajesh Muni','','Snehil Chhimwal',''],
   ['Pre Sales','S1','Nishant Lambe','Rajesh Muni','','Snehil Chhimwal',''],
   ['Pre Sales','S1','Shivani Pathak','Rajesh Muni','','Snehil Chhimwal',''],
+  ['Pre Sales','S1','Shivani Pathak Nri','Rajesh Muni','','Snehil Chhimwal',''], // 2026-12-07 (user): leads-sheet alias of Shivani Pathak (same person)
   ['Pre Sales','S1','Suresh Rajoriya','Manisha rathod','','Snehil Chhimwal',''],
   ['Pre Sales','S1','Priya Chaubey','Manisha rathod','','Snehil Chhimwal',''],
   // A THIRD spelling of Mohammad Azaz Izhar Ansari, found live in the leads sheet 2026-10-01 -- distinct from both
