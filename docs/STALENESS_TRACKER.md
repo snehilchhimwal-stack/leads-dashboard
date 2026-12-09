@@ -103,9 +103,9 @@ snippet text itself is the same every time — only the embedded payload changes
 | `EmailSweep.gs` | `79ef725` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `FollowupEngine.gs` | `a30f944` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `FollowupTracker.gs` | `7ef68d3` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `InteractionHistoryLogger.gs` | `350e122` | 2026-12-09 | applied in the live editor and hash-matched after reload (2026-12-09) |
+| `InteractionHistoryLogger.gs` | `d07dd3d` | 2026-12-09 | applied in the live editor and hash-matched after reload (2026-12-09) |
 | `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `MovementTracker.gs` | `a2b904e` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
+| `MovementTracker.gs` | `d07dd3d` | 2026-12-09 | applied in the live editor and hash-matched after reload (2026-12-09) |
 | `OpsAudit.gs` | `8ef279d` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `OpsChecklistRunner.gs` | `8ef279d` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `OvernightEmailer.gs` | `10858b4` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
