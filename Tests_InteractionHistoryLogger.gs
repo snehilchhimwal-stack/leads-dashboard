@@ -350,6 +350,85 @@ function runInteractionHistoryLoggerTests_() {
     } finally {
       DriveApp = realDriveIh01;
     }
+
+    // ---- 2026-12-09: hard time limit inside the step + follow-up run ----
+    const bigRows = function (n, prefix) {
+      const out = [];
+      for (let i = 0; i < n; i++) out.push(TestIHL_row_(header, { lead_id: prefix + i, client_id: 'C' + i, internal_status_comments: 'Test RM One: note ' + i + ' - 2026-08-15 10:00' }));
+      return out;
+    };
+    const cIdx = buildColIndex_(header);
+
+    // Time limit in the lead loop: stops at the first clock check (lead 200), writes what it found, says it is incomplete.
+    const tlSs = TestMockSpreadsheet_({});
+    const tlRows = bigRows(450, 'L-TL');
+    const tlRes = {};
+    const tlFirst = logInteractionHistoryGs_(tlSs, tlRows, cIdx, now, { nowMs: function () { return 1000; }, deadlineMs: 500, result: tlRes });
+    TestAssertEqual_(tlFirst, 200, 'time limit: the scan stops at the first clock check past the deadline and writes the 200 comments it found');
+    TestAssertEqual_(tlRes.complete, false, 'time limit: the result says the log is incomplete');
+    TestAssertEqual_(tlRes.appended, 200, 'time limit: result.appended matches what was written');
+    const tlSecond = logInteractionHistoryGs_(tlSs, tlRows, cIdx, now);
+    TestAssertEqual_(tlSecond, 250, 'time limit: the next run (no deadline) logs exactly the 250 that were left - nothing lost');
+    TestAssertEqual_(tlSs.getSheetByName(COMMENT_HISTORY_SHEET_).getLastRow(), 451, 'time limit: 450 rows in total, no duplicates');
+    const tlNoLimitRes = {};
+    logInteractionHistoryGs_(tlSs, tlRows, cIdx, now, { result: tlNoLimitRes });
+    TestAssertEqual_(tlNoLimitRes.complete, true, 'no deadline: the result says complete');
+
+    // Time limit between write chunks: all 600 found, only the first 250-row chunk written.
+    const chSs = TestMockSpreadsheet_({});
+    let chCalls = 0;
+    const chRes = {};
+    const chFirst = logInteractionHistoryGs_(chSs, bigRows(600, 'L-CH'), cIdx, now, { nowMs: function () { chCalls++; return chCalls <= 2 ? 0 : 1000; }, deadlineMs: 500, result: chRes });
+    TestAssertEqual_(chFirst, COMMENT_HISTORY_WRITE_CHUNK_, 'time limit between chunks: only the first chunk is written once the clock passes the deadline');
+    TestAssertEqual_(chRes.complete, false, 'time limit between chunks: incomplete');
+
+    // One log at a time: a fresh running mark makes another call stand down; a stale one (killed run) is ignored and cleared.
+    const busySs = TestMockSpreadsheet_({});
+    const busyRows = bigRows(3, 'L-BUSY');
+    PropertiesService.getScriptProperties().setProperty(COMMENT_HISTORY_LOG_RUNNING_PROP_, new Date().toISOString());
+    const busyRes = {};
+    TestAssertEqual_(logInteractionHistoryGs_(busySs, busyRows, cIdx, now, { result: busyRes }), 0, 'busy guard: a log run already going makes this call write nothing');
+    TestAssertEqual_(busyRes.skippedBusy, true, 'busy guard: the result says it stood down');
+    PropertiesService.getScriptProperties().setProperty(COMMENT_HISTORY_LOG_RUNNING_PROP_, new Date(Date.now() - 40 * 60000).toISOString());
+    TestAssertEqual_(logInteractionHistoryGs_(busySs, busyRows, cIdx, now), 3, 'busy guard: a 40-minute-old mark (a killed run) is ignored');
+    TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_LOG_RUNNING_PROP_), null, 'busy guard: the mark is cleared when the run ends');
+
+    // Scheduling the follow-up.
+    const realScriptAppIh = ScriptApp;
+    try {
+      ScriptApp = TestMockScriptApp_([]);
+      TestAssertEqual_(scheduleCommentHistoryFollowupGs_(1), true, 'follow-up: scheduled');
+      TestAssertEqual_(ScriptApp._state.created.length, 1, 'follow-up: one one-time trigger is created');
+      TestAssertEqual_(ScriptApp._state.created[0].fnName + '|' + ScriptApp._state.created[0].afterMs, COMMENT_HISTORY_FOLLOWUP_FN_ + '|300000', 'follow-up: it runs continueCommentHistoryLog 5 minutes later');
+      TestAssertEqual_(JSON.parse(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_FOLLOWUP_PROP_)).attempts, 1, 'follow-up: the chain state records attempt 1');
+
+      ScriptApp = TestMockScriptApp_([COMMENT_HISTORY_FOLLOWUP_FN_]);
+      TestAssertEqual_(scheduleCommentHistoryFollowupGs_(2), true, 'follow-up: an already pending follow-up counts as scheduled');
+      TestAssertEqual_(ScriptApp._state.created.length, 0, 'follow-up: no second trigger while one is pending (trigger slots are scarce)');
+
+      TestAssertEqual_(scheduleCommentHistoryFollowupGs_(COMMENT_HISTORY_FOLLOWUP_MAX_ + 1), false, 'follow-up: the chain stops after the maximum number of follow-ups');
+      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_FOLLOWUP_PROP_), null, 'follow-up: the chain state is cleared when it stops');
+
+      ScriptApp = { getProjectTriggers: function () { throw new Error('simulated: too many triggers'); } };
+      TestAssertEqual_(scheduleCommentHistoryFollowupGs_(1), false, 'follow-up: no free trigger slot - returns false and does not throw');
+
+      // The follow-up handler: removes its own trigger, stands down while a snapshot is running, otherwise logs and closes the chain.
+      ScriptApp = TestMockScriptApp_([COMMENT_HISTORY_FOLLOWUP_FN_, 'snapshotPeriodic']);
+      PropertiesService.getScriptProperties().setProperty(COMMENT_HISTORY_FOLLOWUP_PROP_, JSON.stringify({ since: new Date().toISOString(), attempts: 1 }));
+      writeEmailJobRunGs_('snapshotPeriodic', { day: istDayKeyGs_(new Date()), startedAt: new Date(Date.now() - 5 * 60000).toISOString(), status: 'running' });
+      continueCommentHistoryLog();
+      TestAssertEqual_(ScriptApp._state.deleted.join(','), COMMENT_HISTORY_FOLLOWUP_FN_, 'follow-up handler: deletes only its own trigger');
+      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_FOLLOWUP_PROP_), null, 'follow-up handler: stands down while a snapshot runs and closes the chain');
+
+      PropertiesService.getScriptProperties().setProperty(COMMENT_HISTORY_FOLLOWUP_PROP_, JSON.stringify({ since: new Date().toISOString(), attempts: 2 }));
+      writeEmailJobRunGs_('snapshotPeriodic', { day: istDayKeyGs_(new Date()), startedAt: new Date(Date.now() - 60 * 60000).toISOString(), status: 'completed' });
+      ScriptApp = TestMockScriptApp_([COMMENT_HISTORY_FOLLOWUP_FN_]);
+      continueCommentHistoryLog();
+      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_FOLLOWUP_PROP_), null, 'follow-up handler: a run that finishes in time closes the chain');
+      TestAssertEqual_(ScriptApp._state.created.length, 0, 'follow-up handler: a run that finishes in time schedules nothing more');
+    } finally {
+      ScriptApp = realScriptAppIh;
+    }
   } finally {
     TestEnv_tearDown_();
   }

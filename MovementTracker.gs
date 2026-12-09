@@ -919,7 +919,16 @@ function snapshotOpenLeads_(label, opts) {
     { name: 'Unmatched_Comments_Log scan', run: function () { scanUnmatchedCommentsGs_(ss, dataRows, colIndex, now); } },
     // See InteractionHistoryLogger.gs's own header for why this exists (the forward-looking capture decision from the
     // "No real interaction-history data exists anywhere" To-Do task, 2026-09-05).
-    { name: 'Comment_History log', run: function () { logInteractionHistoryGs_(ss, dataRows, colIndex, now); } },
+    // 2026-12-09: with a hard stop inside the step (InteractionHistoryLogger.gs, "Time limit + follow-up run") - a stalled log can
+    // no longer take the whole run past the 30-minute kill; what it leaves is logged by a follow-up run a few minutes later.
+    { name: 'Comment_History log', run: function () {
+      const res = {};
+      logInteractionHistoryGs_(ss, dataRows, colIndex, now, { nowMs: ctx.nowMs, deadlineMs: ctx.startedMs + COMMENT_HISTORY_SNAPSHOT_HARD_STOP_S_ * 1000, result: res });
+      if (res.complete === false) {
+        ctx.timings.push('Comment_History log stopped at the time limit (follow-up run scheduled)');
+        scheduleCommentHistoryFollowupGs_(1);
+      }
+    } },
   ];
   const maintenancePhases = [
     // Pruning old rows is independent of whether any lead's content changed this time. A failure here is re-thrown at the end
