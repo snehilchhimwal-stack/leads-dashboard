@@ -1386,11 +1386,15 @@ function runMovementTrackerTests_() {
         TestAssertEqual_(phaseOrder.join(','), 'SLA,UMs,CHl,MLp,CHp,UMp,COH', 'phase order: with nothing owed the run does the data steps first and the maintenance last (as before)');
         TestAssert_(phA.maintenanceFirst === false && phA.maintenanceOwed.length === 0 && phA.skipped.length === 0, 'phase order: …nothing owed, nothing skipped');
         TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(SNAPSHOT_MAINTENANCE_OWED_PROPERTY_), null, 'phase order: …and no owed record is written');
+        TestAssertEqual_(readSnapshotLeftoversGs_(), null, 'catch-up: a run that did everything schedules no catch-up');
         // (B) a slow data step (15 minutes) pushes the run past the budget: everything after it is skipped, the maintenance is owed
         const phB = runFake('phase order slow data', { SLA: 900000 });
         TestAssertEqual_(phaseOrder.join(','), 'SLA', 'phase order: a 15-minute SLA_History step leaves no budget for anything after it');
         TestAssertEqual_(phB.skipped.join(' | '), 'Unmatched_Comments_Log scan | Comment_History log | Movement_Log prune | Comment_History prune | Unmatched_Comments_Log prune | Daily_Cohort_History persist', 'phase order: …the rest is skipped by name');
         TestAssertEqual_(phB.maintenanceOwed.map(function (o) { return o.phase + ':' + o.runs; }).join(' | '), 'Movement_Log prune:1 | Comment_History prune:1 | Unmatched_Comments_Log prune:1 | Daily_Cohort_History persist:1', 'phase order: …and exactly the four maintenance steps are owed (the skipped comment steps are not: they catch up by themselves)');
+        TestAssertEqual_(readSnapshotLeftoversGs_().phases.join(' | '), SNAPSHOT_CATCHUP_PHASES_.join(' | '), 'catch-up: the slow run hands every step it skipped (not the SLA_History write) to a catch-up run');
+        TestAssert_(phB.timings.some(function (t) { return /^catch-up run scheduled for: /.test(t); }), 'catch-up: …and its phase timings say so');
+        PropertiesService.getScriptProperties().deleteProperty(SNAPSHOT_CATCHUP_PROPERTY_);
         const sinceB = readSnapshotMaintenanceOwedGs_()['Movement_Log prune'].since;
         // (C) the next run does the maintenance FIRST; the slow data step now takes the budget hit instead
         const phC = runFake('phase order owed', { SLA: 900000 });

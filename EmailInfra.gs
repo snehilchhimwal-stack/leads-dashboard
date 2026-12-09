@@ -1267,8 +1267,17 @@ function checkEmailJobsCompletedGs_(now) {
     }
     const whatByKind = { never_started: 'did not run', stuck: 'did not finish', failed: 'failed', overdue: 'is overdue', degraded: 'skipped work to stay inside its time limit' };
     const what = whatByKind[p.kind] || 'cannot be checked';
+    // 2026-12-09: a snapshot the platform killed never reached its own end, where it hands leftover work to a catch-up run - so the
+    // watchdog schedules that catch-up here, for every catch-up step (MovementTracker.gs, "Catch-up run"; each step is idempotent).
+    let catchupLine = null;
+    if (p.job === 'snapshotPeriodic' && p.kind === 'stuck' && typeof scheduleSnapshotLeftoversGs_ === 'function') {
+      catchupLine = scheduleSnapshotLeftoversGs_(SNAPSHOT_CATCHUP_PHASES_, 1)
+        ? 'Automatic catch-up: a one-time run (continueSnapshotLeftovers) was scheduled for about 5 minutes from now to redo the steps after the core capture (' + SNAPSHOT_CATCHUP_PHASES_.join(', ') + '). Its Executions log shows what it did; nothing to do by hand unless it fails.'
+        : 'Automatic catch-up could NOT be scheduled (see the watchdog Executions log) - the next scheduled snapshot does those steps.';
+    }
     notifyOpsAlertGs_('WATCHDOG: ' + p.job + ' ' + what, [
       p.detail,
+    ].concat(catchupLine ? ['', catchupLine] : []).concat([
       '',
       p.hint ? p.hint
         : p.kind === 'never_started' || p.kind === 'stuck'
@@ -1278,7 +1287,7 @@ function checkEmailJobsCompletedGs_(now) {
           ? 'Check the Apps Script Executions list for ' + p.job + ' and the Triggers page. Once the cause is clear, ' + (p.kind === 'stuck' && recoverName ? 'run ' + recoverName + '() (it re-sends only what is still unsent), not ' + manual + '(): a plain re-run skips the regions already sent today, so a combined email would go out missing their leads. Before you do,' : 'run ' + manual + '() by hand. Before you do,')
           + ' check today\'s Email_Ledger rows for this job: a row left ATTEMPTING or UNCONFIRMED may already have been delivered. The job\'s "already sent today" guards skip what was recorded as sent, but a run that died mid-send may not have recorded its last email.'
           : 'See the Executions list for the full error. This watchdog alerts once per day per job and problem.',
-    ]);
+    ]));
     // N-8 (audit 2026-11-04): the marker is written BEFORE the recovery, so a watchdog run killed during a long recovery does not
     // alert and recover again next hour.
     if (p.kind !== 'unreadable') {

@@ -920,13 +920,13 @@ function snapshotOpenLeads_(label, opts) {
     // See InteractionHistoryLogger.gs's own header for why this exists (the forward-looking capture decision from the
     // "No real interaction-history data exists anywhere" To-Do task, 2026-09-05).
     // 2026-12-09: with a hard stop inside the step (InteractionHistoryLogger.gs, "Time limit + follow-up run") - a stalled log can
-    // no longer take the whole run past the 30-minute kill; what it leaves is logged by a follow-up run a few minutes later.
+    // no longer take the whole run past the 30-minute kill; what it leaves is logged by the catch-up run a few minutes later.
     { name: 'Comment_History log', run: function () {
       const res = {};
       logInteractionHistoryGs_(ss, dataRows, colIndex, now, { nowMs: ctx.nowMs, deadlineMs: ctx.startedMs + COMMENT_HISTORY_SNAPSHOT_HARD_STOP_S_ * 1000, result: res });
       if (res.complete === false) {
-        ctx.timings.push('Comment_History log stopped at the time limit (follow-up run scheduled)');
-        scheduleCommentHistoryFollowupGs_(1);
+        ctx.timings.push('Comment_History log stopped at the time limit');
+        ctx.commentHistoryIncomplete = true;
       }
     } },
   ];
@@ -964,6 +964,15 @@ function snapshotOpenLeads_(label, opts) {
   });
   writeSnapshotMaintenanceOwedGs_(owedAfter);
   ctx.owed = Object.keys(owedAfter).map(function (name) { return { phase: name, since: owedAfter[name].since, runs: owedAfter[name].runs }; });
+
+  // 2026-12-09: whatever this run left undone (skipped for time, or the Comment_History log stopped at its limit) is handed to ONE
+  // catch-up run a few minutes later - see "Catch-up run" below. The SLA_History point is not: it belongs to this moment.
+  const leftovers = ctx.skipped.slice();
+  if (ctx.commentHistoryIncomplete && leftovers.indexOf('Comment_History log') === -1) leftovers.push('Comment_History log');
+  const catchupPhases = SNAPSHOT_CATCHUP_PHASES_.filter(function (n) { return leftovers.indexOf(n) !== -1; });
+  if (catchupPhases.length) {
+    ctx.timings.push(scheduleSnapshotLeftoversGs_(catchupPhases, 1) ? 'catch-up run scheduled for: ' + catchupPhases.join(', ') : 'catch-up run could NOT be scheduled - the next scheduled run does it');
+  }
 
   const totalSeconds = sinceStartS();
   Logger.log('[timing] snapshot finished in ' + totalSeconds + 's' + (ctx.skipped.length ? ' - SKIPPED: ' + ctx.skipped.join(', ') : ''));
@@ -1857,6 +1866,156 @@ function snapshotPeriodic() {
   }));
 }
 
+// ---- Catch-up run for what a snapshot left undone (2026-12-09) ----
+// 9 Dec: the 00:18 run skipped all four maintenance steps for time and the 12:44 run was killed at the 30-minute limit inside the
+// Comment_History log; in both cases the leftover work waited ~6 hours for the next scheduled run (and was done by hand that day).
+// Now the leftovers get ONE short catch-up run, SNAPSHOT_CATCHUP_DELAY_MS_ later, on a one-time trigger (continueSnapshotLeftovers):
+//   - a snapshot that skips steps for time, or whose Comment_History log stops at its own limit, schedules it at the end of the run;
+//   - a snapshot the platform KILLS never reaches its end, so the hourly watchdog (EmailInfra.gs) schedules it when it reports the run
+//     as stuck - for every catch-up step, since nobody knows how far the killed run got. That is safe: every step here is idempotent
+//     (the comment logs de-dup against their own tab, the prunes only drop rows past retention, the cohort history is an upsert).
+// The SLA_History write is never caught up: it is a point-in-time trend row that belongs to the snapshot's own moment.
+// The catch-up stands down while a snapshot is running (that run does the same work), stops starting steps after
+// SNAPSHOT_CATCHUP_BUDGET_S_, and hands what it still could not do to the next catch-up - at most SNAPSHOT_CATCHUP_MAX_ in a chain, then
+// the next scheduled snapshot (maintenance it finishes is cleared from the "owed" record, so that run does not redo it first). A step
+// that THROWS is alerted (alertSnapshotPhaseFailuresGs_) and not retried here. Its one-time trigger is deleted as soon as it starts,
+// so it holds a trigger slot only for those few minutes; with no free slot it logs that and the next scheduled snapshot does the work.
+const SNAPSHOT_CATCHUP_FN_ = 'continueSnapshotLeftovers';
+const SNAPSHOT_CATCHUP_DELAY_MS_ = 5 * 60 * 1000;
+const SNAPSHOT_CATCHUP_MAX_ = 3;
+const SNAPSHOT_CATCHUP_BUDGET_S_ = 840; // a step only STARTS inside this; the Comment_History log also has its own hard stop
+const SNAPSHOT_CATCHUP_PROPERTY_ = 'SNAPSHOT_LEFTOVERS'; // { since, attempts, phases: [step names] } while a catch-up is pending
+// The order the catch-up runs them in: maintenance first (it keeps the workbook under its cell limit), then the comment steps.
+const SNAPSHOT_CATCHUP_PHASES_ = SNAPSHOT_MAINTENANCE_PHASES_.concat(['Unmatched_Comments_Log scan', 'Comment_History log']);
+
+function readSnapshotLeftoversGs_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty(SNAPSHOT_CATCHUP_PROPERTY_);
+    const rec = raw ? JSON.parse(raw) : null;
+    if (!rec || !Array.isArray(rec.phases)) return null;
+    return { since: String(rec.since || ''), attempts: Math.max(1, Number(rec.attempts) || 1), phases: rec.phases.filter(function (n) { return SNAPSHOT_CATCHUP_PHASES_.indexOf(n) !== -1; }) };
+  } catch (e) {
+    return null;
+  }
+}
+function writeSnapshotLeftoversGs_(rec) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (!rec) props.deleteProperty(SNAPSHOT_CATCHUP_PROPERTY_); else props.setProperty(SNAPSHOT_CATCHUP_PROPERTY_, JSON.stringify(rec));
+  } catch (e) {
+    Logger.log('Snapshot catch-up record could not be written: ' + e);
+  }
+}
+
+// Schedules (or adds to an already pending) catch-up run for `phases`. attemptNo: 1 from a snapshot or the watchdog, +1 when a catch-up
+// itself runs out of time. Returns true when a catch-up is pending afterwards. Never throws.
+function scheduleSnapshotLeftoversGs_(phases, attemptNo) {
+  const prev = readSnapshotLeftoversGs_();
+  const merged = SNAPSHOT_CATCHUP_PHASES_.filter(function (n) { return (phases || []).indexOf(n) !== -1 || (prev && prev.phases.indexOf(n) !== -1); });
+  if (!merged.length) return false;
+  if (attemptNo > SNAPSHOT_CATCHUP_MAX_) {
+    Logger.log('[catch-up] ' + SNAPSHOT_CATCHUP_MAX_ + ' catch-up runs in a row ran out of time - no more; the next scheduled snapshot does: ' + merged.join(', '));
+    writeSnapshotLeftoversGs_(null);
+    return false;
+  }
+  try {
+    const pending = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === SNAPSHOT_CATCHUP_FN_; });
+    if (!pending) ScriptApp.newTrigger(SNAPSHOT_CATCHUP_FN_).timeBased().after(SNAPSHOT_CATCHUP_DELAY_MS_).create();
+    writeSnapshotLeftoversGs_({ since: (prev && prev.since) || new Date().toISOString(), attempts: attemptNo, phases: merged });
+    Logger.log('[catch-up] run ' + attemptNo + ' of ' + SNAPSHOT_CATCHUP_MAX_ + (pending ? ' was already scheduled' : ' scheduled in ' + (SNAPSHOT_CATCHUP_DELAY_MS_ / 60000) + ' min') + ' for: ' + merged.join(', '));
+    return true;
+  } catch (e) {
+    Logger.log('[catch-up] could not schedule a catch-up run (' + String((e && e.message) || e).slice(0, 200) + ') - the next scheduled snapshot does: ' + merged.join(', '));
+    return false;
+  }
+}
+
+// The leads tab exactly as snapshotOpenLeads_ reads it (every row, banner row 1, header row 2), so each step gets the same input it
+// would have had inside the snapshot.
+function readSnapshotLeadRowsGs_(ss) {
+  const tabName = resolveTabName_(ss);
+  const src = ss.getSheetByName(tabName);
+  if (!src) throw new Error('Snapshot catch-up: tab "' + tabName + '" not found.');
+  const lastRow = src.getLastRow();
+  const lastCol = src.getLastColumn();
+  if (lastRow < 3) return { colIndex: {}, dataRows: [] };
+  const colIndex = buildColIndex_(src.getRange(2, 1, 1, lastCol).getValues()[0]);
+  return { colIndex: colIndex, dataRows: src.getRange(3, 1, lastRow - 2, lastCol).getValues() };
+}
+
+// Trigger handler for the one-time catch-up (never put on a schedule by hand; safe to run by hand - with nothing pending it does nothing).
+// `opts` is a test hook only: { nowMs: () => ms }.
+function continueSnapshotLeftovers(opts) {
+  const options = (opts && typeof opts === 'object' && typeof opts.nowMs === 'function') ? opts : {};
+  try {
+    ScriptApp.getProjectTriggers().forEach(function (t) {
+      const fn = t.getHandlerFunction();
+      if (fn === SNAPSHOT_CATCHUP_FN_ || fn === 'continueCommentHistoryLog') ScriptApp.deleteTrigger(t); // the second: the 9 Dec first version's name
+    });
+  } catch (e) { Logger.log('[catch-up] could not remove its own trigger (' + e + ').'); }
+
+  const state = readSnapshotLeftoversGs_();
+  if (!state || !state.phases.length) { Logger.log('[catch-up] nothing is waiting - done.'); writeSnapshotLeftoversGs_(null); return null; }
+  const snap = readEmailJobRunGs_(SNAPSHOT_RUN_JOB_);
+  if (snap && snap.status === 'running') {
+    const ageMin = (Date.now() - new Date(snap.startedAt).getTime()) / 60000;
+    if (!isNaN(ageMin) && ageMin < EMAIL_JOB_MAX_RUN_MINUTES_) {
+      Logger.log('[catch-up] a snapshotPeriodic run started ' + Math.round(ageMin) + ' min ago is still going - it does this work itself; standing down.');
+      writeSnapshotLeftoversGs_(null);
+      return null;
+    }
+  }
+
+  const ctx = { nowMs: options.nowMs || function () { return Date.now(); }, startedMs: 0, deadlineS: SNAPSHOT_CATCHUP_BUDGET_S_, skipped: [], errors: [], failed: [], timings: [] };
+  ctx.startedMs = ctx.nowMs();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lead = readSnapshotLeadRowsGs_(ss);
+  const now = new Date();
+  const stillLeft = [];
+  Logger.log('[catch-up] run ' + state.attempts + ' doing: ' + state.phases.join(', ') + ' (' + lead.dataRows.length + ' leads-tab rows)');
+  const steps = {
+    'Movement_Log prune': function () {
+      if (pruneMovementLog_(ss, _liveDedupKeysGs_(lead.dataRows, lead.colIndex)) === MOVEMENT_LOG_PRUNE_LOCK_BUSY_) stillLeft.push('Movement_Log prune');
+    },
+    'Comment_History prune': function () { pruneCommentHistory_(ss); },
+    'Unmatched_Comments_Log prune': function () { pruneUnmatchedCommentsLog_(ss); },
+    'Daily_Cohort_History persist': function () { persistDailyCohortHistoryGs_(ss, lead.dataRows, lead.colIndex, now); },
+    'Unmatched_Comments_Log scan': function () { scanUnmatchedCommentsGs_(ss, lead.dataRows, lead.colIndex, now); },
+    'Comment_History log': function () {
+      const res = {};
+      logInteractionHistoryGs_(ss, lead.dataRows, lead.colIndex, now, { nowMs: ctx.nowMs, deadlineMs: ctx.startedMs + COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ * 1000, result: res });
+      // skippedBusy: a log run that started under 31 minutes ago still holds its mark - e.g. the killed snapshot's own, cleared by age.
+      if (res.complete === false || res.skippedBusy) stillLeft.push('Comment_History log');
+    },
+  };
+  SNAPSHOT_CATCHUP_PHASES_.forEach(function (name) {
+    if (state.phases.indexOf(name) !== -1) runSnapshotPhaseGs_(ctx, name, steps[name]);
+  });
+  ctx.skipped.forEach(function (n) { if (stillLeft.indexOf(n) === -1) stillLeft.push(n); });
+  const failedNames = ctx.failed.map(function (f) { return f.phase; });
+
+  // Maintenance this run finished is no longer owed - the next snapshot need not put it first.
+  const owed = readSnapshotMaintenanceOwedGs_();
+  let owedChanged = false;
+  Object.keys(owed).forEach(function (n) {
+    if (state.phases.indexOf(n) !== -1 && stillLeft.indexOf(n) === -1 && failedNames.indexOf(n) === -1) { delete owed[n]; owedChanged = true; }
+  });
+  if (owedChanged) writeSnapshotMaintenanceOwedGs_(owed);
+  try {
+    alertSnapshotPhaseFailuresGs_(ctx.failed, 'catch-up run ' + Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm') + ' IST', now);
+  } catch (e) { Logger.log('[catch-up] phase-failure alert failed: ' + e); }
+
+  writeSnapshotLeftoversGs_(null);
+  const ordered = SNAPSHOT_CATCHUP_PHASES_.filter(function (n) { return stillLeft.indexOf(n) !== -1; });
+  if (ordered.length) {
+    writeSnapshotLeftoversGs_({ since: state.since, attempts: state.attempts, phases: [] }); // keeps `since` for the next link of the chain
+    scheduleSnapshotLeftoversGs_(ordered, state.attempts + 1);
+  }
+  Logger.log('[catch-up] finished in ' + Math.round((ctx.nowMs() - ctx.startedMs) / 1000) + 's: ' + (ctx.timings.join(' | ') || 'nothing ran')
+    + (failedNames.length ? ' - FAILED: ' + failedNames.join(', ') : '') + (ordered.length ? ' - still left: ' + ordered.join(', ') : ' - nothing left.'));
+  return { ran: ctx.timings.slice(), failed: failedNames, left: ordered };
+}
+
 // What is wrong with the latest snapshotPeriodic run as of `now`? Returns at most ONE problem (the watchdog de-duplicates its
 // alerts per job, so two different problems for one job would re-alert each other every hour): 'stuck' (still `running` more
 // than EMAIL_JOB_MAX_RUN_MINUTES_ after it started - the platform killed it), 'failed', 'overdue' (the newest run started more
@@ -1897,14 +2056,14 @@ function snapshotRunProblemsGs_(now) {
     });
     if (dataSkipped.length || owedLong.length) {
       let detail = 'The Movement_Log snapshot that started at ' + at + ' finished in ' + rec.totalSeconds + 's but skipped: ' + rec.skipped.join(', ') + ' - it ran out of its time budget.';
-      if (dataSkipped.length) detail += ' The SLA_History / comment steps that were skipped are not redone for this run.';
+      if (dataSkipped.length) detail += ' A skipped SLA_History write is not redone for this run; skipped comment steps are picked up by the catch-up run a few minutes later.';
       if (owedLong.length) {
         const sinceMs0 = new Date(owedLong[0].since).getTime();
         const sinceTxt = isNaN(sinceMs0) ? 'an earlier run' : istFormatGs_(new Date(sinceMs0), 'yyyy-MM-dd HH:mm') + ' IST';
         detail += ' The maintenance (' + owedLong.map(function (o) { return o.phase; }).join(', ') + ') has now been waiting ' + Math.max.apply(null, owedLong.map(function (o) { return Number(o.runs) || 1; })) + ' run(s) in a row, since '
           + sinceTxt + ' - each run now does it first, so the platform is running very slowly.';
       } else if (rec.skipped.length > dataSkipped.length) {
-        detail += ' The maintenance steps wait for the next run, which does them first.';
+        detail += ' The maintenance steps wait for the next run, which does them first (a catch-up run a few minutes later normally does them before that).';
       }
       detail += ' The call baselines in the emails are not affected (the core capture is always done first).';
       return make('degraded', detail, checkHint);

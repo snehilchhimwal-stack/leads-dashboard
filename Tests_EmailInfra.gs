@@ -1091,6 +1091,9 @@ function runEmailInfraTests_() {
         TestAssertEqual_(snap1.alerts.length, 1, 'snapshot watchdog: a stuck snapshot produces exactly one alert');
         TestAssertContains_(snap1.alerts[0].subject, 'WATCHDOG: snapshotPeriodic did not finish', 'snapshot watchdog: the alert subject names the job and the problem');
         TestAssertContains_(snap1.alerts[0].body, 'snapshotNow', 'snapshot watchdog: the alert says how to capture right now (its own hint, not the email jobs\' "run <job>Now")');
+        TestAssertContains_(snap1.alerts[0].body, 'Automatic catch-up: a one-time run (continueSnapshotLeftovers) was scheduled', 'snapshot watchdog: a killed snapshot gets an automatic catch-up run, and the alert says so');
+        TestAssertEqual_(readSnapshotLeftoversGs_().phases.join(' | '), SNAPSHOT_CATCHUP_PHASES_.join(' | '), 'snapshot watchdog: …for every catch-up step (nobody knows how far the killed run got)');
+        TestAssert_(ScriptApp._state.created.some(function (t) { return t.fnName === SNAPSHOT_CATCHUP_FN_; }), 'snapshot watchdog: …on a one-time trigger');
         TestAssertEqual_(alertsOf(function () { return checkEmailJobsCompletedGs_(at('02:00')); }).alerts.length, 0, 'snapshot watchdog: the hourly re-check does not repeat the alert for the SAME run');
         rec(S, { startedAt: iso('06:08'), status: 'running' });
         TestAssertEqual_(alertsOf(function () { return checkEmailJobsCompletedGs_(at('06:50')); }).alerts.length, 1, 'snapshot watchdog: the NEXT run getting stuck alerts again the same day (marker is per run, not per day)');

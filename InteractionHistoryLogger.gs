@@ -164,34 +164,25 @@ function commentBeyondRetentionGs_(ts, now, retentionDays) {
   return !!day && day < new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000);
 }
 
-// ---- Time limit + follow-up run (2026-12-09) ----
+// ---- Time limit inside the step (2026-12-09) ----
 // Real incident: on 9 Dec the 00:18 snapshotPeriodic spent 1,253 s in this step and the 12:44 run was killed inside it at Apps
 // Script's 30-minute limit (the run's own budget is only checked BEFORE each phase starts, so one stalled phase took the whole run
 // down and the watchdog mailed "snapshotPeriodic did not finish"). Now the step checks a hard deadline while it works: every
 // COMMENT_HISTORY_DEADLINE_CHECK_EVERY_ leads and between write chunks. When it runs out of time it writes what it has, stops, and
-// schedules ONE short follow-up run (continueCommentHistoryLog, a one-time trigger COMMENT_HISTORY_FOLLOWUP_DELAY_MS_ later) that
-// logs the rest. Nothing is lost either way: a comment not yet in the tab is simply found again by the next scan (the de-dup reads
-// the tab). Follow-ups chain at most COMMENT_HISTORY_FOLLOWUP_MAX_ times; after that the next scheduled snapshot carries on.
-// Only one log may run at a time (COMMENT_HISTORY_LOG_RUNNING_PROP_), so a follow-up and a snapshot never append the same comment twice.
+// says so (result.complete === false); the snapshot then hands the rest to its catch-up run a few minutes later (MovementTracker.gs,
+// "Catch-up run", continueSnapshotLeftovers). Nothing is lost either way: a comment not yet in the tab is simply found again by the
+// next scan (the de-dup reads the tab). Only one log may run at a time (COMMENT_HISTORY_LOG_RUNNING_PROP_), so a catch-up and a
+// snapshot never append the same comment twice.
 const COMMENT_HISTORY_SNAPSHOT_HARD_STOP_S_ = 1500;      // seconds after the SNAPSHOT started - leaves ~5 min before the 30-min kill
-const COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ = 1500;         // a follow-up run's own limit, from its own start
+const COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ = 1500;         // the catch-up run's limit for this step, from the catch-up's own start
 const COMMENT_HISTORY_DEADLINE_CHECK_EVERY_ = 200;       // leads between clock checks
 const COMMENT_HISTORY_WRITE_CHUNK_ = 250;                // rows per append (the clock is checked between chunks)
-const COMMENT_HISTORY_FOLLOWUP_FN_ = 'continueCommentHistoryLog';
-const COMMENT_HISTORY_FOLLOWUP_DELAY_MS_ = 5 * 60 * 1000;
-const COMMENT_HISTORY_FOLLOWUP_MAX_ = 3;
-const COMMENT_HISTORY_FOLLOWUP_PROP_ = 'COMMENT_HISTORY_FOLLOWUP';     // { since, attempts } while a follow-up chain is open
 const COMMENT_HISTORY_LOG_RUNNING_PROP_ = 'COMMENT_HISTORY_LOG_RUNNING'; // ISO start of the log run in progress
 const COMMENT_HISTORY_LOG_STALE_MIN_ = 31;               // a "running" mark older than this belongs to a run the platform killed
 
 // Script Properties helpers - all fail-open (a properties outage must never stop the log).
 function commentHistoryGetPropGs_(key) {
   try { return (typeof PropertiesService !== 'undefined' && PropertiesService) ? PropertiesService.getScriptProperties().getProperty(key) : null; } catch (e) { return null; }
-}
-function commentHistoryReadJsonPropGs_(key) {
-  const raw = commentHistoryGetPropGs_(key);
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch (e) { return null; }
 }
 function commentHistorySetPropGs_(key, value) {
   try {
@@ -210,7 +201,7 @@ function commentHistorySetPropGs_(key, value) {
  *
  * opts (optional): { deadlineMs, nowMs: () => ms, result: {} }. With deadlineMs the scan stops once the clock passes it (checked
  * every COMMENT_HISTORY_DEADLINE_CHECK_EVERY_ leads and between write chunks) and writes what it has; `result` is filled with
- * { complete, appended, skippedBusy }. complete === false means comments were left for a follow-up / the next run.
+ * { complete, appended, skippedBusy }. complete === false means comments were left for the catch-up run / the next run.
  */
 function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
   const o = opts || {};
@@ -262,7 +253,7 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
     for (let i = 0; i < dataRows.length; i++) {
       if (i > 0 && i % COMMENT_HISTORY_DEADLINE_CHECK_EVERY_ === 0 && pastDeadline()) {
         result.complete = false;
-        Logger.log('[timing] Comment_History: time limit reached after ' + i + ' of ' + dataRows.length + ' leads - writing what was found, the rest is left for a follow-up run.');
+        Logger.log('[timing] Comment_History: time limit reached after ' + i + ' of ' + dataRows.length + ' leads - writing what was found, the rest is left for the catch-up run.');
         break;
       }
       scanned = i + 1;
@@ -302,13 +293,13 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
     Logger.log('[timing] Comment_History: parsed ' + scanned + ' of ' + dataRows.length + ' leads (' + openWithComment + ' open with a comment, ' + newRows.length + ' new) in ' + secs(tLoop) + 's; slowest lead ' + (slowest.leadId || '-') + ' took ' + slowest.ms + 'ms');
 
     // Appended in chunks so the clock can be checked between them. Rows not written here are not in the tab, so the next scan
-    // (follow-up or snapshot) finds them again.
+    // (catch-up or snapshot) finds them again.
     let written = 0;
     let fmtSecs = 0, writeSecs = 0;
     while (written < newRows.length) {
       if (written > 0 && pastDeadline()) {
         result.complete = false;
-        Logger.log('[timing] Comment_History: time limit reached after writing ' + written + ' of ' + newRows.length + ' new rows - the rest is left for a follow-up run.');
+        Logger.log('[timing] Comment_History: time limit reached after writing ' + written + ' of ' + newRows.length + ' new rows - the rest is left for the catch-up run.');
         break;
       }
       const chunk = newRows.slice(written, written + COMMENT_HISTORY_WRITE_CHUNK_);
@@ -330,67 +321,6 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
     return written;
   } finally {
     commentHistorySetPropGs_(COMMENT_HISTORY_LOG_RUNNING_PROP_, null);
-  }
-}
-
-// Schedules the one-time follow-up run (see the header above). attemptNo: 1 for the first follow-up after a snapshot, +1 for each
-// follow-up that itself ran out of time. Returns true when a follow-up is (or already was) scheduled. Never throws: with no free
-// trigger slot (Google allows 20 per user per script, 19 are in use) it logs and leaves the rest for the next scheduled snapshot.
-function scheduleCommentHistoryFollowupGs_(attemptNo) {
-  if (attemptNo > COMMENT_HISTORY_FOLLOWUP_MAX_) {
-    Logger.log('[timing] Comment_History: ' + COMMENT_HISTORY_FOLLOWUP_MAX_ + ' follow-up runs already ran out of time - no more; the next scheduled snapshot logs the rest.');
-    commentHistorySetPropGs_(COMMENT_HISTORY_FOLLOWUP_PROP_, null);
-    return false;
-  }
-  try {
-    const pending = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === COMMENT_HISTORY_FOLLOWUP_FN_; });
-    if (!pending) ScriptApp.newTrigger(COMMENT_HISTORY_FOLLOWUP_FN_).timeBased().after(COMMENT_HISTORY_FOLLOWUP_DELAY_MS_).create();
-    const prev = commentHistoryReadJsonPropGs_(COMMENT_HISTORY_FOLLOWUP_PROP_);
-    commentHistorySetPropGs_(COMMENT_HISTORY_FOLLOWUP_PROP_, { since: (prev && prev.since) || new Date().toISOString(), attempts: attemptNo });
-    Logger.log('[timing] Comment_History: follow-up run ' + attemptNo + ' of ' + COMMENT_HISTORY_FOLLOWUP_MAX_ + (pending ? ' was already scheduled.' : ' scheduled in ' + (COMMENT_HISTORY_FOLLOWUP_DELAY_MS_ / 60000) + ' min.'));
-    return true;
-  } catch (e) {
-    Logger.log('[timing] Comment_History: could not schedule a follow-up run (' + String((e && e.message) || e).slice(0, 200) + ') - the next scheduled snapshot logs the rest.');
-    return false;
-  }
-}
-
-// Trigger handler for the one-time follow-up (never put on a schedule by hand). Deletes its own trigger first so no slot is held,
-// stands down while a snapshot is running (that run logs comments itself), then logs the rest with its own time limit and, if it
-// runs out of time again, schedules the next follow-up (at most COMMENT_HISTORY_FOLLOWUP_MAX_ in a chain).
-function continueCommentHistoryLog() {
-  try {
-    ScriptApp.getProjectTriggers().forEach(function (t) {
-      if (t.getHandlerFunction() === COMMENT_HISTORY_FOLLOWUP_FN_) ScriptApp.deleteTrigger(t);
-    });
-  } catch (e) { Logger.log('continueCommentHistoryLog: could not remove its own trigger (' + e + ').'); }
-
-  const state = commentHistoryReadJsonPropGs_(COMMENT_HISTORY_FOLLOWUP_PROP_) || { attempts: 1 };
-  const snap = typeof readEmailJobRunGs_ === 'function' ? readEmailJobRunGs_('snapshotPeriodic') : null;
-  if (snap && snap.status === 'running') {
-    const ageMin = (Date.now() - new Date(snap.startedAt).getTime()) / 60000;
-    if (!isNaN(ageMin) && ageMin < EMAIL_JOB_MAX_RUN_MINUTES_) {
-      Logger.log('continueCommentHistoryLog: a snapshotPeriodic run started ' + Math.round(ageMin) + ' min ago is still going - it logs the comments itself; standing down.');
-      commentHistorySetPropGs_(COMMENT_HISTORY_FOLLOWUP_PROP_, null);
-      return;
-    }
-  }
-
-  const startMs = Date.now();
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const { colIndex, dataRows } = readLeadsTab_(ss);
-  const res = {};
-  const count = logInteractionHistoryGs_(ss, dataRows, colIndex, new Date(), { deadlineMs: startMs + COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ * 1000, result: res });
-  if (res.skippedBusy) {
-    commentHistorySetPropGs_(COMMENT_HISTORY_FOLLOWUP_PROP_, null);
-    return;
-  }
-  if (res.complete) {
-    Logger.log('continueCommentHistoryLog: follow-up ' + state.attempts + ' logged ' + count + ' comment(s); Comment_History is up to date.');
-    commentHistorySetPropGs_(COMMENT_HISTORY_FOLLOWUP_PROP_, null);
-  } else {
-    Logger.log('continueCommentHistoryLog: follow-up ' + state.attempts + ' logged ' + count + ' comment(s) and ran out of time again.');
-    scheduleCommentHistoryFollowupGs_((Number(state.attempts) || 1) + 1);
   }
 }
 

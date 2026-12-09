@@ -393,41 +393,91 @@ function runInteractionHistoryLoggerTests_() {
     TestAssertEqual_(logInteractionHistoryGs_(busySs, busyRows, cIdx, now), 3, 'busy guard: a 40-minute-old mark (a killed run) is ignored');
     TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_LOG_RUNNING_PROP_), null, 'busy guard: the mark is cleared when the run ends');
 
-    // Scheduling the follow-up.
+    // ---- 2026-12-09: the snapshot catch-up run (MovementTracker.gs, "Catch-up run") ----
     const realScriptAppIh = ScriptApp;
+    const realCu = { mlp: pruneMovementLog_, chp: pruneCommentHistory_, ump: pruneUnmatchedCommentsLog_, coh: persistDailyCohortHistoryGs_, ums: scanUnmatchedCommentsGs_, chl: logInteractionHistoryGs_, rows: readSnapshotLeadRowsGs_, keys: _liveDedupKeysGs_ };
+    let cuOrder = [];
+    let cuClock = 0;
+    let cuAdvance = {};
+    let cuChComplete = true;
+    const cuStep = function (tag) { return function () { cuOrder.push(tag); cuClock += (cuAdvance[tag] || 1000); }; };
+    const setLeftovers = function (rec) { PropertiesService.getScriptProperties().setProperty(SNAPSHOT_CATCHUP_PROPERTY_, JSON.stringify(rec)); };
+    const snapRec = function (status, minsAgo) { writeEmailJobRunGs_('snapshotPeriodic', { day: istDayKeyGs_(new Date()), startedAt: new Date(Date.now() - minsAgo * 60000).toISOString(), status: status }); };
     try {
+      // Scheduling.
       ScriptApp = TestMockScriptApp_([]);
-      TestAssertEqual_(scheduleCommentHistoryFollowupGs_(1), true, 'follow-up: scheduled');
-      TestAssertEqual_(ScriptApp._state.created.length, 1, 'follow-up: one one-time trigger is created');
-      TestAssertEqual_(ScriptApp._state.created[0].fnName + '|' + ScriptApp._state.created[0].afterMs, COMMENT_HISTORY_FOLLOWUP_FN_ + '|300000', 'follow-up: it runs continueCommentHistoryLog 5 minutes later');
-      TestAssertEqual_(JSON.parse(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_FOLLOWUP_PROP_)).attempts, 1, 'follow-up: the chain state records attempt 1');
-
-      ScriptApp = TestMockScriptApp_([COMMENT_HISTORY_FOLLOWUP_FN_]);
-      TestAssertEqual_(scheduleCommentHistoryFollowupGs_(2), true, 'follow-up: an already pending follow-up counts as scheduled');
-      TestAssertEqual_(ScriptApp._state.created.length, 0, 'follow-up: no second trigger while one is pending (trigger slots are scarce)');
-
-      TestAssertEqual_(scheduleCommentHistoryFollowupGs_(COMMENT_HISTORY_FOLLOWUP_MAX_ + 1), false, 'follow-up: the chain stops after the maximum number of follow-ups');
-      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_FOLLOWUP_PROP_), null, 'follow-up: the chain state is cleared when it stops');
-
+      TestAssertEqual_(scheduleSnapshotLeftoversGs_(['Comment_History log'], 1), true, 'catch-up: scheduled');
+      TestAssertEqual_(ScriptApp._state.created.length, 1, 'catch-up: one one-time trigger is created');
+      TestAssertEqual_(ScriptApp._state.created[0].fnName + '|' + ScriptApp._state.created[0].afterMs, SNAPSHOT_CATCHUP_FN_ + '|300000', 'catch-up: it runs continueSnapshotLeftovers 5 minutes later');
+      TestAssertEqual_(readSnapshotLeftoversGs_().phases.join(','), 'Comment_History log', 'catch-up: the record says what is waiting');
+      ScriptApp = TestMockScriptApp_([SNAPSHOT_CATCHUP_FN_]);
+      TestAssertEqual_(scheduleSnapshotLeftoversGs_(['Movement_Log prune', 'SLA_History write'], 1), true, 'catch-up: adding to a pending catch-up counts as scheduled');
+      TestAssertEqual_(ScriptApp._state.created.length, 0, 'catch-up: no second trigger while one is pending (trigger slots are scarce)');
+      TestAssertEqual_(readSnapshotLeftoversGs_().phases.join(','), 'Movement_Log prune,Comment_History log', 'catch-up: the steps are merged, in catch-up order (maintenance first), and the SLA_History write is never caught up');
+      TestAssertEqual_(scheduleSnapshotLeftoversGs_(['Comment_History log'], SNAPSHOT_CATCHUP_MAX_ + 1), false, 'catch-up: the chain stops after the maximum number of catch-up runs');
+      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(SNAPSHOT_CATCHUP_PROPERTY_), null, 'catch-up: …and its record is cleared');
+      TestAssertEqual_(scheduleSnapshotLeftoversGs_(['SLA_History write'], 1), false, 'catch-up: nothing catch-up-able - nothing scheduled');
       ScriptApp = { getProjectTriggers: function () { throw new Error('simulated: too many triggers'); } };
-      TestAssertEqual_(scheduleCommentHistoryFollowupGs_(1), false, 'follow-up: no free trigger slot - returns false and does not throw');
+      TestAssertEqual_(scheduleSnapshotLeftoversGs_(['Comment_History log'], 1), false, 'catch-up: no free trigger slot - returns false and does not throw');
 
-      // The follow-up handler: removes its own trigger, stands down while a snapshot is running, otherwise logs and closes the chain.
-      ScriptApp = TestMockScriptApp_([COMMENT_HISTORY_FOLLOWUP_FN_, 'snapshotPeriodic']);
-      PropertiesService.getScriptProperties().setProperty(COMMENT_HISTORY_FOLLOWUP_PROP_, JSON.stringify({ since: new Date().toISOString(), attempts: 1 }));
-      writeEmailJobRunGs_('snapshotPeriodic', { day: istDayKeyGs_(new Date()), startedAt: new Date(Date.now() - 5 * 60000).toISOString(), status: 'running' });
-      continueCommentHistoryLog();
-      TestAssertEqual_(ScriptApp._state.deleted.join(','), COMMENT_HISTORY_FOLLOWUP_FN_, 'follow-up handler: deletes only its own trigger');
-      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_FOLLOWUP_PROP_), null, 'follow-up handler: stands down while a snapshot runs and closes the chain');
+      // The handler, with every step stubbed.
+      pruneMovementLog_ = cuStep('MLp'); pruneCommentHistory_ = cuStep('CHp'); pruneUnmatchedCommentsLog_ = cuStep('UMp'); persistDailyCohortHistoryGs_ = cuStep('COH'); scanUnmatchedCommentsGs_ = cuStep('UMs');
+      logInteractionHistoryGs_ = function (a, b, c, d, o) { cuOrder.push('CHl'); cuClock += (cuAdvance.CHl || 1000); if (o && o.result) { o.result.complete = cuChComplete; o.result.skippedBusy = false; } return 0; };
+      readSnapshotLeadRowsGs_ = function () { return { colIndex: {}, dataRows: [] }; };
+      _liveDedupKeysGs_ = function () { return {}; };
+      const runCu = function (advance) { cuOrder = []; cuClock = 0; cuAdvance = advance || {}; return continueSnapshotLeftovers({ nowMs: function () { return cuClock; } }); };
 
-      PropertiesService.getScriptProperties().setProperty(COMMENT_HISTORY_FOLLOWUP_PROP_, JSON.stringify({ since: new Date().toISOString(), attempts: 2 }));
-      writeEmailJobRunGs_('snapshotPeriodic', { day: istDayKeyGs_(new Date()), startedAt: new Date(Date.now() - 60 * 60000).toISOString(), status: 'completed' });
-      ScriptApp = TestMockScriptApp_([COMMENT_HISTORY_FOLLOWUP_FN_]);
-      continueCommentHistoryLog();
-      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_FOLLOWUP_PROP_), null, 'follow-up handler: a run that finishes in time closes the chain');
-      TestAssertEqual_(ScriptApp._state.created.length, 0, 'follow-up handler: a run that finishes in time schedules nothing more');
+      ScriptApp = TestMockScriptApp_([SNAPSHOT_CATCHUP_FN_, 'continueCommentHistoryLog', 'snapshotPeriodic']);
+      PropertiesService.getScriptProperties().deleteProperty(SNAPSHOT_CATCHUP_PROPERTY_);
+      TestAssertEqual_(runCu(), null, 'catch-up handler: nothing waiting - does nothing');
+      TestAssertEqual_(ScriptApp._state.deleted.join(','), SNAPSHOT_CATCHUP_FN_ + ',continueCommentHistoryLog', 'catch-up handler: deletes its own trigger (and the first version name), never the snapshot trigger');
+
+      ScriptApp = TestMockScriptApp_([]);
+      setLeftovers({ since: new Date().toISOString(), attempts: 1, phases: SNAPSHOT_CATCHUP_PHASES_ });
+      snapRec('running', 5);
+      TestAssertEqual_(runCu(), null, 'catch-up handler: stands down while a snapshot is running');
+      TestAssertEqual_(cuOrder.length + '|' + PropertiesService.getScriptProperties().getProperty(SNAPSHOT_CATCHUP_PROPERTY_), '0|null', 'catch-up handler: …runs no step and closes the record (the snapshot does the work)');
+
+      snapRec('running', 80); // a killed run: its record stays "running" for ever
+      setLeftovers({ since: new Date().toISOString(), attempts: 1, phases: SNAPSHOT_CATCHUP_PHASES_ });
+      writeSnapshotMaintenanceOwedGs_({ 'Movement_Log prune': { since: new Date().toISOString(), runs: 1 }, 'Comment_History prune': { since: new Date().toISOString(), runs: 1 } });
+      const cuAll = runCu();
+      TestAssertEqual_(cuOrder.join(','), 'MLp,CHp,UMp,COH,UMs,CHl', 'catch-up handler: after a killed snapshot it does every catch-up step, maintenance first');
+      TestAssert_(cuAll && cuAll.left.length === 0 && cuAll.failed.length === 0, 'catch-up handler: …nothing left, nothing failed');
+      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(SNAPSHOT_CATCHUP_PROPERTY_), null, 'catch-up handler: …its record is closed');
+      TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(SNAPSHOT_MAINTENANCE_OWED_PROPERTY_), null, 'catch-up handler: …and the maintenance it did is no longer owed');
+      TestAssertEqual_(ScriptApp._state.created.length, 0, 'catch-up handler: …and nothing more is scheduled');
+
+      snapRec('completed', 60);
+      const sinceCu = '2026-12-09T07:14:00.000Z';
+      setLeftovers({ since: sinceCu, attempts: 1, phases: ['Comment_History log', 'Daily_Cohort_History persist'] });
+      cuChComplete = false;
+      const cuPart = runCu();
+      TestAssertEqual_(cuOrder.join(','), 'COH,CHl', 'catch-up handler: does only the steps that were left');
+      TestAssertEqual_(cuPart.left.join(','), 'Comment_History log', 'catch-up handler: a Comment_History log that stops at its limit is left again');
+      const cuNext = readSnapshotLeftoversGs_();
+      TestAssertEqual_(cuNext.phases.join(',') + '|' + cuNext.attempts + '|' + cuNext.since, 'Comment_History log|2|' + sinceCu, 'catch-up handler: …and handed to the next catch-up (attempt 2, same start time)');
+      TestAssertEqual_(ScriptApp._state.created.length, 1, 'catch-up handler: …which gets its own one-time trigger');
+      cuChComplete = true;
+
+      ScriptApp = TestMockScriptApp_([]);
+      setLeftovers({ since: sinceCu, attempts: 1, phases: SNAPSHOT_CATCHUP_PHASES_ });
+      const cuSlow = runCu({ MLp: 900000 });
+      TestAssertEqual_(cuOrder.join(','), 'MLp', 'catch-up handler: a 15-minute prune uses up its budget - no further step STARTS');
+      TestAssertEqual_(cuSlow.left.join(','), 'Comment_History prune,Unmatched_Comments_Log prune,Daily_Cohort_History persist,Unmatched_Comments_Log scan,Comment_History log', 'catch-up handler: …the rest is left for the next catch-up');
+
+      ScriptApp = TestMockScriptApp_([]);
+      pruneCommentHistory_ = function () { cuOrder.push('CHp'); throw new Error('prune broke (catch-up test)'); };
+      setLeftovers({ since: sinceCu, attempts: 1, phases: ['Comment_History prune', 'Comment_History log'] });
+      writeSnapshotMaintenanceOwedGs_({ 'Comment_History prune': { since: sinceCu, runs: 1 } });
+      const cuFail = runCu();
+      TestAssertEqual_(cuFail.failed.join(',') + '|' + cuFail.left.length, 'Comment_History prune|0', 'catch-up handler: a step that throws is reported as failed, not retried, and the run carries on');
+      TestAssertEqual_(cuOrder.join(','), 'CHp,CHl', 'catch-up handler: …the next step still ran');
+      TestAssert_(readSnapshotMaintenanceOwedGs_()['Comment_History prune'], 'catch-up handler: …and a failed maintenance step stays owed for the next snapshot');
     } finally {
       ScriptApp = realScriptAppIh;
+      pruneMovementLog_ = realCu.mlp; pruneCommentHistory_ = realCu.chp; pruneUnmatchedCommentsLog_ = realCu.ump; persistDailyCohortHistoryGs_ = realCu.coh;
+      scanUnmatchedCommentsGs_ = realCu.ums; logInteractionHistoryGs_ = realCu.chl; readSnapshotLeadRowsGs_ = realCu.rows; _liveDedupKeysGs_ = realCu.keys;
     }
   } finally {
     TestEnv_tearDown_();
