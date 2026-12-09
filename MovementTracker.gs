@@ -2016,6 +2016,14 @@ function continueSnapshotLeftovers(opts) {
   return { ran: ctx.timings.slice(), failed: failedNames, left: ordered };
 }
 
+// Manual run (function dropdown -> runSnapshotCatchupNow -> Run): queues EVERY catch-up step and runs the catch-up straight away -
+// the one-click version of running the prunes, the cohort history and the comment logs one by one after a killed or skipped
+// snapshot. Safe at any time: every step is idempotent, and it stands down while a snapshot is running. Read its Executions log.
+function runSnapshotCatchupNow() {
+  writeSnapshotLeftoversGs_({ since: new Date().toISOString(), attempts: 1, phases: SNAPSHOT_CATCHUP_PHASES_.slice() });
+  return continueSnapshotLeftovers();
+}
+
 // What is wrong with the latest snapshotPeriodic run as of `now`? Returns at most ONE problem (the watchdog de-duplicates its
 // alerts per job, so two different problems for one job would re-alert each other every hour): 'stuck' (still `running` more
 // than EMAIL_JOB_MAX_RUN_MINUTES_ after it started - the platform killed it), 'failed', 'overdue' (the newest run started more

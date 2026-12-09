@@ -447,6 +447,10 @@ function runInteractionHistoryLoggerTests_() {
       TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(SNAPSHOT_CATCHUP_PROPERTY_), null, 'catch-up handler: …its record is closed');
       TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(SNAPSHOT_MAINTENANCE_OWED_PROPERTY_), null, 'catch-up handler: …and the maintenance it did is no longer owed');
       TestAssertEqual_(ScriptApp._state.created.length, 0, 'catch-up handler: …and nothing more is scheduled');
+      cuOrder = []; cuClock = 0; cuAdvance = {};
+      const cuNow = runSnapshotCatchupNow();
+      TestAssertEqual_(cuOrder.join(','), 'MLp,CHp,UMp,COH,UMs,CHl', 'runSnapshotCatchupNow: queues every catch-up step and runs them at once');
+      TestAssert_(cuNow && cuNow.left.length === 0 && PropertiesService.getScriptProperties().getProperty(SNAPSHOT_CATCHUP_PROPERTY_) === null, 'runSnapshotCatchupNow: …and leaves nothing waiting');
 
       snapRec('completed', 60);
       const sinceCu = '2026-12-09T07:14:00.000Z';
