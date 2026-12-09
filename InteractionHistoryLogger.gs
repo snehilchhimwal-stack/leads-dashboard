@@ -172,6 +172,10 @@ function commentBeyondRetentionGs_(ts, now, retentionDays) {
  * actually appended (0 if nothing new).
  */
 function logInteractionHistoryGs_(ss, dataRows, colIndex, now) {
+  // 2026-12-09: sub-step timings. The 9 Dec 00:18 run spent 1,253 s in this step and the 12:44 run was killed inside it at the
+  // 30-minute limit (68 changed leads took 24 s at 06:08), with nothing logged in between - these lines show which part is slow.
+  const t0 = Date.now();
+  const secs = function (from) { return Math.round((Date.now() - from) / 100) / 10; };
   const sheet = ensureCommentHistorySheet_(ss);
   const lastRow = sheet.getLastRow();
   const alreadyLogged = {};
@@ -186,7 +190,11 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now) {
         if (leadId) alreadyLogged[commentHistoryReadBackKeyGs_(leadId, r[7], r[6], tz)] = true;
       });
   }
+  Logger.log('[timing] Comment_History: read ' + Math.max(lastRow - 1, 0) + ' logged rows for de-dup in ' + secs(t0) + 's');
 
+  const tLoop = Date.now();
+  let openWithComment = 0;
+  const slowest = { ms: 0, leadId: '' };
   const todayKey = istDayKeyGs_(now);
   const loggedAtValue = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss');
   const newRows = [];
@@ -200,8 +208,12 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now) {
     const leadClosingReason = getVal_(row, colIndex, 'lead_closing_reason');
     if (!isOpenLead_(stage, closingReason, leadClosingReason)) return; // closed leads add no more real interaction history
 
+    const tLead = Date.now();
     const latest = latestOutcomeGs_(row, colIndex);
+    const leadMs = Date.now() - tLead;
+    if (leadMs > slowest.ms) { slowest.ms = leadMs; slowest.leadId = leadId; } // one pathological comment blob would show here
     if (!latest || !latest.comment) return; // no owner-logged comment at all — nothing to record
+    openWithComment++;
 
     // Older than the retention window: its row has been (or is about to be) pruned, so it is not new (IH-01).
     if (commentBeyondRetentionGs_(latest.ts, now, COMMENT_HISTORY_RETENTION_DAYS_)) return;
@@ -220,12 +232,18 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now) {
     ]);
   });
 
+  Logger.log('[timing] Comment_History: parsed ' + dataRows.length + ' leads (' + openWithComment + ' open with a comment, ' + newRows.length + ' new) in ' + secs(tLoop) + 's; slowest lead ' + (slowest.leadId || '-') + ' took ' + slowest.ms + 'ms');
+
   if (newRows.length) {
+    const tFmt = Date.now();
     const startRow = sheet.getLastRow() + 1;
     commentAtTextFormatGs_(sheet, startRow, COMMENT_HISTORY_COLUMNS_.indexOf('comment_at') + 1, newRows.length); // IH-02
+    Logger.log('[timing] Comment_History: formatted comment_at for ' + newRows.length + ' rows from row ' + startRow + ' in ' + secs(tFmt) + 's');
+    const tWrite = Date.now();
     withRetry_(function () {
       sheet.getRange(startRow, 1, newRows.length, COMMENT_HISTORY_COLUMNS_.length).setValues(newRows);
     }, 'append Comment_History rows');
+    Logger.log('[timing] Comment_History: appended ' + newRows.length + ' rows in ' + secs(tWrite) + 's');
   }
 
   return newRows.length;
