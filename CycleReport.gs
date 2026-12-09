@@ -76,7 +76,7 @@ function cycleReportDataGs_(input) {
   const rerouteRows = input.reroutes || [];
   const rrById = {}, ccOnlyById = {};
   ledger.forEach(function (r) { if (r.job === 'reroute') rrById[r.email_id] = r; });
-  rerouteRows.forEach(function (e) { if (String(e.note || '') === 'cc only' && e.source_email_id) ccOnlyById[e.source_email_id] = e; });
+  rerouteRows.forEach(function (e) { if (/^cc only( \||$)/.test(String(e.note || '')) && e.source_email_id) ccOnlyById[e.source_email_id] = e; });
   ledger.forEach(function (r) {
     const job = String(r.job || '');
     const c = byJob[job] = byJob[job] || newCounts();
@@ -197,7 +197,20 @@ function cycleReportRenderGs_(data, now) {
         subheading: 'Every email to the address on the left goes to the person on the right until the date shown (then the address is tried again). Fix the address in Manager_Directory to end it sooner.',
         columns: ['Bounced address', 'Now goes to', 'Since (IST)', 'Until', 'Why'],
         rows: data.reroutes.slice(0, CYCLE_REPORT_MAX_ROWS_).map(function (e) {
-          return [(e.dead_name ? e.dead_name + ' ' : '') + e.dead_email, (e.new_name ? e.new_name + ' ' : '') + e.new_email + (e.via === 'ops fallback' ? ' (nobody above on record)' : ''), fmt(e.created_at), Utilities.formatDate(e.expires_at, 'Asia/Kolkata', 'd MMM'), e.note || e.source_job || ''];
+          const reviewed = (data.rerouteReview || []).filter(function (p) { return p.action !== 'end' && emailRerouteLowerGs_(p.entry.dead_email) === emailRerouteLowerGs_(e.dead_email); })[0];
+          return [(e.dead_name ? e.dead_name + ' ' : '') + e.dead_email, (e.new_name ? e.new_name + ' ' : '') + e.new_email + (e.via === 'ops fallback' ? ' (nobody above on record)' : ''), fmt(e.created_at), Utilities.formatDate(reviewed && reviewed.newExpires ? reviewed.newExpires : e.expires_at, 'Asia/Kolkata', 'd MMM'), reviewed ? reviewed.reason : (e.note || e.source_job || '')];
+        }),
+      });
+    }
+    const endedToday = (data.rerouteReview || []).filter(function (p) { return p.action === 'end'; });
+    if (endedToday.length) {
+      sections.push({
+        heading: 'Re-routes ended today (' + endedToday.length + ')',
+        subheading: 'Checked at this report: no open lead is left under the person\u2019s name and nobody reports to them, so nothing is addressed to them any more.',
+        columns: ['Bounced address', 'Went to', 'Since (IST)', 'Why ended'],
+        rows: endedToday.slice(0, CYCLE_REPORT_MAX_ROWS_).map(function (p) {
+          const e = p.entry;
+          return [(e.dead_name ? e.dead_name + ' ' : '') + e.dead_email, (e.new_name ? e.new_name + ' ' : '') + e.new_email, fmt(e.created_at), p.reason];
         }),
       });
     }
@@ -330,6 +343,7 @@ function buildEmailCycleReportGs_(ss, now, opts) {
     followupLog: typeof followupTrackerReadLogGs_ === 'function' ? followupTrackerReadLogGs_(ss, startKey) : undefined,
     reroutes: cycleReportRerouteRowsGs_(ss),
   });
+  data.rerouteReview = (opts && opts.rerouteReview) || []; // the daily re-route review that ran just before (EmailReroute.gs) - renewed / kept / ended
   const rendered = cycleReportRenderGs_(data, now);
   rendered.data = data;
   return rendered;
@@ -346,7 +360,10 @@ function sendEmailCycleReport_(opts) {
     try { sentDay = PropertiesService.getScriptProperties().getProperty(CYCLE_REPORT_SENT_PROPERTY_) || ''; } catch (e) { sentDay = ''; }
     if (sentDay === day) { Logger.log('Cycle report for ' + day + ' was already sent today - not sending again (use sendEmailCycleReportNow to send it on purpose).'); return null; }
   }
-  const built = buildEmailCycleReportGs_(ss, now, { scheduled: !!o.scheduled });
+  // 2026-12-09: the daily re-route review (EmailReroute.gs) - renews the re-routes of people who still have leads, ends the rest - BEFORE the report is built, so it shows
+  // the result. Never throws; in TEST MODE it only reports what it would do.
+  const rerouteReview = typeof emailRerouteDailyReviewGs_ === 'function' ? emailRerouteDailyReviewGs_(ss, now) : [];
+  const built = buildEmailCycleReportGs_(ss, now, { scheduled: !!o.scheduled, rerouteReview: rerouteReview });
   const to = TEST_MODE_OVERRIDE_EMAIL_ || opsAlertEmailGs_();
   sendGuardedEmailGs_({ to: to, subject: (TEST_MODE_OVERRIDE_EMAIL_ ? '[TEST MODE] ' : '') + built.subject, plainBody: built.plainBody, htmlBody: built.html }, 'send the 16:30 cycle report');
   if (!TEST_MODE_OVERRIDE_EMAIL_) {

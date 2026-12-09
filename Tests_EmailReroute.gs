@@ -848,6 +848,77 @@ function runEmailRerouteTests_() {
       TestAssertEqual_(followupTrackerSectionsGs_(rerouted)[0].subheading.indexOf('REROUTED') !== -1, true, 'tracker: the section explains REROUTED');
     }
 
+    // ================= 2026-12-09: the daily review - a re-route lasts while the person still has leads =================
+    {
+      const now = new Date('2026-10-14T16:30:00+05:30');
+      const hier = TestRR_hierarchy_(); // Boss Bea is above Dead Dan; nobody reports to Dead Dan
+      const soon = TestRR_entry_(); // ends 15 Oct 10:00 - inside the 2-day renewal window
+      const later = TestRR_entry_({ dead_email: 'later@x.test', expires_at: new Date('2026-10-25T10:00:00+05:30') });
+      const plan1 = emailRerouteReviewPlanGs_([soon], { 'dead dan': 3 }, hier, now);
+      TestAssertEqual_(plan1.length + '|' + plan1[0].action + '|' + plan1[0].openLeads, '1|renew|3', 'review: a person who still has open leads keeps the re-route, renewed when it is about to end');
+      TestAssertEqual_(plan1[0].newExpires.getTime(), now.getTime() + EMAIL_REROUTE_DAYS_ * 86400000, 'review: …by another 14 days from today');
+      TestAssertContains_(plan1[0].reason, '3 open lead(s) under this name', 'review: …and says why');
+      TestAssertEqual_(emailRerouteReviewPlanGs_([later], { 'dead dan': 1 }, hier, now)[0].action, 'keep', 'review: one that is not about to end is just kept');
+      const ended = emailRerouteReviewPlanGs_([soon], { 'someone else': 4 }, hier, now)[0];
+      TestAssertEqual_(ended.action, 'end', 'review: no open lead left under the name and nobody reporting to them - the re-route ends (the Pritesh case)');
+      TestAssertContains_(ended.reason, 'ended automatically', 'review: …and says so');
+      const boss = emailRerouteReviewPlanGs_([TestRR_entry_({ dead_email: 'boss@x.test', dead_name: 'Boss Bea' })], {}, hier, now)[0];
+      TestAssertEqual_(boss.action + '|' + boss.managerOf, 'renew|1', 'review: a manager with no leads of their own but someone below them keeps it (their team\'s emails are copied to them)');
+      TestAssertEqual_(emailRerouteReviewPlanGs_([soon], null, hier, now)[0].action, 'unknown', 'review: leads tab not readable - the row is left alone');
+      TestAssertEqual_(emailRerouteReviewPlanGs_([TestRR_entry_({ dead_name: '', dead_email: 'nobody@x.test' })], { 'dead dan': 1 }, hier, now)[0].action, 'unknown', 'review: no name to look up - left alone');
+      const byDir = emailRerouteReviewPlanGs_([TestRR_entry_({ dead_name: '', dead_email: TEST_EMAIL_CH_ })], { 'dead dan': 2 }, hier, now)[0];
+      TestAssertEqual_(byDir.name + '|' + byDir.action, 'Dead Dan|renew', 'review: no name on the row - found from Manager_Directory by the address');
+      TestAssertEqual_(emailRerouteReviewPlanGs_([TestRR_entry_({ status: 'ENDED' }), TestRR_entry_({ expires_at: new Date('2026-10-13T10:00:00+05:30') })], {}, hier, now).length, 0, 'review: ended or expired rows are not reviewed');
+
+      // On a sheet: the renewal and the ending are written; TEST MODE writes nothing.
+      const realOpen = emailRerouteOpenLeadsByNameGs_;
+      try {
+        const mkSs = function () {
+          const rrSs = TestMockSpreadsheet_({});
+          const row = function (e) { return EMAIL_REROUTE_HEADERS_.map(function (h) { return e[h]; }); };
+          rrSs._sheets[EMAIL_REROUTE_SHEET_] = TestMockSheet_(EMAIL_REROUTE_SHEET_, [EMAIL_REROUTE_HEADERS_, row(soon), row(TestRR_entry_({ dead_email: 'gone@x.test', dead_name: 'Gone Gus', note: 'cc only' }))]);
+          return rrSs;
+        };
+        emailRerouteHierarchyGs_ = function () { return hier; };
+        emailRerouteOpenLeadsByNameGs_ = function () { return { 'dead dan': 2 }; };
+        const rrSs = mkSs();
+        const done = emailRerouteDailyReviewGs_(rrSs, now);
+        TestAssertEqual_(done.map(function (p) { return p.action; }).join(','), 'renew,end', 'review on a sheet: Dead Dan (2 leads) renewed, Gone Gus (none) ended');
+        const after = emailRerouteReadEntriesGs_(rrSs);
+        TestAssertEqual_(after[0].status + '|' + after[0].expires_at.getTime(), 'ACTIVE|' + (now.getTime() + EMAIL_REROUTE_DAYS_ * 86400000), 'review on a sheet: the renewed row has its new end date');
+        TestAssertEqual_(after[1].status + '|' + after[1].expires_at.getTime(), 'ENDED|' + now.getTime(), 'review on a sheet: the ended row is ENDED, ending now (so the history view knows when it stopped)');
+        TestAssert_(/^cc only \| 14 Oct: no open lead/.test(after[1].note), 'review on a sheet: the reason is added to the note, after what was there');
+        const ccRow = cycleReportDataGs_({ window: { start: new Date('2026-10-13T11:00:00.000Z'), end: new Date('2026-10-14T11:00:00.000Z') }, ledgerRows: [], reroutes: [TestRR_entry_({ note: 'cc only | 14 Oct: renewed', created_at: new Date('2026-10-13T12:00:00.000Z'), expires_at: new Date('2026-10-20T12:00:00.000Z') })] });
+        TestAssertEqual_(ccRow.reroutes.length, 1, 'review: a "cc only" row with a review note is still read by the report');
+        TestAssertEqual_(emailRerouteDailyReviewGs_(rrSs, now).map(function (p) { return p.action; }).join(','), 'keep', 'review on a sheet: the next day the renewed row is simply kept and the ended one is gone');
+
+        TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
+        const tmSs = mkSs();
+        const tm = emailRerouteDailyReviewGs_(tmSs, now);
+        TestAssertEqual_(tm.length + '|' + emailRerouteReadEntriesGs_(tmSs).map(function (e) { return e.status; }).join(','), '2|ACTIVE,ACTIVE', 'review: TEST MODE says what it would do and writes nothing');
+        TEST_MODE_OVERRIDE_EMAIL_ = '';
+
+        emailRerouteOpenLeadsByNameGs_ = function () { throw new Error('leads tab gone'); };
+        const brokenSs = mkSs();
+        TestAssertEqual_(emailRerouteDailyReviewGs_(brokenSs, now).map(function (p) { return p.action; }).join(','), 'unknown,unknown', 'review: leads tab unreadable - nothing is renewed or ended');
+        TestAssertEqual_(emailRerouteReadEntriesGs_(brokenSs).map(function (e) { return e.status; }).join(','), 'ACTIVE,ACTIVE', 'review: …the rows are untouched');
+      } finally {
+        emailRerouteOpenLeadsByNameGs_ = realOpen;
+        emailRerouteHierarchyGs_ = realHierarchy;
+        TEST_MODE_OVERRIDE_EMAIL_ = '';
+      }
+
+      // The report: an ended row gets its own section; a kept one shows the lead count as its reason.
+      const win = { start: new Date('2026-10-13T11:00:00.000Z'), end: new Date('2026-10-14T11:00:00.000Z') };
+      const inForce = TestRR_entry_({ created_at: new Date('2026-10-13T12:00:00.000Z'), expires_at: new Date('2026-10-25T12:00:00.000Z') });
+      const rep = cycleReportDataGs_({ window: win, ledgerRows: [{ job: 'allIssues17', status: 'ACCEPTED', planned_at: new Date('2026-10-13T12:00:00.000Z'), region: 'Pune', bucket_label: 'x', leads_sent: 1, email_id: 'E9' }], reroutes: [inForce] });
+      rep.rerouteReview = [{ entry: inForce, action: 'keep', reason: '2 open lead(s) under this name' }, { entry: TestRR_entry_({ dead_name: 'Gone Gus', dead_email: 'gone@x.test' }), action: 'end', reason: 'no open lead under this name and nobody reports to them - ended automatically' }];
+      const body = cycleReportRenderGs_(rep, win.end).plainBody;
+      TestAssertContains_(body, '2 open lead(s) under this name', 'report: an in-force re-route says how many leads keep it going');
+      TestAssertContains_(body, 'Re-routes ended today (1)', 'report: ended re-routes are listed in their own section');
+      TestAssertContains_(body, 'Gone Gus gone@x.test', 'report: …naming the person');
+    }
+
     TestAssertOnlyTestEmails_();
   } finally {
     emailRerouteHierarchyGs_ = realHierarchy;

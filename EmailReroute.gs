@@ -295,6 +295,112 @@ function endAllEmailReroutesNow() {
   return ended;
 }
 
+// ---- Daily review: a re-route lasts as long as the person still has leads (2026-12-09) ----
+// Real case: Pritesh Shankhat's address bounced on 1 Dec (he had left). His emails went to his Cluster Head until 5 Dec, when his leads were moved to others - and from then
+// on nothing was addressed to him, yet the row stayed "in force" in the 16:30 report until its fixed 14-day end (15 Dec). Snehil's rule: while the person still has leads under
+// their name, keep the re-route (and so keep sending their emails to the person above) - renewed every day, never left to lapse into a fresh bounce; once no lead is left under
+// their name, end it automatically. The 16:30 cycle report runs this once a day BEFORE it builds the report, so the report shows the result.
+//   KEEP / RENEW: the person still has OPEN leads in the leads tab (not closed and no closing reason - an opportunity counts), or is still a TL/TM/RH/CH of anyone in
+//                 RM_Hierarchy (their team's emails are copied to them). A row that would end within EMAIL_REROUTE_RENEW_WITHIN_DAYS_ is extended by EMAIL_REROUTE_DAYS_.
+//   END:          neither - status ENDED, expires_at = now (what endAllEmailReroutesNow does), and a note saying why.
+//   LEAVE ALONE:  the row has no name, or the leads tab / hierarchy cannot be read - it keeps its fixed 14-day end, exactly as before.
+// Trade-off, accepted: a person whose mailbox bounced only for a while (a full mailbox) but who still has leads now stays re-routed until someone ends the row (status cell
+// or endAllEmailReroutesNow) - the report lists it every day, with the lead count, so it cannot go unnoticed.
+const EMAIL_REROUTE_RENEW_WITHIN_DAYS_ = 2;
+
+// Pure. entries: Email_Reroutes rows; openLeadsByName: { rmNameLowerCase: open lead count }; hierarchy: loadRmHierarchyAndEmails_'s shape. Returns one item per row in force:
+// { entry, name, openLeads, managerOf, action: 'renew' | 'keep' | 'end' | 'unknown', newExpires (renew only), reason }.
+function emailRerouteReviewPlanGs_(entries, openLeadsByName, hierarchy, now) {
+  const nowMs = now.getTime();
+  const dayMs = 24 * 3600 * 1000;
+  const byRm = (hierarchy && hierarchy.byRmNameLower) || {};
+  const dir = (hierarchy && hierarchy.emailByManagerNameLower) || {};
+  return (entries || []).filter(function (e) { return emailRerouteIsActiveGs_(e, nowMs); }).map(function (e) {
+    let name = String(e.dead_name || '').trim();
+    if (!name) {
+      const viaDir = Object.keys(dir).filter(function (k) { return emailRerouteLowerGs_(dir[k]) === emailRerouteLowerGs_(e.dead_email); })[0];
+      name = viaDir ? emailRerouteTitleGs_(viaDir) : '';
+    }
+    const item = { entry: e, name: name, openLeads: 0, managerOf: 0, action: 'unknown', reason: '' };
+    if (!name || !openLeadsByName) { item.reason = 'not checked (' + (!name ? 'no name on the row' : 'leads tab not readable') + ') - ends on its date'; return item; }
+    const lower = name.toLowerCase();
+    item.openLeads = openLeadsByName[lower] || 0;
+    item.managerOf = Object.keys(byRm).filter(function (k) {
+      const r = byRm[k];
+      return k !== lower && !r.excluded && [r.tl, r.tm, r.rh, r.ch].some(function (m) { return String(m || '').trim().toLowerCase() === lower; });
+    }).length;
+    const why = [];
+    if (item.openLeads) why.push(item.openLeads + ' open lead(s) under this name');
+    if (item.managerOf) why.push('still above ' + item.managerOf + ' person(s) in RM_Hierarchy');
+    if (!why.length) { item.action = 'end'; item.reason = 'no open lead under this name and nobody reports to them - ended automatically'; return item; }
+    const expires = emailRerouteDateGs_(e.expires_at);
+    if (expires && expires.getTime() - nowMs <= EMAIL_REROUTE_RENEW_WITHIN_DAYS_ * dayMs) {
+      item.action = 'renew';
+      item.newExpires = new Date(nowMs + EMAIL_REROUTE_DAYS_ * dayMs);
+      item.reason = why.join('; ') + ' - renewed';
+    } else {
+      item.action = 'keep';
+      item.reason = why.join('; ');
+    }
+    return item;
+  });
+}
+
+// { rmNameLowerCase: count of OPEN leads } from the leads tab as the emails read it (readLeadsTab_: an inactive RM's copy of a transferred lead is left out). Throws when the
+// tab cannot be read (the caller then leaves every row alone).
+function emailRerouteOpenLeadsByNameGs_(ss) {
+  const tab = readLeadsTab_(ss);
+  const out = {};
+  tab.dataRows.forEach(function (row) {
+    const rm = String(getVal_(row, tab.colIndex, 'RM') || '').trim().toLowerCase();
+    if (!rm) return;
+    const closingReason = getVal_(row, tab.colIndex, 'closing_reason'), leadClosingReason = getVal_(row, tab.colIndex, 'lead_closing_reason');
+    const closed = isClosedStage_(getVal_(row, tab.colIndex, 'current_stage')) || !!String(closingReason || '').trim() || !!String(leadClosingReason || '').trim();
+    if (!closed) out[rm] = (out[rm] || 0) + 1;
+  });
+  return out;
+}
+
+// The daily review (see the header above). Writes the renewals / endings (not in TEST MODE) and returns the plan for the report. Never throws.
+function emailRerouteDailyReviewGs_(ss, now) {
+  try {
+    const entries = emailRerouteReadEntriesGs_(ss);
+    if (!entries.some(function (e) { return emailRerouteIsActiveGs_(e, now.getTime()); })) return [];
+    let openLeads = null, hierarchy = null;
+    try { openLeads = emailRerouteOpenLeadsByNameGs_(ss); } catch (e1) { Logger.log('Re-route review: leads tab not readable - every row keeps its date: ' + e1); }
+    try { hierarchy = emailRerouteHierarchyGs_(ss); } catch (e2) { Logger.log('Re-route review: RM_Hierarchy not readable - every row keeps its date: ' + e2); openLeads = null; }
+    const plan = emailRerouteReviewPlanGs_(entries, openLeads, hierarchy, now);
+    const sheet = ss.getSheetByName(EMAIL_REROUTE_SHEET_);
+    const col = function (h) { return EMAIL_REROUTE_HEADERS_.indexOf(h) + 1; };
+    const stamp = Utilities.formatDate(now, 'Asia/Kolkata', 'd MMM');
+    plan.forEach(function (p) {
+      Logger.log('Re-route review: ' + p.entry.dead_email + ' (' + (p.name || 'no name') + '): ' + p.action + ' - ' + p.reason);
+      if (p.action !== 'renew' && p.action !== 'end') return;
+      const note = String(p.entry.note || '');
+      const newNote = (note ? note + ' | ' : '') + stamp + ': ' + p.reason;
+      writeUnlessTestModeGs_(function () {
+        if (p.action === 'end') {
+          sheet.getRange(p.entry.rowNo, col('status'), 1, 1).setValue('ENDED');
+          sheet.getRange(p.entry.rowNo, col('expires_at'), 1, 1).setValue(new Date(now.getTime()));
+        } else {
+          sheet.getRange(p.entry.rowNo, col('expires_at'), 1, 1).setValue(p.newExpires);
+        }
+        sheet.getRange(p.entry.rowNo, col('note'), 1, 1).setValue(newNote.slice(-300));
+      }, 'Email_Reroutes daily review: ' + p.action + ' ' + p.entry.dead_email);
+    });
+    emailRerouteResetCacheGs_();
+    return plan;
+  } catch (e) {
+    Logger.log('Re-route review failed - every row keeps its date: ' + e);
+    return [];
+  }
+}
+
+// Manual (function dropdown): runs the daily review now and logs what it did - renews the re-routes of people who still have leads, ends the rest.
+function reviewEmailReroutesNow() {
+  return emailRerouteDailyReviewGs_(SpreadsheetApp.getActiveSpreadsheet(), new Date());
+}
+
 // ---- the redirect (called by the two senders) ----
 
 // msg = { to, cc, subject, plainBody, htmlBody, leadIds }. Returns the message to send: a dead address swapped for its replacement (a Cc dropped or replaced), and - when a To was
