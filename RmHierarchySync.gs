@@ -1014,6 +1014,9 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Snehil chhimwal 1', add: true, team: 'Pre Sales', role: 'City Lead', set: { tl: '', tm: '', rh: '', ch: '' }, since: '2026-12-07', why: 'CRM holding account of Snehil Chhimwal (same person, alias row)' },
   // 2026-12-07 (user): "Shivani Pathak Nri" is the leads-sheet name of Shivani Pathak (same person) - alias row, same chain.
   { name: 'Shivani Pathak Nri', add: true, team: 'Pre Sales', role: 'S1', set: { tl: 'Rajesh Muni', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-07', why: 'leads-sheet alias of Shivani Pathak (alias row)' },
+  // 2026-12-10 (user: check the Bangalore Unmatched backstop against HR Live): new joiner Harshad R (HR Live H6627, Bangalore S1)
+  // reports to Sangam S, whom HR Live lists as S1, so the sync cannot place him; same chain as Sangam S's other S1s.
+  { name: 'Harshad R', add: true, team: 'Bangalore', role: 'S1', set: { tl: 'Sangam S', tm: '', rh: 'Romen Singh', ch: 'Mukesh Mishra' }, since: '2026-12-10', why: 'new joiner (HR Live H6627), TL Sangam S - the sync cannot place a TL listed as S1' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).
 function rmSyncPinnedOverridesGs_() { return RMSYNC_PINNED_OVERRIDES_; }

@@ -47,6 +47,12 @@ function runRmHierarchyTests_() {
     TestAssert_(!!chain && chain.tl === 'Test A1 One', 'lookupRmChain_: falls back to a role-suffix-stripped match when the exact name fails');
     chain = lookupRmChain_(hierarchyData.byRmNameLower, 'Nobody At All');
     TestAssertEqual_(chain, undefined, 'lookupRmChain_: returns undefined for a name with no match at all, even after stripping');
+    chain = lookupRmChain_(hierarchyData.byRmNameLower, 'Test RM One .');
+    TestAssert_(!!chain && chain.tl === 'Test A1 One', 'lookupRmChain_: a trailing " ." (leads-sheet "Jugnu .") still resolves the plain row');
+    chain = lookupRmChain_(hierarchyData.byRmNameLower, 'Test  RM   One');
+    TestAssert_(!!chain && chain.tl === 'Test A1 One', 'lookupRmChain_: extra inner spaces still resolve the row');
+    chain = lookupRmChain_({ 'jugnu': { tl: 'X' } }, 'Jugnu .');
+    TestAssert_(!!chain && chain.tl === 'X', 'lookupRmChain_: "Jugnu ." finds the "jugnu" key');
 
     // ---- resolveRecipientBucketsForRms_: every branch ----
     let resolved = resolveRecipientBucketsForRms_(ss, ['Test RM One', 'Test RM Two']);

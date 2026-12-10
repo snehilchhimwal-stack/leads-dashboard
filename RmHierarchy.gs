@@ -470,6 +470,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Pune','S1','Jay Renaviker','Nayan Pabale','Rahul Poudel','','Sourabh Sareen'], // HR Live's 2026-10-13 spelling -- same person as the "Jay Renavikar" row above, kept so either spelling resolves
   ['Thane','A1','Mayuresh Jadhav','','','','Bipin More'],
   ['Bangalore','S1','Nikhil Bagri','Mainuddin T','','Romen Singh',''],
+  ['Bangalore','S1','Harshad R','Sangam S','','Romen Singh','Mukesh Mishra'], // 2026-12-10 HR Live (H6627): new joiner under Sangam S; pinned in RMSYNC_PINNED_OVERRIDES_
   ['Thane','S1','Reshma Shaikh','Mayuresh Jadhav','','','Bipin More'], // 2026-11-11 HR Live: now under A1 Mayuresh Jadhav (HR Live)
   ['HNI','S1','Rishav Sharma','','','','Abhhijjit Gandhii'],
   ['Loan','BDM','Sanjay Verma','','','','Mayur Panjari'], // 2026-10-13: Loan team under Mayur Panjari (confirmed by the user; HR's team column said Thane)
@@ -1244,7 +1245,12 @@ function lookupRmChain_(byRmNameLower, rmName) {
   const exact = String(rmName || '').trim().toLowerCase();
   if (byRmNameLower[exact]) return byRmNameLower[exact];
   const stripped = stripRoleSuffix_(rmName).toLowerCase();
-  if (stripped && stripped !== exact) return byRmNameLower[stripped];
+  if (stripped && stripped !== exact && byRmNameLower[stripped]) return byRmNameLower[stripped];
+  // 2026-12-10: last, the same normalisation as the email lookup (normPersonName_: inner spaces collapsed, trailing dots dropped).
+  // The 2026-12-05 fix changed only normPersonName_, so the leads-sheet "Jugnu ." still missed the "Jugnu" row here and his
+  // leads kept going to the Unmatched backstop.
+  const norm = normPersonName_(stripped || exact);
+  if (norm && norm !== exact && norm !== stripped) return byRmNameLower[norm];
   return undefined;
 }
 
