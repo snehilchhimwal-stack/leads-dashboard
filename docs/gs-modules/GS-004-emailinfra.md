@@ -314,6 +314,8 @@ local `.gs` tests pass (+1 new).
 
 **2026-11-05** (`3092603`, audit follow-ups EI-5/EI-8, user decision): EI-5 - `sendGuardedEmailGs_` deletes the draft a failed attempt created (through the object it holds, never a lookup) before retrying, so a send that finally fails normally leaves ONE draft; a failed delete is ignored. EI-8 - new `regionRecipientsConfigProblemsGs_`, part of `emailConfigProblemsGs_` (the daily config watchdog): a Region_Recipients row whose region matches no region the emails use (a main region of `REGION_GROUP_MAP_` or Futwork, compared like `legacyRecipientForRegionGs_`) is reported, because its address is never used.
 
+**2026-12-10** (cleanup plan M1): new `timingLapGs_(job)` returns `lap(step, detail)`, which logs `[timing] <job>: <step> in Ns (total so far Ns)`, and `lap.total(detail)`. `checkEmailJobsCompletedGs_` (the watchdog) logs a lap for each step: the job checks, the alerts and auto-recovery, the address-setup check and its alert, and releasing held `Incident_Log` rows, then a total. Log lines only; no behaviour changes. The same helper times `captureDailyRmIssues_` (`GS-003`) and the 10:00 / 13:00 jobs (`GS-010`).
+
 ## Revalidation trigger
 
 Any commit touching `EmailInfra.gs` or `Tests_EmailInfra.gs`;

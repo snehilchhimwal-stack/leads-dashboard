@@ -274,6 +274,7 @@ function scanUnmatchedCommentsGs_(ss, dataRows, colIndex, now, opts) {
 
   if (newRows.length) {
     const startRow = sheet.getLastRow() + 1;
+    commentLogEnsureRowsGs_(sheet, startRow + newRows.length - 1, UNMATCHED_COMMENTS_LOG_SHEET_); // S6: the prune no longer leaves room
     commentAtTextFormatGs_(sheet, startRow, UNMATCHED_COMMENTS_LOG_COLUMNS_.indexOf('comment_at') + 1, newRows.length); // IH-02
     if (keyCol) commentAtTextFormatGs_(sheet, startRow, keyCol, newRows.length); // the stored key stays literal text too
     withRetry_(function () {
@@ -412,72 +413,23 @@ const UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_ = 30;
 const UNMATCHED_COMMENTS_LOG_ROW_HEADROOM_ = 2000;
 const UNMATCHED_COMMENTS_LOG_ARCHIVE_CHUNK_ = 5000;
 
-// Archives (chunked) and removes Unmatched_Comments_Log rows older than
-// UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_, regardless of `reviewed`.
-// Same crash-safety ordering as pruneCommentHistory_
-// (InteractionHistoryLogger.gs) / pruneMovementLog_ (MovementTracker.gs):
-// archive BEFORE any deletion, write `kept` to its final position FIRST,
-// THEN clear the leftover tail. Re-inserts checkboxes on the reviewed
-// column after rewriting `kept` — same as clearReviewedUnmatchedCommentsNow
-// above, since clearContent() strips the column's checkbox validation and
-// a plain setValues() of booleans does not restore the interactive UI.
+// Removes Unmatched_Comments_Log rows older than UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_, regardless of `reviewed`, archiving them
+// first (chunked). The work is pruneCommentLogGs_ (InteractionHistoryLogger.gs), shared with Comment_History since S6 (2026-12-10):
+// the old top block is deleted in one go; rows out of order take the old rewrite, which puts the reviewed checkboxes back on the
+// kept rows (a setValues of booleans alone does not show a box). Rows with no date, no lead_id and nothing but an unchecked box are
+// removed too - see "EMPTY ROWS" there.
 function pruneUnmatchedCommentsLog_(ss) {
-  const sheet = ss.getSheetByName(UNMATCHED_COMMENTS_LOG_SHEET_);
-  if (!sheet) return;
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return;
-  const lastCol = UNMATCHED_COMMENTS_LOG_COLUMNS_.length;
-  const values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-  const cutoff = new Date(Date.now() - UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_ * 24 * 60 * 60 * 1000);
-  // date (column 0) is written by istDayKeyGs_ — see
-  // parseIstDayKeyOrDateGs_'s own comment (Core.gs). An unparseable date
-  // is KEPT, never guessed into pruning.
-  const isKeptRow_ = function (row) {
-    const d = parseIstDayKeyOrDateGs_(row[0]);
-    return !d || d >= cutoff;
-  };
-  const kept = values.filter(isKeptRow_);
-  if (kept.length === values.length) return; // nothing old enough to prune — don't touch the sheet at all
-
-  const dropped = values.filter(function (row) { return !isKeptRow_(row); });
-  const droppedDates = dropped.map(function (row) { return parseIstDayKeyOrDateGs_(row[0]); }).filter(function (d) { return !!d; });
-  const rowDateRangeLabel = droppedDates.length
-    ? Utilities.formatDate(new Date(Math.min.apply(null, droppedDates.map(function (d) { return d.getTime(); }))), 'Asia/Kolkata', 'yyyy-MM-dd')
-      + '_to_' + Utilities.formatDate(new Date(Math.max.apply(null, droppedDates.map(function (d) { return d.getTime(); }))), 'Asia/Kolkata', 'yyyy-MM-dd')
-    : 'unknown-dates';
-
-  // Archive-first, proved, and rolled back if the proof fails (archiveChunksVerifiedGs_, Core.gs) - so a failed prune leaves no
-  // surplus file behind, and a retry after a later failure reuses the identical archive instead of writing another copy.
-  const archive = archiveChunksVerifiedGs_(UNMATCHED_COMMENTS_LOG_SHEET_, UNMATCHED_COMMENTS_LOG_COLUMNS_, dropped, rowDateRangeLabel, UNMATCHED_COMMENTS_LOG_ARCHIVE_CHUNK_, true);
-
-  // Write kept rows to their final position FIRST, THEN clear only the
-  // leftover tail beyond them — never clear-then-write. An interruption
-  // between these two steps must never land on a sheet with real,
-  // still-in-retention data already erased and nothing written back yet
-  // (the exact real incident pruneMovementLog_'s own header documents,
-  // MovementTracker.gs). This intentionally does NOT reuse
-  // clearReviewedUnmatchedCommentsNow's simpler clear-then-write shape
-  // above — that function only ever drops REVIEWED rows a human just
-  // finished with, so losing a few to an interruption is recoverable by
-  // re-checking them; this prunes on AGE alone and must not risk losing
-  // an unreviewed comment nobody has seen yet.
-  if (kept.length) {
-    sheet.getRange(2, 1, kept.length, lastCol).setValues(kept);
-    sheet.getRange(2, 9, kept.length, 1).insertCheckboxes();
-  }
-  if (lastRow - 1 > kept.length) {
-    sheet.getRange(2 + kept.length, 1, (lastRow - 1) - kept.length, lastCol).clearContent();
-  }
-
-  const neededRows = 1 + kept.length + UNMATCHED_COMMENTS_LOG_ROW_HEADROOM_;
-  const maxRows = sheet.getMaxRows();
-  if (maxRows > neededRows) {
-    sheet.deleteRows(neededRows + 1, maxRows - neededRows);
-  }
-
-  commitArchiveManifestGs_(UNMATCHED_COMMENTS_LOG_SHEET_, archive); // the ledger lists the archive only now that its rows are gone from the sheet
-  Logger.log('Pruned ' + dropped.length + ' ' + UNMATCHED_COMMENTS_LOG_SHEET_ + ' row(s) older than ' + UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_ +
-    ' days (reviewed or not), archived to ' + archive.length + ' Drive CSV file(s) starting with ' + archive[0].file.getUrl() + '. ' + kept.length + ' row(s) kept.');
+  pruneCommentLogGs_(ss, {
+    name: UNMATCHED_COMMENTS_LOG_SHEET_,
+    columns: UNMATCHED_COMMENTS_LOG_COLUMNS_,
+    retentionDays: UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_,
+    headroom: UNMATCHED_COMMENTS_LOG_ROW_HEADROOM_,
+    archiveChunk: UNMATCHED_COMMENTS_LOG_ARCHIVE_CHUNK_,
+    checkboxCol: UNMATCHED_COMMENTS_LOG_COLUMNS_.indexOf('reviewed') + 1,
+    note: ' (reviewed or not)',
+    width: function () { return UNMATCHED_COMMENTS_LOG_COLUMNS_.length; },
+    header: function () { return UNMATCHED_COMMENTS_LOG_COLUMNS_; },
+  });
 }
 
 // Run manually (function dropdown) to prune right now without waiting

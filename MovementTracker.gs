@@ -440,11 +440,18 @@ const SLA_HISTORY_COLUMNS_ = [
 //
 // ONLY THE FIVE COLUMNS IT NEEDS are read (email audit F23; RM and content_hash added 2026-10-10 for the stale-lead check, leadStaleStateGs_): this sheet is
 // ~48K rows x 26 columns and the full-width read was most of snapshotPeriodic's run time.
-function _readMovementLogRowsGs_(ss) {
+// `rawOut` (optional, S5 2026-12-10): receives { rowCount, idx, cols } of this read with only the snapshot_at, lead_id and RM
+// columns - snapshotOpenLeads_ hands it to pruneMovementLog_, which plans from it instead of reading those columns again.
+function _readMovementLogRowsGs_(ss, rawOut) {
   const out = [];
   const sheet = ss.getSheetByName(MOVEMENT_LOG_SHEET);
   if (!sheet) return out;
   const data = _readMovementLogColumnsGs_(sheet, ['snapshot_at', 'lead_id', 'call_attempts', 'RM', CONTENT_HASH_COLUMN_]);
+  if (rawOut) {
+    rawOut.rowCount = data.rowCount;
+    rawOut.idx = data.idx;
+    rawOut.cols = { snapshot_at: data.cols.snapshot_at, lead_id: data.cols.lead_id, RM: data.cols.RM };
+  }
   if (!data.rowCount || data.idx.snapshot_at === -1 || data.idx.call_attempts === -1 || data.idx.lead_id === -1) return out;
 
   for (let i = 0; i < data.rowCount; i++) {
@@ -845,8 +852,9 @@ function snapshotOpenLeads_(label, opts) {
   // two read overlapping columns separately before). Reading it before this run's append changes neither answer: the
   // baseline only looks at rows before the start of today, and this run's rows are stamped `now`. The Daily_Cohort_History
   // phase still reads for itself: it needs other columns AND the post-prune sheet with this run's rows, so sharing would
-  // change its output.
-  const mlRows = _readMovementLogRowsGs_(ss);
+  // change its output. S5 (2026-12-10): the Movement_Log prune plans from this read too (mlRaw) - see _pruneMovementLogFromPreReadGs_.
+  const mlRaw = {};
+  const mlRows = _readMovementLogRowsGs_(ss, mlRaw);
   const latestHashByKey = _latestContentHashFromRowsGs_(mlRows);
   const lookupS = sinceStartS();
   Logger.log('[timing] hash lookup read at ' + lookupS + 's');
@@ -945,7 +953,7 @@ function snapshotOpenLeads_(label, opts) {
     // A prune skipped because the script lock was busy (MT-03) is noted in phase_s, NOT in skipped_phases: that list means
     // "out of time budget" to the watchdog, and the next run prunes anyway.
     { name: 'Movement_Log prune', run: function () {
-      if (pruneMovementLog_(ss, _liveDedupKeysGs_(dataRows, colIndex)) === MOVEMENT_LOG_PRUNE_LOCK_BUSY_) ctx.timings.push('Movement_Log prune ' + MOVEMENT_LOG_PRUNE_LOCK_BUSY_);
+      if (pruneMovementLog_(ss, _liveDedupKeysGs_(dataRows, colIndex), mlRaw) === MOVEMENT_LOG_PRUNE_LOCK_BUSY_) ctx.timings.push('Movement_Log prune ' + MOVEMENT_LOG_PRUNE_LOCK_BUSY_);
     }, rethrow: true },
     // Added 2026-09-29 - see each file's own header ("PRUNING" / "AGE-BASED PRUNING") for why these exist: the cell-budget
     // diagnostic (Core.gs) found both tabs large enough (2026-09-28) that Snehil confirmed a 30-day retention window for both.
@@ -1103,9 +1111,10 @@ function alertSnapshotPhaseFailuresGs_(failed, label, now) {
 // LOCKED (MT-03, 2026-10-13): the whole prune holds the script lock - see withMovementLogLockGs_ for why only this section and
 // the append. If another job holds it, the prune is SKIPPED (returns MOVEMENT_LOG_PRUNE_LOCK_BUSY_) - it is idempotent, so
 // the next run does it.
-function pruneMovementLog_(ss, liveKeys) {
+// `preRead` (optional, S5 2026-12-10): the snapshot's own earlier read of snapshot_at / lead_id / RM - see _pruneMovementLogFromPreReadGs_.
+function pruneMovementLog_(ss, liveKeys, preRead) {
   if (liveKeys === undefined) liveKeys = _readLiveDedupKeysGs_(ss); // callers without the rows (captureDailyRmIssues_, pruneMovementLogNow)
-  const r =withMovementLogLockGs_(MOVEMENT_LOG_PRUNE_LOCK_WAIT_MS_, 'Movement_Log prune', function () { _pruneMovementLogLockedGs_(ss, liveKeys); }, false);
+  const r = withMovementLogLockGs_(MOVEMENT_LOG_PRUNE_LOCK_WAIT_MS_, 'Movement_Log prune', function () { _pruneMovementLogLockedGs_(ss, liveKeys, preRead); }, false);
   return r.ran ? undefined : MOVEMENT_LOG_PRUNE_LOCK_BUSY_;
 }
 
@@ -1169,12 +1178,63 @@ function _readLiveDedupKeysGs_(ss) {
   }
 }
 
-function _pruneMovementLogLockedGs_(ss, liveKeys) {
+// ---- Plan from the snapshot's own read (S5, 2026-12-10) ----
+// The prune read snapshot_at, lead_id and RM down the whole sheet (44-47 s on 10 Dec), minutes after the same run had read those
+// same columns for its hash lookup (MT-04). snapshotOpenLeads_ now hands that read over and the prune plans from it. Rows appended
+// since - this run's capture, the browser's write-back - are read on their own (three narrow columns of a few hundred rows), so the
+// plan sees every row and decides exactly what the fresh reads would: a lead that changed this run still has its old expired row
+// dropped this run, not the next. Before anything is archived or deleted, the expired top block - read at full width anyway, to be
+// archived - must match those reads row by row (snapshot_at, lead_id, RM). Fewer rows than at the read, moved columns, any
+// difference in that block, or expired rows that are not a clean top block: the prune plans from fresh reads instead, exactly as
+// before (the code below this). Returns true when it finished the prune (including "nothing to do"), false to run the fresh path.
+function _pruneMovementLogFromPreReadGs_(logSheet, lastRow, cutoff, liveKeys, preRead) {
+  const n = preRead && preRead.rowCount;
+  if (!n || !preRead.idx || !preRead.cols || !preRead.cols.snapshot_at || !preRead.cols.lead_id) return false;
+  if (preRead.idx.snapshot_at !== 0) return false; // the prune has always taken the timestamp from column A
+  if (n > lastRow - 1) return false; // rows were removed since the read
+  const lastCol = logSheet.getLastColumn();
+  const header = logSheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const leadIdCol = header.indexOf('lead_id');
+  const rmCol = header.indexOf('RM');
+  const hasRm = !!preRead.cols.RM;
+  if (header.indexOf('snapshot_at') !== 0 || leadIdCol !== preRead.idx.lead_id || rmCol !== (hasRm ? preRead.idx.RM : -1)) return false;
+  const tailCount = lastRow - 1 - n;
+  const tail = function (col0) { return tailCount ? logSheet.getRange(n + 2, col0 + 1, tailCount, 1).getValues() : []; };
+  const stamps = preRead.cols.snapshot_at.concat(tail(0));
+  const leadIds = preRead.cols.lead_id.concat(tail(leadIdCol));
+  const rms = hasRm ? preRead.cols.RM.concat(tail(rmCol)) : null;
+  const plan = _movementLogPrunePlanGs_(stamps, leadIds, rms, cutoff.getTime(), liveKeys);
+  if (!plan.expiredCount || !plan.dropCount) return true; // nothing expired, or only protected newest rows
+  if (!plan.expiredIsPrefix || plan.dropCount >= lastRow - 1) return false;
+
+  const prefix = logSheet.getRange(2, 1, plan.expiredCount, lastCol).getValues();
+  const norm = function (v) { return v === null || v === undefined ? '' : String(v).trim(); };
+  const sig = function (ts, id, rm) { return (ts instanceof Date ? 'D' + ts.getTime() : 'V' + norm(ts)) + '|' + norm(id) + '|' + norm(rm); };
+  for (let i = 0; i < prefix.length; i++) {
+    if (sig(prefix[i][0], prefix[i][leadIdCol], rmCol === -1 ? '' : prefix[i][rmCol]) !== sig(stamps[i][0], leadIds[i][0], rms ? rms[i][0] : '')) {
+      Logger.log('Movement_Log prune: the top rows changed since the snapshot read them (row ' + (i + 2) + ') - planning from fresh reads instead.');
+      return false;
+    }
+  }
+  const keptPrefix = [];
+  const droppedPrefix = [];
+  prefix.forEach(function (row, i) { (plan.keep[i] ? keptPrefix : droppedPrefix).push(row); });
+  archiveDroppedMovementLogRowsGs_(header, droppedPrefix); // archive FIRST; a failure throws before anything is changed
+  if (keptPrefix.length) logSheet.getRange(2, 1, keptPrefix.length, lastCol).setValues(keptPrefix);
+  logSheet.deleteRows(2 + keptPrefix.length, droppedPrefix.length);
+  shrinkMovementLogAllocationGs_(logSheet, lastRow - 1 - droppedPrefix.length);
+  Logger.log('[timing] Movement_Log prune: planned from the snapshot\'s own read (' + n + ' rows + ' + tailCount + ' appended since) - ' +
+    droppedPrefix.length + ' expired row(s) archived and removed, ' + keptPrefix.length + ' kept at the top as a live lead\'s newest row.');
+  return true;
+}
+
+function _pruneMovementLogLockedGs_(ss, liveKeys, preRead) {
   const logSheet = ss.getSheetByName(MOVEMENT_LOG_SHEET);
   if (!logSheet) return;
   const lastRow = logSheet.getLastRow();
   if (lastRow < 2) return;
   const cutoff = new Date(Date.now() - MOVEMENT_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  if (preRead && _pruneMovementLogFromPreReadGs_(logSheet, lastRow, cutoff, liveKeys, preRead)) return; // S5
 
   // Narrow pre-check: just the snapshot_at column (column A - this function has always read the timestamp from index 0).
   const stamps = logSheet.getRange(2, 1, lastRow - 1, 1).getValues();
@@ -1354,7 +1414,8 @@ function pruneMovementLogNow() {
  * Running this from the SAME unattended trigger that already captures
  * Movement_Log itself closes that gap: every day gets a real chance to be
  * recorded within 6 hours of becoming eligible, regardless of browser
- * activity.
+ * activity (since S4, 2026-12-10, a day that becomes eligible LATE waits for
+ * the next IST midnight instead - see "Decide before the big read" below).
  *
  * SELF-HEALING, GAPS ONLY, NEVER OVERWRITES AN ALREADY-ARCHIVED DAY:
  * eligibleDailyCohortDatesGs_ below always recomputes the FULL
@@ -1674,7 +1735,59 @@ function _readArchivedDailyCohortDatesGs_(ss) {
   return out;
 }
 
-function persistDailyCohortHistoryGs_(ss, dataRows, colIndex, now) {
+// ---- Decide before the big read (S4, 2026-12-10) ----
+// Reading Movement_Log's history columns took 52-70 s on every snapshot run (4 a day), yet a new day only becomes due once a day:
+// day D is due once its end + LEAD_LIFECYCLE_HOURS_ has passed, i.e. from the IST midnight that starts D+3. This Script Property
+// holds the newest due day (yyyy-MM-dd) the last finished evaluation covered; while that is still the newest due day, the step
+// returns without reading anything. It is written only after an evaluation that finished - nothing eligible, nothing new, nothing
+// to write, or a successful write - never after a failure, so the next run simply tries again. A record is needed because a day can
+// be due and still never get a row (a day with no customer created), so "is the newest due day archived" cannot be the test.
+// One behaviour change: a day that becomes eligible late (its first Movement_Log row arrives after the day was already due - rare)
+// is filled at the next IST midnight's evaluation instead of within 6 hours, as long as it is still inside the retention window.
+// persistDailyCohortHistoryNow (manual) always evaluates.
+const DAILY_COHORT_EVALUATED_THROUGH_PROPERTY_ = 'DAILY_COHORT_EVALUATED_THROUGH';
+
+// The newest IST day whose cohort is due at `now`: the same test eligibleDailyCohortDatesGs_ applies (day end 23:59:59 IST
+// + LEAD_LIFECYCLE_HOURS_ <= now), so the gate and the evaluation always agree on the boundary.
+function dailyCohortNewestDueDayGs_(now) {
+  const lifeMs = LEAD_LIFECYCLE_HOURS_ * 3600 * 1000;
+  const nowMs = now.getTime();
+  let day = istDayKeyGs_(new Date(nowMs - lifeMs));
+  for (let i = 0; i < 3; i++) {
+    if (new Date(day + 'T23:59:59+05:30').getTime() + lifeMs <= nowMs) return day;
+    day = istDayKeyGs_(new Date(new Date(day + 'T12:00:00+05:30').getTime() - 24 * 3600 * 1000));
+  }
+  return day;
+}
+
+function dailyCohortEvaluatedThroughGs_() {
+  try {
+    if (typeof PropertiesService === 'undefined') return '';
+    return String(PropertiesService.getScriptProperties().getProperty(DAILY_COHORT_EVALUATED_THROUGH_PROPERTY_) || '');
+  } catch (e) {
+    Logger.log('Could not read ' + DAILY_COHORT_EVALUATED_THROUGH_PROPERTY_ + ' (' + e + ') - evaluating anyway.');
+    return '';
+  }
+}
+
+// Fail-open: if the mark cannot be written, the next run evaluates again (the old behaviour), nothing worse.
+function markDailyCohortEvaluatedGs_(dayKey) {
+  try {
+    if (typeof PropertiesService === 'undefined') return;
+    PropertiesService.getScriptProperties().setProperty(DAILY_COHORT_EVALUATED_THROUGH_PROPERTY_, dayKey);
+  } catch (e) {
+    Logger.log('Could not record ' + DAILY_COHORT_EVALUATED_THROUGH_PROPERTY_ + ' (' + e + ') - the next run evaluates again.');
+  }
+}
+
+// opts.force (persistDailyCohortHistoryNow): evaluate even when no new day is due.
+function persistDailyCohortHistoryGs_(ss, dataRows, colIndex, now, opts) {
+  // S4: only an exact match skips. A mark AFTER today's newest due day (a clock that moved back, a hand edit) is not trusted.
+  const dueDay = dailyCohortNewestDueDayGs_(now);
+  if (!(opts && opts.force) && dailyCohortEvaluatedThroughGs_() === dueDay) {
+    Logger.log('[timing] Daily_Cohort_History: no new day due (days through ' + dueDay + ' already evaluated) - Movement_Log not read.');
+    return;
+  }
   // Only rows inside the retention window (MT-01, 2026-10-13). The prune now keeps a quiet lead's newest row however old it
   // is; without this filter those rows would move the "earliest coverage" back by weeks (making long-past, never-archived
   // days newly eligible with degraded evidence - the case this section's header forbids) and could change which day a
@@ -1684,14 +1797,14 @@ function persistDailyCohortHistoryGs_(ss, dataRows, colIndex, now) {
   if (!historyRows.length) return;
 
   const eligibleDates = eligibleDailyCohortDatesGs_(historyRows, now);
-  if (!eligibleDates.length) return;
+  if (!eligibleDates.length) { markDailyCohortEvaluatedGs_(dueDay); return; }
 
   // Only ever compute/write a date that has NO row in Daily_Cohort_History
   // yet — see this section's own header comment for why re-touching an
   // already-archived day is actively dangerous, not just wasted work.
   const archivedDates = _readArchivedDailyCohortDatesGs_(ss);
   const newDates = eligibleDates.filter(function (d) { return !archivedDates[d]; });
-  if (!newDates.length) return;
+  if (!newDates.length) { markDailyCohortEvaluatedGs_(dueDay); return; }
 
   const liveByKey = _buildLiveLeadIndexGs_(dataRows, colIndex);
 
@@ -1705,9 +1818,10 @@ function persistDailyCohortHistoryGs_(ss, dataRows, colIndex, now) {
       entries.push({ date: dateKey, region: region, stats: stats });
     });
   });
-  if (!entries.length) return;
+  if (!entries.length) { markDailyCohortEvaluatedGs_(dueDay); return; }
 
   upsertDailyCohortHistoryRowsGs_(ss, entries, now);
+  markDailyCohortEvaluatedGs_(dueDay); // after the write: a write that throws never gets here, so the next run tries again
 }
 
 // Manual run (function dropdown -> Run) — recomputes and upserts
@@ -1727,7 +1841,7 @@ function persistDailyCohortHistoryNow() {
   const headerRow = src.getRange(2, 1, 1, lastCol).getValues()[0];
   const colIndex = buildColIndex_(headerRow);
   const dataRows = src.getRange(3, 1, lastRow - 2, lastCol).getValues();
-  persistDailyCohortHistoryGs_(ss, dataRows, colIndex, new Date());
+  persistDailyCohortHistoryGs_(ss, dataRows, colIndex, new Date(), { force: true }); // S4: a manual run always evaluates
   Logger.log('Daily_Cohort_History persist run complete.');
 }
 

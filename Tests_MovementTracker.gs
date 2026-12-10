@@ -649,6 +649,73 @@ function runMovementTrackerTests_() {
     TestAssert_(!!dchAug30Row, 'persistDailyCohortHistoryGs_ (write-once): Aug 30 — a genuinely NEW eligible date — is still written the first time it becomes eligible (self-healing for gaps still works)');
     if (dchAug30Row) TestAssertEqual_(dchAug30Row[3], 1, 'persistDailyCohortHistoryGs_ (write-once): the new Aug 30 row carries correct, freshly-computed stats');
 
+    // ---- S4 (2026-12-10): decide before the big read ----
+    const s4Key = DAILY_COHORT_EVALUATED_THROUGH_PROPERTY_;
+    [['2026-12-10T18:00:00+05:30', '2026-12-07'], ['2026-12-10T23:59:58+05:30', '2026-12-07'], ['2026-12-10T23:59:59+05:30', '2026-12-08'],
+      ['2026-12-11T00:10:00+05:30', '2026-12-08'], ['2026-08-31T12:00:00+05:30', '2026-08-28']].forEach(function (c) {
+      TestAssertEqual_(dailyCohortNewestDueDayGs_(new Date(c[0])), c[1], 'S4 due day: at ' + c[0] + ' the newest due day is ' + c[1]);
+    });
+    // The gate and the evaluation must agree on the boundary: one customer created on each of 1-10 Dec, so the newest eligible day
+    // is exactly the newest due day at every instant - including the second either side of the 23:59:59 change.
+    const s4Hist = [];
+    for (let d = 1; d <= 10; d++) {
+      const dd = (d < 10 ? '0' : '') + d;
+      s4Hist.push({ key: 'C-S4-' + d, atMs: new Date('2026-12-' + dd + 'T10:00:00+05:30').getTime(), leadAssignedAt: new Date('2026-12-' + dd + 'T09:00:00+05:30') });
+    }
+    ['2026-12-10T18:00:00+05:30', '2026-12-10T23:59:58+05:30', '2026-12-10T23:59:59+05:30', '2026-12-11T00:10:00+05:30', '2026-12-12T06:00:00+05:30'].forEach(function (t) {
+      const elig = eligibleDailyCohortDatesGs_(s4Hist, new Date(t));
+      TestAssertEqual_(elig[elig.length - 1], dailyCohortNewestDueDayGs_(new Date(t)), 'S4 due day = newest eligible day at ' + t);
+    });
+
+    const s4Props = PropertiesService.getScriptProperties();
+    const s4Ss = TestMockSpreadsheet_({ 'Movement_Log': TestMockSheet_('Movement_Log', [movementLogHeader].concat(dchMovementRows)) });
+    let s4Reads = 0;
+    const realHistRead = _readMovementLogHistoryRowsGs_;
+    _readMovementLogHistoryRowsGs_ = function () { s4Reads++; return realHistRead.apply(null, arguments); };
+    try {
+      s4Props.deleteProperty(s4Key);
+      persistDailyCohortHistoryGs_(s4Ss, [], {}, dchNow);
+      TestAssertEqual_(s4Reads + '|' + s4Props.getProperty(s4Key), '1|2026-08-28', 'S4: the first run reads Movement_Log, writes, and records 28 Aug as evaluated');
+      const s4Rows = s4Ss.getSheetByName(DAILY_COHORT_HISTORY_SHEET_).getLastRow();
+      persistDailyCohortHistoryGs_(s4Ss, [], {}, new Date(dchNow.getTime() + 6 * 3600 * 1000));
+      TestAssertEqual_(s4Reads, 1, 'S4: six hours later no new day is due - Movement_Log is not read at all');
+      persistDailyCohortHistoryGs_(s4Ss, [], {}, dchNow, { force: true });
+      TestAssertEqual_(s4Reads + '|' + s4Ss.getSheetByName(DAILY_COHORT_HISTORY_SHEET_).getLastRow(), '2|' + s4Rows, 'S4: force (the manual run) reads anyway - and writes nothing new for a day already archived');
+      persistDailyCohortHistoryGs_(s4Ss, [], {}, new Date('2026-09-01T00:10:00+05:30'));
+      TestAssertEqual_(s4Reads + '|' + s4Props.getProperty(s4Key), '3|2026-08-29', 'S4: after IST midnight a new day is due - Movement_Log is read again and the mark moves on');
+
+      // A write that fails leaves the mark where it was, so the next run tries again.
+      const realUpsert = upsertDailyCohortHistoryRowsGs_;
+      upsertDailyCohortHistoryRowsGs_ = function () { throw new Error('simulated: Daily_Cohort_History write failed'); };
+      let s4Threw = false;
+      try { persistDailyCohortHistoryGs_(s4Ss, [], {}, dchLaterNow); } catch (e) { s4Threw = true; } finally { upsertDailyCohortHistoryRowsGs_ = realUpsert; }
+      TestAssertEqual_(s4Threw + '|' + s4Props.getProperty(s4Key), 'true|2026-08-29', 'S4: a failed write leaves the mark unchanged');
+      persistDailyCohortHistoryGs_(s4Ss, [], {}, dchLaterNow);
+      TestAssertEqual_(s4Props.getProperty(s4Key) + '|' + s4Ss.getSheetByName(DAILY_COHORT_HISTORY_SHEET_).getLastRow(), '2026-08-31|' + (s4Rows + 1), 'S4: ...and the next run writes the new 30 Aug row and records 31 Aug');
+
+      // A mark later than today's newest due day (a clock that moved back, a hand edit) is not trusted.
+      s4Props.setProperty(s4Key, '2026-12-31');
+      let before = s4Reads;
+      persistDailyCohortHistoryGs_(s4Ss, [], {}, dchLaterNow);
+      TestAssertEqual_((s4Reads - before) + '|' + s4Props.getProperty(s4Key), '1|2026-08-31', 'S4: a mark after the newest due day is not trusted - the step reads and puts the mark right');
+
+      // No Movement_Log rows in the window: nothing is recorded, so the next run looks again.
+      s4Props.deleteProperty(s4Key);
+      persistDailyCohortHistoryGs_(TestMockSpreadsheet_({ 'Movement_Log': TestMockSheet_('Movement_Log', [movementLogHeader]) }), [], {}, dchNow);
+      TestAssertEqual_(s4Props.getProperty(s4Key), null, 'S4: with no Movement_Log rows in the window, nothing is recorded');
+
+      // Script Properties failing to read or write is no reason to skip, and does not stop the step.
+      const realProps = PropertiesService;
+      PropertiesService = TestMockPropertiesService_({ failReads: true, failWrites: true });
+      before = s4Reads;
+      let s4PropsThrew = false;
+      try { persistDailyCohortHistoryGs_(s4Ss, [], {}, dchLaterNow); } catch (e) { s4PropsThrew = true; } finally { PropertiesService = realProps; }
+      TestAssertEqual_((s4Reads - before) + '|' + s4PropsThrew, '1|false', 'S4: unreadable / unwritable Script Properties: the step still reads and finishes');
+    } finally {
+      _readMovementLogHistoryRowsGs_ = realHistRead;
+      s4Props.deleteProperty(s4Key);
+    }
+
     // ---- Error containment: a Daily_Cohort_History failure must never block the core Movement_Log capture ----
     const containmentLeadsHeader = TestFixture_leadsHeader_();
     const containmentBannerRow = containmentLeadsHeader.map(function () { return ''; });
@@ -1169,6 +1236,81 @@ function runMovementTrackerTests_() {
         const tiePlan = _movementLogPrunePlanGs_([[TestFixture_daysAgo_(pNow, 9)], [TestFixture_daysAgo_(pNow, 9)]], [['L-T'], ['L-T']], [['A'], ['A']], pNow.getTime() - 7 * 86400000, null);
         TestAssertEqual_(tiePlan.keep.join(',') + '|' + tiePlan.dropCount, 'false,true|1', 'MT-01 prune plan: two identical copies (a killed compaction) collapse to ONE kept row, the later one');
 
+        // ---- S5 (2026-12-10): the prune plans from the snapshot's own earlier read ----
+        const s5Row = function (daysAgo, leadId, label) { return mlRow(TestFixture_daysAgo_(pNow, daysAgo), leadId, 'C-' + leadId, 1, 'Test RM One', 'h', label); };
+        const s5Labels = function (sh) { return sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; }).join(','); };
+        const s5Append = function (sh, row) { sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setValues([row]); };
+        // (a) the clean top block: no column is read down the whole sheet - only the 2 rows appended after the read, and the block
+        drv = TestMockDriveApp_();
+        DriveApp = drv;
+        const s5Sheet = TestMockSheet_('Movement_Log', [mlHeader, s5Row(12, 'L-O12', 'a-o12'), s5Row(10, 'L-O10', 'a-o10'), s5Row(9, 'L-O9', 'a-o9'), s5Row(5, 'L-R5', 'a-r5'), s5Row(1, 'L-R1', 'a-r1')]);
+        s5Sheet._maxRows = 20000;
+        const s5Ss = TestMockSpreadsheet_({ 'Movement_Log': s5Sheet });
+        const s5Raw = {};
+        _readMovementLogRowsGs_(s5Ss, s5Raw);
+        TestAssertEqual_(s5Raw.rowCount + '|' + Object.keys(s5Raw.cols).sort().join(','), '5|RM,lead_id,snapshot_at', 'S5: the reader hands over the row count and the 3 columns the prune plans from');
+        s5Append(s5Sheet, s5Row(0.02, 'L-NEW1', 'a-new1')); // this run's capture, after the read
+        s5Append(s5Sheet, s5Row(0.01, 'L-NEW2', 'a-new2'));
+        const s5Spy = spySheet(s5Sheet);
+        pruneMovementLog_(s5Ss, {}, s5Raw);
+        const s5Reads = s5Spy.reads.map(function (r) { return r.nr + 'x' + r.nc; }).join(',');
+        TestAssertEqual_(s5Labels(s5Sheet), 'a-r5,a-r1,a-new1,a-new2', 'S5: the 3 expired rows are removed; the kept rows and the rows appended after the read are untouched');
+        TestAssertEqual_(s5Reads, '1x' + mlHeader.length + ',2x1,2x1,2x1,3x' + mlHeader.length,
+          'S5: the only reads are the header, the 3 columns of the 2 rows appended since, and the 3 expired rows (to archive and check them) - nothing down the whole sheet');
+        TestAssertEqual_(s5Spy.deletes[0].join(','), '2,3', 'S5: the 3 expired rows are deleted in one call');
+        const s5Csv = drv._folders[ARCHIVE_ROOT_FOLDER_]._folders['Movement_Log']._filesList[0]._content;
+        TestAssert_(['a-o12', 'a-o10', 'a-o9'].every(function (l) { return s5Csv.indexOf(l) >= 0; }) && s5Csv.indexOf('a-r5') === -1, 'S5: the archive holds exactly the 3 removed rows');
+
+        // (b) a newer row for a live lead appended after the read: seen through the appended rows, so its old row goes this run
+        drv = TestMockDriveApp_();
+        DriveApp = drv;
+        const s5bSheet = TestMockSheet_('Movement_Log', [mlHeader, s5Row(9, 'L-K', 'b-k-old'), s5Row(8, 'L-X', 'b-x'), s5Row(2, 'L-R2', 'b-r2')]);
+        const s5bSs = TestMockSpreadsheet_({ 'Movement_Log': s5bSheet });
+        const s5bRaw = {};
+        _readMovementLogRowsGs_(s5bSs, s5bRaw);
+        s5Append(s5bSheet, s5Row(0, 'L-K', 'b-k-new'));
+        const s5bLive = { 'L-K|Test RM One': true };
+        pruneMovementLog_(s5bSs, s5bLive, s5bRaw);
+        TestAssertEqual_(s5Labels(s5bSheet), 'b-r2,b-k-new', 'S5: a live lead whose newer row was appended after the read loses its old expired row this run (as the fresh path would); a lead gone from the leads tab is dropped');
+        const s5bRaw2 = {};
+        _readMovementLogRowsGs_(s5bSs, s5bRaw2);
+        pruneMovementLog_(s5bSs, s5bLive, s5bRaw2);
+        TestAssertEqual_(s5Labels(s5bSheet), 'b-r2,b-k-new', 'S5: a second prune finds nothing more to remove');
+
+        // (c) the top rows changed since the read (another prune ran in between): caught before anything is archived - fresh path
+        drv = TestMockDriveApp_();
+        DriveApp = drv;
+        const s5cSheet = TestMockSheet_('Movement_Log', [mlHeader, s5Row(12, 'L-C1', 'c-1'), s5Row(10, 'L-C2', 'c-2'), s5Row(3, 'L-C3', 'c-3')]);
+        const s5cSs = TestMockSpreadsheet_({ 'Movement_Log': s5cSheet });
+        const s5cRaw = {};
+        _readMovementLogRowsGs_(s5cSs, s5cRaw);
+        s5cSheet.deleteRows(2, 1);                     // the other prune removed c-1...
+        s5Append(s5cSheet, s5Row(0, 'L-C4', 'c-4'));   // ...and a capture appended c-4, so the row count is unchanged
+        const s5cSpy = spySheet(s5cSheet);
+        pruneMovementLog_(s5cSs, {}, s5cRaw);
+        const s5cFresh = s5cSpy.reads.some(function (r) { return r.nc === 1 && r.nr === 3; });
+        TestAssertEqual_(s5Labels(s5cSheet), 'c-3,c-4', 'S5: rows that moved since the read are caught - only the expired c-2 is removed, the in-retention c-3 is NOT');
+        TestAssert_(s5cFresh, 'S5: ...because the prune planned again from fresh reads of the whole sheet');
+        const s5cCsv = drv._folders[ARCHIVE_ROOT_FOLDER_]._folders['Movement_Log']._filesList;
+        TestAssert_(s5cCsv.length === 1 && s5cCsv[0]._content.indexOf('c-2') >= 0 && s5cCsv[0]._content.indexOf('c-3') === -1, 'S5: ...and only c-2 was archived (one archive, no half-done first attempt)');
+
+        // (d) fewer rows than at the read, and (e) an expired row below a kept one: both take the fresh path and prune correctly
+        drv = TestMockDriveApp_();
+        DriveApp = drv;
+        const s5dSheet = TestMockSheet_('Movement_Log', [mlHeader, s5Row(12, 'L-D1', 'd-1'), s5Row(10, 'L-D2', 'd-2'), s5Row(3, 'L-D3', 'd-3')]);
+        const s5dSs = TestMockSpreadsheet_({ 'Movement_Log': s5dSheet });
+        const s5dRaw = {};
+        _readMovementLogRowsGs_(s5dSs, s5dRaw);
+        s5dSheet.deleteRows(2, 1);
+        pruneMovementLog_(s5dSs, {}, s5dRaw);
+        TestAssertEqual_(s5Labels(s5dSheet), 'd-3', 'S5: a sheet with fewer rows than at the read is pruned from fresh reads');
+        const s5eSheet = TestMockSheet_('Movement_Log', [mlHeader, s5Row(10, 'L-E1', 'e-1'), s5Row(2, 'L-E2', 'e-2'), s5Row(11, 'L-E3', 'e-3'), s5Row(1, 'L-E4', 'e-4')]);
+        const s5eSs = TestMockSpreadsheet_({ 'Movement_Log': s5eSheet });
+        const s5eRaw = {};
+        _readMovementLogRowsGs_(s5eSs, s5eRaw);
+        pruneMovementLog_(s5eSs, {}, s5eRaw);
+        TestAssertEqual_(s5Labels(s5eSheet), 'e-2,e-4', 'S5: expired rows that are not a clean top block take the full rewrite, as before');
+
         // ---- MT-03 (2026-10-13): the prune holds the script lock, and is skipped (not run unlocked) when another job holds it ----
         const realLock = LockService;
         try {
@@ -1540,6 +1682,12 @@ function runMovementTrackerTests_() {
       TestAssertEqual_(propsRun.failed.join(','), 'Unmatched_Comments_Log prune', 'phase failure: with a broken Properties service the run still completes and reports the failure');
       TestAssertEqual_(TestGmailLog_.sent.slice(alertsBeforeProps).filter(function (e) { return /Movement snapshot: .*FAILED/.test(e.subject); }).length, 1, 'phase failure: …and fails OPEN - ops are still emailed (the once-a-day record is unreadable, so it alerts)');
       PropertiesService = TestMockPropertiesService_();
+      // S5 (2026-12-10): the snapshot hands its own Movement_Log read to the prune.
+      let s5Handed = null;
+      pruneMovementLog_ = function (s, keys, pre) { s5Handed = pre; return realPruneMl.apply(null, arguments); };
+      try { capture_('S5 hand-over'); } finally { pruneMovementLog_ = realPruneMl; }
+      TestAssert_(!!(s5Handed && s5Handed.rowCount >= 1 && s5Handed.cols && s5Handed.cols.snapshot_at && s5Handed.cols.lead_id && s5Handed.cols.snapshot_at.length === s5Handed.rowCount),
+        'S5: snapshotOpenLeads_ hands its Movement_Log read (row count + columns) to pruneMovementLog_');
 
       // ---- F23: Movement_Log_Runs gains its two columns on an existing sheet ----
       const oldRunsSheet = TestMockSheet_('Movement_Log_Runs', [['run_at', 'run_label', 'lead_count_seen', 'leads_changed'], [yday, 'old run', 10, 2]]);

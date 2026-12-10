@@ -165,6 +165,62 @@ function runInteractionHistoryLoggerTests_() {
       try { pruneCommentHistory_(pruneSs); } finally { Date.now = realNowFn; }
       TestAssertEqual_(pruneSheet.getLastRow(), beforeLastRow, 'pruneCommentHistory_: running again with nothing old enough to prune is a no-op');
       TestAssertEqual_(chSubfolder._filesList.length, 1, 'pruneCommentHistory_: the no-op re-run creates no additional archive file');
+
+      // ---- S6 (2026-12-10): the old rows sit at the top -> only the date/lead_id columns and that block are read, one delete ----
+      const s6Log = [];
+      const s6Spy = function (sh) {
+        const realGetRange = sh.getRange, realDelete = sh.deleteRows;
+        sh.getRange = function (r, c, nr, nc) {
+          const rg = realGetRange(r, c, nr, nc);
+          const realGet = rg.getValues;
+          rg.getValues = function () { s6Log.push('read ' + r + ',' + c + ',' + (nr || 1) + ',' + (nc || 1)); return realGet.apply(rg, arguments); };
+          return rg;
+        };
+        sh.deleteRows = function (a, b) { s6Log.push('delete ' + a + ',' + b); return realDelete(a, b); };
+        return function () { sh.getRange = realGetRange; sh.deleteRows = realDelete; };
+      };
+      const s6Sheet = TestMockSheet_(COMMENT_HISTORY_SHEET_, [COMMENT_HISTORY_COLUMNS_,
+        commentHistoryRow_('2026-08-01', 'L-S6OLD1'), commentHistoryRow_('2026-08-02', 'L-S6OLD2'),
+        commentHistoryRow_('2026-09-20', 'L-S6NEW1'), commentHistoryRow_('2026-09-21', 'L-S6NEW2'), commentHistoryRow_('2026-09-22', 'L-S6NEW3')]);
+      const s6Ss = TestMockSpreadsheet_({});
+      s6Ss._sheets[COMMENT_HISTORY_SHEET_] = s6Sheet;
+      let s6Unspy = s6Spy(s6Sheet);
+      Date.now = function () { return pruneNow.getTime(); };
+      try { pruneCommentHistory_(s6Ss); } finally { Date.now = realNowFn; s6Unspy(); }
+      TestAssertEqual_(s6Log.join(' | '), 'read 2,1,5,2 | read 1,1,1,10 | read 2,1,2,10 | read 2,1,2,2 | delete 2,2',
+        'S6 prune: reads the date + lead_id columns, the header and the 2 old rows, re-checks them, then deletes them in one call - never every row x every column');
+      TestAssertEqual_(s6Sheet.getRange(2, 2, s6Sheet.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; }).join(','), 'L-S6NEW1,L-S6NEW2,L-S6NEW3', 'S6 prune: the 3 newer rows remain, in order');
+      TestAssertEqual_(chSubfolder._filesList.length, 2, 'S6 prune: one more archive file, for the 2 old rows');
+      TestAssertContains_(chSubfolder._filesList[1].getBlob().getDataAsString(), 'L-S6OLD2', 'S6 prune: the archive holds the removed rows');
+
+      // Nothing old: one read of the date + lead_id columns and nothing else.
+      s6Log.length = 0;
+      s6Unspy = s6Spy(s6Sheet);
+      Date.now = function () { return pruneNow.getTime(); };
+      try { pruneCommentHistory_(s6Ss); } finally { Date.now = realNowFn; s6Unspy(); }
+      TestAssertEqual_(s6Log.join(' | '), 'read 2,1,3,2', 'S6 prune, nothing old: one read of the date + lead_id columns, nothing else');
+
+      // Out of order (a newer row above an old one): the full rewrite as before, then the cleared tail row is deleted.
+      const s6bSheet = TestMockSheet_(COMMENT_HISTORY_SHEET_, [COMMENT_HISTORY_COLUMNS_,
+        commentHistoryRow_('2026-09-20', 'L-S6B-NEW1'), commentHistoryRow_('2026-08-01', 'L-S6B-OLD'), commentHistoryRow_('2026-09-21', 'L-S6B-NEW2')]);
+      const s6bSs = TestMockSpreadsheet_({});
+      s6bSs._sheets[COMMENT_HISTORY_SHEET_] = s6bSheet;
+      s6Log.length = 0;
+      s6Unspy = s6Spy(s6bSheet);
+      Date.now = function () { return pruneNow.getTime(); };
+      try { pruneCommentHistory_(s6bSs); } finally { Date.now = realNowFn; s6Unspy(); }
+      TestAssertEqual_(s6Log.join(' | '), 'read 2,1,3,2 | read 1,1,1,10 | read 2,1,3,10 | delete 4,1', 'S6 prune, rows out of order: the full read and rewrite, then the cleared tail row is deleted');
+      TestAssertEqual_(s6bSheet.getLastRow() + ':' + s6bSheet.getRange(2, 2, 2, 1).getValues().map(function (r) { return r[0]; }).join(','), '3:L-S6B-NEW1,L-S6B-NEW2', 'S6 prune, rows out of order: the old row is gone, both newer rows kept in order');
+
+      // The top rows change while the archive is being written (a hand-run tool rewriting the tab): nothing is deleted this run.
+      const s6dSheet = TestMockSheet_(COMMENT_HISTORY_SHEET_, [COMMENT_HISTORY_COLUMNS_, commentHistoryRow_('2026-08-01', 'L-S6D-OLD'), commentHistoryRow_('2026-09-20', 'L-S6D-NEW')]);
+      const s6dSs = TestMockSpreadsheet_({});
+      s6dSs._sheets[COMMENT_HISTORY_SHEET_] = s6dSheet;
+      const realArchiveFn = archiveChunksVerifiedGs_;
+      archiveChunksVerifiedGs_ = function () { const out = realArchiveFn.apply(null, arguments); s6dSheet._data[1][1] = 'L-S6D-MOVED'; return out; };
+      Date.now = function () { return pruneNow.getTime(); };
+      try { pruneCommentHistory_(s6dSs); } finally { Date.now = realNowFn; archiveChunksVerifiedGs_ = realArchiveFn; }
+      TestAssertEqual_(s6dSheet.getLastRow() + ':' + s6dSheet.getRange(2, 2, 1, 1).getValue(), '3:L-S6D-MOVED', 'S6 prune: top rows that changed during the archive are not deleted - the next run prunes again');
     } finally {
       DriveApp = realDriveForPrune_;
     }
@@ -295,6 +351,12 @@ function runInteractionHistoryLoggerTests_() {
         };
         return rng;
       };
+      // S6 (2026-12-10): an old top block is now removed with one deleteRows instead of a rewrite - that call fails the same way.
+      const rtRealDelete = rtSheet.deleteRows;
+      rtSheet.deleteRows = function () {
+        if (rtFailNext) { rtFailNext = false; throw new Error('simulated sheet write failure'); }
+        return rtRealDelete.apply(rtSheet, arguments);
+      };
       const rtSs = TestMockSpreadsheet_({});
       rtSs._sheets[COMMENT_HISTORY_SHEET_] = rtSheet;
       let rtThrew = '';
@@ -392,6 +454,22 @@ function runInteractionHistoryLoggerTests_() {
     PropertiesService.getScriptProperties().setProperty(COMMENT_HISTORY_LOG_RUNNING_PROP_, new Date(Date.now() - 40 * 60000).toISOString());
     TestAssertEqual_(logInteractionHistoryGs_(busySs, busyRows, cIdx, now), 3, 'busy guard: a 40-minute-old mark (a killed run) is ignored');
     TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_LOG_RUNNING_PROP_), null, 'busy guard: the mark is cleared when the run ends');
+
+    // ---- S6 (2026-12-10): an append past the sheet's last grid row first adds exactly the rows it writes ----
+    const grSs = TestMockSpreadsheet_({});
+    TestAssertEqual_(logInteractionHistoryGs_(grSs, bigRows(2, 'L-GR'), cIdx, now), 2, 'grid: 2 comments logged into a new tab');
+    const grSheet = grSs.getSheetByName(COMMENT_HISTORY_SHEET_);
+    const grCalls = [];
+    const grInsert = grSheet.insertRowsAfter;
+    grSheet.insertRowsAfter = function (after, howMany) { grCalls.push(after + '+' + howMany); return grInsert(after, howMany); };
+    grSheet._maxRows = grSheet.getLastRow(); // no spare row left (the prune deletes rows now instead of clearing them)
+    TestAssertEqual_(logInteractionHistoryGs_(grSs, bigRows(5, 'L-GR'), cIdx, now), 3, 'grid: the 3 new comments are logged');
+    TestAssertEqual_(grCalls.join(','), '3+3', 'grid: the grid grows by exactly the 3 rows written, before the write');
+    grCalls.length = 0;
+    grSheet._maxRows = 500;
+    TestAssertEqual_(logInteractionHistoryGs_(grSs, bigRows(6, 'L-GR'), cIdx, now), 1, 'grid: 1 more comment logged');
+    TestAssertEqual_(grCalls.length, 0, 'grid: with room to spare, no row is added');
+    grSheet.insertRowsAfter = grInsert;
 
     // ---- 2026-12-10: stored de-dup key (the snapshot timeouts of 9 and 10 Dec) ----
     const keyCol = COMMENT_HISTORY_COLUMNS_.indexOf('dedup_key') + 1;

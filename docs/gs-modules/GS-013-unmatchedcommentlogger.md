@@ -189,6 +189,8 @@ Verified at `c82ec67`; record created by DOC-029.
 
 **2026-11-05** (`3092603`, audit D-3): the one-line wrapper `unmatchedCommentDedupKeyGs_` (FN-251) was removed; `scanUnmatchedCommentsGs_` calls `commentHistoryDedupKeyGs_` (`GS-006` FN-213) directly. No behaviour change.
 
+**2026-12-10** (cleanup plan S6): `pruneUnmatchedCommentsLog_` (FN-309) delegates to `pruneCommentLogGs_` (`GS-006`), shared with `Comment_History`. An old top block is removed with one delete. Rows out of order take the old rewrite, which puts the reviewed checkboxes back on the kept rows and now deletes its cleared tail. Empty rows (no date, no lead_id, only an unchecked box) are removed without archiving; a row holding anything else, a note for example, is kept. `scanUnmatchedCommentsGs_`'s append grows the grid first (`commentLogEnsureRowsGs_`, `GS-006`).
+
 ## Revalidation trigger
 
 Any commit touching `UnmatchedCommentLogger.gs` or its `Tests_` file;

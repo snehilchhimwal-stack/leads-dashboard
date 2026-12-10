@@ -168,6 +168,8 @@ Verified at `c82ec67`; record created by `DOC-032` (tab renamed in
 
 **2026-10-07** (`58ab8e1`, email audit P17): found 6,369 rows (oldest 32.8 days) past the 30-day retention because `pruneCommentHistory_` refused to run - its archive check counted CSV lines and a multi-line comment is one record on several lines (`GS-006`; fixed with `countCsvRecordsGs_`, `GS-002` FN-348). The first run after the paste archives and removes them (chunks of 5,000 rows). Earlier failed attempts probably left duplicate archive CSVs in the Drive archive folder (harmless; not touched).
 
+**2026-12-10** (cleanup plan S6): the prune reads only the date and lead_id columns unless something is old. An old top block (the normal case: rows are appended in date order) is archived and then removed with one row delete instead of a rewrite of every kept row. Rows out of order still take the full rewrite, and its cleared tail rows are deleted too. Appends grow the grid by exactly the rows they write (`GS-006`).
+
 ## Revalidation trigger
 
 `COMMENT_HISTORY_COLUMNS_` changes; a pruning policy is added; a consumer

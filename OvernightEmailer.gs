@@ -990,7 +990,9 @@ function sendOvernightMorningEmails_(opts) {
   try {
     return sendOvernightMorningEmailsBody_(opts);
   } finally {
+    const flushLap = timingLapGs_('10:00 morning');
     chLevelBufferFlushGs_();
+    flushLap('send buffered CH-level reports (chLevelBufferFlushGs_)');
   }
 }
 function sendOvernightMorningEmailsBody_(opts) {
@@ -1000,6 +1002,7 @@ function sendOvernightMorningEmailsBody_(opts) {
   const recoverIds = (opts && opts.onlyEmailIds) || null;
   const recoverRegions = (opts && opts.onlyRegions) || null;
   const recoveredSeen = {}; // recovery only: the targeted email ids that this run produced a bucket for
+  const lap = timingLapGs_(recoverIds ? '10:00 recovery' : '10:00 morning'); // measurement only (M1)
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const now = new Date();
   const win = overnightWindowGs_(now);
@@ -1007,6 +1010,7 @@ function sendOvernightMorningEmailsBody_(opts) {
   // judged against this snapshot (passed to sendCombinedMorningEmail_ below).
   const leadsData = readLeadsTab_(ss);
   const { colIndex, dataRows } = leadsData;
+  lap('read leads tab (readLeadsTab_)', (dataRows ? dataRows.length : 0) + ' rows');
   // EI-13 (audit 2026-10-13, overnight half): an empty leads tab (a failed import, a renamed tab) looked exactly like a quiet
   // night - no email, no alert. Say so; the run still completes (Checkpoint 1 from yesterday's log can still go out).
   if (!dataRows || !dataRows.length) {
@@ -1033,6 +1037,7 @@ function sendOvernightMorningEmailsBody_(opts) {
   const baselineMap = movementMaps.baselineMap;
   const lastSnapshotMap = movementMaps.lastSnapshotMap;
   leadsData.lastChangeMap = movementMaps.lastChangeMap || {}; // for the stale-lead block (decision D8): Section 2's checkpoint tables are judged against it too
+  lap('read recipients + RM hierarchy + Movement_Log maps');
 
   // Flat candidate list first, deduped by customer identity below, THEN
   // grouped by region — a customer held by more than one RM at once
@@ -1075,6 +1080,7 @@ function sendOvernightMorningEmailsBody_(opts) {
 
   // mainRegion -> openLeads[] (each carries its own .issue); Futwork RMs' leads from EVERY region share one 'Futwork' key
   const byRegion = groupEmailLeadsByRegionGs_(deduped.leads, ['lead_id', 'RM', 'TL', 'region', 'status', 'followup', 'issue', 'staleSince']);
+  lap('build candidates + dedupe + group by region', candidateLeads.length + ' candidate(s)');
 
   const logSheet = ensureOvernightLogSheet_(ss);
   const dateLabel = Utilities.formatDate(now, 'Asia/Kolkata', 'd MMM yyyy');
@@ -1134,6 +1140,7 @@ function sendOvernightMorningEmailsBody_(opts) {
       });
   }
 
+  lap('ledger open + Overnight_Log/AllIssues_Log/Email_Ledger reads');
   // Collected across every region this run, then reported ONCE at the
   // end — see notifyLeadSendFailuresGs_'s own comment for why this is a
   // single consolidated report rather than several small alerts.
@@ -1242,6 +1249,7 @@ function sendOvernightMorningEmailsBody_(opts) {
     section1ByRegion[regionKey] = { byEmail: byEmail, skippedReason: null };
   });
 
+  lap('pass 1: resolve recipients per region');
   // Region union (design doc Part 7): today's Overnight regions (incl. consolidated people's pseudo-regions) and yesterday's
   // still-pending AllIssues_Log regions are two independently-derived sets, not guaranteed to match — a region can have
   // Checkpoint 1 content pending with zero overnight leads today, or vice versa. Both need to reach the loop below.
@@ -1331,7 +1339,9 @@ function sendOvernightMorningEmailsBody_(opts) {
     preparedRegions.push({ region: region, section1ByEmail: section1ByEmail, section2ByEmail: section2ByEmail, section1SkippedReason: section1SkippedReason, ledgerMeta: ledgerMeta, unionToSend: unionToSend });
   });
 
+  lap('pass 2: prepare buckets (section 2 + ledger meta)', preparedRegions.length + ' region(s)');
   emailLedgerPlanGs_(ledger, [].concat.apply([], preparedRegions.map(function (p) { return p.unionToSend.map(function (k) { return p.ledgerMeta[k]; }); })));
+  lap('ledger plan write (emailLedgerPlanGs_)');
   preparedRegions.forEach(function (p) {
     const region = p.region, section1ByEmail = p.section1ByEmail, section2ByEmail = p.section2ByEmail;
     const section1SkippedReason = p.section1SkippedReason, ledgerMeta = p.ledgerMeta;
@@ -1368,6 +1378,7 @@ function sendOvernightMorningEmailsBody_(opts) {
     });
   });
 
+  lap('send loop (sendCombinedMorningEmail_ per bucket, incl. its ledger + log writes)', preparedRegions.reduce(function (n, p) { return n + p.unionToSend.length; }, 0) + ' bucket(s), ' + failedLeadEntries.length + ' lead(s) failed');
   if (recoverIds) {
     // A targeted bucket that this run did not produce: re-sent under a new id (OE-01: its recipient or routing changed), or - when
     // its region still has leads no email carried today - left as it is and ops are alerted; only when nothing is left unsent is it
@@ -1376,11 +1387,16 @@ function sendOvernightMorningEmailsBody_(opts) {
       'recovery: no bucket with this id was produced - the flagged leads were resolved since the failure, so nothing was re-sent');
   }
   notifyLeadSendFailuresGs_(failedLeadEntries);
+  lap('recovery close-out + failure alert');
   // 2026-11-25 (user request, Akash A Ugale only): his team's overnight other-source leads - its own email (AllIssuesEmailer.gs).
   if (!recoverIds) sendTeamOtherSourcesReportsGs_('overnight', { dataRows: dataRows, colIndex: colIndex, now: now, win: win, hierarchyData: hierarchyData, baselineMap: baselineMap, lastSnapshotMap: lastSnapshotMap, ledger: ledger });
+  lap('team other-sources report');
   // 2026-11-26 (user request): the per-project 10:00 reports (AllIssuesEmailer.gs).
   if (!recoverIds) sendProjectReportsGs_('overnight', { dataRows: dataRows, colIndex: colIndex, now: now, win: win, hierarchyData: hierarchyData, baselineMap: baselineMap, lastSnapshotMap: lastSnapshotMap, ledger: ledger });
+  lap('per-project reports');
   emailLedgerFinishGs_(ledger, recoverIds ? 'the 10:00 recovery run' : 'the 10:00 morning run');
+  lap('ledger finish (emailLedgerFinishGs_)');
+  lap.total('before the CH-level flush');
 }
 
 const LEAD_FOLLOWUPS_SHEET_ = 'Lead_Followups';
@@ -1496,6 +1512,7 @@ function waitForFollowupSuggestions_(ss, leadIds) {
       return out;
     }, 'read Lead_Followups suggestions (attempt ' + attempt + ')');
     const missing = leadIds.filter(function (id) { return !lookup[id]; });
+    Logger.log('[timing] Lead_Followups wait: attempt ' + attempt + ' of ' + FOLLOWUP_WAIT_MAX_ATTEMPTS_ + ', ' + missing.length + ' of ' + leadIds.length + ' lead(s) still without a typed suggestion');
     if (!missing.length) return lookup;
     if (attempt < FOLLOWUP_WAIT_MAX_ATTEMPTS_) Utilities.sleep(FOLLOWUP_WAIT_POLL_MS_);
   }
@@ -2015,6 +2032,7 @@ function sendOvernightFollowupEmails_(opts) {
   // a reply is only retried while its Overnight_Log followup_sent_at is still blank (a delivered or unconfirmed one is never sent twice).
   const recoverIds = (opts && opts.onlyEmailIds) || null;
   const recoveredSeen = {}; // recovery only: the targeted email ids that this run found a pending reply for
+  const lap = timingLapGs_(recoverIds ? '13:00 recovery' : '13:00 follow-up'); // measurement only (M1)
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const now = new Date();
   const todayKey = istDayKeyGs_(now);
@@ -2034,6 +2052,7 @@ function sendOvernightFollowupEmails_(opts) {
   // 9 columns, not 8 — col I (index 8) is followup_sent_at (Step 8/11's
   // idempotency guard, see ensureOvernightLogSheet_'s own comment).
   const logRows = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, 9).getValues(); }, 'read Overnight_Log');
+  lap('read Overnight_Log + ledger guard', logRows.length + ' rows');
   // Column A was written as a plain "yyyy-MM-dd" string (todayKey), but
   // Sheets auto-detects strings that look like dates and silently stores
   // the cell as a real Date instead — read back, that comes through here
@@ -2058,6 +2077,7 @@ function sendOvernightFollowupEmails_(opts) {
   // The ONE whole-sheet read of the run (email audit P8 / F8) — Section 1's classification AND every bucket's Checkpoint 2 use it.
   const leadsData = readLeadsTab_(ss);
   const { colIndex, dataRows } = leadsData;
+  lap('read leads tab (readLeadsTab_)', (dataRows ? dataRows.length : 0) + ' rows');
   // buildMovementLogMapsGs_ (MovementTracker.gs) reads Movement_Log ONCE
   // and derives both maps from that one read — see
   // sendOvernightMorningEmails' identical comment above. Detailed feeds
@@ -2066,6 +2086,7 @@ function sendOvernightFollowupEmails_(opts) {
   const baselineMap = movementMaps.baselineMap;
   const lastSnapshotMap = movementMaps.lastSnapshotMap;
   leadsData.lastChangeMap = movementMaps.lastChangeMap || {}; // for the stale-lead block (decision D8)
+  lap('read Movement_Log maps');
   const rowFor = leadRowFinderGs_(dataRows, colIndex); // N-3 (audit 2026-11-04): the logged entry's own RM row first (SlaEngine.gs)
   // Pass 1: classify every region's issue leads into resolved/unresolved
   // WITHOUT sending anything yet — every region's still-unresolved leads
@@ -2162,6 +2183,7 @@ function sendOvernightFollowupEmails_(opts) {
     perRegion.push({ region: region, threadId: threadId, to: to, cc: cc, subject: subject, rowNumber: rowNumber, resolvedRows: resolvedRows, unresolvedRows: unresolvedRows });
   });
 
+  lap('pass 1: classify logged leads', perRegion.length + ' bucket(s)');
   const allUnresolved = [];
   perRegion.forEach(function (r) { allUnresolved.push.apply(allUnresolved, r.unresolvedRows); });
   let suggestionByLeadId = {};
@@ -2170,8 +2192,10 @@ function sendOvernightFollowupEmails_(opts) {
       return { lead_id: r.lead_id, region: r.region, RM: r.RM, issue: r.issue, comments: combinedCommentsTextGs_(r.sourceRow, colIndex) };
     });
     const started = pushUnresolvedToLeadFollowups_(ss, pushEntries);
+    lap('push unresolved leads to Lead_Followups', allUnresolved.length + ' lead(s)');
     if (started) {
       suggestionByLeadId = waitForFollowupSuggestions_(ss, allUnresolved.map(function (r) { return r.lead_id; }));
+      lap('wait for typed suggestions (waitForFollowupSuggestions_)', Object.keys(suggestionByLeadId).length + ' suggestion(s) found');
     }
   }
 
@@ -2182,6 +2206,7 @@ function sendOvernightFollowupEmails_(opts) {
   // the way Step 6 needed. ----
   const allIssuesLogSheet = ensureAllIssuesLogSheet_(ss);
   const checkpoint1PendingByEmail = loadTodaysCheckpoint1PendingGs_(ss, now, allIssuesLogSheet); // OE-12: the sheet just ensured
+  lap('read AllIssues_Log checkpoint 1 pending');
 
   // Evidence trail (Email Ops EO-1b, EmailLedger.gs): null in TEST MODE, DISABLED when the sheets cannot be opened - either way
   // every ledger call below is a no-op and the replies go out exactly as before. Every bucket reply is recorded as PLANNED in ONE
@@ -2208,6 +2233,7 @@ function sendOvernightFollowupEmails_(opts) {
     }));
   }
 
+  lap('ledger open + plan write');
   // Pass 2: send, now that suggestions (if any came back in time) are known.
   // Same renderOvernightReportEmailHTML_ shell the 10am email uses (see its
   // own comment). Red "Still Unresolved" only — same scoping as the
@@ -2293,10 +2319,12 @@ function sendOvernightFollowupEmails_(opts) {
       followupBucketFailures.push(r.region + ' — ' + r.subject + ' — to ' + r.to + ': ' + bucketErr);
     }
   });
+  lap('send loop (sendCombinedFollowupEmail_ per bucket, incl. its ledger + log writes)', perRegion.length + ' bucket(s), ' + followupBucketFailures.length + ' threw');
   if (followupBucketFailures.length) {
     notifyOpsAlertGs_('1pm follow-up: ' + followupBucketFailures.length + ' bucket(s) failed — every other bucket was still sent', followupBucketFailures);
   }
   if (!recoverIds) alertUnconsumedCheckpoint2Gs_(ss, checkpoint1PendingByEmail, section2Consumed, now, baselineMap, leadsData); // OE-02
+  lap('failure alert + unconsumed checkpoint 2 alert');
   if (recoverIds) {
     // A targeted reply that this run found nothing pending for (its row was already sent, or is gone): closed with the reason, never left failed without one -
     // unless it was re-sent under a new id, or its region still has a reply nobody sent (OE-01: then it is left as it is and ops are alerted).
@@ -2305,9 +2333,13 @@ function sendOvernightFollowupEmails_(opts) {
   }
   // 2026-11-25 (user request, Akash A Ugale only): the 13:00 reply to his team's other-source 10:00 email (AllIssuesEmailer.gs).
   if (!recoverIds) sendTeamOtherFollowupsGs_({ dataRows: dataRows, colIndex: colIndex, now: now, baselineMap: baselineMap, lastSnapshotMap: lastSnapshotMap, ledger: ledger });
+  lap('team other-sources follow-up');
   // 2026-11-26 (user request): the per-project 13:00 replies (AllIssuesEmailer.gs).
   if (!recoverIds) sendProjectFollowupsGs_({ dataRows: dataRows, colIndex: colIndex, now: now, baselineMap: baselineMap, lastSnapshotMap: lastSnapshotMap, ledger: ledger });
+  lap('per-project follow-ups');
   emailLedgerFinishGs_(ledger, recoverIds ? 'the 13:00 recovery run' : 'the 13:00 follow-up run');
+  lap('ledger finish (emailLedgerFinishGs_)');
+  lap.total();
 }
 
 // ---- Recovery of failed 10:00 and 13:00 emails (Email Ops EO-9b; plan decisions D3/D5; spec rules 4 and 6) ----

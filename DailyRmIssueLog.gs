@@ -208,6 +208,7 @@ function dailyRmIssueLeadIdsForDayGs_(logSheet, dayKey) {
 }
 
 function captureDailyRmIssues_() {
+  const lap = timingLapGs_('Daily_RM_Issues capture'); // measurement only (M1)
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const now = new Date();
   const todayKey = istDayKeyGs_(now);
@@ -237,6 +238,7 @@ function captureDailyRmIssues_() {
     return;
   }
   const partial = dailyRmIssueLeadIdsForDayGs_(logSheet, todayKey);
+  lap('ensure sheet + header check + done-marker + partial-night ids', partial.count + ' row(s) already written tonight');
   if (partial.count) Logger.log('Daily_RM_Issues already holds ' + partial.count + ' row(s) dated ' + todayKey + ' without a completion marker - completing tonight with the missing leads only.');
 
   // Free Movement_Log's stale rows/grid BEFORE the scan or any write (2026-09-25, 3rd 10M-cell incident):
@@ -246,10 +248,12 @@ function captureDailyRmIssues_() {
   } catch (e) {
     Logger.log('Up-front Movement_Log prune failed (capture continues): ' + e);
   }
+  lap('up-front Movement_Log prune (pruneMovementLog_)');
 
   const { colIndex, dataRows } = readLeadsTab_(ss);
   const movementMaps = withRetry_(function () { return buildMovementLogMapsGs_(ss, now); }, 'buildMovementLogMapsGs_');
   const baselineMap = movementMaps.baselineMap;
+  lap('read leads tab + Movement_Log maps', (dataRows ? dataRows.length : 0) + ' lead rows');
 
   const captureAtValue = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss');
   const rows = [];
@@ -288,11 +292,14 @@ function captureDailyRmIssues_() {
   // Runs on a quiet night too (rows.length 0): returning before it, as this
   // used to, skipped the retention prune on every night with nothing flagged
   // (DR-04, 2026-10-13).
+  lap('scan leads + build tonight\'s rows', rows.length + ' row(s)');
   pruneDailyRmIssueLog_(ss, rows.length, { colIndex: colIndex, dataRows: dataRows });
+  lap('prune step overall (pruneDailyRmIssueLog_, itemised in its own [timing] lines)');
 
   if (!rows.length) {
     Logger.log('No ' + (partial.count ? 'further ' : '') + 'open leads currently flagged for any SLA issue — nothing to log tonight.');
     markDailyRmIssueDoneGs_(todayKey);
+    lap.total('nothing to write tonight');
     return;
   }
 
@@ -302,9 +309,12 @@ function captureDailyRmIssues_() {
   // one-shot write makes an all-or-nothing failure the norm. Chunking means a failure partway through loses only the rows after the
   // failed chunk, and the completion marker below (DR-03) lets a re-run add exactly those.
   writeDailyRmIssueRowsGs_(logSheet, rows, 'capture-write');
+  lap('capture write overall (writeDailyRmIssueRowsGs_, itemised in its own [timing] lines)');
   markDailyRmIssueDoneGs_(todayKey); // only after the last chunk and its read-back
   const rmCount = new Set(rows.map(function (r) { return r[1]; })).size;
   Logger.log('Captured ' + rows.length + ' flagged lead(s) across ' + rmCount + ' RM(s) for ' + todayKey + (partial.count ? ' (completing a partly written night)' : '') + '.');
+  lap('mark done');
+  lap.total(rows.length + ' row(s) written');
 }
 
 // Appends `rows` (DAILY_RM_ISSUE_LOG_COLUMNS_ order) below the sheet's last row. Shared by the nightly capture and both Movement_Log
@@ -316,13 +326,16 @@ function captureDailyRmIssues_() {
 //   4. The date columns are read back and re-written if blank (reassertDateColumnsGs_, recorded under `phase`).
 function writeDailyRmIssueRowsGs_(logSheet, rows, phase) {
   if (!rows.length) return;
+  const lap = timingLapGs_('Daily_RM_Issues write (' + phase + ')'); // measurement only (M1)
   const firstWriteRow = logSheet.getLastRow() + 1;
   const neededRows = firstWriteRow - 1 + rows.length;
   const maxRows = logSheet.getMaxRows();
   if (maxRows < neededRows) logSheet.insertRowsAfter(maxRows, neededRows - maxRows);
+  lap('grid check (insertRowsAfter only if short)', maxRows < neededRows ? 'grew the grid by ' + (neededRows - maxRows) + ' row(s)' : 'grid already big enough');
   // Date cells go in as text (see dailyRmIssueTextCellGs_): written as dates they were lost for all but the last chunk.
   dailyRmIssueTextRowsGs_(rows);
   setDailyRmIssueTextFormatGs_(logSheet, firstWriteRow, rows.length);
+  lap('text-format rows + date columns');
   let startRow = firstWriteRow;
   for (let i = 0; i < rows.length; i += BACKFILL_CHUNK_SIZE_) {
     const chunk = rows.slice(i, i + BACKFILL_CHUNK_SIZE_);
@@ -331,7 +344,10 @@ function writeDailyRmIssueRowsGs_(logSheet, rows, phase) {
   }
   // Read the date columns back and re-write any cell that came back blank (email audit P18, 2026-10-08): the rows must keep
   // the date they were written with. Nothing is emailed; a repair is recorded in DAILY_RM_ISSUE_DIAG.
+  lap('chunked setValues', rows.length + ' row(s)');
   reassertDateColumnsGs_(logSheet, firstWriteRow, rows, DAILY_RM_ISSUE_DATE_COLS_, phase);
+  lap('date re-check (reassertDateColumnsGs_)');
+  lap.total();
 }
 
 function captureDailyRmIssuesNow() { captureDailyRmIssues_(); }
@@ -649,14 +665,16 @@ function refillDailyRmIssueAssignedAtNow() {
 // captureDailyRmIssues_'s own idempotency check does, rather than assuming one.
 function pruneDailyRmIssueLog_(ss, incomingRowCount, leadsRead) {
   incomingRowCount = incomingRowCount || 0;
+  const lap = timingLapGs_('Daily_RM_Issues prune'); // measurement only (M1)
   const logSheet = ss.getSheetByName(DAILY_RM_ISSUE_LOG_SHEET_);
   if (!logSheet) return;
   const lastRow = logSheet.getLastRow();
   // An empty tab still gets its grid sized (DR-05, 2026-10-13): returning here skipped the sizing below, so a tab emptied by hand
   // kept its whole old allocation, and the first night after it had to grow the grid inside the write - the 10M-cell failure mode.
-  if (lastRow < 2) { sizeDailyRmIssueGridGs_(logSheet, 0, incomingRowCount); return; }
+  if (lastRow < 2) { sizeDailyRmIssueGridGs_(logSheet, 0, incomingRowCount); lap('grid sizing (empty tab)'); return; }
   const lastCol = logSheet.getLastColumn();
   const values = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, lastCol).getValues(); }, 'read Daily_RM_Issues for pruning');
+  lap('read the whole tab', values.length + ' row(s)');
   const cutoffKey = istDayKeyGs_(new Date(Date.now() - DAILY_RM_ISSUE_LOG_RETENTION_DAYS_ * 24 * 60 * 60 * 1000));
   // A row whose date cell could not be read used to compare as '' < cutoffKey, so it was archived and deleted as "old" - on
   // 2026-10-02..07 that threw away the audit trail every night and filed the archive under "unknown-dates". Such a row is now GIVEN a
@@ -668,6 +686,7 @@ function pruneDailyRmIssueLog_(ss, incomingRowCount, leadsRead) {
     repair.phase = 'prune';
     recordDailyRmIssueDiagGs_(repair);
   }
+  lap('date repair (repairDailyRmIssueDatesGs_)', repair.blank + ' blank date(s)');
   // After every prune, whatever rows remain are checked for a missing lead_assigned_at and filled from the lead's own record (see
   // refillDailyRmIssueAssignedAtGs_). `leadsRead` is the capture's own read of the Leads tab, so it is not read twice. Fail-open: a refill
   // problem is logged and never stops the prune.
@@ -683,16 +702,19 @@ function pruneDailyRmIssueLog_(ss, incomingRowCount, leadsRead) {
     Logger.log('lead_assigned_at refill skipped: ' + refillErr);
     refill = null;
   }
+  lap('lead_assigned_at refill check');
   const isKeptRow_ = function (row) {
     return dailyRmIssueDateKeyGs_(row[0]) >= cutoffKey; // 'yyyy-MM-dd' strings compare correctly lexicographically
   };
   const kept = values.filter(isKeptRow_);
+  lap('filter kept rows', kept.length + ' kept of ' + values.length);
   if (kept.length === values.length) {
     // Nothing to prune - still fall through to the row-shrink check below,
     // since a prior run could have written more rows than this one needs
     // (e.g. after DAILY_RM_ISSUE_LOG_RETENTION_DAYS_ was lowered).
     if (repair.blank) persistRepairedDailyRmIssueDatesGs_(logSheet, values, repair.indexes);
     if (refill && refill.filled) persistDailyRmIssueColumnGs_(logSheet, values, refill.indexes, DAILY_RM_ISSUE_ASSIGNED_COL_, 'prune-refill');
+    lap('nothing to prune: persist repaired dates / refilled assigned_at');
   } else {
     // Archive what's about to be dropped, before it's gone for good - same
     // zero-cell-cost Drive CSV pattern as pruneMovementLog_ (MovementTracker.gs);
@@ -707,6 +729,7 @@ function pruneDailyRmIssueLog_(ss, incomingRowCount, leadsRead) {
     // 5,000-row files (DR-09, 2026-10-13): one file per prune could hit Drive's file-size limit (removeStaleMovementLogBackupTabNow_
     // did, MovementTracker.gs), and a failed archive fails the nightly capture. Same chunk as the comment-log prunes.
     const archive = archiveChunksVerifiedGs_('Daily_RM_Issues', header, dropped, rowDateRangeLabel, DAILY_RM_ISSUE_ARCHIVE_CHUNK_, true);
+    lap('archive dropped rows to Drive (archiveChunksVerifiedGs_)', dropped.length + ' row(s)');
 
     // Write the kept rows to their final position FIRST, then clear only the leftover tail - never clear-then-write, so an
     // interruption cannot land on a sheet whose still-in-retention rows are erased and not yet written back (the same ordering
@@ -714,16 +737,23 @@ function pruneDailyRmIssueLog_(ss, incomingRowCount, leadsRead) {
     if (kept.length) {
       dailyRmIssueTextRowsGs_(kept); // after the archive, which keeps the original cell values
       setDailyRmIssueTextFormatGs_(logSheet, 2, kept.length);
+      lap('kept rows: text-format');
       withRetry_(function () { logSheet.getRange(2, 1, kept.length, lastCol).setValues(kept); }, 'rewrite pruned Daily_RM_Issues rows');
+      lap('kept rows: setValues rewrite', kept.length + ' row(s)');
       reassertDateColumnsGs_(logSheet, 2, kept, DAILY_RM_ISSUE_DATE_COLS_, 'prune-rewrite');
+      lap('date re-check (reassertDateColumnsGs_)');
     }
     if (lastRow - 1 > kept.length) {
       withRetry_(function () { logSheet.getRange(2 + kept.length, 1, (lastRow - 1) - kept.length, lastCol).clearContent(); }, 'clear Daily_RM_Issues tail after pruned rewrite');
     }
+    lap('clear leftover tail');
     commitArchiveManifestGs_('Daily_RM_Issues', archive);
+    lap('commit archive manifest');
   }
 
   sizeDailyRmIssueGridGs_(logSheet, kept.length, incomingRowCount);
+  lap('grid sizing (sizeDailyRmIssueGridGs_: deleteRows / insertRowsAfter)');
+  lap.total();
 }
 
 const DAILY_RM_ISSUE_ARCHIVE_CHUNK_ = 5000;

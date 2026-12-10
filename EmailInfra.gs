@@ -1245,14 +1245,31 @@ function emailJobProblemsGs_(now) {
   return problems;
 }
 
+// Measurement-only step timer (M1, cleanup plan 2026-12-10): lap = timingLapGs_('job'); lap('step', 'optional detail') logs
+// '[timing] job: step in 1.2s (total so far 3.4s)'; lap.total('detail') logs the whole run. Only Date.now() and Logger.log.
+function timingLapGs_(job) {
+  const t0 = Date.now();
+  let last = t0;
+  const secs = function (ms) { return (Math.round(ms / 100) / 10).toFixed(1); };
+  const lap = function (step, detail) {
+    const n = Date.now();
+    Logger.log('[timing] ' + job + ': ' + step + ' in ' + secs(n - last) + 's (total so far ' + secs(n - t0) + 's)' + (detail ? ' - ' + detail : ''));
+    last = n;
+  };
+  lap.total = function (detail) { Logger.log('[timing] ' + job + ': TOTAL ' + secs(Date.now() - t0) + 's' + (detail ? ' - ' + detail : '')); };
+  return lap;
+}
+
 // The watchdog body: alerts ops ONCE per job per day per kind of problem (an hourly trigger would otherwise repeat it) and
 // returns the problems it found. 'unreadable' is not de-duplicated — a broken Properties service is exactly when the dedupe
 // record cannot be trusted, and being told hourly is the right amount of noise.
 function checkEmailJobsCompletedGs_(now) {
+  const lap = timingLapGs_('watchdog');
   // The Movement_Log snapshot job (MovementTracker.gs, email audit F23) shares this watchdog: its baselines feed the "Behind on
   // Today's Calls" flag in every email, and it is the job that hit the 30-minute limit. Its problems carry their own `marker`
   // (reported once per RUN, not once per day - it runs four times a day) and `hint`.
   const problems = emailJobProblemsGs_(now).concat(typeof snapshotRunProblemsGs_ === 'function' ? snapshotRunProblemsGs_(now) : []);
+  lap('job checks (emailJobProblemsGs_ + snapshotRunProblemsGs_)', problems.length + ' problem(s)');
   const day = istDayKeyGs_(now);
   const schedule = emailJobScheduleGs_();
   problems.forEach(function (p) {
@@ -1308,7 +1325,9 @@ function checkEmailJobsCompletedGs_(now) {
 
   // Address configuration (email audit P13): the corporate addresses are looked up from the private employee table, so a missing
   // table / a person with no row must not go unnoticed. One alert per day for as long as the SAME set of problems persists.
+  lap('alerts + auto-recovery for the problems (writes Incident_Log via notifyOpsAlertGs_)');
   const configProblems = emailConfigProblemsGs_();
+  lap('address-setup check (emailConfigProblemsGs_)', configProblems.length + ' problem(s)');
   if (configProblems.length) {
     const configKey = emailJobAlertedKeyGs_('__config');
     const configMarker = day + '|config|' + configProblems.map(function (p) { return p.key; }).join(',');
@@ -1323,7 +1342,10 @@ function checkEmailJobsCompletedGs_(now) {
     }
   }
   // Email Ops EO-2: alerts held by a job that was killed before it could send them are released here (EmailLedger.gs).
+  lap('address-setup alert');
   if (typeof releaseHeldIncidentsGs_ === 'function') releaseHeldIncidentsGs_(now);
+  lap('release held Incident_Log rows (releaseHeldIncidentsGs_)');
+  lap.total();
   return problems;
 }
 

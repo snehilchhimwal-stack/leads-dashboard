@@ -422,6 +422,7 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
       const chunk = newRows.slice(written, written + COMMENT_HISTORY_WRITE_CHUNK_);
       const tFmt = Date.now();
       const startRow = sheet.getLastRow() + 1;
+      commentLogEnsureRowsGs_(sheet, startRow + chunk.length - 1, COMMENT_HISTORY_SHEET_); // S6: the prune no longer leaves room
       commentAtTextFormatGs_(sheet, startRow, COMMENT_HISTORY_COLUMNS_.indexOf('comment_at') + 1, chunk.length); // IH-02
       if (keyCol) commentAtTextFormatGs_(sheet, startRow, keyCol, chunk.length); // the stored key stays literal text too
       fmtSecs += (Date.now() - tFmt) / 1000;
@@ -470,69 +471,186 @@ const COMMENT_HISTORY_ROW_HEADROOM_ = 2000;
 // FIRST run here could face a similarly large backlog in one call.
 const COMMENT_HISTORY_ARCHIVE_CHUNK_ = 5000;
 
-// Archives (chunked — see COMMENT_HISTORY_ARCHIVE_CHUNK_'s own comment)
-// and removes Comment_History rows older than
-// COMMENT_HISTORY_RETENTION_DAYS_. Follows pruneMovementLog_'s own
-// crash-safety ordering (MovementTracker.gs) exactly: archive BEFORE any
-// deletion, write `kept` to its final position FIRST, THEN clear only the
-// leftover tail — an interruption at any point never loses data, at
-// worst leaves some already-expired rows stale until the next run
-// re-prunes them. Skips the whole clear/write/shrink sequence entirely
-// when nothing is old enough to prune (the common case on every run
-// after the first).
+// Removes Comment_History rows older than COMMENT_HISTORY_RETENTION_DAYS_, archiving them first (chunked - see
+// COMMENT_HISTORY_ARCHIVE_CHUNK_). The work is pruneCommentLogGs_ below, shared with Unmatched_Comments_Log since S6 (2026-12-10).
 function pruneCommentHistory_(ss) {
-  const sheet = ss.getSheetByName(COMMENT_HISTORY_SHEET_);
+  pruneCommentLogGs_(ss, {
+    name: COMMENT_HISTORY_SHEET_,
+    columns: COMMENT_HISTORY_COLUMNS_,
+    retentionDays: COMMENT_HISTORY_RETENTION_DAYS_,
+    headroom: COMMENT_HISTORY_ROW_HEADROOM_,
+    archiveChunk: COMMENT_HISTORY_ARCHIVE_CHUNK_,
+    checkboxCol: 0,
+    note: '',
+    width: function (sheet) { return sheet.getLastColumn(); },
+    header: function (sheet, width) {
+      return withRetry_(function () { return sheet.getRange(1, 1, 1, width).getValues()[0]; }, 'read Comment_History header for archiving');
+    },
+  });
+}
+
+// ---- Comment log prune (S6, 2026-12-10) ----
+// pruneCommentHistory_ and pruneUnmatchedCommentsLog_ (UnmatchedCommentLogger.gs) both used to read every column of every row on
+// each snapshot run (5-56 s on Comment_History) and, once anything had expired, rewrite every kept row (~46k). Rows are appended
+// in date order, so the expired rows sit together at the top. Now the date and lead_id columns are read first; when the rows to
+// remove are exactly a top block, only that block is read, archived and removed with one deleteRows. Rows out of order, or any
+// doubt about the block, take the old full rewrite. The safety order is the old one (pruneMovementLog_'s, MovementTracker.gs):
+// archive first, proved (archiveChunksVerifiedGs_, Core.gs), then remove, then list the archive in the ledger - an interruption
+// never loses a kept row, and a retry reuses the same archive. Every sheet call except the deletes goes through withRetry_ (IH-03).
+// EMPTY ROWS: a row with no date and no lead_id, and nothing else but the reviewed checkbox, holds no comment. Unmatched_Comments_Log
+// had ~2,995 of them on 2026-12-10, most likely left by the old prune clearing its leftover tail: a cleared checkbox reads back as
+// FALSE, which getLastRow counts, so every later append went below them. They are removed now (never archived), and the full
+// rewrite deletes its cleared tail rows, so it leaves none behind again.
+// spec: { name, columns, retentionDays, headroom, archiveChunk, checkboxCol (1-based, 0 = none), note (log text),
+//         width(sheet) -> how many columns a row has, header(sheet, width) -> the archive's header row }
+function pruneCommentLogGs_(ss, spec) {
+  const sheet = ss.getSheetByName(spec.name);
   if (!sheet) return;
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return;
-  const lastCol = sheet.getLastColumn();
-  // Every sheet call in this prune goes through withRetry_ (IH-03, 2026-10-13), like the rest of this file: a transient Sheets
-  // error used to fail the prune (and log a failure in the snapshot run) on the first try.
-  const values = withRetry_(function () { return sheet.getRange(2, 1, lastRow - 1, lastCol).getValues(); }, 'read Comment_History for pruning');
-  const cutoff = new Date(Date.now() - COMMENT_HISTORY_RETENTION_DAYS_ * 24 * 60 * 60 * 1000);
-  // date (column 0) is written by istDayKeyGs_ — see
-  // parseIstDayKeyOrDateGs_'s own comment (Core.gs) for why the cell can
-  // come back as either a string or a Date. An unparseable date is KEPT,
-  // never guessed into pruning.
-  const isKeptRow_ = function (row) {
-    const d = parseIstDayKeyOrDateGs_(row[0]);
-    return !d || d >= cutoff;
+  const n = lastRow - 1;
+  const t0 = Date.now();
+  const cutoff = new Date(t0 - spec.retentionDays * 24 * 60 * 60 * 1000);
+  const dateCol = spec.columns.indexOf('date') + 1;
+  const idCol = spec.columns.indexOf('lead_id') + 1;
+  const c0 = Math.min(dateCol, idCol);
+  const w = Math.abs(idCol - dateCol) + 1;
+  const blank = function (v) { return v === null || v === undefined || String(v).trim() === ''; };
+  const cellKey = function (v) { return v instanceof Date ? 'D' + v.getTime() : (blank(v) ? '' : String(v)); };
+  // date is written by istDayKeyGs_; parseIstDayKeyOrDateGs_ (Core.gs) reads it back whether the cell is text or a Date. An
+  // unparseable date is KEPT, never guessed into pruning.
+  const kindOf = function (dateCell, idCell) {
+    const d = parseIstDayKeyOrDateGs_(dateCell);
+    if (d) return d < cutoff ? 'old' : 'keep';
+    return blank(dateCell) && blank(idCell) ? 'empty' : 'keep';
   };
-  const kept = values.filter(isKeptRow_);
-  if (kept.length === values.length) return; // nothing old enough to prune — don't touch the sheet at all
+  const isEmptyRow = function (row) {
+    return row.every(function (v, j) { return blank(v) || (j === spec.checkboxCol - 1 && typeof v === 'boolean'); });
+  };
 
-  const dropped = values.filter(function (row) { return !isKeptRow_(row); });
-  const header = withRetry_(function () { return sheet.getRange(1, 1, 1, lastCol).getValues()[0]; }, 'read Comment_History header for archiving');
-  const droppedDates = dropped.map(function (row) { return parseIstDayKeyOrDateGs_(row[0]); }).filter(function (d) { return !!d; });
-  const rowDateRangeLabel = droppedDates.length
-    ? Utilities.formatDate(new Date(Math.min.apply(null, droppedDates.map(function (d) { return d.getTime(); }))), 'Asia/Kolkata', 'yyyy-MM-dd')
-      + '_to_' + Utilities.formatDate(new Date(Math.max.apply(null, droppedDates.map(function (d) { return d.getTime(); }))), 'Asia/Kolkata', 'yyyy-MM-dd')
-    : 'unknown-dates';
+  // 1. The date and lead_id cells only.
+  const narrow = withRetry_(function () { return sheet.getRange(2, c0, n, w).getValues(); }, 'read ' + spec.name + ' dates for pruning');
+  const kinds = narrow.map(function (r) { return kindOf(r[dateCol - c0], r[idCol - c0]); });
+  let top = 0;
+  while (top < n && kinds[top] !== 'keep') top++;
+  let below = false;
+  for (let i = top; i < n && !below; i++) below = kinds[i] !== 'keep';
+  if (!top && !below) return; // nothing old, nothing empty: the sheet is not touched (most runs)
 
-  // Archive-first, proved, and rolled back if the proof fails (archiveChunksVerifiedGs_, Core.gs) - so a failed prune leaves no
-  // surplus file behind, and a retry after a later failure reuses the identical archive instead of writing another copy.
-  const archive = archiveChunksVerifiedGs_(COMMENT_HISTORY_SHEET_, header, dropped, rowDateRangeLabel, COMMENT_HISTORY_ARCHIVE_CHUNK_, true);
+  const width = spec.width(sheet);
+  const header = spec.header(sheet, width);
+  const sameAsNarrow = function (cells, i, dIdx, iIdx) {
+    return cellKey(cells[dIdx]) === cellKey(narrow[i][dateCol - c0]) && cellKey(cells[iIdx]) === cellKey(narrow[i][idCol - c0]);
+  };
 
+  // 2. The rows to remove are exactly the top `top` rows: read, archive and delete just those.
+  if (top && !below) {
+    const block = withRetry_(function () { return sheet.getRange(2, 1, top, width).getValues(); }, 'read the old ' + spec.name + ' rows');
+    const oldRows = [];
+    let doubt = '';
+    block.forEach(function (row, i) {
+      if (!sameAsNarrow(row, i, dateCol - 1, idCol - 1)) doubt = 'the top rows changed between two reads';
+      else if (kinds[i] === 'old') oldRows.push(row);
+      else if (!isEmptyRow(row)) doubt = 'a row with no date and no lead_id still holds something';
+    });
+    if (!doubt) {
+      const archive = oldRows.length
+        ? archiveChunksVerifiedGs_(spec.name, header, oldRows, commentLogDateRangeLabelGs_(oldRows, dateCol), spec.archiveChunk, true) : [];
+      // Checked once more right before the delete: the top rows must still be the ones just archived.
+      const again = withRetry_(function () { return sheet.getRange(2, c0, top, w).getValues(); }, 're-check the old ' + spec.name + ' rows');
+      if (again.some(function (r, i) { return !sameAsNarrow(r, i, dateCol - c0, idCol - c0); })) {
+        Logger.log(spec.name + ' prune: the top rows changed while they were being archived - nothing removed this run; the next run prunes again.');
+        return;
+      }
+      if (top === n && sheet.getMaxRows() <= lastRow) sheet.insertRowsAfter(lastRow, 1); // Sheets will not delete every row below the header
+      sheet.deleteRows(2, top); // NOT through withRetry_: retrying a delete that had in fact worked would remove `top` more rows
+      commentLogShrinkGs_(sheet, n - top, spec);
+      if (archive.length) commitArchiveManifestGs_(spec.name, archive); // the ledger lists the archive only now that its rows are gone
+      commentLogPruneDoneGs_(spec, 'top block, one delete', t0, oldRows.length, top - oldRows.length, n - top, archive);
+      return;
+    }
+    Logger.log(spec.name + ' prune: ' + doubt + ' - using the full rewrite instead.');
+  }
+
+  // 3. The full rewrite (the old way): rows out of order, or a doubt above.
+  const values = withRetry_(function () { return sheet.getRange(2, 1, n, width).getValues(); }, 'read ' + spec.name + ' for pruning');
+  const kept = [];
+  const oldRows = [];
+  let empties = 0;
+  values.forEach(function (row) {
+    const d = parseIstDayKeyOrDateGs_(row[dateCol - 1]);
+    if (d && d < cutoff) oldRows.push(row);
+    else if (!d && isEmptyRow(row)) empties++;
+    else kept.push(row);
+  });
+  if (!oldRows.length && !empties) return;
+  const archive = oldRows.length
+    ? archiveChunksVerifiedGs_(spec.name, header, oldRows, commentLogDateRangeLabelGs_(oldRows, dateCol), spec.archiveChunk, true) : [];
+  // The kept rows go to their final place FIRST, then the leftover tail is cleared - never clear-then-write (pruneMovementLog_'s
+  // 2026-09-12 incident). The reviewed checkboxes are put back on the kept rows (a setValues of booleans alone shows no box).
   if (kept.length) {
-    withRetry_(function () { sheet.getRange(2, 1, kept.length, lastCol).setValues(kept); }, 'rewrite kept Comment_History rows');
+    withRetry_(function () { sheet.getRange(2, 1, kept.length, width).setValues(kept); }, 'rewrite kept ' + spec.name + ' rows');
+    if (spec.checkboxCol) {
+      withRetry_(function () { sheet.getRange(2, spec.checkboxCol, kept.length, 1).insertCheckboxes(); }, 'restore ' + spec.name + ' reviewed checkboxes');
+    }
   }
-  if (lastRow - 1 > kept.length) {
-    withRetry_(function () { sheet.getRange(2 + kept.length, 1, (lastRow - 1) - kept.length, lastCol).clearContent(); }, 'clear Comment_History tail after pruned rewrite');
+  if (n > kept.length) {
+    withRetry_(function () { sheet.getRange(2 + kept.length, 1, n - kept.length, width).clearContent(); }, 'clear ' + spec.name + ' tail after pruned rewrite');
+    // ...then the cleared rows are deleted, so a cleared checkbox cannot leave them behind as empty rows. They hold nothing now,
+    // so a failure here loses nothing.
+    try {
+      if (!kept.length && sheet.getMaxRows() <= lastRow) sheet.insertRowsAfter(lastRow, 1);
+      sheet.deleteRows(2 + kept.length, n - kept.length);
+    } catch (e) {
+      Logger.log(spec.name + ' prune: the cleared tail rows could not be deleted (' + e + ') - they stay as blank rows.');
+    }
   }
+  commentLogShrinkGs_(sheet, kept.length, spec);
+  if (archive.length) commitArchiveManifestGs_(spec.name, archive); // the ledger lists the archive only now that its rows are gone
+  commentLogPruneDoneGs_(spec, 'full rewrite', t0, oldRows.length, empties, kept.length, archive);
+}
 
-  // Shrinks the sheet's declared row allocation, same reasoning as
-  // pruneMovementLog_'s own final step (MovementTracker.gs) — clearContent
-  // above only empties cell VALUES, never the workbook's declared grid
-  // size that the 10,000,000-cell ceiling actually counts against.
-  const neededRows = 1 + kept.length + COMMENT_HISTORY_ROW_HEADROOM_;
-  const maxRows = sheet.getMaxRows();
-  if (maxRows > neededRows) {
-    withRetry_(function () { sheet.deleteRows(neededRows + 1, maxRows - neededRows); }, 'shrink Comment_History row allocation');
-  }
+// The declared rows count against the workbook's 10,000,000-cell ceiling even when empty (pruneMovementLog_'s final step): rows
+// past the kept ones plus `headroom` are deleted. Reads the row count inside the retry, so a retried delete never removes more.
+function commentLogShrinkGs_(sheet, keptCount, spec) {
+  const neededRows = 1 + keptCount + spec.headroom;
+  withRetry_(function () {
+    const maxRows = sheet.getMaxRows();
+    if (maxRows > neededRows) sheet.deleteRows(neededRows + 1, maxRows - neededRows);
+  }, 'shrink ' + spec.name + ' row allocation');
+}
 
-  commitArchiveManifestGs_(COMMENT_HISTORY_SHEET_, archive); // the ledger lists the archive only now that its rows are gone from the sheet
-  Logger.log('Pruned ' + dropped.length + ' ' + COMMENT_HISTORY_SHEET_ + ' row(s) older than ' + COMMENT_HISTORY_RETENTION_DAYS_ +
-    ' days, archived to ' + archive.length + ' Drive CSV file(s) starting with ' + archive[0].file.getUrl() + '. ' + kept.length + ' row(s) kept.');
+// 'yyyy-MM-dd_to_yyyy-MM-dd' over the rows' dates - the archive file's label - or 'unknown-dates'.
+function commentLogDateRangeLabelGs_(rows, dateCol) {
+  let min = null, max = null;
+  rows.forEach(function (row) {
+    const d = parseIstDayKeyOrDateGs_(row[dateCol - 1]);
+    if (!d) return;
+    const t = d.getTime();
+    if (min === null || t < min) min = t;
+    if (max === null || t > max) max = t;
+  });
+  if (min === null) return 'unknown-dates';
+  const day = function (t) { return Utilities.formatDate(new Date(t), 'Asia/Kolkata', 'yyyy-MM-dd'); };
+  return day(min) + '_to_' + day(max);
+}
+
+function commentLogPruneDoneGs_(spec, how, t0, oldCount, emptyCount, keptCount, archive) {
+  Logger.log('[timing] ' + spec.name + ' prune (' + how + ') in ' + Math.round((Date.now() - t0) / 100) / 10 + 's: removed ' + oldCount +
+    ' row(s) older than ' + spec.retentionDays + ' days' + spec.note +
+    (archive.length ? ', archived to ' + archive.length + ' Drive CSV file(s) starting with ' + archive[0].file.getUrl() : '') +
+    (emptyCount ? ', and ' + emptyCount + ' empty row(s)' : '') + '. ' + keptCount + ' row(s) kept.');
+}
+
+// setValues cannot write past a sheet's grid (EmailLedger.gs has the same guard). The comment-log prunes used to leave room by
+// clearing the rows they dropped; since S6 they delete them, so an append adds exactly the rows it needs - never extra, so no
+// blank row is left between the data and the next append. Reads the row count inside the retry, so a retry never adds twice.
+function commentLogEnsureRowsGs_(sheet, lastNeededRow, name) {
+  if (typeof sheet.getMaxRows !== 'function' || typeof sheet.insertRowsAfter !== 'function') return;
+  withRetry_(function () {
+    const maxRows = sheet.getMaxRows();
+    if (lastNeededRow > maxRows) sheet.insertRowsAfter(maxRows, lastNeededRow - maxRows);
+  }, 'add rows to ' + name);
 }
 
 // Run manually (function dropdown) to prune right now without waiting

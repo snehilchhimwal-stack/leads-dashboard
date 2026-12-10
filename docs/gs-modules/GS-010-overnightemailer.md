@@ -576,6 +576,8 @@ ending the session.
 
 **2026-11-05** (`d290405`, audit 2026-11-04 Stage 5, no behaviour change): the 13:00 job (`sendOvernightFollowupEmails_`) re-checks each logged lead with the shared `recheckLoggedLeadGs_` (`GS-012`), the same path the 17:00 checkpoints use, after finding its row with `leadRowFinderGs_`.
 
+**2026-12-10** (cleanup plan M1): `sendOvernightMorningEmailsBody_` (the 10:00 job and its recovery run), `sendOvernightMorningEmails_` and `sendOvernightFollowupEmails_` (the 13:00 job and its recovery run) log `[timing]` laps through `timingLapGs_` (`GS-004`), and `waitForFollowupSuggestions_` logs each wait attempt. Log lines only; no change to what is sent, to whom, or when.
+
 ## Revalidation trigger
 
 Any commit touching `OvernightEmailer.gs` or `Tests_OvernightEmailer.gs`;

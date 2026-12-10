@@ -167,6 +167,8 @@ Verified at `c82ec67`; record created by `DOC-032`.
 
 **2026-10-07** (`58ab8e1`, email audit P17): found 2,134 rows (oldest 34.8 days) past the 30-day retention because `pruneUnmatchedCommentsLog_` refused to run - its archive check counted CSV lines and a multi-line comment is one record on several lines (`GS-013`; fixed with `countCsvRecordsGs_`, `GS-002` FN-348). The first run after the paste archives and removes them.
 
+**2026-12-10** (cleanup plan S6): the prune reads only the date and lead_id columns unless something is old or empty. An old top block is archived and then removed with one row delete. Rows out of order take the full rewrite (reviewed checkboxes restored on kept rows), and its cleared tail rows are deleted too. Rows with no date, no lead_id and only an unchecked box are removed without archiving: about 3,000 such rows sat in the tab on 2026-12-10, most likely left by the old prune's cleared tail, since a cleared checkbox still reads FALSE and so still counts as a used row. Appends grow the grid by exactly the rows they write (`GS-006`).
+
 ## Revalidation trigger
 
 `UNMATCHED_COMMENTS_LOG_COLUMNS_` changes; the dedup-key logic changes;

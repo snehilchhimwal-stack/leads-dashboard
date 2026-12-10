@@ -274,6 +274,29 @@ function runUnmatchedCommentLoggerTests_() {
       try { pruneUnmatchedCommentsLog_(pruneSs); } finally { Date.now = realNowFn; }
       TestAssertEqual_(pruneSheet.getLastRow(), beforeLastRow, 'pruneUnmatchedCommentsLog_: running again with nothing old enough to prune is a no-op');
       TestAssertEqual_(uclSubfolder._filesList.length, 1, 'pruneUnmatchedCommentsLog_: the no-op re-run creates no additional archive file');
+
+      // ---- S6 (2026-12-10): rows with no date, no lead_id and nothing but an unchecked box (~3,000 on the live tab that day) ----
+      const emptyRow_ = function () { return ['', '', '', '', '', '', '', '', false, '', '']; };
+      const ueSheet = TestMockSheet_(UNMATCHED_COMMENTS_LOG_SHEET_, [UNMATCHED_COMMENTS_LOG_COLUMNS_,
+        unmatchedRow_('2026-08-01', 'L-UE-OLD', false), emptyRow_(), unmatchedRow_('2026-09-20', 'L-UE-NEW1', true), emptyRow_(), emptyRow_(),
+        unmatchedRow_('2026-09-21', 'L-UE-NEW2', false), ['', '', '', '', '', '', '', '', false, 'a note someone typed', '']]);
+      const ueSs = TestMockSpreadsheet_({});
+      ueSs._sheets[UNMATCHED_COMMENTS_LOG_SHEET_] = ueSheet;
+      Date.now = function () { return pruneNow.getTime(); };
+      try { pruneUnmatchedCommentsLog_(ueSs); } finally { Date.now = realNowFn; }
+      TestAssertEqual_(ueSheet.getRange(2, 1, ueSheet.getLastRow() - 1, 10).getValues().map(function (r) { return (r[1] || '(no id)') + '/' + r[8] + (r[9] ? '/' + r[9] : ''); }).join(','),
+        'L-UE-NEW1/true,L-UE-NEW2/false,(no id)/false/a note someone typed', 'S6 prune: the old row and the 3 empty rows are gone, kept rows keep their reviewed value, a row holding a note is kept');
+      TestAssertEqual_(uclSubfolder._filesList.length, 2, 'S6 prune: one more archive file, for the 1 old row - empty rows are never archived');
+      TestAssertEqual_(uclSubfolder._filesList[1].getBlob().getDataAsString().split('\n').length, 2, 'S6 prune: the archive is the header + the 1 old row');
+
+      // Empty rows only, at the top: deleted in one go, nothing archived.
+      const ujSheet = TestMockSheet_(UNMATCHED_COMMENTS_LOG_SHEET_, [UNMATCHED_COMMENTS_LOG_COLUMNS_, emptyRow_(), emptyRow_(), unmatchedRow_('2026-09-20', 'L-UJ-NEW', false)]);
+      const ujSs = TestMockSpreadsheet_({});
+      ujSs._sheets[UNMATCHED_COMMENTS_LOG_SHEET_] = ujSheet;
+      Date.now = function () { return pruneNow.getTime(); };
+      try { pruneUnmatchedCommentsLog_(ujSs); } finally { Date.now = realNowFn; }
+      TestAssertEqual_(ujSheet.getLastRow() + ':' + ujSheet.getRange(2, 2, 1, 1).getValue(), '2:L-UJ-NEW', 'S6 prune: 2 empty rows at the top are deleted');
+      TestAssertEqual_(uclSubfolder._filesList.length, 2, 'S6 prune: nothing is archived for empty rows');
     } finally {
       DriveApp = realDriveForPrune2_;
     }
@@ -345,6 +368,12 @@ function runUnmatchedCommentLoggerTests_() {
           return realSet.call(rng, v);
         };
         return rng;
+      };
+      // S6 (2026-12-10): an old top block is now removed with one deleteRows instead of a rewrite - that call fails the same way.
+      const rtRealDelete = rtSheet.deleteRows;
+      rtSheet.deleteRows = function () {
+        if (rtFailNext) { rtFailNext = false; throw new Error('simulated sheet write failure'); }
+        return rtRealDelete.apply(rtSheet, arguments);
       };
       const rtSs = TestMockSpreadsheet_({});
       rtSs._sheets[UNMATCHED_COMMENTS_LOG_SHEET_] = rtSheet;

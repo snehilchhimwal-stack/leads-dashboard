@@ -272,6 +272,8 @@ unaffected.
 
 **2026-10-19** (user request): `computeRmPerfEligibilityGs_` no longer derives `neverConnectedPastWindow` (and no longer uses `FIRST_CONTACT_SLA_MINUTES_`, removed from `SlaEngine.gs`); `RM_PERF_RULES_GS_`'s `isNotUpdated` gate is `pastGrace` only and `followupOverdue` is labelled "No follow up in last 4 hours" - twin of `js/core-rm-performance.js` (`JS-008`). `Daily_RM_Issues` rows written before today keep `issue_label` "Follow-up Overdue"; nothing reads that column for logic (readers key on `issue_key`). Tests in `Tests_DailyRmIssueLog.gs`.
 
+**2026-12-10** (cleanup plan M1): `captureDailyRmIssues_`, `writeDailyRmIssueRowsGs_` and `pruneDailyRmIssueLog_` log `[timing]` laps through `timingLapGs_` (`GS-004`). Log lines only; no behaviour changes.
+
 ## Revalidation trigger
 
 Any commit touching `DailyRmIssueLog.gs` or `Tests_DailyRmIssueLog.gs`;
