@@ -52,6 +52,7 @@ browser-side "Unmatched Comments" compute — `JS-021` FN-145 — that does
 | `logged_at` | datetime | when this row was written |
 | `reviewed` | bool-ish | a human marks this once handled |
 | `note` | text | reviewer's note |
+| `dedup_key` | text | added 2026-12-10, after the reviewer's columns: the row's de-dup key (same form as Comment_History's), written with the row so the scan reads this one column. Rows logged before it get it on the next scan. |
 
 Exact list: `UnmatchedCommentLogger.gs` `UNMATCHED_COMMENTS_LOG_COLUMNS_`
 `#L90`.

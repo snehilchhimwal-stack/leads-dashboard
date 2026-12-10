@@ -44,6 +44,9 @@
  * string into a date-typed cell, so getValues() hands back a JS Date, not
  * the original string, and a naive comparison would silently defeat
  * de-dup and re-log every open lead's comment on every single run.
+ * Since 2026-12-10 each row also stores its key (the last column,
+ * `dedup_key`), so the de-dup reads that one short column instead of
+ * rebuilding every logged row's key - see "Stored de-dup key" below.
  *
  * DELIBERATELY NOT filtered to a specific outcome (unlike
  * UnmatchedCommentLogger.gs's "Update"-only filter) — this log's whole
@@ -80,7 +83,7 @@
  */
 
 const COMMENT_HISTORY_SHEET_ = 'Comment_History';
-const COMMENT_HISTORY_COLUMNS_ = ['date', 'lead_id', 'client_id', 'RM', 'region', 'project', 'comment', 'comment_at', 'logged_at'];
+const COMMENT_HISTORY_COLUMNS_ = ['date', 'lead_id', 'client_id', 'RM', 'region', 'project', 'comment', 'comment_at', 'logged_at', 'dedup_key'];
 
 // Same split-steps-with-a-flush pattern as every other ensure*Sheet_ in
 // this project (see EmailInfra.gs's ensureRegionRecipientsSheet_).
@@ -151,6 +154,120 @@ function commentAtTextFormatGs_(sheet, startRow, col, numRows) {
   }
 }
 
+// ---- Stored de-dup key (2026-12-10) ----
+// Both logs used to rebuild EVERY logged row's key from its lead_id / comment / comment_at cells on every run. For Comment_History
+// that is ~48,000 rows x 8 columns, long comment text included: 26 s, 96 s and 226 s on three runs, and past the 30-minute limit
+// on 9 Dec 12:44 and 10 Dec 00:18 (one big getValues() cannot be interrupted by the time limit). Each new row now also stores its
+// key in the tab's last column (`dedup_key`, written in the same setValues as the row), so the de-dup reads that one short column.
+// A row with no stored key (logged before 2026-12-10, or added by hand) has its key rebuilt from its cells exactly as before, and
+// the rebuilt key is then stored, so the next run reads only the key column. Same keys either way: nothing is missed or logged
+// twice. Reads go in chunks with the time limit checked between them; out of time, the caller appends nothing (its de-dup set is
+// incomplete) and the catch-up run (MovementTracker.gs) logs those comments.
+const COMMENT_LOG_KEY_HEADER_ = 'dedup_key';
+const COMMENT_LOG_KEY_READ_CHUNK_ = 10000;   // rows per read of the key column
+const COMMENT_LOG_KEY_REBUILD_CHUNK_ = 5000; // rows per read of the full cells, for rows with no stored key
+
+// True when column `keyCol` is the log's key column: headed `dedup_key`, or blank (it is then named). Any other header means
+// someone uses that column for something else - it is left alone, and the de-dup rebuilds every key from the rows as before.
+function commentLogKeyColumnReadyGs_(sheet, keyCol, name) {
+  try {
+    // A tab whose grid was trimmed to its data columns gets one more column first (the rewrites read the full width).
+    if (typeof sheet.getMaxColumns === 'function' && typeof sheet.insertColumnsAfter === 'function') {
+      const maxCols = sheet.getMaxColumns();
+      if (maxCols < keyCol) withRetry_(function () { sheet.insertColumnsAfter(maxCols, keyCol - maxCols); }, 'add the ' + name + ' ' + COMMENT_LOG_KEY_HEADER_ + ' column');
+    }
+    const cell = sheet.getRange(1, keyCol, 1, 1);
+    const raw = cell.getValue();
+    const head = String(raw === null || raw === undefined ? '' : raw).trim();
+    if (head === COMMENT_LOG_KEY_HEADER_) return true;
+    if (head) {
+      Logger.log(name + ': column ' + keyCol + ' is headed "' + head + '", not "' + COMMENT_LOG_KEY_HEADER_ + '" - left alone; the de-dup rebuilds every key from the rows.');
+      return false;
+    }
+    withRetry_(function () { cell.setValue(COMMENT_LOG_KEY_HEADER_); }, 'name the ' + name + ' ' + COMMENT_LOG_KEY_HEADER_ + ' column');
+    return true;
+  } catch (e) {
+    Logger.log(name + ': could not check the ' + COMMENT_LOG_KEY_HEADER_ + ' column (' + e + ') - the de-dup rebuilds every key from the rows.');
+    return false;
+  }
+}
+
+// The de-dup keys of a comment log. spec: { name, keyCol (0 = no key column), leadIdCol, commentCol, commentAtCol }, 1-based.
+// pastDeadline() is checked before every read after the first. Returns { keys, complete, rows, stored, rebuilt, storedNow };
+// complete === false means the key set is partial and the caller must append nothing.
+function readCommentLogKeysGs_(ss, sheet, spec, pastDeadline) {
+  const out = { keys: {}, complete: true, rows: 0, stored: 0, rebuilt: 0, storedNow: 0 };
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return out;
+  const n = lastRow - 1;
+  out.rows = n;
+  const late = pastDeadline || function () { return false; };
+  let reads = 0;
+  const outOfTime = function () {
+    if (reads++ > 0 && late()) { out.complete = false; return true; }
+    return false;
+  };
+
+  // 1. The stored keys.
+  const stored = [];
+  if (spec.keyCol) {
+    for (let s = 0; s < n; s += COMMENT_LOG_KEY_READ_CHUNK_) {
+      if (outOfTime()) return out;
+      const len = Math.min(COMMENT_LOG_KEY_READ_CHUNK_, n - s);
+      const vals = withRetry_(function () { return sheet.getRange(2 + s, spec.keyCol, len, 1).getValues(); }, 'read ' + spec.name + ' de-dup keys');
+      for (let i = 0; i < len; i++) {
+        const v = vals[i][0];
+        const k = v === null || v === undefined ? '' : String(v).trim();
+        stored[s + i] = k;
+        if (k) { out.keys[k] = true; out.stored++; }
+      }
+    }
+  }
+
+  // 2. Rows with no stored key: the key is rebuilt from the row's cells as before, then stored (when the tab has the column).
+  let first = -1, last = -1;
+  for (let i = 0; i < n; i++) {
+    if (!stored[i]) { if (first < 0) first = i; last = i; }
+  }
+  if (first < 0) return out;
+  const tz = commentLogSheetTimeZoneGs_(ss);
+  const c0 = Math.min(spec.leadIdCol, spec.commentCol, spec.commentAtCol);
+  const width = Math.max(spec.leadIdCol, spec.commentCol, spec.commentAtCol) - c0 + 1;
+  for (let s = first; s <= last; s += COMMENT_LOG_KEY_REBUILD_CHUNK_) {
+    if (outOfTime()) return out;
+    const len = Math.min(COMMENT_LOG_KEY_REBUILD_CHUNK_, last - s + 1);
+    const vals = withRetry_(function () { return sheet.getRange(2 + s, c0, len, width).getValues(); }, 'read ' + spec.name + ' rows for de-dup');
+    const cells = [];
+    let added = 0;
+    for (let i = 0; i < len; i++) {
+      let k = stored[s + i] || '';
+      if (!k) {
+        const r = vals[i];
+        const leadId = String(r[spec.leadIdCol - c0] || '').trim();
+        if (leadId) {
+          k = commentHistoryReadBackKeyGs_(leadId, r[spec.commentAtCol - c0], r[spec.commentCol - c0], tz);
+          out.keys[k] = true;
+          out.rebuilt++;
+          added++;
+        }
+      }
+      cells.push([k]);
+    }
+    if (spec.keyCol && added) {
+      // Fail-open: the keys are already in this run's set; a failed write only means they are rebuilt again next run.
+      try {
+        const range = sheet.getRange(2 + s, spec.keyCol, len, 1);
+        if (typeof range.setNumberFormat === 'function') range.setNumberFormat('@');
+        withRetry_(function () { range.setValues(cells); }, 'store ' + spec.name + ' de-dup keys');
+        out.storedNow += added;
+      } catch (e) {
+        Logger.log(spec.name + ': could not store ' + added + ' rebuilt de-dup key(s) (' + e + ') - they are rebuilt again next run.');
+      }
+    }
+  }
+  return out;
+}
+
 // True when a comment's own ts falls on a day the log's retention prune would already have removed (IH-01/UC-01, 2026-10-13).
 // The prunes drop a row whose `date` (the day it was LOGGED) is before `now - retentionDays`, and a comment is always logged on or
 // after its own day - so a comment whose day is before the same cutoff can only be one whose row is gone (or about to go). Without
@@ -200,7 +317,8 @@ function commentHistorySetPropGs_(key, value) {
  * actually appended (0 if nothing new).
  *
  * opts (optional): { deadlineMs, nowMs: () => ms, result: {} }. With deadlineMs the scan stops once the clock passes it (checked
- * every COMMENT_HISTORY_DEADLINE_CHECK_EVERY_ leads and between write chunks) and writes what it has; `result` is filled with
+ * between the de-dup key reads - then nothing is written - every COMMENT_HISTORY_DEADLINE_CHECK_EVERY_ leads and between write
+ * chunks) and writes what it has; `result` is filled with
  * { complete, appended, skippedBusy }. complete === false means comments were left for the catch-up run / the next run.
  */
 function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
@@ -227,20 +345,17 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
     const t0 = Date.now();
     const secs = function (from) { return Math.round((Date.now() - from) / 100) / 10; };
     const sheet = ensureCommentHistorySheet_(ss);
-    const lastRow = sheet.getLastRow();
-    const alreadyLogged = {};
-    if (lastRow >= 2) {
-      // Same Date-vs-string handling as UnmatchedCommentLogger.gs's
-      // scanUnmatchedCommentsGs_ — see this file's own header for why this
-      // has to be right from day one, not learned the hard way again.
-      const tz = commentLogSheetTimeZoneGs_(ss);
-      withRetry_(function () { return sheet.getRange(2, 1, lastRow - 1, 8).getValues(); }, 'read Comment_History for de-dup')
-        .forEach(function (r) {
-          const leadId = String(r[1] || '').trim();
-          if (leadId) alreadyLogged[commentHistoryReadBackKeyGs_(leadId, r[7], r[6], tz)] = true;
-        });
+    // The de-dup keys: the stored key column, plus keys rebuilt (and then stored) for rows that have none - see "Stored de-dup key".
+    const colOf = function (name) { return COMMENT_HISTORY_COLUMNS_.indexOf(name) + 1; };
+    const keyCol = commentLogKeyColumnReadyGs_(sheet, colOf('dedup_key'), COMMENT_HISTORY_SHEET_) ? colOf('dedup_key') : 0;
+    const logged = readCommentLogKeysGs_(ss, sheet, { name: COMMENT_HISTORY_SHEET_, keyCol: keyCol, leadIdCol: colOf('lead_id'), commentCol: colOf('comment'), commentAtCol: colOf('comment_at') }, pastDeadline);
+    Logger.log('[timing] Comment_History: de-dup keys for ' + logged.rows + ' logged rows in ' + secs(t0) + 's (' + logged.stored + ' stored, ' + logged.rebuilt + ' rebuilt from the row' + (logged.storedNow ? ', ' + logged.storedNow + ' of them now stored' : '') + ')');
+    if (!logged.complete) {
+      result.complete = false;
+      Logger.log('[timing] Comment_History: time limit reached while reading the de-dup keys - nothing appended this time; the catch-up run logs these comments.');
+      return 0;
     }
-    Logger.log('[timing] Comment_History: read ' + Math.max(lastRow - 1, 0) + ' logged rows for de-dup in ' + secs(t0) + 's');
+    const alreadyLogged = logged.keys;
 
     const tLoop = Date.now();
     let openWithComment = 0;
@@ -280,14 +395,16 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
       if (alreadyLogged[key]) continue; // already logged this exact comment before — see this file's own volume-control note
       alreadyLogged[key] = true; // guard against the SAME lead appearing twice within this one run too (shouldn't normally happen, but stay defensive)
 
-      newRows.push([
+      const newRow = [
         todayKey, leadId,
         String(getVal_(row, colIndex, 'client_id') || '').trim(),
         String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned',
         String(getVal_(row, colIndex, 'region') || '').trim(),
         String(getVal_(row, colIndex, 'project') || '').trim(),
         latest.comment, commentTsNormaliseGs_(latest.ts), loggedAtValue,
-      ]);
+      ];
+      if (keyCol) newRow.push(key); // dedup_key: the exact key checked above
+      newRows.push(newRow);
     }
 
     Logger.log('[timing] Comment_History: parsed ' + scanned + ' of ' + dataRows.length + ' leads (' + openWithComment + ' open with a comment, ' + newRows.length + ' new) in ' + secs(tLoop) + 's; slowest lead ' + (slowest.leadId || '-') + ' took ' + slowest.ms + 'ms');
@@ -306,10 +423,11 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
       const tFmt = Date.now();
       const startRow = sheet.getLastRow() + 1;
       commentAtTextFormatGs_(sheet, startRow, COMMENT_HISTORY_COLUMNS_.indexOf('comment_at') + 1, chunk.length); // IH-02
+      if (keyCol) commentAtTextFormatGs_(sheet, startRow, keyCol, chunk.length); // the stored key stays literal text too
       fmtSecs += (Date.now() - tFmt) / 1000;
       const tWrite = Date.now();
       withRetry_(function () {
-        sheet.getRange(startRow, 1, chunk.length, COMMENT_HISTORY_COLUMNS_.length).setValues(chunk);
+        sheet.getRange(startRow, 1, chunk.length, chunk[0].length).setValues(chunk);
       }, 'append Comment_History rows');
       writeSecs += (Date.now() - tWrite) / 1000;
       written += chunk.length;

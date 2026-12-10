@@ -99,7 +99,9 @@
  */
 
 const UNMATCHED_COMMENTS_LOG_SHEET_ = 'Unmatched_Comments_Log';
-const UNMATCHED_COMMENTS_LOG_COLUMNS_ = ['date', 'lead_id', 'RM', 'region', 'project', 'comment', 'comment_at', 'logged_at', 'reviewed', 'note'];
+// dedup_key (2026-12-10): the row's de-dup key, stored so the scan reads one short column - see InteractionHistoryLogger.gs,
+// "Stored de-dup key". Last, after the human reviewed/note columns, so nothing a reviewer uses moves.
+const UNMATCHED_COMMENTS_LOG_COLUMNS_ = ['date', 'lead_id', 'RM', 'region', 'project', 'comment', 'comment_at', 'logged_at', 'reviewed', 'note', 'dedup_key'];
 
 // Split into small independently-retried steps, with a flush() right
 // after insertSheet — same reasoning as every other ensure*Sheet_ in this
@@ -127,6 +129,12 @@ function ensureUnmatchedCommentsLogSheet_(ss) {
 function unmatchedCommentIsReviewedGs_(v) {
   if (v === true) return true;
   return String(v === null || v === undefined ? '' : v).trim().toUpperCase() === 'TRUE';
+}
+
+// A full log row's de-dup key: its stored dedup_key (column 11), else rebuilt from its cells - the same key the scan checks.
+function unmatchedRowDedupKeyGs_(row, leadId, tz) {
+  const stored = row[10] === null || row[10] === undefined ? '' : String(row[10]).trim();
+  return stored || commentHistoryReadBackKeyGs_(leadId, row[6], row[5], tz);
 }
 
 // logged_at as comparable 'yyyy-MM-dd HH:mm:ss' text (UC-03): written as text, but a cell Sheets turned into a Date reads back as
@@ -199,45 +207,32 @@ function recordClearedUnmatchedKeysGs_(ss, entries, now) {
  * (real text, but inferOutcomeGs_ matched no rule at all), appends one
  * row UNLESS that exact (lead_id, comment) pair is already logged.
  * Returns the number of new rows actually appended (0 if nothing new).
+ *
+ * opts (optional, 2026-12-10): { deadlineMs, nowMs: () => ms, result: {} }. With deadlineMs the de-dup key reads stop once the
+ * clock passes it, and then nothing is written (the de-dup set is incomplete); `result` is filled with { complete, appended }.
+ * complete === false means the catch-up run (MovementTracker.gs) scans again.
  */
-function scanUnmatchedCommentsGs_(ss, dataRows, colIndex, now) {
+function scanUnmatchedCommentsGs_(ss, dataRows, colIndex, now, opts) {
+  const o = opts || {};
+  const result = o.result || {};
+  const clock = o.nowMs || function () { return Date.now(); };
+  const pastDeadline = function () { return o.deadlineMs !== undefined && clock() > o.deadlineMs; };
+  result.complete = true; result.appended = 0;
+  const t0 = Date.now();
   const sheet = ensureUnmatchedCommentsLogSheet_(ss);
-  const lastRow = sheet.getLastRow();
-  const alreadyLogged = {};
-  if (lastRow >= 2) {
-    // Reconstruct the SAME key commentHistoryDedupKeyGs_ builds at
-    // write time (ts when present, else the raw comment text) — reading
-    // back ONLY the comment_at column here would build a different key
-    // for every row that was logged via the no-timestamp fallback
-    // (comment_at blank), silently defeating de-dup for exactly those.
-    //
-    // 2026-09-03 fix — a real, confirmed production incident: comment_at
-    // is written as a plain "yyyy-MM-dd HH:mm" STRING (commentHistoryDedupKeyGs_'s
-    // own `.ts` format, straight from latestOutcomeGs_'s regex match), but
-    // that string is exactly the shape Sheets' own locale-aware type
-    // detection recognizes as a real datetime — so the CELL silently
-    // becomes a date-typed cell, and getValues() reads it back as a JS
-    // Date object, not the original string. String(dateObj) then produces
-    // something like "Thu Aug 27 2026 17:26:00 GMT+0530 (India Standard
-    // Time)", which can never equal the freshly-computed "2026-08-27
-    // 17:26" key — so alreadyLogged NEVER matched, and every comment got
-    // re-logged on every single run since this file was created (confirmed
-    // via a real Unmatched_Comments_Log export: the same (lead_id,
-    // comment) pairs repeating across 20+ consecutive 6-hourly captures).
-    // Same "date column auto-converted to serial/Date" gotcha this project
-    // already handles elsewhere (Daily_RM_Issues' own `date` column,
-    // OvernightEmailer.gs's Overnight_Log read, Movement_Log) — reformat
-    // a Date-typed cell back to the exact string format the write side
-    // uses before building the key, same as those.
-    // Same key as the write side, via the shared read-back helper (IH-02: ts whitespace normalised, a Date cell formatted in the
-    // spreadsheet's own zone).
-    const tz = commentLogSheetTimeZoneGs_(ss);
-    withRetry_(function () { return sheet.getRange(2, 1, lastRow - 1, 7).getValues(); }, 'read Unmatched_Comments_Log for de-dup')
-      .forEach(function (r) {
-        const leadId = String(r[1] || '').trim();
-        if (leadId) alreadyLogged[commentHistoryReadBackKeyGs_(leadId, r[6], r[5], tz)] = true;
-      });
+  // The de-dup keys: the stored dedup_key column, plus keys rebuilt from the row (and then stored) for rows that have none - the
+  // shared readCommentLogKeysGs_ (InteractionHistoryLogger.gs). The rebuild reformats a comment_at cell Sheets turned into a Date
+  // back to the written text first - the 2026-09-03 incident in this file's header, where every comment was re-logged on every run.
+  const colOf = function (name) { return UNMATCHED_COMMENTS_LOG_COLUMNS_.indexOf(name) + 1; };
+  const keyCol = commentLogKeyColumnReadyGs_(sheet, colOf('dedup_key'), UNMATCHED_COMMENTS_LOG_SHEET_) ? colOf('dedup_key') : 0;
+  const logged = readCommentLogKeysGs_(ss, sheet, { name: UNMATCHED_COMMENTS_LOG_SHEET_, keyCol: keyCol, leadIdCol: colOf('lead_id'), commentCol: colOf('comment'), commentAtCol: colOf('comment_at') }, pastDeadline);
+  Logger.log('[timing] Unmatched_Comments_Log: de-dup keys for ' + logged.rows + ' logged rows in ' + Math.round((Date.now() - t0) / 100) / 10 + 's (' + logged.stored + ' stored, ' + logged.rebuilt + ' rebuilt from the row' + (logged.storedNow ? ', ' + logged.storedNow + ' of them now stored' : '') + ')');
+  if (!logged.complete) {
+    result.complete = false;
+    Logger.log('[timing] Unmatched_Comments_Log: time limit reached while reading the de-dup keys - nothing appended this time; the catch-up run scans again.');
+    return 0;
   }
+  const alreadyLogged = logged.keys;
   // Comments a human already reviewed and cleared count as logged too (UC-01).
   const cleared = readClearedUnmatchedKeysGs_(ss, now);
   Object.keys(cleared).forEach(function (k) { alreadyLogged[k] = true; });
@@ -266,26 +261,30 @@ function scanUnmatchedCommentsGs_(ss, dataRows, colIndex, now) {
     if (alreadyLogged[key]) return; // already logged this exact comment before — see this file's own volume-control note
     alreadyLogged[key] = true; // guard against the SAME lead appearing twice within this one run too (shouldn't normally happen, but stay defensive)
 
-    newRows.push([
+    const newRow = [
       todayKey, leadId,
       String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned',
       String(getVal_(row, colIndex, 'region') || '').trim(),
       String(getVal_(row, colIndex, 'project') || '').trim(),
       latest.comment, commentTsNormaliseGs_(latest.ts), loggedAtValue, false, '',
-    ]);
+    ];
+    if (keyCol) newRow.push(key); // dedup_key: the exact key checked above
+    newRows.push(newRow);
   });
 
   if (newRows.length) {
     const startRow = sheet.getLastRow() + 1;
     commentAtTextFormatGs_(sheet, startRow, UNMATCHED_COMMENTS_LOG_COLUMNS_.indexOf('comment_at') + 1, newRows.length); // IH-02
+    if (keyCol) commentAtTextFormatGs_(sheet, startRow, keyCol, newRows.length); // the stored key stays literal text too
     withRetry_(function () {
-      sheet.getRange(startRow, 1, newRows.length, UNMATCHED_COMMENTS_LOG_COLUMNS_.length).setValues(newRows);
+      sheet.getRange(startRow, 1, newRows.length, newRows[0].length).setValues(newRows);
     }, 'append Unmatched_Comments_Log rows');
     withRetry_(function () {
       sheet.getRange(startRow, 9, newRows.length, 1).insertCheckboxes();
     }, 'insert Unmatched_Comments_Log reviewed checkboxes');
   }
 
+  result.appended = newRows.length;
   return newRows.length;
 }
 
@@ -331,7 +330,7 @@ function clearReviewedUnmatchedCommentsNow() {
     if (!unmatchedCommentIsReviewedGs_(row[8])) return;
     const leadId = String(row[1] || '').trim();
     if (!leadId) return;
-    const key = commentHistoryReadBackKeyGs_(leadId, row[6], row[5], tz);
+    const key = unmatchedRowDedupKeyGs_(row, leadId, tz);
     const m = /\|(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}$/.exec(key);
     clearedEntries.push({ key: key, day: m ? m[1] : todayKey });
   });
@@ -383,7 +382,7 @@ function dedupeUnmatchedCommentsNow() {
   values.forEach(function (row) {
     const leadId = String(row[1] || '').trim();
     if (!leadId) return;
-    const key = commentHistoryReadBackKeyGs_(leadId, row[6], row[5], tz);
+    const key = unmatchedRowDedupKeyGs_(row, leadId, tz);
     const existing = byKey[key];
     if (!existing) { byKey[key] = row; return; }
     // Prefer a reviewed duplicate over an unreviewed one (never lose

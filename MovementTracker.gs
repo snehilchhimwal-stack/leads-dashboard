@@ -916,7 +916,15 @@ function snapshotOpenLeads_(label, opts) {
     // run's own rows - appended above, stamped `now` - can never be what it reads.
     { name: 'SLA_History write', run: function () { writeSlaHistorySnapshot_(ss, dataRows, colIndex, now, mlRows); } },
     // See UnmatchedCommentLogger.gs's own header for why this lives here rather than on its own trigger.
-    { name: 'Unmatched_Comments_Log scan', run: function () { scanUnmatchedCommentsGs_(ss, dataRows, colIndex, now); } },
+    // 2026-12-10: under the same hard stop as the Comment_History log; out of time, it writes nothing and the catch-up scans again.
+    { name: 'Unmatched_Comments_Log scan', run: function () {
+      const res = {};
+      scanUnmatchedCommentsGs_(ss, dataRows, colIndex, now, { nowMs: ctx.nowMs, deadlineMs: ctx.startedMs + COMMENT_HISTORY_SNAPSHOT_HARD_STOP_S_ * 1000, result: res });
+      if (res.complete === false) {
+        ctx.timings.push('Unmatched_Comments_Log scan stopped at the time limit');
+        ctx.unmatchedIncomplete = true;
+      }
+    } },
     // See InteractionHistoryLogger.gs's own header for why this exists (the forward-looking capture decision from the
     // "No real interaction-history data exists anywhere" To-Do task, 2026-09-05).
     // 2026-12-09: with a hard stop inside the step (InteractionHistoryLogger.gs, "Time limit + follow-up run") - a stalled log can
@@ -965,10 +973,11 @@ function snapshotOpenLeads_(label, opts) {
   writeSnapshotMaintenanceOwedGs_(owedAfter);
   ctx.owed = Object.keys(owedAfter).map(function (name) { return { phase: name, since: owedAfter[name].since, runs: owedAfter[name].runs }; });
 
-  // 2026-12-09: whatever this run left undone (skipped for time, or the Comment_History log stopped at its limit) is handed to ONE
+  // 2026-12-09: whatever this run left undone (skipped for time, or a comment log stopped at its limit) is handed to ONE
   // catch-up run a few minutes later - see "Catch-up run" below. The SLA_History point is not: it belongs to this moment.
   const leftovers = ctx.skipped.slice();
   if (ctx.commentHistoryIncomplete && leftovers.indexOf('Comment_History log') === -1) leftovers.push('Comment_History log');
+  if (ctx.unmatchedIncomplete && leftovers.indexOf('Unmatched_Comments_Log scan') === -1) leftovers.push('Unmatched_Comments_Log scan');
   const catchupPhases = SNAPSHOT_CATCHUP_PHASES_.filter(function (n) { return leftovers.indexOf(n) !== -1; });
   if (catchupPhases.length) {
     ctx.timings.push(scheduleSnapshotLeftoversGs_(catchupPhases, 1) ? 'catch-up run scheduled for: ' + catchupPhases.join(', ') : 'catch-up run could NOT be scheduled - the next scheduled run does it');
@@ -1980,7 +1989,11 @@ function continueSnapshotLeftovers(opts) {
     'Comment_History prune': function () { pruneCommentHistory_(ss); },
     'Unmatched_Comments_Log prune': function () { pruneUnmatchedCommentsLog_(ss); },
     'Daily_Cohort_History persist': function () { persistDailyCohortHistoryGs_(ss, lead.dataRows, lead.colIndex, now); },
-    'Unmatched_Comments_Log scan': function () { scanUnmatchedCommentsGs_(ss, lead.dataRows, lead.colIndex, now); },
+    'Unmatched_Comments_Log scan': function () {
+      const res = {};
+      scanUnmatchedCommentsGs_(ss, lead.dataRows, lead.colIndex, now, { nowMs: ctx.nowMs, deadlineMs: ctx.startedMs + COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ * 1000, result: res });
+      if (res.complete === false) stillLeft.push('Unmatched_Comments_Log scan');
+    },
     'Comment_History log': function () {
       const res = {};
       logInteractionHistoryGs_(ss, lead.dataRows, lead.colIndex, now, { nowMs: ctx.nowMs, deadlineMs: ctx.startedMs + COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ * 1000, result: res });

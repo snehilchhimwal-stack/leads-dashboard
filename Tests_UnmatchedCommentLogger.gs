@@ -63,6 +63,35 @@ function runUnmatchedCommentLoggerTests_() {
     const unmatchedRow = loggedRows[loggedIds.indexOf('L-UNMATCHED')];
     TestAssertEqual_(unmatchedRow[5], 'Client seemed happy with the pricing overall', 'scanUnmatchedCommentsGs_: logs the real comment text verbatim');
     TestAssertEqual_(unmatchedRow[6], '2026-08-15 10:00', 'scanUnmatchedCommentsGs_: logs the comment\'s own timestamp when one exists');
+
+    // ---- 2026-12-10: stored de-dup key (column 11, after the reviewer's reviewed/note columns) ----
+    TestAssertEqual_(UNMATCHED_COMMENTS_LOG_COLUMNS_.indexOf('dedup_key') + 1, 11, 'stored key: dedup_key is the 11th column, after reviewed and note');
+    TestAssertEqual_(logSheet.getRange(1, 11, 1, 1).getValue(), 'dedup_key', 'stored key: the header names it');
+    TestAssertEqual_(logSheet.getRange(2, 11, 2, 1).getValues().map(function (r) { return r[0]; }).sort().join(' / '),
+      'L-NOTIME|Client mentioned something about a birthday party / L-UNMATCHED|2026-08-15 10:00', 'stored key: each row stores the exact key the scan checks (lead_id|time, or lead_id|text when there is no time)');
+
+    // Rows logged before the key column existed: the key is rebuilt from the row (a comment_at Date cell formatted back to its
+    // text), stored beside the reviewer's untouched columns, and the comment is not logged again.
+    const okSs = TestMockSpreadsheet_({});
+    const okSheet = TestMockSheet_(UNMATCHED_COMMENTS_LOG_SHEET_, [UNMATCHED_COMMENTS_LOG_COLUMNS_.slice(0, 10),
+      ['2026-08-15', 'L-UNMATCHED', 'Test RM One', 'Pune', 'P', 'Client seemed happy with the pricing overall', new Date('2026-08-15T10:00:00+05:30'), '2026-08-15 12:00:00', true, 'seen']]);
+    okSs._sheets[UNMATCHED_COMMENTS_LOG_SHEET_] = okSheet;
+    TestAssertEqual_(scanUnmatchedCommentsGs_(okSs, dataRows, colIndex, now), 1, 'rows without a stored key: the already-logged comment is recognised by its rebuilt key - only L-NOTIME is new');
+    TestAssertEqual_(okSheet.getRange(2, 9, 1, 3).getValues()[0].join(' / '), 'true / seen / L-UNMATCHED|2026-08-15 10:00', 'rows without a stored key: the rebuilt key is stored, the reviewed/note cells are untouched');
+    TestAssertEqual_(scanUnmatchedCommentsGs_(okSs, dataRows, colIndex, now), 0, 'rows without a stored key: the next scan finds every key stored and logs nothing');
+
+    // Out of time while reading the keys: nothing is appended, and the result says so (the catch-up run scans again).
+    const udRows = [UNMATCHED_COMMENTS_LOG_COLUMNS_];
+    for (let i = 0; i < COMMENT_LOG_KEY_READ_CHUNK_ + 1; i++) udRows.push(['2026-08-15', 'L-UD' + i, '', '', '', 'x', '2026-08-15 10:00', '', false, '', 'L-UD' + i + '|2026-08-15 10:00']);
+    const udSs = TestMockSpreadsheet_({});
+    udSs._sheets[UNMATCHED_COMMENTS_LOG_SHEET_] = TestMockSheet_(UNMATCHED_COMMENTS_LOG_SHEET_, udRows);
+    const udRes = {};
+    TestAssertEqual_(scanUnmatchedCommentsGs_(udSs, dataRows, colIndex, now, { nowMs: function () { return 1000; }, deadlineMs: 500, result: udRes }), 0, 'time limit while reading the de-dup keys: nothing is appended');
+    TestAssertEqual_(udRes.complete, false, 'time limit while reading the de-dup keys: the result says incomplete');
+    TestAssertEqual_(udSs.getSheetByName(UNMATCHED_COMMENTS_LOG_SHEET_).getLastRow(), COMMENT_LOG_KEY_READ_CHUNK_ + 2, 'time limit while reading the de-dup keys: the tab is untouched');
+    const udOk = {};
+    scanUnmatchedCommentsGs_(udSs, dataRows, colIndex, now, { result: udOk });
+    TestAssertEqual_(udOk.complete + '|' + udOk.appended, 'true|2', 'no time limit: complete, and the 2 new unmatched comments are logged');
     TestAssertEqual_(unmatchedRow[8], false, 'scanUnmatchedCommentsGs_: a freshly-logged row starts with reviewed=false');
 
     const notimeRow = loggedRows[loggedIds.indexOf('L-NOTIME')];

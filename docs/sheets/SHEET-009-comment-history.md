@@ -54,6 +54,7 @@ actually new.
 | `comment` | text | the new comment |
 | `comment_at` | datetime | when the RM logged it |
 | `logged_at` | datetime | when this row was written |
+| `dedup_key` | text | added 2026-12-10: the row's de-dup key (`lead_id\|comment time`, or `lead_id\|comment text` when there is no time), written with the row so the de-dup reads this one column instead of every row's cells. Rows logged before it get it on the next log run. |
 
 Exact list: `InteractionHistoryLogger.gs` `COMMENT_HISTORY_COLUMNS_`
 `#L76`.

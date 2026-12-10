@@ -393,6 +393,67 @@ function runInteractionHistoryLoggerTests_() {
     TestAssertEqual_(logInteractionHistoryGs_(busySs, busyRows, cIdx, now), 3, 'busy guard: a 40-minute-old mark (a killed run) is ignored');
     TestAssertEqual_(PropertiesService.getScriptProperties().getProperty(COMMENT_HISTORY_LOG_RUNNING_PROP_), null, 'busy guard: the mark is cleared when the run ends');
 
+    // ---- 2026-12-10: stored de-dup key (the snapshot timeouts of 9 and 10 Dec) ----
+    const keyCol = COMMENT_HISTORY_COLUMNS_.indexOf('dedup_key') + 1;
+    const commentCol = COMMENT_HISTORY_COLUMNS_.indexOf('comment') + 1;
+    TestAssertEqual_(keyCol, 10, 'stored key: dedup_key is the 10th column, after every existing one');
+    const kSs = TestMockSpreadsheet_({});
+    const kRows = bigRows(3, 'L-KEY');
+    TestAssertEqual_(logInteractionHistoryGs_(kSs, kRows, cIdx, now), 3, 'stored key: 3 new comments logged');
+    const kSheet = kSs.getSheetByName(COMMENT_HISTORY_SHEET_);
+    TestAssertEqual_(kSheet.getRange(1, keyCol, 1, 1).getValue(), 'dedup_key', 'stored key: a new tab gets the dedup_key header');
+    TestAssertEqual_(kSheet.getRange(2, keyCol, 3, 1).getValues().map(function (r) { return r[0]; }).join(','), 'L-KEY0|2026-08-15 10:00,L-KEY1|2026-08-15 10:00,L-KEY2|2026-08-15 10:00',
+      'stored key: each appended row stores the exact key the de-dup checks');
+    // With every key stored, the next run reads the key column only - never the comment text.
+    const kReads = [];
+    const kOrigGetRange = kSheet.getRange;
+    kSheet.getRange = function (row, col, nr, nc) {
+      const range = kOrigGetRange(row, col, nr, nc);
+      const origGet = range.getValues;
+      range.getValues = function () { kReads.push({ row: row, col: col, nc: nc || 1 }); return origGet.call(range); };
+      return range;
+    };
+    TestAssertEqual_(logInteractionHistoryGs_(kSs, kRows, cIdx, now), 0, 'stored key: the next run logs nothing again');
+    TestAssert_(kReads.length > 0 && kReads.every(function (r) { return r.row < 2 || !(r.col <= commentCol && r.col + r.nc - 1 >= commentCol); }),
+      'stored key: with every key stored, the de-dup reads only the key column, not the comment text');
+    kSheet.getRange = kOrigGetRange;
+
+    // Rows logged before the key column existed: their keys are rebuilt from the row exactly as before (a comment_at cell Sheets
+    // turned into a Date formatted back to its text), then stored; the comments are not logged again.
+    const oSs = TestMockSpreadsheet_({});
+    const oSheet = TestMockSheet_(COMMENT_HISTORY_SHEET_, [COMMENT_HISTORY_COLUMNS_.slice(0, 9),
+      ['2026-08-15', 'L-OLDK0', 'C0', 'Test RM One', 'Pune', 'P', 'note 0', '2026-08-15 10:00', '2026-08-15 12:00:00'],
+      ['2026-08-15', 'L-OLDK1', 'C1', 'Test RM One', 'Pune', 'P', 'note 1', new Date('2026-08-15T10:00:00+05:30'), '2026-08-15 12:00:00']]);
+    oSs._sheets[COMMENT_HISTORY_SHEET_] = oSheet;
+    const oRows = bigRows(3, 'L-OLDK');
+    TestAssertEqual_(logInteractionHistoryGs_(oSs, oRows, cIdx, now), 1, 'rows without a stored key: recognised by the rebuilt key - only the one genuinely new comment is logged');
+    TestAssertEqual_(oSheet.getRange(1, keyCol, 1, 1).getValue(), 'dedup_key', 'rows without a stored key: the existing tab gets the dedup_key header');
+    TestAssertEqual_(oSheet.getRange(2, keyCol, 3, 1).getValues().map(function (r) { return r[0]; }).join(','), 'L-OLDK0|2026-08-15 10:00,L-OLDK1|2026-08-15 10:00,L-OLDK2|2026-08-15 10:00',
+      'rows without a stored key: the rebuilt keys are stored (the Date cell as its text), and the new row carries its own');
+    TestAssertEqual_(logInteractionHistoryGs_(oSs, oRows, cIdx, now), 0, 'rows without a stored key: the next run finds all three keys stored and logs nothing');
+
+    // A column 10 someone uses for something else is never written to; the de-dup still works by rebuilding the keys.
+    const fSs = TestMockSpreadsheet_({});
+    const fSheet = TestMockSheet_(COMMENT_HISTORY_SHEET_, [COMMENT_HISTORY_COLUMNS_.slice(0, 9).concat(['my notes']),
+      ['2026-08-15', 'L-FOR0', 'C0', 'Test RM One', 'Pune', 'P', 'note 0', '2026-08-15 10:00', '2026-08-15 12:00:00', 'keep me']]);
+    fSs._sheets[COMMENT_HISTORY_SHEET_] = fSheet;
+    TestAssertEqual_(logInteractionHistoryGs_(fSs, bigRows(2, 'L-FOR'), cIdx, now), 1, 'foreign column 10: the de-dup still works (keys rebuilt from the rows)');
+    TestAssertEqual_(fSheet.getRange(1, keyCol, 3, 1).getValues().map(function (r) { return r[0]; }).join(','), 'my notes,keep me,', 'foreign column 10: its header and cells are left alone, and no key is written into it');
+
+    // Out of time while reading the keys: nothing is appended (the de-dup set would be incomplete), and the result says so.
+    const dlLogged = [COMMENT_HISTORY_COLUMNS_];
+    for (let i = 0; i < COMMENT_LOG_KEY_READ_CHUNK_ + 1; i++) dlLogged.push(['2026-08-15', 'L-DL' + i, '', '', '', '', 'x', '2026-08-15 10:00', '', 'L-DL' + i + '|2026-08-15 10:00']);
+    const dlSs = TestMockSpreadsheet_({});
+    dlSs._sheets[COMMENT_HISTORY_SHEET_] = TestMockSheet_(COMMENT_HISTORY_SHEET_, dlLogged);
+    const dlRes = {};
+    TestAssertEqual_(logInteractionHistoryGs_(dlSs, bigRows(2, 'L-NEWDL'), cIdx, now, { nowMs: function () { return 1000; }, deadlineMs: 500, result: dlRes }), 0,
+      'time limit while reading the de-dup keys: nothing is appended');
+    TestAssertEqual_(dlRes.complete, false, 'time limit while reading the de-dup keys: the result says incomplete, so the catch-up run logs these comments');
+    TestAssertEqual_(dlSs.getSheetByName(COMMENT_HISTORY_SHEET_).getLastRow(), COMMENT_LOG_KEY_READ_CHUNK_ + 2, 'time limit while reading the de-dup keys: the tab is untouched');
+    const dlOk = {};
+    TestAssertEqual_(logInteractionHistoryGs_(dlSs, bigRows(2, 'L-NEWDL'), cIdx, now, { result: dlOk }), 2, 'no time limit: the 2 new comments are logged after the 10,001 stored keys are read in two chunks');
+    TestAssertEqual_(dlOk.complete, true, 'no time limit: complete');
+
     // ---- 2026-12-09: the snapshot catch-up run (MovementTracker.gs, "Catch-up run") ----
     const realScriptAppIh = ScriptApp;
     const realCu = { mlp: pruneMovementLog_, chp: pruneCommentHistory_, ump: pruneUnmatchedCommentsLog_, coh: persistDailyCohortHistoryGs_, ums: scanUnmatchedCommentsGs_, chl: logInteractionHistoryGs_, rows: readSnapshotLeadRowsGs_, keys: _liveDedupKeysGs_ };
@@ -400,6 +461,7 @@ function runInteractionHistoryLoggerTests_() {
     let cuClock = 0;
     let cuAdvance = {};
     let cuChComplete = true;
+    let cuUmComplete = true;
     const cuStep = function (tag) { return function () { cuOrder.push(tag); cuClock += (cuAdvance[tag] || 1000); }; };
     const setLeftovers = function (rec) { PropertiesService.getScriptProperties().setProperty(SNAPSHOT_CATCHUP_PROPERTY_, JSON.stringify(rec)); };
     const snapRec = function (status, minsAgo) { writeEmailJobRunGs_('snapshotPeriodic', { day: istDayKeyGs_(new Date()), startedAt: new Date(Date.now() - minsAgo * 60000).toISOString(), status: status }); };
@@ -421,7 +483,8 @@ function runInteractionHistoryLoggerTests_() {
       TestAssertEqual_(scheduleSnapshotLeftoversGs_(['Comment_History log'], 1), false, 'catch-up: no free trigger slot - returns false and does not throw');
 
       // The handler, with every step stubbed.
-      pruneMovementLog_ = cuStep('MLp'); pruneCommentHistory_ = cuStep('CHp'); pruneUnmatchedCommentsLog_ = cuStep('UMp'); persistDailyCohortHistoryGs_ = cuStep('COH'); scanUnmatchedCommentsGs_ = cuStep('UMs');
+      pruneMovementLog_ = cuStep('MLp'); pruneCommentHistory_ = cuStep('CHp'); pruneUnmatchedCommentsLog_ = cuStep('UMp'); persistDailyCohortHistoryGs_ = cuStep('COH');
+      scanUnmatchedCommentsGs_ = function (a, b, c, d, o) { cuOrder.push('UMs'); cuClock += (cuAdvance.UMs || 1000); if (o && o.result) o.result.complete = cuUmComplete; return 0; };
       logInteractionHistoryGs_ = function (a, b, c, d, o) { cuOrder.push('CHl'); cuClock += (cuAdvance.CHl || 1000); if (o && o.result) { o.result.complete = cuChComplete; o.result.skippedBusy = false; } return 0; };
       readSnapshotLeadRowsGs_ = function () { return { colIndex: {}, dataRows: [] }; };
       _liveDedupKeysGs_ = function () { return {}; };
@@ -463,6 +526,13 @@ function runInteractionHistoryLoggerTests_() {
       TestAssertEqual_(cuNext.phases.join(',') + '|' + cuNext.attempts + '|' + cuNext.since, 'Comment_History log|2|' + sinceCu, 'catch-up handler: …and handed to the next catch-up (attempt 2, same start time)');
       TestAssertEqual_(ScriptApp._state.created.length, 1, 'catch-up handler: …which gets its own one-time trigger');
       cuChComplete = true;
+
+      ScriptApp = TestMockScriptApp_([]);
+      setLeftovers({ since: sinceCu, attempts: 1, phases: ['Unmatched_Comments_Log scan'] });
+      cuUmComplete = false;
+      const cuUm = runCu();
+      TestAssertEqual_(cuUm.left.join(','), 'Unmatched_Comments_Log scan', 'catch-up handler: an Unmatched scan that stops at its time limit (2026-12-10) is left again too');
+      cuUmComplete = true;
 
       ScriptApp = TestMockScriptApp_([]);
       setLeftovers({ since: sinceCu, attempts: 1, phases: SNAPSHOT_CATCHUP_PHASES_ });
