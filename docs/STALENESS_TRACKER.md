@@ -109,8 +109,8 @@ snippet text itself is the same every time — only the embedded payload changes
 | `OpsAudit.gs` | `8ef279d` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `OpsChecklistRunner.gs` | `8ef279d` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `OvernightEmailer.gs` | `9a7ca62` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
-| `RmHierarchy.gs` | `1188fec` | 2026-12-07 | read directly from the live editor by hash-match (2026-12-07) |
-| `RmHierarchySync.gs` | `1188fec` | 2026-12-07 | read directly from the live editor by hash-match (2026-12-07) |
+| `RmHierarchy.gs` | `22b90c4` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
+| `RmHierarchySync.gs` | `22b90c4` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 | `SlaEngine.gs` | `b7521f4` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `UnmatchedCommentLogger.gs` | `9a7ca62` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
