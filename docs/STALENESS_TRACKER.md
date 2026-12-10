@@ -103,9 +103,9 @@ snippet text itself is the same every time — only the embedded payload changes
 | `EmailSweep.gs` | `79ef725` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `FollowupEngine.gs` | `a30f944` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `FollowupTracker.gs` | `7ef68d3` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `InteractionHistoryLogger.gs` | `a84ebee` | 2026-12-09 | applied in the live editor and hash-matched after reload (2026-12-09) |
+| `InteractionHistoryLogger.gs` | `21ee744` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 | `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `MovementTracker.gs` | `e6797e4` | 2026-12-09 | applied in the live editor and hash-matched after reload (2026-12-09) |
+| `MovementTracker.gs` | `21ee744` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 | `OpsAudit.gs` | `8ef279d` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `OpsChecklistRunner.gs` | `8ef279d` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `OvernightEmailer.gs` | `10858b4` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
@@ -113,7 +113,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `RmHierarchySync.gs` | `1188fec` | 2026-12-07 | read directly from the live editor by hash-match (2026-12-07) |
 | `SlaEngine.gs` | `b7521f4` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `UnmatchedCommentLogger.gs` | `3092603` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
+| `UnmatchedCommentLogger.gs` | `21ee744` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 
 ### Known live-vs-repo differences
 
