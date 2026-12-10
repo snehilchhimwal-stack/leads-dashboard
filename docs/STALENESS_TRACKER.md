@@ -96,24 +96,24 @@ snippet text itself is the same every time — only the embedded payload changes
 | `Core.gs` | `60832fe` | 2026-12-03 | read directly from the live editor by hash-match (2026-12-03) |
 | `CycleReport.gs` | `43a70f3` | 2026-12-09 | applied in the live editor and hash-matched after reload (2026-12-09) |
 | `DailyChecklist.gs` | `6ca53d2` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `DailyRmIssueLog.gs` | `1188fec` | 2026-12-07 | read directly from the live editor by hash-match (2026-12-07) |
-| `EmailInfra.gs` | `a84ebee` | 2026-12-09 | applied in the live editor and hash-matched after reload (2026-12-09) |
+| `DailyRmIssueLog.gs` | `9a7ca62` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
+| `EmailInfra.gs` | `9a7ca62` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 | `EmailLedger.gs` | `5ed90a7` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `EmailReroute.gs` | `43a70f3` | 2026-12-09 | applied in the live editor and hash-matched after reload (2026-12-09) |
 | `EmailSweep.gs` | `79ef725` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `FollowupEngine.gs` | `a30f944` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `FollowupTracker.gs` | `7ef68d3` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `InteractionHistoryLogger.gs` | `21ee744` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
+| `InteractionHistoryLogger.gs` | `9a7ca62` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 | `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `MovementTracker.gs` | `21ee744` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
+| `MovementTracker.gs` | `9a7ca62` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 | `OpsAudit.gs` | `8ef279d` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `OpsChecklistRunner.gs` | `8ef279d` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `OvernightEmailer.gs` | `10858b4` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
+| `OvernightEmailer.gs` | `9a7ca62` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 | `RmHierarchy.gs` | `1188fec` | 2026-12-07 | read directly from the live editor by hash-match (2026-12-07) |
 | `RmHierarchySync.gs` | `1188fec` | 2026-12-07 | read directly from the live editor by hash-match (2026-12-07) |
 | `SlaEngine.gs` | `b7521f4` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `UnmatchedCommentLogger.gs` | `21ee744` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
+| `UnmatchedCommentLogger.gs` | `9a7ca62` | 2026-12-10 | applied in the live editor and hash-matched after reload (2026-12-10) |
 
 ### Known live-vs-repo differences
 
