@@ -35,7 +35,7 @@
  * (26-Aug-2026 to 28-Aug-2026)", or "Ayaz Bagwan (TM) google Leads With
  * Issue (26-Aug-2026 to 28-Aug-2026)" for a bucket whose primary is
  * standing in for RMs with no A1 of their own (same tier variability
- * sendOneOvernightEmail_, OvernightEmailer.gs, already documents —
+ * the 10:00 combined email, OvernightEmailer.gs, already documents —
  * primaryRole is never "CH" here; a CH-tier primary is always
  * self-holding and goes through notifyChLevelIssuesGs_ instead —
  * "<chName> (CH) google Leads With Issue (<from> to <to>)" — same split
@@ -744,7 +744,7 @@ function allIssuesSubjectGs_(region, rec, leads, win) {
 // retired "<role>/<label>/google/..." format). The role is omitted when a
 // bucket has none (the Unmatched-RMs fallbacks), and a Futwork email shows
 // its regions instead. Returns null on success, or {reason} on failure — same
-// contract as sendOneOvernightEmail_, so the caller can fold a failure
+// contract as sendCombinedMorningEmail_, so the caller can fold a failure
 // into the shared notifyLeadSendFailuresGs_ report.
 //
 // ledgerCtx (optional, Email Ops EO-1a): { ledger, emailId, dropped: [], isRetry } - where this bucket's ledger row is recorded, and
@@ -838,7 +838,7 @@ function sendOneAllIssuesEmail_(ss, logSheet, region, rec, leads, dateLabel, tod
     // EI-5 (2026-11-05): sendGuardedEmailGs_ deletes each failed attempt's draft before retrying, so normally ONE draft is left.
     // A delete can itself fail, so the text still says to send only one - sending more would duplicate the email.
     const draftsNote = ' Normally one draft is left (earlier attempts\' drafts are deleted); if you find more than one identical draft, send ONE and delete the rest.';
-    // Same "operation not allowed" detection sendOneOvernightEmail_ uses —
+    // Same "operation not allowed" detection sendCombinedMorningEmail_ uses —
     // createDraft(...).send() is two steps chained together, and a real
     // production case showed the DRAFT succeeds while the immediately-
     // following .send() throws this specific error (a Workspace-level send
@@ -978,68 +978,6 @@ function setupAllIssuesEmailTrigger() {
     .inTimezone('Asia/Kolkata')
     .create();
   Logger.log('All-Issues Emailer trigger installed — runs daily near ' + ALL_ISSUES_RUN_HOUR_ + ':00 IST.');
-}
-
-// ==================== One-off: remove the 2026-09-24 TEST MODE rows ====================
-// Remediation (2026-09-26, "remove test rows"): a TEST MODE run at 10:16 IST on 2026-09-24 wrote 28 real-looking rows
-// (recipient = the tester) into AllIssues_Log before writeUnlessTestModeGs_ existed. They made the real 17:00 job skip
-// every region that day and later sent Checkpoint 1 to the tester instead of managers (HANDOVER.md section 8).
-//
-// Touches NOTHING unless every guard holds: the header is as expected; the matching rows (date inside the window AND
-// recipient = the tester) form ONE contiguous block; and there are exactly the expected number of them. The rows are
-// archived to a Drive CSV and the archive is checked BEFORE anything is deleted. Not wired to any trigger; safe to
-// re-run (a second run finds nothing and does nothing). Precedent: removeDedupIncidentRowsNow (MovementTracker.gs).
-const TEST_MODE_ROWS_FROM_ = new Date('2026-09-24T10:00:00+05:30');
-const TEST_MODE_ROWS_TO_ = new Date('2026-09-24T10:30:00+05:30');
-// The tester whose test-mode rows are removed: the ops address (looked up from the private employee table at run time — email audit P13).
-function testModeRowsRecipientGs_() { return opsAlertEmailGs_(); }
-const TEST_MODE_ROWS_EXPECTED_ = 28;
-function removeTestModeAllIssuesRowsNow() {
-  removeAllIssuesLogRowsInWindowGs_(SpreadsheetApp.getActiveSpreadsheet(), TEST_MODE_ROWS_FROM_, TEST_MODE_ROWS_TO_, testModeRowsRecipientGs_(), TEST_MODE_ROWS_EXPECTED_);
-}
-
-function removeAllIssuesLogRowsInWindowGs_(ss, from, to, recipient, expectedCount) {
-  const sheet = ss.getSheetByName(ALL_ISSUES_LOG_SHEET_);
-  if (!sheet) throw new Error(ALL_ISSUES_LOG_SHEET_ + ' sheet not found.');
-  const lastCol = sheet.getLastColumn();
-  const header = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-  if (String(header[0]).trim() !== 'date' || String(header[4]).trim() !== 'to') {
-    throw new Error(ALL_ISSUES_LOG_SHEET_ + ' header is not as expected (col A "date", col E "to") - refusing to delete anything.');
-  }
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) { Logger.log(ALL_ISSUES_LOG_SHEET_ + ' has no data rows - nothing to remove.'); return; }
-
-  const keys = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
-  const wanted = String(recipient).trim().toLowerCase();
-  let first = -1, last = -1, count = 0;
-  keys.forEach(function (r, i) {
-    const when = r[0];
-    if (when instanceof Date && when >= from && when <= to && String(r[4]).trim().toLowerCase() === wanted) {
-      if (first < 0) first = i;
-      last = i;
-      count++;
-    }
-  });
-  if (!count) { Logger.log('No ' + ALL_ISSUES_LOG_SHEET_ + ' rows match the test-mode window - nothing to remove (already done?).'); return; }
-  if (last - first + 1 !== count) {
-    throw new Error('Matching rows are not one contiguous block (' + count + ' rows spread over ' + (last - first + 1) + ' positions) - refusing to delete anything.');
-  }
-  if (count !== expectedCount) {
-    throw new Error('Found ' + count + ' matching rows but expected ' + expectedCount + ' - refusing to delete anything.');
-  }
-
-  const startRow = first + 2; // keys[] starts at sheet row 2
-  const rows = sheet.getRange(startRow, 1, count, lastCol).getValues();
-  const file = archiveRowsToDriveCsv_(ALL_ISSUES_LOG_SHEET_, header, rows, 'test_mode_2026-09-24');
-  if (!file) throw new Error('Drive archive was not created - refusing to delete.');
-  // Every data row starts with its date rendered as an ISO timestamp (see archiveRowsToDriveCsv_'s csvEscape).
-  const archived = (file.getBlob().getDataAsString().match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z,/gm) || []).length;
-  if (archived !== count) {
-    throw new Error('Drive archive holds ' + archived + ' data rows but ' + count + ' were expected - refusing to delete. Archive: ' + file.getUrl());
-  }
-
-  sheet.deleteRows(startRow, count);
-  Logger.log('Removed ' + count + ' ' + ALL_ISSUES_LOG_SHEET_ + ' rows (sheet rows ' + startRow + '-' + (startRow + count - 1) + '), archived first to ' + file.getUrl() + '. ' + ALL_ISSUES_LOG_SHEET_ + ' now has ' + (sheet.getLastRow() - 1) + ' data rows.');
 }
 
 // Puts `extra` right after the follow-up's first sentence (its action), so the action stays first. Pure.

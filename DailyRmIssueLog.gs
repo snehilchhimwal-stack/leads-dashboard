@@ -30,8 +30,8 @@ const DAILY_RM_ISSUES_BACKUP_PROPERTY_ = 'DAILY_RM_ISSUES_BACKUP';
 // One-off (function dropdown -> backupDailyRmIssuesTabNow -> Run), 2026-12-11, run BEFORE retireDailyRmIssuesTabNow (owner's request:
 // "first make a backup"). Copies the whole Daily_RM_Issues tab, header included, as values into a NEW standalone spreadsheet
 // ("Daily_RM_Issues backup <time>", moved into the "Leads Dashboard Archive" Drive folder). A separate file, because a copy inside
-// this workbook counts against its 10,000,000-cell limit and sheet.copyTo() has failed on tabs this big (MovementTracker.gs,
-// removeEarlyCorruptedMovementLogDataNow). Reads the copy back and throws unless it holds every row; then records { id, rows, cols }
+// this workbook counts against its 10,000,000-cell limit and sheet.copyTo() has failed on tabs this big (the Sep 2026
+// Movement_Log one-off cleanup, since retired). Reads the copy back and throws unless it holds every row; then records { id, rows, cols }
 // in the DAILY_RM_ISSUES_BACKUP Script Property, which retireDailyRmIssuesTabNow checks before it deletes anything.
 function backupDailyRmIssuesTabNow() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();

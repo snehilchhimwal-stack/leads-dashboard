@@ -281,26 +281,27 @@ function runOvernightEmailerTests_() {
 
     TestAssertOnlyTestEmails_();
 
-    // ---- sendOneOvernightEmail_: Gmail-blocked failure path (direct call) ----
+    // ---- sendCombinedMorningEmail_: Gmail-blocked failure path (direct call) ----
     const realGmailApp = GmailApp;
     GmailApp = TestMockGmailApp_({ failSendCountFor: {} });
     // Override createDraft().send() to always throw the specific "operation
-    // not allowed" rejection sendOneOvernightEmail_ has dedicated handling for.
+    // not allowed" rejection the 10:00 send has dedicated handling for.
     GmailApp.createDraft = function () {
       return { send: function () { throw new Error('Gmail operation not allowed for this user'); } };
     };
     try {
       const failRec = { to: TEST_EMAIL_PRIMARY_, cc: '', bucketLabel: 'Test A1 One', primaryRole: 'A1', source: 'test' };
       const failLeads = [{ lead_id: 'L-FAIL', RM: 'Test RM One', TL: 'Test A1 One', status: 'Suspect', followup: 'test', issue: null }];
-      const result = sendOneOvernightEmail_(ss, logSheet, 'Pune', failRec, failLeads, '17 Aug 2026', istDayKeyGs_(now), now, win);
-      TestAssert_(!!result && !!result.reason, 'sendOneOvernightEmail_: returns a {reason} object instead of throwing when Gmail blocks the send');
-      TestAssertContains_(result.reason, 'operation not allowed', 'sendOneOvernightEmail_: the reason correctly identifies the Gmail send-block');
-      TestAssert_(TestGmailLog_.sent.some(function (e) { return /Morning email failed/.test(e.subject); }), 'sendOneOvernightEmail_: fires an ops alert on send failure');
+      const result = sendCombinedMorningEmail_(ss, logSheet, ensureAllIssuesLogSheet_(ss), 'Pune', { rec: failRec, leads: failLeads }, null, '17 Aug 2026', istDayKeyGs_(now), now, win, {}, null);
+      TestAssert_(!!result && !!result.reason, 'sendCombinedMorningEmail_: returns a {reason} object instead of throwing when Gmail blocks the send');
+      TestAssertContains_(result.reason, 'operation not allowed', 'sendCombinedMorningEmail_: the reason correctly identifies the Gmail send-block');
+      TestAssertContains_(result.reason, 'Gmail Drafts', 'sendCombinedMorningEmail_: the Gmail send-block reason points at Gmail Drafts');
+      TestAssert_(TestGmailLog_.sent.some(function (e) { return /Combined morning email FAILED/.test(e.subject); }), 'sendCombinedMorningEmail_: fires an ops alert on send failure');
     } finally {
       GmailApp = realGmailApp;
     }
 
-    // ---- sendOneOvernightEmail_: a DIFFERENT send error (not "operation
+    // ---- sendCombinedMorningEmail_: a DIFFERENT send error (not "operation
     // not allowed") must ALSO point at Gmail Drafts, not just the one
     // specific phrase — real production case: "Exception: Not found" from
     // this exact createDraft().send() chain, which used to get only a bare
@@ -312,9 +313,9 @@ function runOvernightEmailerTests_() {
     try {
       const failRec2 = { to: TEST_EMAIL_PRIMARY_, cc: '', bucketLabel: 'Test A1 One', primaryRole: 'A1', source: 'test' };
       const failLeads2 = [{ lead_id: 'L-FAIL2', RM: 'Test RM One', TL: 'Test A1 One', status: 'Suspect', followup: 'test', issue: null }];
-      const result2 = sendOneOvernightEmail_(ss, logSheet, 'Pune', failRec2, failLeads2, '17 Aug 2026', istDayKeyGs_(now), now, win);
-      TestAssertContains_(result2.reason, 'Not found', 'sendOneOvernightEmail_: a non-"operation not allowed" error is still reported with its own real text');
-      TestAssertContains_(result2.reason, 'Gmail Drafts', 'sendOneOvernightEmail_: a non-"operation not allowed" error STILL points at Gmail Drafts — createDraft() may have already succeeded even though this specific error text isn\'t the known send-block phrase');
+      const result2 = sendCombinedMorningEmail_(ss, logSheet, ensureAllIssuesLogSheet_(ss), 'Pune', { rec: failRec2, leads: failLeads2 }, null, '17 Aug 2026', istDayKeyGs_(now), now, win, {}, null);
+      TestAssertContains_(result2.reason, 'Not found', 'sendCombinedMorningEmail_: a non-"operation not allowed" error is still reported with its own real text');
+      TestAssertContains_(result2.reason, 'Gmail Drafts', 'sendCombinedMorningEmail_: a non-"operation not allowed" error STILL points at Gmail Drafts — createDraft() may have already succeeded even though this specific error text isn\'t the known send-block phrase');
     } finally {
       GmailApp = realGmailApp;
     }
@@ -763,25 +764,6 @@ function runOvernightEmailerTests_() {
     TestAssertEqual_(formatFollowupAgeGs_(null, ageNow), '', 'formatFollowupAgeGs_: no Date at all renders no caption');
     TestAssertEqual_(formatFollowupAgeGs_('2026-09-08 18:34:00', ageNow), '', 'formatFollowupAgeGs_: an unconverted string (not a real Date) renders no caption rather than throwing');
 
-    // ---- backfillTodaysOvernightLogRecipientsNow ----
-    const backfillSs = TestMockSpreadsheet_({
-      'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
-      'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
-    });
-    backfillSs._sheets[monthShort] = TestMockSheet_(monthShort, rows);
-    const backfillLogSheet = ensureOvernightLogSheet_(backfillSs);
-    backfillLogSheet.appendRow([istDayKeyGs_(now), 'Pune', 'thread_backfill', JSON.stringify([{ lead_id: 'L-A', issueKey: 'followupOverdue', issueLabel: 'Follow-up Overdue' }]),
-      Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss'), '', '', '']); // no stored recipient yet
-    const realSs4 = SpreadsheetApp;
-    SpreadsheetApp = { getActiveSpreadsheet: function () { return backfillSs; }, flush: function () {} };
-    try {
-      backfillTodaysOvernightLogRecipientsNow();
-      const backfilledRow = backfillLogSheet.getRange(2, 6, 1, 3).getValues()[0];
-      TestAssertEqual_(backfilledRow[0], TEST_EMAIL_PRIMARY_, 'backfillTodaysOvernightLogRecipientsNow: fills in the real resolved To for a row that predates the recipient-storing fix');
-    } finally {
-      SpreadsheetApp = realSs4;
-    }
-
     TestAssertOnlyTestEmails_();
 
     // ---- Step 9/11: a log/checkpoint WRITE failure (e.g. an oversized
@@ -921,18 +903,6 @@ function runOvernightEmailerTests_() {
       TestAssertEqual_(TestGmailLog_.drafts.length, before, 'sendCombinedMorningEmail_: recipient "' + badTo + '" — NOTHING reaches the provider (no draft)');
       TestAssertEqual_(ovLogB.getLastRow(), 1, 'sendCombinedMorningEmail_: recipient "' + badTo + '" — no Overnight_Log row for an email that was never sent');
     });
-
-    // ---- standalone sendOneOvernightEmail_: a bad recipient is blocked and reported ----
-    {
-      const ssS = P1_newSs([]);
-      const ovLogS = ensureOvernightLogSheet_(ssS);
-      const before = TestGmailLog_.drafts.length;
-      const resS = sendOneOvernightEmail_(ssS, ovLogS, 'Pune', { to: 'not-an-email', cc: '', bucketLabel: 'Test A1 One', primaryRole: 'A1' },
-        [{ lead_id: 'L-STANDALONE', RM: 'Test RM One', TL: 'Test A1 One', status: 'Suspect', followup: 'call', issue: null }], 'test date', istDayKeyGs_(now), now, win);
-      TestAssert_(!!resS && /BLOCKED by the send-safety gate/.test(resS.reason), 'sendOneOvernightEmail_: a bad recipient is blocked and returned as a failure');
-      TestAssertEqual_(TestGmailLog_.drafts.length, before, 'sendOneOvernightEmail_: …with nothing reaching the provider');
-      TestAssertEqual_(ovLogS.getLastRow(), 1, 'sendOneOvernightEmail_: …and no Overnight_Log row');
-    }
 
     // ---- 13:00 follow-up: a bad stored recipient is BLOCKED on BOTH paths (nothing sent, nothing marked done) ----
     {
@@ -1246,14 +1216,6 @@ function runOvernightEmailerTests_() {
       TestAssertEqual_(resA, null, 'sendCombinedMorningEmail_ (append lands then times out): the send still reports success');
       TestAssertEqual_(stateA.calls, 1, 'sendCombinedMorningEmail_ (append lands then times out): the retry does NOT append the Overnight_Log row a second time');
       TestAssertEqual_(ovLogA.getLastRow(), 2, 'sendCombinedMorningEmail_ (append lands then times out): exactly ONE Overnight_Log row — one thread, one 13:00 reply');
-
-      const ssS = P1_newSs([]);
-      const ovLogS = ensureOvernightLogSheet_(ssS);
-      const stateS = writeThenTimeOut(ovLogS);
-      const resS = sendOneOvernightEmail_(ssS, ovLogS, 'Pune', { to: TEST_EMAIL_PRIMARY_, cc: '', bucketLabel: 'Test A1 One', primaryRole: 'A1' }, leadsA, 'test date', istDayKeyGs_(now), now, win);
-      TestAssertEqual_(resS, null, 'sendOneOvernightEmail_ (append lands then times out): the send still reports success');
-      TestAssertEqual_(stateS.calls, 1, 'sendOneOvernightEmail_ (append lands then times out): the retry does NOT append a second row');
-      TestAssertEqual_(ovLogS.getLastRow(), 2, 'sendOneOvernightEmail_ (append lands then times out): exactly ONE Overnight_Log row');
     }
 
     // ---- email audit P7 (F9): two buckets on the same address are ONE email, not an overwrite ----
@@ -1454,13 +1416,6 @@ function runOvernightEmailerTests_() {
       const realStamp = istStampGs_;
       istStampGs_ = function () { return SENTINEL; };
       try {
-        // 10:00 standalone: Overnight_Log.sent_at
-        const ssO = P1_newSs([]);
-        const ovO = ensureOvernightLogSheet_(ssO);
-        sendOneOvernightEmail_(ssO, ovO, 'Pune', { to: TEST_EMAIL_PRIMARY_, cc: '', bucketLabel: 'Test A1 One', primaryRole: 'A1' },
-          [{ lead_id: 'L-P9-ST1', RM: 'Test RM One', TL: 'Test A1 One', status: 'Suspect', followup: 'call', issue: null }], 'test date', istDayKeyGs_(now), now, win);
-        TestAssertEqual_(String(ovO.getRange(2, 5, 1, 1).getValues()[0][0]), SENTINEL, 'stamp: the standalone 10:00 email sent_at is taken at the write (istStampGs_), not from the start of the job');
-
         // 10:00 combined: Overnight_Log.sent_at AND AllIssues_Log.checkpoint1_sent_at
         const ssC = P1_newSs([P1_flaggedLead('L-P9-ST2')]);
         const ovC = ensureOvernightLogSheet_(ssC);
@@ -1810,24 +1765,21 @@ function runOvernightEmailerTests_() {
           TestAssertEqual_(after[5] + ',' + after[4], 'typed meanwhile,new', 'OE-06: column F typed during the push is not overwritten, while E is still updated');
         }
 
-        // ---- OE-07 / OE-08: TEST MODE writes no Overnight_Log row; the backfill uses the current subject format ----
+        // ---- OE-07: the 10:00 combined email in TEST MODE writes no production Overnight_Log row ----
         {
           const ssR = morningWorld();
           TestFixture_bind_(ssR);
           const logSh = ensureOvernightLogSheet_(ssR);
           TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
           try {
-            sendOneOvernightEmail_(ssR, logSh, 'Pune', { to: TEST_EMAIL_PRIMARY_, cc: '', bucketLabel: 'Test A1 One', primaryRole: 'A1', source: 'test' },
-              [{ lead_id: 'L-PUNE', RM: 'Test RM One', TL: 'Test A1 One', status: 'Suspect', followup: 'x', issue: { key: 'k', label: 'K' } }], '13 Oct 2026', dayToday, new Date(), win);
-            TestAssertEqual_(logSh.getLastRow(), 1, 'OE-07: sendOneOvernightEmail_ in TEST MODE writes no production Overnight_Log row');
-            logSh.appendRow([dayToday, 'Pune', 'thr-bf', JSON.stringify([{ lead_id: 'L-PUNE', issueKey: 'k', issueLabel: 'K' }]), 'x', '', '', '']);
-            backfillTodaysOvernightLogRecipientsNow();
-            TestAssertEqual_(String(logSh.getRange(2, 6, 1, 1).getValue()), '', 'OE-08: the backfill writes nothing in TEST MODE');
+            sendCombinedMorningEmail_(ssR, logSh, ensureAllIssuesLogSheet_(ssR), 'Pune', { rec: { to: TEST_EMAIL_PRIMARY_, cc: '', bucketLabel: 'Test A1 One', primaryRole: 'A1', source: 'test' },
+              leads: [{ lead_id: 'L-PUNE', RM: 'Test RM One', TL: 'Test A1 One', status: 'Suspect', followup: 'x', issue: { key: 'k', label: 'K' } }] }, null, '13 Oct 2026', dayToday, new Date(), win, {}, null);
+            TestAssertEqual_(logSh.getLastRow(), 1, 'OE-07: the 10:00 combined email in TEST MODE writes no production Overnight_Log row');
           } finally { TEST_MODE_OVERRIDE_EMAIL_ = ''; }
-          backfillTodaysOvernightLogRecipientsNow();
-          TestAssertEqual_(String(logSh.getRange(2, 8, 1, 1).getValue()), '(Test A1 One) Pune Google Overnight + Follow-up Digest - ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM yyyy'), 'OE-08: the backfilled subject uses the current combined-email format');
-          TestAssertEqual_(combinedMorningSubjectGs_('Ayaz', 'TM', 'Pune', '1 Oct 2026'), '(Ayaz) Pune Google Overnight + Follow-up Digest - 1 Oct 2026', 'OE-08 / 2026-11-23: combinedMorningSubjectGs_ shows no role, even for a non-A1 primary');
         }
+
+        // ---- OE-08: the 10:00 combined email subject format ----
+        TestAssertEqual_(combinedMorningSubjectGs_('Ayaz', 'TM', 'Pune', '1 Oct 2026'), '(Ayaz) Pune Google Overnight + Follow-up Digest - 1 Oct 2026', 'OE-08 / 2026-11-23: combinedMorningSubjectGs_ shows no role, even for a non-A1 primary');
 
         // ---- OE-10: a failed combined email reports only the still-unresolved Checkpoint 1 leads ----
         {
@@ -1884,20 +1836,6 @@ function runOvernightEmailerTests_() {
         TestAssertEqual_(mimeSubjectHeaderValueGs_('Re: (A) Pune Digest - 1 Oct'), 'Re: (A) Pune Digest - 1 Oct', 'OE-13: an ASCII subject is sent as is');
         TestAssertEqual_(mimeSubjectHeaderValueGs_('Re: Pune — Digest').indexOf('=?UTF-8?B?'), 0, 'OE-13: a non-ASCII subject becomes an RFC 2047 encoded word');
         TestAssertEqual_(mimeSubjectHeaderValueGs_('a\r\nBcc: x@y').indexOf('\n'), -1, 'OE-13: a line break can never reach the header');
-
-        // ---- OE-04: downloadNoIssueLeadsNow uses the production scope (Google + Non-UTM/Search) ----
-        {
-          const ssR = TestMockSpreadsheet_({});
-          ssR._sheets['leads'] = TestMockSheet_('leads', [banner, header,
-            TestFixture_leadRow_(header, { lead_id: 'L-NONUTM', client_id: 'C-1', lead_assigned_at: midWindow, source_bucket: 'Non-UTM' }),
-            TestFixture_leadRow_(header, { lead_id: 'L-DISPLAY', client_id: 'C-2', lead_assigned_at: midWindow, source_bucket: 'Display' })]);
-          TestFixture_bind_(ssR);
-          downloadNoIssueLeadsNow();
-          const dbg = ssR.getSheetByName('Debug_NoIssueLeads');
-          const ids = dbg.getLastRow() >= 2 ? dbg.getRange(2, 1, dbg.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; }) : [];
-          TestAssert_(ids.indexOf('L-DISPLAY') === -1, 'OE-04: a Google lead outside Non-UTM/Search is not listed (the real morning email excludes it)');
-          TestAssert_(ids.indexOf('L-NONUTM') !== -1, 'OE-04: …while an in-scope lead still is');
-        }
       } finally {
         TEST_MODE_OVERRIDE_EMAIL_ = '';
         SpreadsheetApp.getActiveSpreadsheet = realGetSs;

@@ -1,140 +1,27 @@
 /**
- * RM Hierarchy — resolves each RM's real manager chain (A1/Team Lead, TM,
- * RH, CH) from the company's official HR roster export that
- * RmHierarchy.private.gs's employee-email table already comes from, so
- * OvernightEmailer.gs can route an issue email to the SPECIFIC managers of
- * whichever RMs actually had overnight activity — not a single fixed
- * per-region address that gets CC'd on everything whether or not anyone
- * under them did anything.
+ * RM Hierarchy — each RM's manager chain (A1/Team Lead, TM, RH, CH) and the managers' email addresses, so the emails go to the
+ * SPECIFIC managers of the RMs whose leads they list (resolveRecipientBucketsForRms_, below; EmailInfra.gs routes with it).
  *
- * SOURCE / LAST REFRESHED: originally built from a one-time "Book7.xlsx"
- * export; regenerated 2026-08-31, then again 2026-09-09, from a fresher,
- * more complete "HR Live" roster export (same shape — New E Code / Name /
- * Role / .../"Official Mail Id"/...) covering the whole company, one row
- * per person, including per-person manager-chain columns. Comments below
- * that still say "Book7" are describing the general technique, which
- * applies identically to this newer export — re-export and regenerate
- * both RM_HIERARCHY_RAW_ here and EMPLOYEE_EMAIL_BY_NAME_RAW_
- * (RmHierarchy.private.gs) together whenever the roster changes
- * meaningfully; there's no live sync. BEFORE hand-editing this table off a
- * fresh export, run `python3 test/refresh-rm-hierarchy.py <export.csv>`
- * (dry run by default, `--apply` once you've read the report) — it runs a
- * full refresh, not just a check: it catches a name whose tl/tm/rh/ch
- * still resolves fine but no longer matches that person's CURRENT chain in
- * the export (the 2026-09-21 Mukesh Yadav incident: 3 of his reports had
- * already moved to Kumar Babu 3 months earlier and nothing here caught it,
- * since auditUnresolvedRmsNow() only flags names that don't resolve at
- * all, not ones that resolve to the wrong, stale manager) AND, the check
- * that script itself couldn't do, flags every export person who has NO row
- * here at all — the exact gap that let Zoya Fathima (H6556, Cluster Head,
- * Hyderabad, joined 2026-09-16) go completely missing for ~13 days after
- * the 2026-09-09 refresh below, discovered only by hand on 2026-09-22. It
- * auto-writes the unambiguous subset (a new joiner or a stale field whose
- * replacement manager name resolves to exactly one already-known role) and
- * prints everything else — most `ch` values, and any top-tier person whose
- * export row has every chain-slot column blank — for a human to resolve,
- * since the export's columns are positional, not per-role, and blind
- * auto-resolution would reproduce this exact bug class in a harder-to-spot
- * shape (see that script's own docstring). The 2026-09-22 refresh (off the
- * 2026-09-21 export): added Zoya Fathima's own row and 2 other unambiguous
- * new hires this way, corrected 7 rows whose `ch` was the old
- * Mukesh-Mishra override to point at her instead (Vemula Ajay's whole
- * Hyderabad sub-cluster, aliases included), and left a whole new "Magnet"
- * team (~19 people, entirely absent from this table, chain columns mutually
- * unresolvable from the export alone) as a flagged, NOT-yet-applied
- * follow-up — see the script's report output for the full list. The
- * 2026-09-09 refresh: 9 departures, 3 new hires, 1 name formalization
- * (Pranav Vilas Mhatale -> Pranav Mhatale, same person), and one confirmed
- * real promotion (Akash A Ugale now sits above Yash Sharma in Harbour) —
- * see each row's own inline comment for detail. Everyone else's raw
- * chain-column DATA shuffled position in this export (the same person's
- * manager moved from the "A1-2" slot to a different-numbered slot, etc.)
- * without their actual resolved manager changing at all — confirmed via a
- * full comparison against the prior export before touching anything, not
- * re-derived from raw columns blind.
+ * WHERE THE DATA LIVES (as of 2026-12-11):
+ *   - The live RM_Hierarchy and Manager_Directory tabs are the source of truth. RmHierarchySync.gs compares them with the company's
+ *     HR roster sheet every night, applies the unambiguous changes and emails a report of the rest (pins, leavers, joiners).
+ *   - RM_HIERARCHY_RAW_ below is the embedded table the tabs were first built from. rebuildRmHierarchy() refuses to rebuild from it
+ *     while the nightly sync is applying (that would undo the synced changes); rebuildRmHierarchyForce() overrides on purpose.
+ *   - Email addresses come from RmHierarchy.private.gs (git-ignored: this repo is public), matched by name (normPersonName_), and
+ *     from Manager_Directory's Email column. A rebuild never overwrites an email already in Manager_Directory.
  *
- * WHY THIS IS ITS OWN FILE: RM_HIERARCHY_RAW_ below is a large static table
- * (one row per person from the source export) — keeping it separate from
- * OvernightEmailer.gs's send logic makes both easier to read, and makes it
- * obvious this table is data to refresh occasionally, not code to edit.
+ * WHY THE TABLE IS PRE-RESOLVED: the HR export's chain columns are POSITIONAL, not per-role — a column holds whoever the next
+ * manager up happens to be (an S1 reporting straight to a TM has that TM in the "RH" column). Each row is resolved against that
+ * person's own role instead. Never copy chain columns blind: that bug class has already cost two incidents (2026-09-21, 2026-09-22).
+ * A few people hold a tier their HR title does not say (named overrides, see their rows' comments), and alias rows cover
+ * leads-sheet spellings that differ from HR (each points at the same chain as the real person's row).
  *
- * WHY THIS IS PRE-RESOLVED, NOT RAW: the HR export's own columns are
- * POSITIONAL, not per-role — its "A1 - 1/S2" / "A1 - 2" / "RH" / "CH/CL"
- * columns hold whoever the next real manager up the chain happens to be,
- * landing in whichever column matches how many hops that specific
- * person's chain has (e.g. an S1 reporting straight to a TM with no A1 in
- * between has that TM in the RH-position column, not because the TM IS an
- * RH, but because that's the next column over). Each row below was built
- * by resolving every filled slot against THAT PERSON'S OWN role (the
- * export tags everyone as S1/A1/TM/RH/Cluster Head/City Lead/Commercial
- * Head/etc.) rather than trusting column position — the only reliable way
- * to build clean tl/tm/rh/ch columns from this export. TM is a real tier
- * this export has that the OLD org-chart source this file used to be
- * built from did not: it sits above A1 but below RH — some regions route
- * S1s straight to a TM with no A1 at all, others keep a real A1 with a TM
- * one level above THEM.
+ * TABS: RM_Hierarchy — one row per person (team, role, name, tl, tm, rh, ch, Excluded, Note, email); Excluded/Note are hand-edited
+ * and survive a rebuild. Manager_Directory — one row per manager with the regions they cover and their email; fill emails in here.
+ * A manager with no email falls back to the region's Region_Recipients entry.
  *
- * A handful of people occupy a manager tier functionally but the export's
- * own Role field doesn't literally say so (a Director/Manager title
- * standing in for a missing Cluster Head, an S2 acting as a TM with no
- * real TM title) — these get an explicit, named override in the build
- * process rather than silently falling through as unmapped; the 2026-08-31
- * refresh carried forward every override the prior table already had
- * (Mukesh Mishra as Bangalore/Hyderabad's effective Cluster Head, Mayur
- * Panjari as Loan's effective City Lead, Zahid Shaikh as Loan's effective
- * A1, Yash Kalal as Sourcing - Pune's effective TM), confirmed still
- * accurate against the fresh export. A handful of alias rows are also
- * carried forward unconditionally — real production cases where the
- * leads sheet's own RM column spells a name differently than the HR
- * export does (a dropped middle name, an appended role suffix); each
- * points at the exact same resolved chain as the real person's own row.
- *
- * EMAIL ADDRESSES: EMPLOYEE_EMAIL_BY_NAME_RAW_ (RmHierarchy.private.gs) is
- * sourced from this SAME HR export, matched in by NAME
- * (case/whitespace-normalized, see normPersonName_) since the two tables
- * share no common ID column, only name text — but since both now come
- * from the identical source rows (not two independently-exported files
- * with different spellings, like the old org-chart source had), name
- * matching here is far more reliable than it used to be.
- * setupRmHierarchy() writes a "Manager_Directory" sheet — one row per
- * unique manager name — with its Email column PRE-FILLED wherever a name
- * match was found; still blank for the handful that weren't. A human can
- * always overwrite any auto-filled email — see point 3 below for what
- * survives a later rebuild. Until a manager has an email (auto-filled or
- * hand-entered), resolveRecipientEmailsForRegion_ in EmailInfra.gs
- * finds no emails to route to for RMs under them and falls back to the
- * legacy Region_Recipients entry for that region, so today's automation
- * keeps working unchanged for anyone still uncovered.
- *
- * ============================== SETUP (one-time) ==============================
- *   1. Same Apps Script project as every other file this project needs —
- *      Core.gs, SlaEngine.gs, FollowupEngine.gs, EmailInfra.gs,
- *      MovementTracker.gs, OvernightEmailer.gs, AllIssuesEmailer.gs,
- *      RmHierarchy.private.gs, and DailyRmIssueLog.gs (see Core.gs's own
- *      header for the full list). Add a new file, paste this whole thing in.
- *   2. Run setupRmHierarchy once (or it runs automatically as part of
- *      setupOvernightEmailer). This creates two sheets:
- *        - RM_Hierarchy: one row per person, showing the resolved
- *          TL(A1)/TM/RH/CH columns. An "Excluded" checkbox is included for
- *          hand-flagging any row that shouldn't route (nothing here is
- *          auto-detected as a dummy/test account — Book7 is a real HR
- *          export, not the messy org-chart source this used to read).
- *          A "Note" column is blank unless a person genuinely has no
- *          manager on file at all (fill in by hand if you want that
- *          chain covered).
- *        - Manager_Directory: one row per unique manager name (deduped
- *          across every TL/TM/RH/CH they show up as) with the regions
- *          they cover and a blank Email column. Fill in emails here, not
- *          in RM_Hierarchy — one entry covers everyone who reports to them.
- *   3. Re-running setupRmHierarchy (or the standalone rebuildRmHierarchy)
- *      later — e.g. after a fresh export — refreshes both sheets from the
- *      embedded table but PRESERVES every email already sitting in
- *      Manager_Directory, auto-filled or hand-typed alike (matched by
- *      manager name) — a rebuild never overwrites an email that's already
- *      there, only adds one where the cell was blank. Manual Excluded/Note
- *      edits in RM_Hierarchy are preserved the same way (matched by person
- *      name).
- * ================================================================================
+ * SETUP: paste into the same Apps Script project as the other files (Core.gs header lists them), then run setupRmHierarchy once
+ * (setupOvernightEmailer also runs it). Re-running it is safe.
  */
 
 const RM_HIERARCHY_SHEET_ = 'RM_Hierarchy';
@@ -769,7 +656,7 @@ function clearAllRmHierarchyExclusionsNow() {
     return row;
   });
   withRetry_(function () { range.setValues(next); }, 'clearAllRmHierarchyExclusionsNow: write cleared Excluded column');
-  Logger.log('Cleared Excluded on ' + cleared + ' row(s) out of ' + values.length + ' total. Re-run listExcludedRmsNow to confirm the list is now empty, then re-run backfillTodaysOvernightLogRecipientsNow (OvernightEmailer.gs) to pick up the newly-resolvable RMs for today.');
+  Logger.log('Cleared Excluded on ' + cleared + ' row(s) out of ' + values.length + ' total. Re-run listExcludedRmsNow to confirm the list is now empty.');
 }
 
 /**
@@ -1293,8 +1180,7 @@ function stripRoleSuffix_(name) {
 // Looks up an RM name in byRmNameLower, first exactly, then (only if
 // that fails) with a trailing role/position suffix stripped — see
 // stripRoleSuffix_'s own comment. Shared by resolveRecipientBucketsForRms_
-// below and debugFollowupStatusNow's own trace (OvernightEmailer.gs) so
-// the diagnostic never disagrees with what a real send would actually do.
+// below.
 function lookupRmChain_(byRmNameLower, rmName) {
   const exact = String(rmName || '').trim().toLowerCase();
   if (byRmNameLower[exact]) return byRmNameLower[exact];

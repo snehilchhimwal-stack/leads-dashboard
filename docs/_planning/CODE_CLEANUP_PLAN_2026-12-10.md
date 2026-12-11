@@ -178,6 +178,8 @@ Not recommended: caching the hierarchy load. Each run already reads it only 1–
 
 **Q7 — The ~25 `typeof X === 'function'` guards in the Email Ops files.** Recommendation: keep them, because they stop a half-pasted project from crashing.
 
+**Status 2026-12-11:** all seven answered (backup tag `backup/pre-phase5-2026-12-11`; `docs/changes/2026-12-11-phase5-decisions.md`). Q1 and Q4 shipped earlier in `df9e93f`. Q2 done: the finished one-offs in MovementTracker.gs, OvernightEmailer.gs, AllIssuesEmailer.gs and Core.gs were deleted with their tests (the DailyRmIssueLog.gs ones went with Q1); `dedupeUnmatchedCommentsNow` kept on purpose as the repair tool. Q3 done: `sendOneOvernightEmail_` retired; its two Gmail-Drafts failure tests and the OE-07 TEST MODE test now run against `sendCombinedMorningEmail_`, the other blocks already had combined-send twins. Q5: the project-report addresses stay as they are (owner decision, no change). Q6 done: the 34 pins already recorded as "now matches HR" removed (all 14 leaver pins and the 1 still-pending manager pin kept), the RmHierarchy.gs header cut from 138 to 25 lines, and one shared header check and two shared backup helpers in RmHierarchySync.gs (messages unchanged). Q7: guards kept. Tests 4,838 passed, 0 failed (normal, `--tz UTC`, `--at 2026-12-12T00:00:20+05:30`); all 787 test-suite emails identical before and after apart from one backup file name's timestamp.
+
 ## 8. Phase 6 — bugs and doc gaps found on the way
 
 | ID | Problem | Where | Email change? |

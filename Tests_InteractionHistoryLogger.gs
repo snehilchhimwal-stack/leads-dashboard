@@ -248,8 +248,8 @@ function runInteractionHistoryLoggerTests_() {
     DriveApp = TestMockDriveApp_();
     try {
       // (d) chunking regression — same real-incident coverage as
-      // removeStaleMovementLogBackupTabNow_'s own test (MovementTracker.gs,
-      // 2026-09-28): 12,000 rows to drop must split into 3 archive files
+      // the retired Movement_Log backup-tab removal's own test
+      // (2026-09-28): 12,000 rows to drop must split into 3 archive files
       // (5000 + 5000 + 2000) via COMMENT_HISTORY_ARCHIVE_CHUNK_, not one.
       const chunkRows = [COMMENT_HISTORY_COLUMNS_];
       for (let i = 0; i < 12000; i++) chunkRows.push(commentHistoryRow_('2026-01-01', 'L-CHUNK' + i));

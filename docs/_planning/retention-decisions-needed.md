@@ -119,7 +119,7 @@ unbounded" decision on any of the 7 accepts the (small, slow) risk of.**
 | | |
 |---|---|
 | **Data type** | operational (a **same-day state handoff** — the 13:00 run reads *today's* rows to send the threaded follow-up; older rows are dead weight) |
-| **Current state** | **no pruning function, no clear function.** `backfillTodaysOvernightLogRecipientsNow` is a repair function, not a prune. Records each 10:00 send's `thread_id` + resolved `to`/`cc` + `lead_ids_json`. |
+| **Current state** | **no pruning function, no clear function.** `backfillTodaysOvernightLogRecipientsNow` was a repair function, not a prune (removed 2026-12-11). Records each 10:00 send's `thread_id` + resolved `to`/`cc` + `lead_ids_json`. |
 | **Growth rate** | **~11 rows/day** × 8 cols → **~32K cells/year**. Negligible in size — but **~100% of accumulated rows past today are pure waste** (nothing ever reads a row older than the same day's 13:00 run). |
 | **Why a decision matters** | this is the **clearest-cut of the 7**: only ~2 days of rows are ever functionally needed (today + a small margin for a delayed/repaired run), the tab holds recipient addresses, and a short prune is trivially safe. It is the one tab where `DOC-036` explicitly noted "a short prune (~2 days) is likely safe" — offered here as an option for the owner to confirm, not a decision made. |
 | **Options to consider** | (a) add a `pruneOvernightLog_` keeping ~2–7 days (safest, removes dead data + minimises retained addresses); (b) keep indefinitely as a send audit trail (accepts slow growth of data nothing reads); (c) fold its audit value into `Send_Log`/`AllIssues_Log` and prune this one aggressively. |

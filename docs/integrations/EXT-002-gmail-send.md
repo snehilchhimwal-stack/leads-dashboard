@@ -33,7 +33,7 @@ same-thread replies, the raw **Advanced Gmail Service** (because
 | `JS-015` | `performGmailSend` (FN-103) | the one real browser `POST .../messages/send` |
 | `JS-015` | `_runBulkGmailSend` / `sendAllReportsGmail` (FN-108) | sequential bulk send |
 | `JS-018` | `logEmailSend` (FN-130) | logs a send to `Send_Log` (not a send itself) |
-| `GS-010` | `sendOneOvernightEmail_` (FN-233), `sendThreadedGmailReply_` (FN-236) | 10:00 send / 13:00 threaded reply (Advanced Gmail Service) |
+| `GS-010` | `sendCombinedMorningEmail_` (FN-275), `sendThreadedGmailReply_` (FN-236) | 10:00 send / 13:00 threaded reply (Advanced Gmail Service) |
 | `GS-001` | `sendOneAllIssuesEmail_` (FN-176) | 17:00 send |
 | `GS-004` | `notifyOpsAlertGs_` / `notifyLeadSendFailuresGs_` (FN-203) | ops alerts |
 
@@ -199,6 +199,8 @@ note doesn't read as ignored.
 **2026-10-16** (`EmailInfra.gs` consolidated-region helpers, `GS-004`/`GS-001`): no change to how mail is sent. The 17:00 job sends one email (To the person, Cc one configured address) for each name in `ALL_ISSUES_CONSOLIDATED_RECIPIENTS_` instead of one per region, through the same `sendGuardedEmailGs_` path.
 
 **2026-10-17 / 2026-10-19** (`ce5c203`, `06a5084`, `GS-004`): `chLevelReportRealToGs_` / `chLevelReportRoleGs_` only change the role text shown in CH-level report subjects; recipients and the send path are unchanged.
+
+**2026-12-11** (cleanup plan Phase 5, owner-approved, no behaviour change; `../changes/2026-12-11-phase5-decisions.md`): the `GS-010` 10:00 caller is `sendCombinedMorningEmail_` (FN-275); the old standalone `sendOneOvernightEmail_` (FN-233) was retired.
 
 ## Revalidation trigger
 

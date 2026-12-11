@@ -356,6 +356,8 @@ Apps Script editor.
 
 **2026-12-11** (catalog fix, no code change): `GS-003` added to Used By — its RM Performance ranking (FN-543, `computeRmPerformanceCohortsGs_`) calls `loadRmHierarchyAndEmails_` to split Pre Sales from Sales (since 2026-11-16, `abb3a87`).
 
+**2026-12-11** (cleanup plan Phase 5, owner-approved, no behaviour change; `../changes/2026-12-11-phase5-decisions.md`): Q6 (protected file, owner-approved) - the 138-line header comment of `RmHierarchy.gs`, much of it about how the embedded table used to be refreshed by hand, is replaced by a 25-line current one: the live `RM_Hierarchy` / `Manager_Directory` tabs and the nightly sync (`GS-014`) are the source of truth, `RM_HIERARCHY_RAW_` is the seed the tabs were first built from, addresses come from the git-ignored private table and `Manager_Directory`, and why the table is pre-resolved per role. `clearAllRmHierarchyExclusionsNow`'s closing log line no longer tells the user to run the removed `backfillTodaysOvernightLogRecipientsNow` (`GS-010`). No function, constant or routing change.
+
 ## Revalidation trigger
 
 Any commit touching `RmHierarchy.gs` or `Tests_RmHierarchy.gs`;

@@ -127,7 +127,7 @@ const OVERNIGHT_LOG_SHEET_ = 'Overnight_Log';
 // same reliability treatment as every other real per-RM send, since
 // this is now a substantive report, not a bare ops ping.
 // rmToLeads (RM name -> array of full lead objects, same shape
-// sendOneOvernightEmail_ takes) and dateLabel (the "d MMM yyyy" string
+// sendCombinedMorningEmail_'s section1.leads takes) and dateLabel (the "d MMM yyyy" string
 // shared with the real per-RM emails this run) — see
 // resolveRecipientEmailsForRegion_'s own comment on both; either can be
 // omitted (empty leads, or a freshly-computed dateLabel).
@@ -305,36 +305,12 @@ function ensureOvernightLogSheet_(ss) {
   return sheet;
 }
 
-// Builds and sends ONE overnight email — either a real per-A1 bucket
-// (subject gets that recipient's name prefixed, since a region can now
-// produce several of these and identical subjects would be confusing in
-// a shared inbox) or the legacy-fallback catch-all for RMs RM_Hierarchy
-// couldn't resolve (prefix is "(Unmatched RMs)" instead). Factored out
-// of sendOvernightMorningEmails so that function's per-region loop can
-// call this once per bucket instead of once per region.
-//
-// Subject prefix names the recipient PLAIN when they're a genuine A1
-// (the expected/default case — "(Omkar Ghate)"), but adds an explicit
-// tier qualifier whenever the bucket's primary is something other than
-// an A1 — "(Ayaz Bagwan - TM)", "(Rajkumar Ombase - RH)" — so it's
-// immediately obvious from the subject line alone that this recipient is
-// standing in because the RM(s) below them have no A1 (or no A1/TM) of
-// their own, rather than looking like an ordinary A1's own bucket. A
-// bucket's primary is never a CH (see resolveRecipientBucketsForRms_'s
-// chLevelRms — those are diverted to notifyChLevelLeadsGs_ instead), so
-// no qualifier for that tier is needed here.
-// Returns null on success, or { reason } on failure — the caller
-// (sendOvernightMorningEmails) uses that to attribute every lead in
-// this bucket to the consolidated per-lead "not sent" report (see
-// notifyLeadSendFailuresGs_) in addition to the immediate ops alert
-// this function still sends below on failure.
 // Builds Section 1's ("Overnight") full renderOvernightReportEmailHTML_
 // opts (title/region/subtitle/kpis/action/sections/footerNote) from a
-// bucket's own leads. Extracted from sendOneOvernightEmail_'s own inline
-// object (2026-09-23, two-checkpoint email lifecycle redesign) so BOTH a
-// standalone overnight email (sendOneOvernightEmail_, unchanged output)
-// and Section 1 of the new combined 10am email
-// (sendCombinedMorningEmail_) share the SAME opts-building logic — one
+// bucket's own leads. Extracted from the old standalone overnight
+// sender's inline object (2026-09-23, two-checkpoint email lifecycle
+// redesign; that sender was retired 2026-12-11), so Section 1 of the
+// combined 10am email (sendCombinedMorningEmail_) keeps the SAME opts-building logic — one
 // source of truth for what "Section 1 — Overnight" actually shows, never
 // duplicated. Pure function, no behavior change from the extraction
 // itself.
@@ -378,130 +354,6 @@ function buildOvernightSectionOptsGs_(region, leads, dateLabel, win) {
   return opts;
 }
 
-// STATUS (confirmed 2026-10-03, dead-code audit): superseded in the real
-// production send path since 2026-09-23 (`c7e22ae`) — sendOvernightMorningEmails'
-// own loop now always goes through sendCombinedMorningEmail_ (FN-275) instead,
-// which wraps this same per-region HTML/send logic alongside the Section 2
-// (yesterday's 17:00 follow-up) checkpoint. Deliberately KEPT, not an
-// oversight: it's still the one place a genuinely standalone, single-region,
-// Section-1-only overnight email can be sent by hand (editor "Run", or a
-// future manual/ops call) without pulling in Section 2 at all, and
-// Tests_OvernightEmailer.gs's Gmail-failure-path coverage (the
-// "operation not allowed" / non-standard-error branches) exercises it
-// directly rather than via the combined-email wrapper. Not wired to any
-// trigger. If this standalone-send capability is ever confirmed unwanted,
-// retire this function AND its 2 dedicated Tests_OvernightEmailer.gs blocks
-// together, not just one side.
-// DEPRECATED (audit OE-07, 2026-10-13): no production caller; kept only for its tests. Its Overnight_Log write is now guarded.
-function sendOneOvernightEmail_(ss, logSheet, region, rec, leads, dateLabel, todayKey, now, win) {
-  if (!leads.length) return null;
-
-  const byRM = {}; // RM -> { TL, leads: [] } — still needed below for rmKeys.length in the plain-text body
-  leads.forEach(function (l) {
-    if (!byRM[l.RM]) byRM[l.RM] = { TL: l.TL, leads: [] };
-    byRM[l.RM].leads.push(l);
-  });
-  const rmKeys = Object.keys(byRM).sort();
-
-  const shownRole = emailRoleLabelGs_(rec.bucketLabel, rec.primaryRole); // 2026-10-17: no role for a consolidated person
-  const tierQualifier = (shownRole && shownRole !== 'A1') ? ' - ' + shownRole : ''; // the plain-text body line below only
-  // 2026-11-23 (user request): no role/designation in any subject ("(Minas Patel) Western Google Overnight Leads - ...").
-  const subjectPrefix = rec.bucketLabel ? '(' + rec.bucketLabel + ') ' : '';
-  // "Google" names the scope explicitly (every lead in this email passed
-  // the group_source==="google" gate in sendOvernightMorningEmails, per
-  // explicit request) — kept alongside the region rather than replacing
-  // it, so the subject still identifies which region at a glance.
-  const subject = subjectPrefix + region + ' Google Overnight Leads - ' + dateLabel;
-  // Same bucket label + tier qualifier, just suffix-style for the plain
-  // body/log line below rather than the subject's new prefix ordering.
-  const bucketNote = rec.bucketLabel ? ' (' + rec.bucketLabel + tierQualifier + ')' : '';
-  // Present only when TEST_MODE_OVERRIDE_EMAIL_ is active — the REAL
-  // resolved recipient the send is currently suppressing, printed
-  // directly in the email itself so a tester can see it without digging
-  // through the Executions log (see resolveRecipientEmailsForRegion_'s
-  // own comment on originalTo/originalCc).
-  const testModeBanner = rec.originalTo ? testModeBannerGs_(rec.originalTo, rec.originalCc) : null;
-
-  const sectionOpts = buildOvernightSectionOptsGs_(region, leads, dateLabel, win);
-  const html = (testModeBanner ? testModeBanner.html : '') + renderOvernightReportEmailHTML_(sectionOpts);
-  // Plain-text part = a one-line count summary + the full lead list, rendered from the same opts as the HTML (email audit P2).
-  const plainBody = (testModeBanner ? testModeBanner.plain : '') + 'Overnight leads for ' + region + bucketNote + ' (' + dateLabel + '): ' + leads.length +
-    ' still open across ' + rmKeys.length + ' RM(s).\n\n' + plainTextReportGs_(sectionOpts);
-
-  Logger.log('Morning email recipients for ' + region + bucketNote + ': ' + rec.source);
-  let sentMessage;
-  try {
-    // withSendRetry_, not withRetry_ — see its own comment. Only retries
-    // a definitive "operation not allowed" rejection (safe: Google
-    // explicitly refused it, no ambiguity about whether it went out);
-    // any other error (e.g. a genuine timeout, where the send might have
-    // actually succeeded and only the confirmation was lost) is a single
-    // attempt, surfacing as the "failed" alert below rather than risking
-    // a silent duplicate to a real recipient.
-    sentMessage = sendGuardedEmailGs_({
-      to: rec.to, cc: rec.cc, subject: subject, plainBody: plainBody, htmlBody: html,
-      leadIds: leads.map(function (l) { return l.lead_id; }),
-    }, 'send morning email (' + region + bucketNote + ')');
-  } catch (e) {
-    Logger.log('Overnight morning email failed for ' + region + bucketNote + ': ' + e);
-    // createDraft(...).send() is two steps chained together — a real
-    // production case showed the DRAFT succeeds (Google allows composing)
-    // while the immediately-following .send() throws "Gmail operation not
-    // allowed" (a Workspace-level send restriction, unrelated to this
-    // script's own logic — see this exact case's own postmortem). When
-    // that happens, the draft is left sitting in Drafts, unsent, and a
-    // manual Send from the Gmail UI works fine since the block is on
-    // script-driven sends specifically. Called out explicitly here so the
-    // alert is immediately actionable instead of just reporting failure.
-    const guardBlocked = !!(e && e.blockedByGuard);
-    const isSendBlocked = !guardBlocked && /operation not allowed/i.test(String((e && e.message) || e));
-    const failureReason = guardBlocked
-      ? 'Email BLOCKED by the send-safety gate — nothing was drafted or sent: ' + e.guardProblems.join('; ')
-      : isSendBlocked
-      ? 'Gmail send blocked ("operation not allowed") — check Gmail Drafts for a message to ' + rec.to + ' with subject "' + subject + '", it was very likely created successfully and just needs a manual Send'
-      : 'Send error: ' + e + ' — check Gmail Drafts too (createDraft() runs before send(), so the draft may already exist)';
-    notifyOpsAlertGs_('Morning email failed for ' + region + bucketNote, [
-      'Region: ' + region + bucketNote,
-      'Intended recipient: ' + rec.to + (rec.cc ? (' (cc: ' + rec.cc + ')') : ''),
-      'Leads affected (' + leads.length + '): ' + leads.map(function (l) { return l.lead_id; }).join(', '),
-      '',
-      'These leads got no automated email this run — the window is fixed to this morning\'s run only, so tomorrow\'s run will NOT retry them.',
-      guardBlocked
-        ? 'The send-safety gate refused this payload before any draft was created: ' + e.guardProblems.join('; ') + '. Fix the underlying data (recipient address / content) and run the job by hand.'
-        : isSendBlocked
-        ? 'This looks like a Gmail SEND restriction, not a code error — check Gmail Drafts for a message to ' + rec.to + ' with subject "' + subject + '"; it was very likely created successfully and just needs a manual Send, which works fine since the block is on script-driven sends specifically. If this keeps happening, check Google Workspace Admin Console -> Security -> API Controls -> App Access Control for this Apps Script project.'
-        // Any OTHER error here (not the specific "operation not allowed"
-        // phrase) still carries the same underlying risk: createDraft()
-        // and send() are two steps chained together, so this could be a
-        // genuine failure before any draft was ever created, OR the draft
-        // could have been created successfully with only send() failing
-        // (same situation as the branch above, just a different error
-        // text — real production case: "Exception: Not found" from this
-        // exact chain, with no draft-restriction keyword to key off of).
-        // Check Gmail Drafts to tell which one actually happened.
-        : 'Error: ' + e + '. Check Gmail Drafts for a message to ' + rec.to + ' with subject "' + subject + '" before assuming nothing was created — createDraft() succeeding while the chained send() fails looks exactly like this from here.',
-    ]);
-    return { reason: failureReason };
-  }
-
-  const threadId = sentMessage.getThread().getId();
-  const issueLog = [];
-  leads.forEach(function (l) { if (l.issue) issueLog.push({ lead_id: l.lead_id, RM: l.RM, issueKey: l.issue.key, issueLabel: l.issue.label }); }); // RM: N-3, the 13:00 job re-reads this RM's row
-  // appendRowOnceGs_ (EmailInfra.gs, email audit P7 / F10): a retry after a timeout that landed AFTER the row was written must
-  // not append a second row — a duplicate row here means a duplicate 13:00 reply into the same thread.
-  // OE-07 (audit 2026-10-13): writeUnlessTestModeGs_ — a TEST MODE run must not write a production row (the real 10:00 run
-  // would then skip Section 1 for the region) — and a try/catch, since the email has already gone out.
-  try {
-    writeUnlessTestModeGs_(appendRowOnceGs_(logSheet, [
-      todayKey, region, threadId, JSON.stringify(issueLog), istStampGs_(), // sent_at = when the send finished, not the job's start
-      rec.to, rec.cc || '', subject,
-    ], 2), 'log Overnight_Log row (' + region + bucketNote + ')');
-  } catch (logErr) {
-    Logger.log('Overnight_Log write failed for ' + region + bucketNote + ' (email itself sent fine): ' + logErr);
-  }
-  return null;
-}
-
 // ============================================================
 // Two-checkpoint email lifecycle redesign (Step 6/11) -- see
 // docs/_planning/EMAIL_LIFECYCLE_TWO_CHECKPOINT_REDESIGN.md for the
@@ -509,9 +361,8 @@ function sendOneOvernightEmail_(ss, logSheet, region, rec, leads, dateLabel, tod
 // Section 1 = Overnight (buildOvernightSectionOptsGs_ above, unchanged
 // logic), Section 2 = Checkpoint 1 (yesterday's 17:00 AllIssues_Log
 // snapshot compared to right now, via computeAllIssuesCheckpointGs_ /
-// SlaEngine.gs). sendOneOvernightEmail_ itself is untouched and still
-// works standalone -- these are ADDITIVE, composing around it, not a
-// replacement.
+// SlaEngine.gs). (The old standalone overnight sender was retired
+// 2026-12-11; this combined email is the only 10:00 send.)
 // ============================================================
 
 // Section 1 placeholder for a union bucket that has Checkpoint 1
@@ -774,8 +625,8 @@ function rehomeBackstopAllIssuesRowsGs_(ss, now, logSheet, legacyRecipients, hie
   return out;
 }
 
-// The 10:00 combined email's subject — one definition, shared with backfillTodaysOvernightLogRecipientsNow (OE-08, audit
-// 2026-10-13: the backfill had kept the pre-2026-09-23 "Google Overnight Leads" format, so its rows named a subject no email had).
+// The 10:00 combined email's subject — one definition (OE-08, audit 2026-10-13: a since-retired backfill tool had kept the
+// pre-2026-09-23 "Google Overnight Leads" format, so its rows named a subject no email had).
 function combinedMorningSubjectGs_(bucketLabel, primaryRole, regionDisplay, dateLabel) {
   // 2026-11-23 (user request): no role/designation in any subject. primaryRole is kept in the signature for the callers.
   const subjectPrefix = bucketLabel ? '(' + bucketLabel + ') ' : '';
@@ -785,7 +636,7 @@ function combinedMorningSubjectGs_(bucketLabel, primaryRole, regionDisplay, date
 // Sends ONE combined email for a union bucket (by recipient email — see
 // design doc Part 7) and writes back both halves' own state.
 // `section1` is either { rec, leads } (a real today's-overnight bucket,
-// same shape sendOneOvernightEmail_ already takes) or null (no overnight
+// lead objects as buildOvernightSectionOptsGs_ takes) or null (no overnight
 // leads today for this recipient, OR Section 1 already went out
 // separately earlier today — see the caller's own
 // alreadyLoggedRegionsToday handling). `section2` is either
@@ -794,7 +645,7 @@ function combinedMorningSubjectGs_(bucketLabel, primaryRole, regionDisplay, date
 // row for this SAME recipient — normally exactly one) or null (nothing
 // pending from yesterday's 17:00 report).
 // Returns null on success, or { reason, section1Leads, section2 } on
-// send failure — same shape sendOneOvernightEmail_ returns, so the
+// send failure, so the
 // caller's existing failedLeadEntries aggregation needs no changes.
 // `leadsData` (optional): the {colIndex, dataRows} the 10:00 job already read — Checkpoint 1 is computed against it instead of
 // re-reading the whole leads tab for every bucket (email audit P8 / F8). Omitted, computeAllIssuesCheckpointGs_ reads the tab.
@@ -930,8 +781,8 @@ function sendCombinedMorningEmail_(ss, overnightLogSheet, allIssuesLogSheet, reg
     emailLedgerResultGs_(ctx.ledger, ctx.emailId, { status: EMAIL_LEDGER_STATUS_.ACCEPTED, messageId: sentIds.messageId, threadId: sentIds.threadId, leadIds: claimedLeadIds.map(String) });
   }
 
-  // Overnight_Log row -- SAME columns sendOneOvernightEmail_ always
-  // writes, so the EXISTING, unchanged 13:00 Overnight-thread lookup
+  // Overnight_Log row -- SAME columns the 10:00 email has always
+  // written, so the EXISTING, unchanged 13:00 Overnight-thread lookup
   // (sendOvernightFollowupEmails_) keeps working regardless of whether
   // this run also carried a Section 2. Written on ANY successful
   // combined send, not just when Section 1 had real content --
@@ -948,8 +799,7 @@ function sendCombinedMorningEmail_(ss, overnightLogSheet, allIssuesLogSheet, reg
   // own follow-up for that same bucket is a separate, independent
   // lookup against AllIssues_Log, not this row's issueLog. A failed
   // send must still NOT be logged (same "no log row = safe to retry"
-  // philosophy sendOneOvernightEmail_'s own failure path already
-  // relies on).
+  // philosophy the 10:00 email has always relied on).
   if (!sendFailureReason) {
     const issueLog = [];
     section1Leads.forEach(function (l) { if (l.issue) issueLog.push({ lead_id: l.lead_id, RM: l.RM, issueKey: l.issue.key, issueLabel: l.issue.label }); }); // RM: N-3, the 13:00 job re-reads this RM's row
@@ -1266,7 +1116,7 @@ function sendOvernightMorningEmailsBody_(opts) {
       } else {
         const rmNames = Array.from(new Set(openLeads.map(function (l) { return l.RM; })));
         // RM -> its own full lead objects this region/run (same shape
-        // sendOneOvernightEmail_ gets) — notifyChLevelLeadsGs_ needs the
+        // sendCombinedMorningEmail_ gets) — notifyChLevelLeadsGs_ needs the
         // real lead_id/status/followup, not just IDs, to send a full
         // per-lead report for CH-held leads; see
         // resolveRecipientEmailsForRegion_'s own comment on opts.rmToLeads.
@@ -2658,100 +2508,6 @@ function recoverFailedFollowupBucketsForceNow() {
   return withEmailJobLockGs_(EMAIL_RECOVERY_FOLLOWUP_JOB_, function () { recoverFailedFollowupBuckets_({ force: true }); });
 }
 
-// ONE-OFF: backfills to/cc/subject into TODAY's Overnight_Log rows that
-// predate the recipient-storing fix (see sendOvernightFollowupEmails'
-// own comment) — run this right after pasting an updated file, to make
-// today's already-sent morning emails' rows followupable without
-// re-sending a duplicate morning email. Reconstructs each row's RM list
-// from lead_ids_json (looking each lead_id's RM up in the current leads
-// tab) and re-resolves recipients through the SAME
-// resolveRecipientEmailsForRegion_ every real send goes through, so the
-// backfilled to/cc matches exactly what the original 10am send would
-// have produced (assuming RM_Hierarchy/Manager_Directory haven't changed
-// since). NOTE: lead_ids_json only ever holds leads flagged for an SLA
-// issue that morning, not every overnight lead — a region whose flagged
-// lead's own RM isn't resolvable via RM_Hierarchy (and has no
-// Region_Recipients fallback) still won't get a backfilled recipient
-// here, even if the original send resolved fine from a broader RM set.
-// Safe to run more than once — a row that already has a stored `to` is
-// left untouched. NAMED WITHOUT A TRAILING UNDERSCORE, unlike its
-// original name — see debugFollowupStatusNow's own comment for why.
-// DEPRECATED (audit OE-08, 2026-10-13): an obsolete one-off — every row has stored to/cc/subject since the recipient-storing fix.
-function backfillTodaysOvernightLogRecipientsNow() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const now = new Date();
-  const todayKey = istDayKeyGs_(now);
-  const dateLabel = Utilities.formatDate(now, 'Asia/Kolkata', 'd MMM yyyy');
-  const logSheet = ensureOvernightLogSheet_(ss);
-  const lastRow = lastRowRetryGs_(logSheet);
-  if (lastRow < 2) { Logger.log('Overnight_Log is empty — nothing to backfill.'); return; }
-
-  const logRows = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, 8).getValues(); }, 'read Overnight_Log for backfill');
-  const { colIndex, dataRows } = readLeadsTab_(ss);
-  const rmByLeadId = {};
-  dataRows.forEach(function (row) {
-    const leadId = String(getVal_(row, colIndex, 'lead_id') || '').trim();
-    if (leadId) rmByLeadId[leadId] = String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned';
-  });
-  const legacyRecipients = loadRegionRecipients_(ss);
-  // Loaded ONCE, same reasoning as the real send paths (see
-  // resolveRecipientBucketsForRms_'s own comment) — this loop can touch
-  // several rows/regions, each of which used to independently reload
-  // RM_Hierarchy + Manager_Directory from scratch.
-  const hierarchyData = withRetry_(function () { return loadRmHierarchyAndEmails_(ss); }, 'loadRmHierarchyAndEmails_');
-
-  let filled = 0, skippedAlready = 0, skippedNoRms = 0, skippedUnresolved = 0;
-  logRows.forEach(function (r, i) {
-    const cell = r[0];
-    const key = cell instanceof Date ? istDayKeyGs_(cell) : String(cell);
-    if (key !== todayKey) return;
-    if (String(r[5] || '').trim()) { skippedAlready++; return; } // already has a stored `to`
-
-    const region = r[1];
-    let issueLog;
-    try { issueLog = JSON.parse(r[3] || '[]'); } catch (e) { issueLog = []; }
-    const rmNames = Array.from(new Set(issueLog.map(function (entry) { return rmByLeadId[entry.lead_id]; }).filter(Boolean)));
-    if (!rmNames.length) {
-      skippedNoRms++;
-      // Named explicitly rather than just counted — this means every
-      // lead_id in this row's issueLog came back "not found" in the
-      // current leads tab (rmByLeadId has no entry for it), most likely
-      // because the lead was deleted, merged, or its id changed since
-      // this morning. Since the same lookup happens in
-      // sendOvernightFollowupEmails/debugFollowupStatusNow, those leads
-      // would show as "resolved (no longer in sheet)" there too — this
-      // row very likely has nothing left to actually follow up on anyway.
-      Logger.log('Backfill for ' + region + ' row ' + (i + 2) + ' (thread ' + r[2] + '): no resolvable RM — every lead_id in this row\'s issueLog (' +
-        issueLog.map(function (e) { return e.lead_id; }).join(', ') + ') is no longer found in the current leads tab.');
-      return;
-    }
-
-    // No opts passed — fireAlerts stays false, so re-running this backfill
-    // (safe/idempotent by design) can't also re-fire a real CH-level or
-    // "no recipient" alert every time.
-    const recEmails = resolveRecipientEmailsForRegion_(ss, region, rmNames, legacyRecipients, { hierarchyData: hierarchyData }).results;
-    if (!recEmails.length) { skippedUnresolved++; return; }
-    if (recEmails.length > 1) {
-      Logger.log('Backfill for ' + region + ' row ' + (i + 2) + ' resolved to ' + recEmails.length + ' buckets instead of 1 — using the first; the RM list reconstructed from lead_ids_json may not exactly match the original bucket.');
-    }
-    const rec = recEmails[0];
-    // The real 10:00 send's subject (combinedMorningSubjectGs_, OE-08) — a
-    // backfilled row's subject must match what the real send produced. (A
-    // Futwork row shows the pseudo-region key, not the real region names.)
-    const subject = combinedMorningSubjectGs_(rec.bucketLabel, rec.primaryRole, region, dateLabel);
-
-    const rowNum = i + 2;
-    // OE-08: TEST MODE writes nothing (writeUnlessTestModeGs_), like every other production log write.
-    writeUnlessTestModeGs_(function () {
-      logSheet.getRange(rowNum, 6, 1, 3).setValues([[rec.to, rec.cc || '', subject]]);
-    }, 'backfill Overnight_Log row ' + rowNum);
-    filled++;
-  });
-
-  Logger.log('Backfill done: ' + filled + ' row(s) filled, ' + skippedAlready + ' already had a recipient, ' +
-    skippedNoRms + ' had no resolvable RM, ' + skippedUnresolved + ' had no resolvable recipient at all.');
-}
-
 // ---- One-time setup — run this once from the editor ----
 function setupOvernightEmailer() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -2779,217 +2535,3 @@ function setupOvernightEmailer() {
 // Run manually (function dropdown) to test without waiting for the trigger.
 function sendOvernightMorningEmailsNow() { sendOvernightMorningEmails(); }
 function sendOvernightFollowupEmailsNow() { sendOvernightFollowupEmails(); }
-
-// ONE-OFF DIAGNOSTIC — writes one row per TODAY's overnight-eligible lead
-// whose Suggested Follow-up would be noCommentFollowUpGs_'s "no comment
-// added" branch (owner-filtered — see latestOutcomeGs_'s own comment) —
-// i.e. no usable comment text, only whatever call_attempts/baseline
-// comparison text applies — into a fresh "Debug_NoIssueLeads" sheet tab —
-// the actual comment history behind each one, so it can be reviewed (or
-// File -> Download -> CSV'd) rather than guessed at. This does NOT mean
-// something's wrong; the morning email lists every still-open overnight
-// lead regardless of flag status (see sendOvernightMorningEmails' own
-// comment), so a lead whose owner simply hasn't logged anything yet
-// legitimately lands here. This tool exists so that can be CONFIRMED
-// against the real comment text for each one, rather than taken on
-// faith. Read-only against the leads tab; only touches its own new
-// debug sheet tab, safe to re-run any time (always replaces it fresh).
-function downloadNoIssueLeadsNow() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const now = new Date();
-  const win = overnightWindowGs_(now);
-  const { colIndex, dataRows } = readLeadsTab_(ss);
-  const lastSnapshotMap = withRetry_(function () { return lastSnapshotBeforeGs_(ss, now); }, 'lastSnapshotBeforeGs_');
-
-  const headers = [
-    'lead_id', 'RM', 'TL', 'region', 'group_source', 'current_stage', 'lead_assigned_at',
-    'last_connect', 'last_connect_time', 'internal_status_comments', 'stage_comments',
-  ];
-  const rows = [];
-  dataRows.forEach(function (row) {
-    const leadId = String(getVal_(row, colIndex, 'lead_id') || '').trim();
-    if (!leadId) return;
-    // OE-04 (audit 2026-10-13): the SAME scope as the real morning email (Google + Non-UTM/Search), not Google-only.
-    if (!passesGoogleNonUtmSearchGs_(getVal_(row, colIndex, 'group_source'), getVal_(row, colIndex, 'source_bucket'))) return;
-    const createdRaw = getVal_(row, colIndex, 'lead_assigned_at');
-    const created = createdRaw instanceof Date ? createdRaw : null;
-    if (!created || created < win.from || created > win.to) return;
-    const rawRegion = getVal_(row, colIndex, 'region');
-    const main = mainRegionForGs_(rawRegion);
-    if (!main) return;
-    const stage = String(getVal_(row, colIndex, 'current_stage') || '').trim();
-    const closingReason = getVal_(row, colIndex, 'closing_reason');
-    const leadClosingReason = getVal_(row, colIndex, 'lead_closing_reason');
-    if (isOppOrAbove_(stage, closingReason, leadClosingReason)) return;
-    if (!isOpenLead_(stage, closingReason, leadClosingReason)) return;
-
-    const baselineEntry = lastSnapshotMap[leadId]; // per LEAD (email audit F18)
-    const hint = overnightFollowupHintGs_(row, colIndex, now, baselineEntry);
-    if (hint.indexOf('No comment added') === -1) return; // only the leads landing on the no-usable-comment branch
-
-    rows.push([
-      leadId,
-      String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned',
-      String(getVal_(row, colIndex, 'TL') || '').trim(),
-      main,
-      String(getVal_(row, colIndex, 'group_source') || '').trim(),
-      stage,
-      created,
-      String(getVal_(row, colIndex, 'last_connect') || '').trim(),
-      getVal_(row, colIndex, 'last_connect_time'),
-      String(getVal_(row, colIndex, 'internal_status_comments') || '').trim(),
-      String(getVal_(row, colIndex, 'stage_comments') || '').trim(),
-    ]);
-  });
-
-  const sheetName = 'Debug_NoIssueLeads';
-  let sheet = ss.getSheetByName(sheetName);
-  if (sheet) { withRetry_(function () { ss.deleteSheet(sheet); }, 'delete old Debug_NoIssueLeads'); SpreadsheetApp.flush(); }
-  sheet = withRetry_(function () { return ss.insertSheet(sheetName); }, 'insert Debug_NoIssueLeads');
-  SpreadsheetApp.flush();
-  withRetry_(function () {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet.setFrozenRows(1);
-  }, 'write Debug_NoIssueLeads header');
-  if (rows.length) withRetry_(function () { sheet.getRange(2, 1, rows.length, headers.length).setValues(rows); }, 'write Debug_NoIssueLeads rows');
-
-  Logger.log('Wrote ' + rows.length + ' lead(s) with no owner-logged comment (today\'s overnight window) to the "' + sheetName + '" sheet tab — open it, review the last two columns\' real comment text, then File -> Download -> CSV if you want to export it.');
-}
-
-// ONE-OFF DIAGNOSTIC — run this from the function dropdown, then View →
-// Logs (or Executions → click the run → View log) to see exactly why no
-// 1pm follow-up went out today. Read-only: sends nothing, writes nothing.
-// Walks the EXACT same logic sendOvernightFollowupEmails does, but logs
-// every decision point instead of silently skipping, so it's possible to
-// see which specific branch is producing "nothing to send" — no rows
-// logged for today at all, a row with no stored recipient, or a region
-// where every one of this morning's flagged leads has genuinely already
-// resolved.
-// NAMED WITHOUT A TRAILING UNDERSCORE ON PURPOSE, unlike every other
-// helper in this file — Apps Script's editor treats a trailing underscore
-// as "private" and silently omits it from the Run/Debug function dropdown
-// (confirmed: none of this file's real _-suffixed helpers show up there
-// either). Every other function meant to be run manually from the editor
-// (setupOvernightEmailer, sendOvernightMorningEmailsNow, etc.) already
-// follows this same no-underscore convention for exactly this reason.
-function debugFollowupStatusNow() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const now = new Date();
-  const todayKey = istDayKeyGs_(now);
-  Logger.log('=== debugFollowupStatusNow — today (IST) = ' + todayKey + ', run at ' + Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss') + ' ===');
-
-  const logSheet = ensureOvernightLogSheet_(ss);
-  const lastRow = lastRowRetryGs_(logSheet);
-  if (lastRow < 2) { Logger.log('Overnight_Log has NO rows at all (lastRow=' + lastRow + '). The 10am morning email has never logged anything in this sheet — check whether sendOvernightMorningEmails has ever run (Executions log).'); return; }
-
-  const logRows = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, 9).getValues(); }, 'debug: read Overnight_Log');
-  Logger.log('Overnight_Log has ' + logRows.length + ' total row(s). Last 3 rows\' date cells: ' +
-    logRows.slice(-3).map(function (r) { const c = r[0]; return c instanceof Date ? istDayKeyGs_(c) + ' (Date)' : JSON.stringify(c) + ' (' + typeof c + ')'; }).join(', '));
-
-  const todaysRuns = logRows.filter(function (r) {
-    const cell = r[0];
-    const key = cell instanceof Date ? istDayKeyGs_(cell) : String(cell);
-    return key === todayKey;
-  });
-  Logger.log('Rows matching TODAY (' + todayKey + '): ' + todaysRuns.length);
-  if (!todaysRuns.length) {
-    Logger.log('No row in Overnight_Log is dated today. Either sendOvernightMorningEmails has not run yet today, or it ran but every region had zero overnight leads (nothing to log). Check Executions for sendOvernightMorningEmails\' most recent run.');
-    return;
-  }
-
-  const { colIndex, dataRows } = readLeadsTab_(ss);
-  const baselineMap = withRetry_(function () { return buildTodayCallBaselineGs_(ss, now); }, 'debug: buildTodayCallBaselineGs_');
-  // Read-only: the existing AllIssues_Log only (never ensured/created here) — OE-04.
-  const allIssuesLogForDebug = ss.getSheetByName(ALL_ISSUES_LOG_SHEET_);
-  const checkpoint1Pending = allIssuesLogForDebug ? loadTodaysCheckpoint1PendingGs_(ss, now, allIssuesLogForDebug) : {};
-  const byLeadId = {};
-  dataRows.forEach(function (row) {
-    const leadId = String(getVal_(row, colIndex, 'lead_id') || '').trim();
-    if (leadId) byLeadId[leadId] = row;
-  });
-
-  todaysRuns.forEach(function (run, idx) {
-    const region = run[1];
-    const threadId = run[2];
-    const to = String(run[5] || '').trim();
-    const cc = String(run[6] || '').trim();
-    const subject = String(run[7] || '').trim();
-    const followupSentAt = run[8];
-    Logger.log('--- Row ' + (idx + 1) + '/' + todaysRuns.length + ': region=' + region + ', thread=' + threadId + ' ---');
-    Logger.log('  stored to="' + to + '"  cc="' + cc + '"  subject="' + subject + '"' + (to ? '' : '  <<< EMPTY — this row predates the recipient-storing fix, or resolveRecipientEmailsForRegion_ returned nothing for it. sendOvernightFollowupEmails SKIPS this row entirely (see its own comment). Run backfillTodaysOvernightLogRecipientsNow to fix today\'s rows, or wait for tomorrow\'s fresh 10am run.'));
-    Logger.log('  followup_sent_at=' + (followupSentAt ? JSON.stringify(followupSentAt) + '  <<< already sent today — sendOvernightFollowupEmails SKIPS this row entirely (Step 8/11 idempotency guard)' : '(blank — not yet sent, or a prior attempt failed and will be retried)'));
-
-    let issueLog;
-    try { issueLog = JSON.parse(run[3] || '[]'); } catch (e) { issueLog = []; }
-    Logger.log('  issueLog: ' + issueLog.length + ' lead(s) flagged this morning: ' + issueLog.map(function (e) { return e.lead_id + '(' + e.issueLabel + ')'; }).join(', '));
-    // OE-04 (audit 2026-10-13): the 13:00 job also replies for this morning's Checkpoint 1 (Section 2) — a row with nothing
-    // flagged in Section 1 can still get a reply, so report that too.
-    const pendingCp2 = checkpoint1Pending[checkpoint1PendingKeyGs_(region, to)];
-    Logger.log('  Checkpoint 2 (Section 2): ' + (pendingCp2 ? pendingCp2.checkpoint1Entries.length + ' lead(s) from this morning\'s Checkpoint 1 still pending for this region + recipient — the 13:00 job re-checks these even if Section 1 is empty' : 'nothing pending for this region + recipient'));
-    if (!issueLog.length) { Logger.log('  Nothing flagged in Section 1 this morning for this region' + (pendingCp2 ? ' — only Checkpoint 2 (above) can produce a reply.' : ' — correctly nothing to follow up on.')); return; }
-
-    let resolvedCount = 0, unresolvedCount = 0;
-    const detail = [];
-    const rmNamesInLog = [];
-    issueLog.forEach(function (entry) {
-      const row = byLeadId[entry.lead_id];
-      if (!row) { resolvedCount++; detail.push(entry.lead_id + ': resolved (no longer in sheet)'); return; }
-      const rm = String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned';
-      rmNamesInLog.push(rm);
-      const stage = String(getVal_(row, colIndex, 'current_stage') || '').trim();
-      const closingReason = getVal_(row, colIndex, 'closing_reason');
-      const leadClosingReason = getVal_(row, colIndex, 'lead_closing_reason');
-      if (isOppOrAbove_(stage, closingReason, leadClosingReason)) { resolvedCount++; detail.push(entry.lead_id + ' (RM: ' + rm + '): resolved (reached Opportunity+, stage="' + stage + '")'); return; }
-      if (!isOpenLead_(stage, closingReason, leadClosingReason)) { resolvedCount++; detail.push(entry.lead_id + ' (RM: ' + rm + '): resolved (closed, stage="' + stage + '")'); return; }
-      const flags = computeSlaFlags_(row, colIndex, now, baselineMap);
-      if (flags[entry.issueKey]) {
-        unresolvedCount++;
-        detail.push(entry.lead_id + ' (RM: ' + rm + '): STILL UNRESOLVED (' + entry.issueLabel + ', stage="' + stage + '")');
-      } else {
-        resolvedCount++;
-        detail.push(entry.lead_id + ' (RM: ' + rm + '): resolved (issue "' + entry.issueLabel + '" no longer flagged, stage="' + stage + '")');
-      }
-    });
-    detail.forEach(function (d) { Logger.log('    ' + d); });
-    Logger.log('  => resolved=' + resolvedCount + ', unresolved=' + unresolvedCount +
-      (unresolvedCount > 0 && to ? '  -> a follow-up SHOULD send for this region' :
-        unresolvedCount > 0 && !to ? '  -> would send, but SKIPPED because stored `to` is empty (see above)' :
-        '  -> correctly nothing to send (everything already resolved)'));
-
-    // When `to` is empty, show EXACTLY why recipient resolution comes up
-    // short for this bucket's RM(s) — same call resolveRecipientEmailsForRegion_
-    // (and backfillTodaysOvernightLogRecipientsNow) makes, but logging the
-    // per-RM chain/email lookup instead of just a pass/fail count, so it's
-    // obvious which specific manager needs an email filled into
-    // Manager_Directory (or which region needs a Region_Recipients
-    // fallback) rather than just knowing "something's missing."
-    if (!to && rmNamesInLog.length) {
-      const uniqueRms = Array.from(new Set(rmNamesInLog));
-      const hierarchyData = withRetry_(function () { return loadRmHierarchyAndEmails_(ss); }, 'debug: loadRmHierarchyAndEmails_');
-      Logger.log('  Recipient resolution trace for ' + region + ' (RMs from this row\'s issueLog: ' + uniqueRms.join(', ') + '):');
-      uniqueRms.forEach(function (rmName) {
-        // lookupRmChain_ (RmHierarchy.gs) — same exact-then-role-suffix-
-        // stripped fallback the real resolution uses, so this trace can
-        // never disagree with what a real send would actually do.
-        const chain = lookupRmChain_(hierarchyData.byRmNameLower, rmName);
-        if (!chain) { Logger.log('    ' + rmName + ': NOT FOUND in RM_Hierarchy at all (even after trying with a trailing role/position suffix stripped) — this RM\'s row is missing there entirely.'); return; }
-        if (chain.excluded) { Logger.log('    ' + rmName + ': found in RM_Hierarchy but marked Excluded.'); return; }
-        // Mirrors resolveRecipientBucketsForRms_ (RmHierarchy.gs) exactly.
-        const primaryName = chain.tl || chain.tm || chain.rh || chain.ch || '';
-        if (!primaryName) { Logger.log('    ' + rmName + ': found in RM_Hierarchy, but has no TL/TM/RH/CH on record at all.'); return; }
-        const primaryEmail = managerEmailByNameGs_(hierarchyData.emailByManagerNameLower, primaryName);
-        if (!primaryEmail) { Logger.log('    ' + rmName + ': reports to "' + primaryName + '", but that manager has NO EMAIL in Manager_Directory yet — fill it in there to fix this.'); return; }
-        // A CH-tier primary is a NORMAL bucket recipient now (per
-        // explicit correction) — chLevelRms is reserved for someone AT
-        // leadership/CH level THEMSELVES personally holding the lead,
-        // not an ordinary RM whose chain merely resolves up to one. So
-        // this always resolves fine and should NOT be the reason this
-        // row is unresolved.
-        Logger.log('    ' + rmName + ': resolves fine (-> ' + primaryName + ' <' + primaryEmail + '>) - should NOT be the reason this row is unresolved; re-check the output of backfillTodaysOvernightLogRecipientsNow for this region.');
-      });
-      const legacy = loadRegionRecipients_(ss)[region];
-      Logger.log('  Region_Recipients fallback for ' + region + ': ' + (legacy ? ('to="' + legacy.to + '" cc="' + legacy.cc + '"') : 'not configured (blank)'));
-    }
-  });
-  Logger.log('=== end debugFollowupStatusNow ===');
-}

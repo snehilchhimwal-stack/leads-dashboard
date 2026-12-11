@@ -67,7 +67,6 @@ Never — it has no `setupXxx()` and no schedule.
 | FN-301 | `computeWorkbookCellUsageGs_(ss)` `#L508` (added 2026-09-28) | a spreadsheet | `{sheets, totalCells, ceiling, pctUsed}` — every tab's `getMaxRows()*getMaxColumns()` (the DECLARED grid, not data-bearing cells; see `pruneMovementLog_`'s own comment, `GS-008`), largest first | none (reads `ss.getSheets()`) | — | `reportWorkbookCellUsageNow` (FN-303), `buildWeeklyOpsChecklistSummary_` (`GS-009` FN-228) | reusable — the shared computation so the console report and the Monday alert can never disagree |
 | FN-302 | `fmtCellsGs_(n)` `#L521` (added 2026-09-28) | a number | `'1,234,567'`-style comma-grouped string | none (pure) | — | FN-301's callers | reusable — no locale dependency, unlike `toLocaleString()` |
 | FN-303 | `reportWorkbookCellUsageNow()` `#L528` (added 2026-09-28) | — | none | `Logger.log`s the full per-tab breakdown, largest first | FN-301, FN-302 | Apps Script editor (manual) | specific — the console-callable diagnostic |
-| FN-305 | `removeOppConversionTrackingTabNow()` `#L552` (added 2026-09-29) | — | none | refuses (throws) if `Opp_Conversion_Tracking` has any data row below its header; deletes the tab outright otherwise (no Drive archive — an empty tab has nothing to archive) | — | Apps Script editor (manual) | specific — one-off cleanup of a dead scratch tab the cell-budget diagnostic (FN-301/303) surfaced 2026-09-28, confirmed zero code references anywhere, authorized for deletion by Snehil 2026-09-29 |
 | FN-348 | `countCsvRecordsGs_(text)` `#L456` | the text of a CSV written by `archiveRowsToDriveCsv_` | the number of CSV RECORDS (header included): line feeds inside quotes do not start a record; an escaped quote ("") never ends a quoted cell; empty text is 0 | none (pure) | - | `pruneCommentHistory_` (`GS-006`), `pruneUnmatchedCommentsLog_` (`GS-013`) - to prove an archive holds every row before deleting | reusable - **added 2026-10-07 (email audit P17)**; replaces `split('\n').length`, which counted physical lines and made both comment prunes refuse to run |
 | FN-350 | `archiveRootFolderGs_()` `#L364` | none | the shared "Leads Dashboard Archive" Drive folder (created on first use); since 2026-10-15 (CO-1) the first NON-trashed folder of that name | creates the folder if missing (or if every match is in the Trash) | `DriveApp` | `archiveRowsToDriveCsv_` (FN-187 family), `commitArchiveManifestGs_` | reusable - **added 2026-10-08 (email audit P18)** |
 | FN-351 | `findIdenticalArchiveFileGs_(folder, namePrefix, csv)` `#L384` | a table's archive subfolder, the file-name prefix (table + label), the CSV text about to be written | an existing, non-trashed file with that prefix and byte-identical text, else `null` (the "non-trashed" part is enforced only since 2026-10-15, CO-1) | none (reads only same-prefix files) | `Folder.getFiles()` | `archiveRowsToDriveCsv_` | reusable - **added 2026-10-08**; makes an archive idempotent so a retried prune cannot leave a second copy |
@@ -95,7 +94,23 @@ Never — it has no `setupXxx()` and no schedule.
 | EXC-058 | an unknown stage string | `canonicalStage_` returns `null`; callers treat it as pre-funnel | the lead classifies as "not updated" / earliest stage rather than erroring |
 | EXC-059 | a header row missing an expected column | `buildColIndex_` leaves that key unmapped; `getVal_` returns `''` | the dependent flag is skipped, not a crash |
 | EXC-165 | the archive root folder, a table's subfolder, an identical archive file or `archive_log.csv` exists only in the Drive Trash (added 2026-10-15, audit CO-1) | `firstUntrashedDriveItemGs_` (FN-520) skips it; a new folder/ledger is created, an archive is written fresh | none directly - the prune proceeds against a live folder; the trashed copy is left alone and expires on Drive's own schedule |
-| EXC-103 | `removeOppConversionTrackingTabNow` finds a data row below `Opp_Conversion_Tracking`'s header (added 2026-09-29) | throws `Error`, tab left untouched | a human sees the error in the Executions log and investigates why a tab confirmed empty/dead on 2026-09-28 now has real data, instead of it being silently deleted |
+
+## Retired sub-table rows
+
+Rows for code that no longer exists, moved here out of the live tables above (2026-12-11, owner decision) so those
+tables show only current code. Each ID stays reserved and is never reused; the record's change log says why each went.
+
+### Significant functions (retired)
+
+| ID | Function | Inputs | Outputs | Side effects | Calls | Called by | Reusable or feature-specific |
+|---|---|---|---|---|---|---|---|
+| ~~FN-305~~ (retired 2026-12-11) | `removeOppConversionTrackingTabNow()` `#L552` (added 2026-09-29) | — | none | refuses (throws) if `Opp_Conversion_Tracking` has any data row below its header; deletes the tab outright otherwise (no Drive archive — an empty tab has nothing to archive) | — | Apps Script editor (manual) | specific — one-off cleanup of a dead scratch tab the cell-budget diagnostic (FN-301/303) surfaced 2026-09-28, confirmed zero code references anywhere, authorized for deletion by the owner 2026-09-29 |
+
+### Exceptions (retired)
+
+| ID | Condition | Handling | User-visible result |
+|---|---|---|---|
+| ~~EXC-103~~ (retired 2026-12-11) | `removeOppConversionTrackingTabNow` finds a data row below `Opp_Conversion_Tracking`'s header (added 2026-09-29) | throws `Error`, tab left untouched | a human sees the error in the Executions log and investigates why a tab confirmed empty/dead on 2026-09-28 now has real data, instead of it being silently deleted |
 
 ## Data lineage
 
@@ -193,6 +208,8 @@ the same day).
 **2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `dailyRmIssueDateKeyGs_` moved here unchanged from `DailyRmIssueLog.gs` (new FN-540; `GS-003` FN-354 struck) because the census that owned it was deleted and `GS-013` and the retire tool still use it. `pruneDailyRmIssueLog_`, one of the two original callers of the Drive archive, is gone; `archiveRowsToDriveCsv_` is also used once by `retireDailyRmIssuesTabNow()` (`GS-003` FN-539).
 
 **2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): `businessMinutesBetweenGs_` removed (no production caller since 2026-10-19, `4b83dae`); FN-185 now lists `pad2Gs_` only, and the Responsibilities and Cross-runtime duplication sections say so. Its JS twin `businessMinutesBetween` (`JS-006`) is still used and stays. The `dailyRmIssueDateKeyGs_` block (FN-540) moved a few lines up, above the `ARCHIVE_ROOT_FOLDER_` comment; no change to it. `Tests_Core.gs` lost the removed function's tests.
+
+**2026-12-11** (cleanup plan Phase 5, owner-approved, no behaviour change; `../changes/2026-12-11-phase5-decisions.md`): Q2 - the finished one-off `removeOppConversionTrackingTabNow` (FN-305, run 2026-09-29) was removed with its tests in `Tests_Core.gs`; FN-305 and its exception EXC-103 moved to `## Retired sub-table rows` (a personal name in FN-305 replaced by "the owner"). The `archiveRowsToDriveCsv_` comment no longer names the removed `removeEarlyCorruptedMovementLogDataNow` (`GS-008`). Pre-removal code: git tag `backup/pre-phase5-2026-12-11`.
 
 ## Revalidation trigger
 

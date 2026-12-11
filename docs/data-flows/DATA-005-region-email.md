@@ -47,7 +47,7 @@ Google-Non-UTM/Search source filter (`passesGoogleNonUtmSearchGs_`,
    falling back through `Manager_Directory` (`SHEET-007`) →
    `Region_Recipients` (`SHEET-012`) → `CH_LEVEL_EMAIL_`.
 5. **Send:** `performGmailSend` (`JS-015` FN-103, `EXT-002`) /
-   `sendOneOvernightEmail_` + `sendOneAllIssuesEmail_` + the threaded
+   `sendCombinedMorningEmail_` + `sendOneAllIssuesEmail_` + the threaded
    13:00 reply (`GS-010` FN-232/236 / `GS-001` FN-176).
 
 ## Stored As
@@ -181,6 +181,8 @@ Verified at `c82ec67` (record created by `DOC-034`); line anchors
 re-verified at `e06e781` (weekly doc spot-check, cycle 6 — 4 of 6
 anchors drifted, see `## Validation`; no described behavior changed, and
 the HIGH finding remains unfixed).
+
+**2026-12-11** (cleanup plan Phase 5, owner-approved, no behaviour change; `../changes/2026-12-11-phase5-decisions.md`): step 5 names `sendCombinedMorningEmail_` (`GS-010` FN-275) as the 10:00 send; the old standalone `sendOneOvernightEmail_` was retired.
 
 ## Revalidation trigger
 

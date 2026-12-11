@@ -110,7 +110,7 @@ branch-deploy signature) runs green on `master`;
 | `FollowupEngine.gs` | Comment classification + Suggested Follow-up text, ported from `js/core.js`'s `OUTCOME_RULES`/`inferOutcome`. |
 | `EmailInfra.gs` | Shared email plumbing: retry wrappers, the leads-tab reader, region-name mapping, ops alerting, the HTML email template. |
 | `MovementTracker.gs` | The 4x/day (00:00/06:00/12:00/18:00 IST) snapshot trigger — writes `Movement_Log` and `SLA_History` rows. |
-| `OvernightEmailer.gs` | **Since 2026-09-24 (two-checkpoint email lifecycle redesign — full design: `docs/_planning/EMAIL_LIFECYCLE_TWO_CHECKPOINT_REDESIGN.md`):** the 10:00 IST and 13:00 IST sends are each now a COMBINED email — Section 1 is the original overnight-leads / still-unresolved content (unchanged logic), Section 2 is a follow-up on yesterday's 17:00 `AllIssues_Log` report (`AllIssuesEmailer.gs`): "Checkpoint 1" at 10:00, "Checkpoint 2" (incremental vs Checkpoint 1) at 13:00, both riding the SAME Gmail thread as Section 1 rather than a separate reply chain. `sendOneOvernightEmail_` (the pre-redesign standalone send) still exists and still works, just no longer called by the live send loop — `sendCombinedMorningEmail_`/`sendCombinedFollowupEmail_` are the real entry points now. **Since 2026-09-26 ("no email for resolved status"):** Section 2 lists ONLY leads still unresolved (a lead that resolved is never listed, even the moment it resolves), and a bucket with nothing unresolved in either section gets no email at all — its `checkpoint1_json`/`checkpoint2_json` is still recorded so the row is not re-checked, but `Overnight_Log` gets no row at 10:00 and `followup_sent_at` stays blank at 13:00 (it records a send). The one rule lives in `allIssuesCheckpointIsActiveGs_` (`SlaEngine.gs`). |
+| `OvernightEmailer.gs` | **Since 2026-09-24 (two-checkpoint email lifecycle redesign — full design: `docs/_planning/EMAIL_LIFECYCLE_TWO_CHECKPOINT_REDESIGN.md`):** the 10:00 IST and 13:00 IST sends are each now a COMBINED email — Section 1 is the original overnight-leads / still-unresolved content (unchanged logic), Section 2 is a follow-up on yesterday's 17:00 `AllIssues_Log` report (`AllIssuesEmailer.gs`): "Checkpoint 1" at 10:00, "Checkpoint 2" (incremental vs Checkpoint 1) at 13:00, both riding the SAME Gmail thread as Section 1 rather than a separate reply chain. `sendOneOvernightEmail_` (the pre-redesign standalone send) was retired on 2026-12-11 (cleanup plan Phase 5, Q3) — `sendCombinedMorningEmail_`/`sendCombinedFollowupEmail_` are the only entry points. **Since 2026-09-26 ("no email for resolved status"):** Section 2 lists ONLY leads still unresolved (a lead that resolved is never listed, even the moment it resolves), and a bucket with nothing unresolved in either section gets no email at all — its `checkpoint1_json`/`checkpoint2_json` is still recorded so the row is not re-checked, but `Overnight_Log` gets no row at 10:00 and `followup_sent_at` stays blank at 13:00 (it records a send). The one rule lives in `allIssuesCheckpointIsActiveGs_` (`SlaEngine.gs`). |
 | `AllIssuesEmailer.gs` | 17:00 IST daily email covering all 5 Operations SLA checks for Google Non-UTM/Search leads assigned in the last 3 calendar days. **Since 2026-09-24:** also persists a JSON snapshot of what it sent (`issue_snapshot_json`, `AllIssues_Log`) — the state `OvernightEmailer.gs`'s two checkpoints above compare against. |
 | `RmHierarchy.gs` | Resolves each RM's manager chain (A1/TM/RH/CH) from the HR export, so issue emails route to the right specific managers. |
 | `RmHierarchy.private.gs` | **Not in git** (see §4.3) — the raw `[name, email]` table `RmHierarchy.gs` looks employees up in. |
@@ -338,15 +338,17 @@ watchdog alerts about the same thing once a day):
 
 Also worth knowing: **console-only utilities**, callable from the Apps
 Script/browser console with no button in the UI (confirmed intentional,
-not an oversight) — `downloadNoIssueLeadsNow()` / `debugFollowupStatusNow()`
-(`OvernightEmailer.gs`), `debugDailyCohortEvidence()` (`js/tab-tracking.js`).
+not an oversight) — `debugDailyCohortEvidence()` (`js/tab-tracking.js`).
+(`OvernightEmailer.gs`'s `downloadNoIssueLeadsNow()` / `debugFollowupStatusNow()`
+were removed on 2026-12-11, cleanup plan Phase 5 Q2.)
 `clearSlaHistory()` / `backfillSlaHistoryFromMovementLog()`
 (`js/core-filters.js` / `js/sheets-writeback.js`) and the equivalent pair
 for `Daily_Cohort_History` (`js/sheets-writeback.js`) are no longer
 console-only — Tracking → SLA History Maintenance / Daily Cohort History
 have real buttons for both now — but both stay callable from the console
 too. `removeEarlyCorruptedMovementLogDataNow()` (`MovementTracker.gs`,
-added 2026-09-17) is a one-time cleanup for the Sep 2026 `Movement_Log`
+added 2026-09-17, run once, **removed 2026-12-11** in cleanup plan Phase 5
+Q2; its code is in git tag `backup/pre-phase5-2026-12-11`) was a one-time cleanup for the Sep 2026 `Movement_Log`
 data-loss incident (see §8) — backs up only the rows about to be removed,
 as a Drive CSV file (`Movement_Log_removed_rows_<timestamp>.csv`), then
 drops every row snapshotted before 12 Sep 2026 IST. Deliberately **not**
@@ -355,9 +357,9 @@ supported"` on a sheet this large, and a plain-values full duplicate then
 throws `"This action would increase the number of cells in the workbook
 above the limit of 10000000 cells"` — both because any full duplicate of
 a ~100k-row sheet competes for the same finite per-workbook cell budget
-the live data already needs room in. Safe to re-run; not wired to any
-trigger or button on purpose — it's remediation for one specific
-incident, not standing functionality.
+the live data already needs room in. It was never wired to any trigger
+or button — remediation for one specific incident, not standing
+functionality — and it is gone now; the lesson above still applies.
 
 **The full-sheet-duplicate bug above was real, not hypothetical** — the
 FIRST version of this function (`9413f6a`, 2026-09-17 ~11:15 IST) shipped
@@ -368,7 +370,7 @@ already created (`Movement_Log_backup_2026-09-17_1115`) was never
 deleted — it sat costing 2,860,000 cells (29% of the workbook) for 11
 days until the cell-budget diagnostic (§9.3, below) found it 2026-09-28.
 Removed by the one-off `removeStaleMovementLogBackupTabNow()`
-(`MovementTracker.gs`), same archive-then-delete discipline, once
+(`MovementTracker.gs`; itself removed 2026-12-11), same archive-then-delete discipline, once
 confirmed via direct read that the tab genuinely held nothing but that
 one incident's duplicate data and nothing in this project ever reads it.
 
@@ -389,7 +391,8 @@ and overdue recurring chores; the recurring `[Stale Sweep]` To-Do tasks
 ### 4.3.1 Standing Drive-CSV archival (2026-09-21) — every prune, not just a one-off
 
 `archiveRowsToDriveCsv_` (`Core.gs`) generalizes
-`removeEarlyCorruptedMovementLogDataNow`'s one-off backup pattern above into
+`removeEarlyCorruptedMovementLogDataNow`'s one-off backup pattern above (that
+function was removed 2026-12-11) into
 something both `pruneMovementLog_` (`MovementTracker.gs`) and
 `pruneDailyRmIssueLog_` (`DailyRmIssueLog.gs`) now call automatically, every
 single time either function actually drops rows past its retention window —
@@ -1418,12 +1421,14 @@ test) Sheet, and use the browser console directly.
   merge, 2026-09-12 — brought back rows that broke the "most recent
   content-hash per lead" dedup lookup's assumption of chronological row
   order, causing every subsequent capture to write 4,600–6,500 rows
-  instead of only genuinely changed leads). Fix: `removeEarlyCorruptedMovementLogDataNow()`
-  (`MovementTracker.gs`, see the console-utilities list above) backs up
-  then drops every row before 12 Sep 2026 IST. Run once from the Apps
-  Script editor; re-check per-snapshot row counts afterward to confirm
-  dedup recovered (should drop back toward only-changed-leads volume, not
-  a near-full-table rewrite every run).
+  instead of only genuinely changed leads). Fixed 2026-09-17 by the one-off
+  `removeEarlyCorruptedMovementLogDataNow()` (`MovementTracker.gs`), which backed up
+  then dropped every row before 12 Sep 2026 IST; it was removed on 2026-12-11
+  (cleanup plan Phase 5, code in git tag `backup/pre-phase5-2026-12-11`). If a
+  similar restore ever breaks the order again, write a new guarded one-off on the
+  same pattern (archive the rows to Drive first via `archiveRowsToDriveCsv_`), then
+  re-check per-snapshot row counts to confirm dedup recovered (should drop back
+  toward only-changed-leads volume, not a near-full-table rewrite every run).
 - **A CH-level "backstop" issue email CC's people it shouldn't** (subject
   prefixed `(Unmatched RMs (backstop))` — the specific case of an RM
   matching NEITHER `RM_Hierarchy` NOR `Region_Recipients` at all): this
@@ -1467,9 +1472,10 @@ test) Sheet, and use the browser console directly.
   for rows the real run hasn't already checkpointed, and the 13:00 job's
   `Lead_Followups` push still happens (an idempotent upsert). If polluted
   rows ever recur, delete that day's `AllIssues_Log` rows from the sheet
-  (or adapt `removeTestModeAllIssuesRowsNow`, `AllIssuesEmailer.gs` - a guarded one-off
-  that archives to Drive first). The 28 rows of the 2026-09-24 test run were removed
-  that way on 2026-09-26 (archive: Drive `Leads Dashboard Archive/AllIssues_Log`).
+  (archive them to Drive first). The 28 rows of the 2026-09-24 test run were removed
+  on 2026-09-26 by the guarded one-off `removeTestModeAllIssuesRowsNow` (`AllIssuesEmailer.gs`;
+  removed 2026-12-11, its code is in git tag `backup/pre-phase5-2026-12-11` if a
+  similar tool is ever needed; archive: Drive `Leads Dashboard Archive/AllIssues_Log`).
 - **The 13:00 follow-up crashed after only a few buckets** (2026-09-25,
   alert "sendOvernightFollowupEmails crashed — NO 1pm follow-up emails were
   sent", error "Your input contains more than the maximum of 50000

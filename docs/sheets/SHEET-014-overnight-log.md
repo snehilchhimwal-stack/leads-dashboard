@@ -32,10 +32,10 @@ One row per region per day: the 10:00 send's thread + recipient state.
 
 ## Source of the data
 
-`GS-010` `ensureOvernightLogSheet_` (header) + `sendOneOvernightEmail_`
-(one row per 10:00 send). `backfillTodaysOvernightLogRecipientsNow` can
-repair a row's `to`/`cc` if the 10:00 run pre-dated the
-resolved-recipient capture.
+`GS-010` `ensureOvernightLogSheet_` (header) + `sendCombinedMorningEmail_`
+(one row per 10:00 send). (The old standalone sender `sendOneOvernightEmail_`
+and the one-off repair `backfillTodaysOvernightLogRecipientsNow` were
+retired on 2026-12-11.)
 
 ## Destination / consumers
 
@@ -68,10 +68,8 @@ columns it already had).
 
 | Writer | `FN-XXX` | Mode |
 |---|---|---|
-| `GS-010` | `sendOneOvernightEmail_` (FN-233) | append (one per 10:00 send) |
 | `GS-010` | `sendCombinedMorningEmail_` (FN-275) | append (one per 10:00 combined send, Step 6/11) |
 | `GS-010` | `ensureOvernightLogSheet_` (FN-234) | header, on first use; self-heals missing columns on an existing sheet (Step 8/11) |
-| `GS-010` | `backfillTodaysOvernightLogRecipientsNow` | in-place `to`/`cc` repair (manual) |
 | `GS-010` | `sendCombinedFollowupEmail_` (FN-280) | added 2026-09-23 (Step 8/11) — writes `followup_sent_at` (col I) back onto the exact row its reply came from, success only |
 | `GS-010` | `writeFollowupResultGs_` (FN-335) | added 2026-10-05 (email audit P9) — writes `followup_result` (col J) for every row the 13:00 job processes, including skips and failures |
 
@@ -89,10 +87,8 @@ Written by `setupOvernightEmailer()`'s `atHour(10)` trigger; read by its
 
 ## Apps Script functions touching it
 
-`ensureOvernightLogSheet_`, `sendOneOvernightEmail_`,
-`sendCombinedMorningEmail_`, `sendOvernightFollowupEmails_`,
-`sendCombinedFollowupEmail_`, `backfillTodaysOvernightLogRecipientsNow`
-(all `GS-010`).
+`ensureOvernightLogSheet_`, `sendCombinedMorningEmail_`,
+`sendOvernightFollowupEmails_`, `sendCombinedFollowupEmail_` (all `GS-010`).
 
 ## Data Lifecycle (DOC-019 — completed by `DOC-036`, 2026-09-10)
 
@@ -100,8 +96,8 @@ Written by `setupOvernightEmailer()`'s `atHour(10)` trigger; read by its
   reads *today's* rows; older rows are dead weight).
 - **Retention Period:** **`TBD` — no pruning function found.** grep at
   `9cafa68`: no `prune*_` and no `clear*` touches this tab.
-  `backfillTodaysOvernightLogRecipientsNow` is a repair function, not a
-  prune. Only ~today's rows are functionally needed, so this is the one
+  (`backfillTodaysOvernightLogRecipientsNow` was a repair function, not a
+  prune; retired 2026-12-11.) Only ~today's rows are functionally needed, so this is the one
   `TBD` tab where a **short prune (keep ~2 days) is likely safe** — but
   that is a recommendation for `DOC-037`, not confirmed here.
 - **Enforced By:** `None`.
@@ -144,8 +140,9 @@ sending a second reply into the same thread.
 
 ## Exceptions & error handling
 
-A 10:00 row written before the resolved-recipient capture existed can be
-repaired by `backfillTodaysOvernightLogRecipientsNow`. A missing tab →
+A 10:00 row written before the resolved-recipient capture existed (August
+2026) was repaired by the one-off `backfillTodaysOvernightLogRecipientsNow`,
+retired 2026-12-11; every row since stores its recipients. A missing tab →
 `ensureOvernightLogSheet_` creates it (the 13:00 run then has nothing to
 reply to — sends nothing).
 
@@ -209,6 +206,8 @@ Chain-B content specifically).
 **2026-10-05** (`6acea29`, email audit P7): no column changes. A row is now appended at most once per thread id (`GS-004` `appendRowOnceGs_`): a timeout that arrived after Sheets had already written the row used to make the retry append an identical second row, which the 13:00 job would then answer with a second reply. The 10:00 job also reads columns A-F (was A-B) of today's rows for its idempotency check, to know which recipients already have a row.
 
 **2026-10-05** (`fe9b37f`, email audit P9 — `docs/_planning/EMAIL_AUDIT.md` F12): new column `followup_result` (J), appended; `sent_at` and `followup_sent_at` are now the time the row was written / the reply was sent, not the job's start time. A reader that parsed `sent_at`/`followup_sent_at` as "job start" now gets the true send time (minutes later on a long run).
+
+**2026-12-11** (cleanup plan Phase 5, owner-approved, no behaviour change; `../changes/2026-12-11-phase5-decisions.md`): `GS-010`'s standalone `sendOneOvernightEmail_` (FN-233) and the one-off `backfillTodaysOvernightLogRecipientsNow` (FN-447) were retired; they are gone from the Writers table and the function list. The 10:00 writer is `sendCombinedMorningEmail_` (FN-275). No column change.
 
 ## Revalidation trigger
 

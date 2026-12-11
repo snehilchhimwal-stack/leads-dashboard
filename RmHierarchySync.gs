@@ -92,6 +92,24 @@ function showRmHierarchySyncStatusNow() {
 function rmSyncStr_(v) { return (v === undefined || v === null) ? '' : String(v).trim(); }
 function rmSyncUnique_(list) { return list.filter(function (v, i) { return list.indexOf(v) === i; }); }
 
+// Shared by the nightly sync, the leaver removal and the reassignment (2026-12-11, was written 3 times): throws unless RM_Hierarchy's
+// header row is RMSYNC_TAB_HEADER_. `tail` ends the message ("so nothing was changed."); withFound adds what the header was.
+function rmSyncAssertTabHeaderGs_(sheet, tail, withFound) {
+  const tabHeader = sheet.getRange(1, 1, 1, RMSYNC_TAB_HEADER_.length).getValues()[0].map(function (v) { return rmSyncStr_(v).toLowerCase(); });
+  if (tabHeader.join('|') === RMSYNC_TAB_HEADER_.join('|')) return;
+  throw new Error('RM_Hierarchy\'s header row is not "' + RMSYNC_TAB_HEADER_.join(', ') + '"' + (withFound ? ' (found "' + tabHeader.join(', ') + '")' : '') + ', ' + tail);
+}
+// Drive CSV backups taken before any write (no backup, no write - each caller checks the result). `label` names the file.
+function rmSyncBackupTabGs_(rows, label) {
+  return archiveRowsToDriveCsv_('RM_Hierarchy_sync_backup', RMSYNC_TAB_HEADER_, rows.map(function (r) {
+    return [r.team, r.role, r.name, r.tl, r.tm, r.rh, r.ch, r.excluded, r.note, r.email];
+  }), label, { skipManifest: true });
+}
+function rmSyncBackupDirectoryGs_(directorySheet, label) {
+  return archiveRowsToDriveCsv_('Manager_Directory_sync_backup', ['manager_name', 'roles', 'regions', 'email', 'people_reporting_up_to_them', 'email_source'],
+    directorySheet.getRange(2, 1, directorySheet.getLastRow() - 1, 6).getValues(), label, { skipManifest: true });
+}
+
 // ==================== Near-name matching (old spellings of current staff) ====================
 // The leads sheet and RM_Hierarchy still carry old spellings and labels of people who ARE in the HR sheet ("Atharva P Belose" for
 // "Atharva Belose", "Sourabh Sareen Pnl", "Mamtaben S 1 Account"). Listed as "possible leavers" they drowned the real ones (9 of the first 19).
@@ -586,13 +604,10 @@ function applyRmHierarchySyncPlanGs_(ss, sheet, rows, directorySheet, directory,
   const problems = [];
   const backupUrls = [];
   // No backup, no write.
-  const backup = archiveRowsToDriveCsv_('RM_Hierarchy_sync_backup', RMSYNC_TAB_HEADER_, rows.map(function (r) {
-    return [r.team, r.role, r.name, r.tl, r.tm, r.rh, r.ch, r.excluded, r.note, r.email];
-  }), 'before_sync_' + day, { skipManifest: true });
+  const backup = rmSyncBackupTabGs_(rows, 'before_sync_' + day);
   if (backup) backupUrls.push(backup.getUrl());
   if (directorySheet && directory && directory.length) {
-    const dirBackup = archiveRowsToDriveCsv_('Manager_Directory_sync_backup', ['manager_name', 'roles', 'regions', 'email', 'people_reporting_up_to_them', 'email_source'],
-      directorySheet.getRange(2, 1, directorySheet.getLastRow() - 1, 6).getValues(), 'before_sync_' + day, { skipManifest: true });
+    const dirBackup = rmSyncBackupDirectoryGs_(directorySheet, 'before_sync_' + day);
     if (dirBackup) backupUrls.push(dirBackup.getUrl());
   }
 
@@ -680,8 +695,7 @@ function runRmHierarchySyncGs_(opts) {
 
   const sheet = ss.getSheetByName(RM_HIERARCHY_SHEET_);
   if (!sheet) throw new Error('The RM_Hierarchy tab does not exist - run setupRmHierarchy first.');
-  const tabHeader = sheet.getRange(1, 1, 1, RMSYNC_TAB_HEADER_.length).getValues()[0].map(function (v) { return rmSyncStr_(v).toLowerCase(); });
-  if (tabHeader.join('|') !== RMSYNC_TAB_HEADER_.join('|')) throw new Error('RM_Hierarchy\'s header row is not "' + RMSYNC_TAB_HEADER_.join(', ') + '" (found "' + tabHeader.join(', ') + '"), so nothing was changed.');
+  rmSyncAssertTabHeaderGs_(sheet, 'so nothing was changed.', true);
   const rows = readRmHierarchyRowsGs_(sheet);
   const directorySheet = ss.getSheetByName(MANAGER_DIRECTORY_SHEET_);
   const directory = directorySheet ? readManagerDirectoryRowsGs_(directorySheet) : null;
@@ -785,8 +799,7 @@ function removeRmHierarchyLeaversGs_(names, opts) {
 
   const sheet = ss.getSheetByName(RM_HIERARCHY_SHEET_);
   if (!sheet) throw new Error('The RM_Hierarchy tab does not exist - nothing to remove.');
-  const tabHeader = sheet.getRange(1, 1, 1, RMSYNC_TAB_HEADER_.length).getValues()[0].map(function (v) { return rmSyncStr_(v).toLowerCase(); });
-  if (tabHeader.join('|') !== RMSYNC_TAB_HEADER_.join('|')) throw new Error('RM_Hierarchy\'s header row is not "' + RMSYNC_TAB_HEADER_.join(', ') + '", so nothing was removed.');
+  rmSyncAssertTabHeaderGs_(sheet, 'so nothing was removed.', false);
   const rows = readRmHierarchyRowsGs_(sheet);
   const matches = rows.filter(function (r) { return targets.hasOwnProperty(normPersonName_(r.name)); });
   const matchedKeys = rmSyncUnique_(matches.map(function (r) { return normPersonName_(r.name); }));
@@ -837,9 +850,7 @@ function removeRmHierarchyLeaversGs_(names, opts) {
   }
   if (toRemove.length) {
     // No backup, no write.
-    const backup = archiveRowsToDriveCsv_('RM_Hierarchy_sync_backup', RMSYNC_TAB_HEADER_, rows.map(function (r) {
-      return [r.team, r.role, r.name, r.tl, r.tm, r.rh, r.ch, r.excluded, r.note, r.email];
-    }), 'before_leaver_removal_' + day, { skipManifest: true });
+    const backup = rmSyncBackupTabGs_(rows, 'before_leaver_removal_' + day);
     if (!backup) throw new Error('The Drive backup of RM_Hierarchy could not be made, so nothing was removed.');
     result.backupUrl = backup.getUrl();
     // Bottom-up, so the row numbers still to delete stay valid; each row's name is re-checked just before it is deleted.
@@ -916,8 +927,7 @@ function removeManagerDirectoryRowsGs_(names, opts) {
   if (result.refused.length) Logger.log('Manager_Directory removal: REFUSED: ' + result.refused.join('; ') + '.');
   if (!todo.length) { Logger.log('Manager_Directory removal: nothing to remove.'); return result; }
   if (testMode) { Logger.log('Manager_Directory removal [TEST MODE]: would remove ' + result.wouldRemove.join(', ') + ' - nothing was written.'); return result; }
-  const backup = archiveRowsToDriveCsv_('Manager_Directory_sync_backup', ['manager_name', 'roles', 'regions', 'email', 'people_reporting_up_to_them', 'email_source'],
-    dir.getRange(2, 1, dir.getLastRow() - 1, 6).getValues(), 'before_directory_removal_' + day, { skipManifest: true });
+  const backup = rmSyncBackupDirectoryGs_(dir, 'before_directory_removal_' + day);
   if (!backup) throw new Error('The Drive backup of Manager_Directory could not be made, so nothing was changed.');
   result.backupUrl = backup.getUrl();
   todo.sort(function (a, b) { return b.rowNumber - a.rowNumber; }).forEach(function (t) {
@@ -951,72 +961,32 @@ function removeManagerDirectoryLeaversNow() { return removeManagerDirectoryRowsG
 //   HR chain is blank, so the nightly sync cannot add them). A pinned CH is not required to appear in HR when HR's CH/CL column is blank
 //   for that person (HR Live leaves it blank for most S1s; our CH is the effective cluster head) - otherwise such a pin never resolves.
 const RMSYNC_PINNED_OVERRIDES_ = [
+  // 2026-12-11 (cleanup Phase 5, Q6): the manager and add-row pins the nightly sync had already reported as "now matches HR"
+  // were removed - they were inert (no protection, no listing). Leaver pins stay: a leaver pin keeps protecting its name even
+  // after it matches. The removed entries are in git tag backup/pre-phase5-2026-12-11.
   // 2026-10-19 (confirmed by the user): Thane TM Sanket Yadav left - his address bounced on 2026-10-19 (Email_Reroutes sends his mail to Bipin More).
-  { name: 'Mohit Manwani', set: { tl: 'Ganesh Saroj', tm: '', rh: 'Swapnil Gowalkar', ch: 'Bipin More' }, was: ['Sanket Yadav'], since: '2026-10-19', why: 'TM Sanket Yadav left; reassigned to A1 Ganesh Saroj by the user' },
-  { name: 'Riyan Jamadar', set: { tl: 'Mayuresh Jadhav', tm: '', rh: '', ch: 'Bipin More' }, was: ['Sanket Yadav'], since: '2026-10-19', why: 'TM Sanket Yadav left; reassigned to A1 Mayuresh Jadhav by the user' },
   { name: 'Tisha Valecha', leaver: true, since: '2026-12-05', why: 'left (user-confirmed 2026-12-05) - not in HR Live' },
   { name: 'Sanket Yadav', leaver: true, since: '2026-10-19', why: 'left - address bounced 2026-10-19' },
   // 2026-11-03 (confirmed by the user, matches HR Live): Central A1 Sachin Rana left; the sync cannot place the tier on its own.
-  { name: 'Khushal Soni', set: { tl: '', tm: 'Sanket Patil', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to TM Sanket Patil (HR Live)' },
   { name: 'Shubham Raj', leaver: true, since: '2026-12-05', why: 'left (user-confirmed 2026-12-05) - not in HR Live' },
-  { name: 'Gurmohit Singh Sandhu', set: { tl: '', tm: 'Sanket Patil', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to TM Sanket Patil (HR Live)' },
-  { name: 'Mihir Jivani', set: { tl: 'Kumar Babu', tm: '', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to A1 Kumar Babu (HR Live)' },
-  { name: 'Zeya Shaikh', set: { tl: 'Kumar Babu', tm: '', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, was: ['Sachin Rana'], since: '2026-11-03', why: 'A1 Sachin Rana left; moved to A1 Kumar Babu (HR Live)' },
   { name: 'Sachin Rana', leaver: true, since: '2026-11-03', why: 'left - not in HR Live, no leads' },
   // 2026-11-11 (user: update as per HR Live): reassignments the sync cannot place by itself (HR Live's columns do not give the tier).
-  { name: 'Nitin Devariya', set: { tl: 'Yash Sharma', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'TM Akash A Ugale added (HR Live)' },
-  { name: 'Aakash Dhole', set: { tl: 'Yash Sharma', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'TM Akash A Ugale added (HR Live)' },
-  { name: 'Bisma Shah', set: { tl: 'Yash Sharma', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'TM Akash A Ugale added (HR Live)' },
   { name: 'Manan Bhatt', leaver: true, since: '2026-12-05', why: 'left (user-confirmed 2026-12-05) - not in HR Live' },
-  { name: 'Kishan Patel', set: { tl: 'Prajwal Shetty', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'now under Prajwal Shetty (HR Live)' },
-  { name: 'Sumeet Pal', set: { tl: 'Prajwal Shetty', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'now under Prajwal Shetty (HR Live)' },
-  { name: 'Shreyang Chudasama', set: { tl: 'Prajwal Shetty', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'now under Prajwal Shetty (HR Live)' },
-  { name: 'Danish Shaikh', set: { tl: 'Prajwal Shetty', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-11-11', why: 'now under Prajwal Shetty (HR Live)' },
-  { name: 'Kamlesh Tawale', set: { tl: 'Niraj Patil', tm: '', rh: 'Swapnil Gowalkar', ch: 'Bipin More' }, since: '2026-11-11', why: 'now under A1 Niraj Patil (HR Live)' },
-  { name: 'Joshi Dhairya', set: { tl: 'Avinash Kumar', tm: '', rh: '', ch: 'Vidya Jadhav' }, since: '2026-11-11', why: 'now under A1 Avinash Kumar (HR Live)' },
-  { name: 'Reshma Shaikh', set: { tl: 'Mayuresh Jadhav', tm: '', rh: '', ch: 'Bipin More' }, since: '2026-11-11', why: 'now under A1 Mayuresh Jadhav (HR Live)' },
   // 2026-11-13 (user-confirmed, checked against HR Live row by row): Hyderabad Cluster Head Zoya Fathima left; her team moved to
   // new joiner RH Rahul Attada (H6608), CH Mukesh Mishra kept - except Balamurali Sivakumar, who reports to RH Romen Singh in Bangalore.
   // Angad Yadav (Loan BDM) and Lovkesh Pandey (Western S1) left. Sangam S / Praveen R / Rahul Singh / Mhd Haseebulla's pins were
   // removed: HR Live now lists exactly their TL/RH (Sangam S, Mainuddin T, Romen Singh); only our CH Mukesh Mishra is absent there.
-  { name: 'Rahul Attada', add: true, team: 'Hyderabad', role: 'RH', set: { tl: '', tm: '', rh: '', ch: 'Mukesh Mishra' }, since: '2026-11-13', why: 'new RH, Hyderabad (HR Live H6608) - takes over Zoya Fathima\'s team' },
-  { name: 'Parusharothu Vinay Varma', set: { tl: '', tm: '', rh: 'Rahul Attada', ch: 'Mukesh Mishra' }, was: ['Zoya Fathima'], since: '2026-11-13', why: 'Zoya Fathima left; team moved to RH Rahul Attada' },
-  { name: 'Peddapally Veera Shivaji', set: { tl: '', tm: '', rh: 'Rahul Attada', ch: 'Mukesh Mishra' }, was: ['Zoya Fathima'], since: '2026-11-13', why: 'Zoya Fathima left; team moved to RH Rahul Attada' },
-  { name: 'Chandrababu Seenathur', set: { tl: '', tm: '', rh: 'Rahul Attada', ch: 'Mukesh Mishra' }, was: ['Zoya Fathima'], since: '2026-11-13', why: 'Zoya Fathima left; team moved to RH Rahul Attada' },
   { name: 'Vadlapudi Divya', leaver: true, since: '2026-11-13', why: 'left (user-confirmed) - not in HR Live, no leads' },
   { name: 'G Anand Kumar', leaver: true, since: '2026-11-13', why: 'left (user-confirmed) - not in HR Live, no leads' },
   { name: 'G Kumar', leaver: true, since: '2026-11-13', why: 'left (user-confirmed) - not in HR Live, no leads' },
-  { name: 'Peddapally Shivaji', set: { tl: '', tm: '', rh: 'Rahul Attada', ch: 'Mukesh Mishra' }, was: ['Zoya Fathima'], since: '2026-11-13', why: 'Zoya Fathima left; team moved to RH Rahul Attada' },
   { name: 'Tharun Chalumuri', leaver: true, since: '2026-11-13', why: 'left (user-confirmed) - not in HR Live, no leads' },
   { name: 'Rajesh Gugulothu', leaver: true, since: '2026-11-13', why: 'left (user-confirmed) - not in HR Live, no leads' },
   { name: 'Balamurali Sivakumar', team: 'Bangalore', set: { tl: '', tm: '', rh: 'Romen Singh', ch: 'Mukesh Mishra' }, was: ['Zoya Fathima', 'Rahul Attada'], since: '2026-11-13', why: 'reports to RH Romen Singh, Bangalore (user); HR Live still shows Rahul Attada, Hyderabad' },
   { name: 'Zoya Fathima', leaver: true, since: '2026-11-13', why: 'left - Hyderabad Cluster Head; gone from HR Live, mailbox bouncing since 2026-11-09' },
   { name: 'Angad Yadav', leaver: true, since: '2026-11-13', why: 'left - Loan BDM; not in HR Live' },
   { name: 'Lovkesh Pandey', leaver: true, since: '2026-11-13', why: 'left - Western S1; not in HR Live' },
-  // 2026-11-16 (user; HR Live updated the same day): Pune S1 Jay Renavikar now reports to A1 Nayan Pabale. Both spellings pinned so the
-  // alias row (not in HR Live by that spelling) is set too.
-  { name: 'Jay Renavikar', set: { tl: 'Nayan Pabale', tm: 'Rahul Poudel', rh: '', ch: 'Sourabh Sareen' }, since: '2026-11-16', why: 'A1 Nayan Pabale (CRM + HR Live)' },
-  { name: 'Jay Renaviker', set: { tl: 'Nayan Pabale', tm: 'Rahul Poudel', rh: '', ch: 'Sourabh Sareen' }, since: '2026-11-16', why: 'alias of Jay Renavikar - A1 Nayan Pabale' },
   // 2026-12-05 (user-confirmed, HR Live): HNI A1 Pritesh Shankhat left with 27 others; his S1s now report directly to CH Abhhijjit Gandhii.
-  { name: 'Sahil Gupta', set: { tl: '', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, was: ['Pritesh Shankhat'], since: '2026-12-05', why: 'A1 Pritesh Shankhat left; reports directly to CH Abhhijjit Gandhii (HR Live)' },
-  { name: 'Hetal Gohil', set: { tl: '', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, was: ['Pritesh Shankhat'], since: '2026-12-05', why: 'A1 Pritesh Shankhat left; reports directly to CH Abhhijjit Gandhii (HR Live)' },
-  { name: 'Shivani Ilahabadi', set: { tl: '', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, was: ['Pritesh Shankhat'], since: '2026-12-05', why: 'A1 Pritesh Shankhat left; reports directly to CH Abhhijjit Gandhii (HR Live)' },
-  { name: 'Bhanu Singh', set: { tl: '', tm: '', rh: '', ch: 'Abhhijjit Gandhii' }, was: ['Pritesh Shankhat'], since: '2026-12-05', why: 'A1 Pritesh Shankhat left; reports directly to CH Abhhijjit Gandhii (HR Live)' },
-  { name: 'Shantanu Patil', add: true, team: 'NRI', role: 'S1', set: { tl: '', tm: '', rh: '', ch: 'Mukesh Mishra' }, since: '2026-12-05', why: 'new joiner (HR Live H6602, chain blank) - user: reports to Saurabh Mishra (Leadership) and Mukesh Mishra' },
   { name: 'Pritesh Shankhat', leaver: true, since: '2026-12-05', why: 'left (user-confirmed 2026-12-05) - not in HR Live' },
-  // 2026-12-05 (user: check and fix the Unmatched backstop): Maagathoti Adilakshmi is back in HR Live (H6619) - no longer a leaver;
-  // "Magathoti Adilakshmi" and "Ajay Borhade" are the leads-sheet spellings of current staff (alias rows, same chain).
-  { name: 'Maagathoti Adilakshmi', add: true, team: 'Hyderabad', role: 'S1', set: { tl: '', tm: '', rh: 'Rahul Attada', ch: 'Mukesh Mishra' }, since: '2026-12-05', why: 'back in HR Live (H6619, RH Rahul Attada) - no longer a leaver' },
-  { name: 'Magathoti Adilakshmi', add: true, team: 'Hyderabad', role: 'S1', set: { tl: '', tm: '', rh: 'Rahul Attada', ch: 'Mukesh Mishra' }, since: '2026-12-05', why: 'leads-sheet spelling of Maagathoti Adilakshmi (alias row)' },
-  { name: 'Ajay Borhade', add: true, team: 'Central', role: 'S1', set: { tl: '', tm: 'Sanket Patil', rh: 'Rajkumar Ombase', ch: 'Sanjyota Bhosale' }, since: '2026-12-05', why: 'leads-sheet spelling of Ajay Boharde (HR Live H6585) (alias row)' },
-  // 2026-12-07 (user): "Snehil chhimwal 1" is Snehil Chhimwal's CRM holding account (same person) - alias row; its leads join his
-  // own CH-level email via SAME_PERSON_AS_ (RmHierarchy.gs) instead of the Unmatched backstop.
-  { name: 'Snehil chhimwal 1', add: true, team: 'Pre Sales', role: 'City Lead', set: { tl: '', tm: '', rh: '', ch: '' }, since: '2026-12-07', why: 'CRM holding account of Snehil Chhimwal (same person, alias row)' },
-  // 2026-12-07 (user): "Shivani Pathak Nri" is the leads-sheet name of Shivani Pathak (same person) - alias row, same chain.
-  { name: 'Shivani Pathak Nri', add: true, team: 'Pre Sales', role: 'S1', set: { tl: 'Rajesh Muni', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-07', why: 'leads-sheet alias of Shivani Pathak (alias row)' },
-  // 2026-12-10 (user: check the Bangalore Unmatched backstop against HR Live): new joiner Harshad R (HR Live H6627, Bangalore S1)
-  // reports to Sangam S, whom HR Live lists as S1, so the sync cannot place him; same chain as Sangam S's other S1s.
-  { name: 'Harshad R', add: true, team: 'Bangalore', role: 'S1', set: { tl: 'Sangam S', tm: '', rh: 'Romen Singh', ch: 'Mukesh Mishra' }, since: '2026-12-10', why: 'new joiner (HR Live H6627), TL Sangam S - the sync cannot place a TL listed as S1' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).
 function rmSyncPinnedOverridesGs_() { return RMSYNC_PINNED_OVERRIDES_; }
@@ -1102,8 +1072,7 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
   const managerPins = pins.filter(function (p) { return !p.leaver && p.set; });
   const sheet = ss.getSheetByName(RM_HIERARCHY_SHEET_);
   if (!sheet) throw new Error('The RM_Hierarchy tab does not exist - nothing to change.');
-  const tabHeader = sheet.getRange(1, 1, 1, RMSYNC_TAB_HEADER_.length).getValues()[0].map(function (v) { return rmSyncStr_(v).toLowerCase(); });
-  if (tabHeader.join('|') !== RMSYNC_TAB_HEADER_.join('|')) throw new Error('RM_Hierarchy\'s header row is not "' + RMSYNC_TAB_HEADER_.join(', ') + '", so nothing was changed.');
+  rmSyncAssertTabHeaderGs_(sheet, 'so nothing was changed.', false);
   const rows = readRmHierarchyRowsGs_(sheet);
   const todo = [];
   const adds = [];
@@ -1151,9 +1120,7 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
   if (testMode) { Logger.log('Reassignment [TEST MODE]: would change ' + result.wouldChange.join('; ') + ' - nothing was written.'); return result; }
 
   // No backup, no write.
-  const backup = archiveRowsToDriveCsv_('RM_Hierarchy_sync_backup', RMSYNC_TAB_HEADER_, rows.map(function (r) {
-    return [r.team, r.role, r.name, r.tl, r.tm, r.rh, r.ch, r.excluded, r.note, r.email];
-  }), 'before_reassignment_' + day, { skipManifest: true });
+  const backup = rmSyncBackupTabGs_(rows, 'before_reassignment_' + day);
   if (!backup) throw new Error('The Drive backup of RM_Hierarchy could not be made, so nothing was changed.');
   result.backupUrl = backup.getUrl();
   todo.forEach(function (t) {

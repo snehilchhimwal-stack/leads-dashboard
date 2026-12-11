@@ -1558,7 +1558,7 @@ const BACKSTOP_BUCKET_LABEL_ = 'Unmatched RMs (backstop)';
 // can send — only the real unattended send paths (OvernightEmailer.gs's
 // sendOvernightMorningEmails) pass true. Diagnostic/maintenance callers
 // that just need to know what a recipient WOULD be
-// (backfillTodaysOvernightLogRecipientsNow) leave it false, so
+// leave it false, so
 // re-running them repeatedly while debugging can't fire the same real
 // alert over and over as an unintended side effect. AllIssuesEmailer.gs
 // also passes false and fires its OWN CH-level report explicitly instead

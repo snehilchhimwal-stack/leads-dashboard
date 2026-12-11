@@ -470,7 +470,7 @@ const COMMENT_HISTORY_ROW_HEADROOM_ = 2000;
 // purpose — a Drive file-SIZE ceiling, not a Sheets quota, and this tab's
 // rows carry long free-text comment fields that make each row heavier
 // than a typical structured row. Real precedent for exactly this failure:
-// removeStaleMovementLogBackupTabNow_'s first live run (MovementTracker.gs,
+// the one-off Movement_Log backup-tab removal's first live run (retired since,
 // 2026-09-28) hit "exceeds the maximum file size" archiving 109,999 rows
 // in one Drive file — this tab has never been pruned before, so its
 // FIRST run here could face a similarly large backlog in one call.
