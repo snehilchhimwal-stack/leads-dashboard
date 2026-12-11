@@ -13,12 +13,12 @@ section. Forensic-audit P2 item 10 (`t-tf-5ad22d8e4c2e`).
 
 ## The triggers
 
-Verified against source at `HEAD`, 2026-09-10; row 10 added 2026-10-05 (email audit P9).
+Verified against source at `HEAD`, 2026-09-10; row 10 added 2026-10-05 (email audit P9); row 5 retired 2026-12-11 (the `Daily_RM_Issues` census).
 
 | # | Schedule (IST) | Handler function | File (`GS-`) | Installed by | `.inTimezone('Asia/Kolkata')`? |
 |---|---|---|---|---|---|
 | 1–4 | `atHour(h).everyDays(1)` for `h` in `SNAPSHOT_HOURS_ = [0, 6, 12, 18]` — **no `.nearMinute()`** | `snapshotPeriodic` (→ `snapshotOpenLeads_`) | `MovementTracker.gs` (`GS-008`) | `setupMovementTracking()` | **yes** (each) |
-| 5 | `atHour(22).nearMinute(50).everyDays(1)` | `captureDailyRmIssues` | `DailyRmIssueLog.gs` (`GS-003`) | `setupDailyRmIssueLog()` | **yes** |
+| 5 | **RETIRED 2026-12-11** - was `atHour(22).nearMinute(50).everyDays(1)`; removed by `retireDailyRmIssuesTabNow()`, and the `captureDailyRmIssues()` stub deletes a leftover | `captureDailyRmIssues` (stub) | `DailyRmIssueLog.gs` (`GS-003`) | was `setupDailyRmIssueLog()` (removed 2026-12-11) | **yes** |
 | 6 | `atHour(10).nearMinute(0).everyDays(1)` | `sendOvernightMorningEmails` (overnight region email) | `OvernightEmailer.gs` (`GS-010`) | `setupOvernightEmailer()` | **NO** — the sole outlier |
 | 7 | `atHour(13).nearMinute(0).everyDays(1)` | `sendOvernightFollowupEmails` (same-thread "what got resolved") | `OvernightEmailer.gs` (`GS-010`) | `setupOvernightEmailer()` | **NO** |
 | 8 | `atHour(ALL_ISSUES_RUN_HOUR_ = 17).nearMinute(0).everyDays(1)` | `sendAllIssuesEmails` | `AllIssuesEmailer.gs` (`GS-001`) | `setupAllIssuesEmailTrigger()` | **yes** |

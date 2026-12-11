@@ -3,11 +3,13 @@
 | | |
 |---|---|
 | **Type** | `SHEET-` (see `../NAMING_CONVENTIONS.md`) |
-| **Location** | Google Sheet, tab `Daily_RM_Issues` |
+| **Location** | Google Sheet, tab `Daily_RM_Issues` - retired 2026-12-11: archived to Drive and deleted from the live spreadsheet by `retireDailyRmIssuesTabNow()` |
 | **Owner** | Snehil |
-| **Component Status** | Active |
-| **Record Status** | Closed + Monitored |
-| **Last Verified** | 2026-10-08 against commit `1cd1cfa` - email audit P18c: the real size of the tab; date columns written as text |
+| **Component Status** | Retired |
+| **Record Status** | Retired |
+| **Last Verified** | 2026-12-11 - retired (see `## Retirement`); before that 2026-10-08 against commit `1cd1cfa` - email audit P18c: the real size of the tab; date columns written as text |
+
+> **Retired 2026-12-11.** This tab and the nightly census that filled it no longer exist. The record is kept as history; everything below describes the tab as it was. See `## Retirement` at the end.
 
 ## Purpose / reason to exist
 
@@ -135,10 +137,13 @@ A capture failure shows as Failed in Executions. The
 
 ## Relationships
 
-- **Depends On:** `GS-003`, `SHEET-001` (`leads`), `SHEET-002`
-  (`Movement_Log`, for backfill), `EXT-001`, `DATA-002`
-- **Used By:** `TAB-004`, `JS-022`, `GS-003`
-- **Related:** `SHEET-002` (`Movement_Log` — the raw source it distils)
+- **Depends On:** none - retired 2026-12-11 (was `GS-003`, `SHEET-001`
+  (`leads`), `SHEET-002` (`Movement_Log`, for backfill), `EXT-001`,
+  `DATA-002`)
+- **Used By:** none - retired 2026-12-11 (was `TAB-004`, `JS-022`,
+  `GS-003`; nothing had read it since 2026-09-04)
+- **Related:** `SHEET-002` (`Movement_Log` — the raw source it distilled,
+  and the source of the RM Performance ranking that replaced it)
 
 ## Source of truth
 
@@ -166,6 +171,8 @@ Verified at `c82ec67`; record created by `DOC-032`.
 
 **2026-10-08** (`1cd1cfa`, email audit P18c): Found by running the refill live on 2026-10-08: the Sheets query endpoint (gviz) only sees the first ~1,200 rows of this tab, which is why earlier counts ("1,222 rows", "no undated row in the morning") were wrong. `reportWorkbookCellUsageNow()` shows the tab at 13,877 rows: the nightly capture writes ~10,000 rows (in 5,000-row chunks) and kept the date, `captured_at` and `lead_assigned_at` of only its last, small chunk (505 rows for 7 Oct); the rest read back blank - and a single `lead_assigned_at` written as a Date read back blank too - while the same values written as text in a plain-text column stuck every time. The `unknown-dates` archives are those ~5,000-row chunks, dropped the next night because a blank date compared as older than the window. Dates are now written to columns A, I and M as text in a plain-text column. The tab will hold about 7 nights x ~10,000 rows instead of being emptied of its blank-dated rows every night.
 
+**2026-12-11** (cleanup plan Q1, owner decision; `../changes/2026-12-11-census-retirement.md`): **retired.** The census code (capture, prune, backfill, repair, refill, diagnostics, `setupDailyRmIssueLog`) was deleted from `DailyRmIssueLog.gs`; `retireDailyRmIssuesTabNow()` (`GS-003` FN-539) removes the 22:50 trigger and the `DAILY_RM_ISSUE_DONE` / `DAILY_RM_ISSUE_DIAG` Script Properties, archives every row to Drive and deletes the tab. Relationships emptied (`INDEX.md` row kept, `Record Status` `Retired`); record moved to `_archive/`.
+
 ## Revalidation trigger
 
 `DAILY_RM_ISSUE_LOG_COLUMNS_` changes (must be appended); the 7-day
@@ -185,7 +192,7 @@ Current as of 2026-09-09. A schema/retention change must update
 
 ## Next action
 
-none — Closed + Monitored (lifecycle complete).
+none — Retired 2026-12-11 (see `## Retirement`).
 
 ## Closure evidence
 
@@ -193,3 +200,12 @@ Record committed for `DOC-032`; `docs/INDEX.md` `SHEET-003` → `Closed +
 Monitored`, `Last Verified` 2026-09-10; columns + retention sourced from
 `DailyRmIssueLog.gs`, not approximated; Data Lifecycle fully filled
 (second confirmed worked example).
+
+## Retirement
+
+- **Retired On:** 2026-12-11
+- **Retired In:** the commit that lands this change (2026-12-11) - `../changes/2026-12-11-census-retirement.md`
+- **Reason:** nothing has read the tab since the dashboard's Repeat Offenders section moved to `Movement_Log` on 2026-09-04 (`7dc47ae` removed the dashboard fetch), while its 22:50 capture was the biggest nightly job (~17 min) and caused three 10-million-cell workbook crashes. Owner decision, cleanup plan Q1.
+- **Replaced By:** `JS-008` (`js/core-rm-performance.js` - the `Movement_Log`-based RM Performance ranking on the dashboard; its `.gs` mirror stays in `GS-003`)
+- **Last Closed + Monitored at:** `9a7ca62`
+- **Data:** `retireDailyRmIssuesTabNow()` (`GS-003` FN-539) archives every row to Drive "Leads Dashboard Archive/Daily_RM_Issues" in CSV parts of 5,000 rows (each logged in `archive_log.csv`), checks the archived count against the tab, and only then deletes the tab; if an archive fails the tab is kept. Run once when the change is deployed (2026-12-11).

@@ -1008,34 +1008,7 @@ function runMovementTrackerTests_() {
       const p7VanishStage = p7StageAsOfGs_(phase7Ss, 'C-VANISH', p7FarFuture.getTime());
       TestAssertEqual_(p7VanishStage, 'Suspect', 'Phase 7 (vanished lead): its last known current_stage is also still correctly reconstructable from the raw Movement_Log rows');
 
-      // ---- Nightly distillation (captureDailyRmIssues_, DailyRmIssueLog.gs)
-      // against this SAME post-dedup spreadsheet — confirms it is genuinely
-      // unaffected: it reads the LIVE leads tab directly (not Movement_Log)
-      // for lead data, and only touches Movement_Log via
-      // buildMovementLogMapsGs_ (already independently verified above, and
-      // cross-checked earlier in this file to match
-      // buildTodayCallBaselineGs_/lastSnapshotBeforeGs_'s own separate
-      // results exactly). L-ONECHANGE was deliberately built with the same
-      // "60 hours since assignment, never connected" recipe this project's
-      // own Tests_DailyRmIssueLog.gs uses for its ground-truth flagged
-      // fixture, so this is a real assertion, not just "did not throw". ----
-      const p7ColIndex = buildColIndex_(p7Header);
-      const p7OneChangeRow = p7Capture4Rows[p7Capture4Rows.length - 3]; // L-ONECHANGE's row in capture 4's fixture
-      const p7ExpectedFlags = computeSlaFlags_(p7OneChangeRow, p7ColIndex, new Date(), {});
-      const p7ExpectedIssue = primaryIssueGs_(p7ExpectedFlags);
-      TestAssert_(!!p7ExpectedIssue, 'Phase 7 sanity: L-ONECHANGE\'s final state really is flagged for something, otherwise the distillation check below proves nothing');
-
-      let p7DistillationThrew = null;
-      try {
-        captureDailyRmIssuesNow();
-      } catch (e) {
-        p7DistillationThrew = e;
-      }
-      TestAssertEqual_(p7DistillationThrew, null, 'Phase 7 (nightly distillation): captureDailyRmIssues_ runs to completion against a dedup-affected Movement_Log without throwing');
-      const p7DrilSheet = phase7Ss.getSheetByName(DAILY_RM_ISSUE_LOG_SHEET_);
-      TestAssert_(!!p7DrilSheet && p7DrilSheet.getLastRow() >= 2, 'Phase 7 (nightly distillation): Daily_RM_Issues gets at least one real row — L-ONECHANGE\'s flagged state was correctly captured from the LIVE leads tab');
-      const p7DrilRows = p7DrilSheet.getRange(2, 1, p7DrilSheet.getLastRow() - 1, DAILY_RM_ISSUE_LOG_COLUMNS_.length).getValues();
-      TestAssert_(p7DrilRows.some(function (r) { return r[4] === 'L-ONECHANGE'; }), 'Phase 7 (nightly distillation): L-ONECHANGE specifically appears in tonight\'s Daily_RM_Issues capture');
+      // (2026-12-11: the nightly Daily_RM_Issues distillation check that ran here was retired with the census - cleanup plan Q1.)
     } finally {
       SpreadsheetApp = p7RealSpreadsheetApp;
     }

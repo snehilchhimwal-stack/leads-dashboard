@@ -318,6 +318,8 @@ local `.gs` tests pass (+1 new).
 
 **2026-12-11**: `BACKSTOP_BUCKET_LABEL_` names the backstop bucket label (read by the 10:00 job's backstop re-route, `GS-010`); `pnlHeadConfigProblemsGs_` and `regionPnlHeadEmailGs_` look the P&L head's email up through `managerEmailByNameGs_` (`GS-011`).
 
+**2026-12-11** (cleanup plan Phase 2, P4 + P6, no change to what is sent): the hourly watchdog checks the address setup (`emailConfigProblemsGs_`) once per 6-hour IST slot (`emailConfigCheckSlotGs_`, script property `EMAIL_CONFIG_CHECKED_SLOT`) instead of every hour; the P&L-head check reads Manager_Directory alone (`managerDirectoryEmailsGs_`) instead of all of RM_Hierarchy. New `logTailFromDayGs_` reads a log's day column, then only the rows from a given day on - used for Overnight_Log and AllIssues_Log, which are never pruned.
+
 ## Revalidation trigger
 
 Any commit touching `EmailInfra.gs` or `Tests_EmailInfra.gs`;

@@ -264,6 +264,15 @@ function runCycleReportTests_() {
       TestAssertContains_(freshOf(withLead(hoursAgo(4))).text, 'older than 3 h', 'freshness: AMBER names the 3 h line');
       TestAssertEqual_(freshOf(null).level, 'UNKNOWN', 'freshness: a Leads tab with no leads is UNKNOWN');
       TestAssertEqual_(cycleLeadsFreshnessGs_(TestMockSpreadsheet_({}), new Date()).level, 'UNKNOWN', 'freshness: an unreadable Leads tab is UNKNOWN, not a crash');
+      // P3 (2026-12-11): a leads tab this run already read is reused (no sheet read at all); otherwise only the lead_assigned_at column is read.
+      TestAssertEqual_(cycleLeadsFreshnessGs_(TestMockSpreadsheet_({}), new Date(), { colIndex: { lead_assigned_at: 0 }, dataRows: [[hoursAgo(1)]] }).level, 'GREEN', 'P3 freshness: the leads tab already read by the re-route review is reused');
+      const ssCol = TestCR_world_(withLead(hoursAgo(4)));
+      const colRead = cycleLeadsAssignedAtColumnGs_(ssCol);
+      TestAssertEqual_(Object.keys(colRead.colIndex).join(',') + '|' + colRead.dataRows.length + '|' + colRead.dataRows[0].length, 'lead_assigned_at|1|1', 'P3 freshness: on its own it reads just the lead_assigned_at column');
+      let sharedReads = 0;
+      const sharedTab = readLeadsTab_(ssCol);
+      const readOnce = function () { sharedReads++; return sharedTab; };
+      TestAssertEqual_(JSON.stringify(emailRerouteOpenLeadsByNameGs_(ssCol, readOnce)) === JSON.stringify(emailRerouteOpenLeadsByNameGs_(ssCol)) && sharedReads === 1, true, 'P3 re-route review: counts open leads from the read it is handed, same answer as reading itself');
       // end to end: a stale tab shows in the report that goes to Snehil
       const ssS = TestCR_world_(function (header) { return [TestCR_leadRow_(header, { lead_id: 'L-STALE', client_id: 'C-STALE', lead_assigned_at: hoursAgo(6) })]; });
       TestCR_bind_(ssS);

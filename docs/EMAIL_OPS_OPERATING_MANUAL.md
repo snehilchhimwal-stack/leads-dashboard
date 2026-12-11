@@ -194,7 +194,7 @@ Reply rate and verified-delivery rate are not reported (delivery is unobservable
 
 | Spec table | Tab | Key | Notes |
 |---|---|---|---|
-| A. Lead master | `leads` (CRM export) + `Daily_RM_Issues` + `Lead_Followups` | `lead_id` | reused, not copied |
+| A. Lead master | `leads` (CRM export) + `Lead_Followups` (`Daily_RM_Issues` retired 2026-12-11) | `lead_id` | reused, not copied |
 | B. Email activity log | **`Email_Ledger`** (+ `Email_Ledger_Exclusions`) | `email_id` = `yyyymmdd|job|region|role|bucket` (10:00/13:00 add the recipient) | statuses `PLANNED`, `ATTEMPTING`, `ACCEPTED`, `FAILED`, `UNCONFIRMED`, `BLOCKED`, `SKIPPED`; + `message_id`, `thread_id`, `bounce_status`, `reply_status`, `swept_at`; 90-day retention archived to Drive |
 | C. Follow-up tracker | `AllIssues_Log` checkpoint columns + `Lead_Followups` | thread/lead | a dedicated view is planned |
 | D. Daily quality checklist | the 16:30 report's tables | - | a per-check sheet is planned (EO-6) |

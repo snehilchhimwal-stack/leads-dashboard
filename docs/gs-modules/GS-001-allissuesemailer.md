@@ -288,6 +288,8 @@ narrative (all 3 changed files — this one, `OvernightEmailer.gs`,
 
 **2026-12-11**: the team report finds the person's own row with `lookupRmChain_` (`GS-011`, the shared name rule) instead of a plain lower-cased key.
 
+**2026-12-11** (cleanup plan Phase 2, P5 + P6): the 17:00 job reuses the thread id the ledger already fetched for the AllIssues_Log row, its ledger guard reuses the day column read at open, and its "already logged today" check reads AllIssues_Log from today on (`logTailFromDayGs_`).
+
 ## Revalidation trigger
 
 Any commit touching `AllIssuesEmailer.gs` or `Tests_AllIssuesEmailer.gs`;

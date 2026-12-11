@@ -238,6 +238,24 @@ function runFollowupEngineTests_() {
       } finally { inferOutcomeUncachedGs_ = realUncached; INFER_OUTCOME_CACHE_GS_.clear(); }
     }
 
+    // ---- P8 (2026-12-11): detectFollowupModifiersGs_ is cached per (comment, primary outcome), like inferOutcomeGs_ ----
+    {
+      const realModUncached = detectFollowupModifiersUncachedGs_;
+      let modCalls = 0;
+      detectFollowupModifiersUncachedGs_ = function (c, p) { modCalls++; return realModUncached(c, p); };
+      FOLLOWUP_MODIFIERS_CACHE_GS_.clear();
+      try {
+        const text = 'P8 client said budget is tight, call back next week';
+        const a1 = detectFollowupModifiersGs_(text, 'Update');
+        TestAssertEqual_(JSON.stringify(a1), JSON.stringify(realModUncached(text, 'Update')), 'P8: the cached answer is the uncached answer');
+        a1.push('changed by a caller');
+        const a2 = detectFollowupModifiersGs_(text, 'Update');
+        TestAssertEqual_(modCalls + '|' + JSON.stringify(a2), '1|' + JSON.stringify(realModUncached(text, 'Update')), 'P8: the same comment is worked out once, and a caller changing its copy does not change the cache');
+        detectFollowupModifiersGs_(text, 'Budget Concern');
+        TestAssertEqual_(modCalls, 2, 'P8: a different primary outcome is a different entry (it can suppress a clause)');
+      } finally { detectFollowupModifiersUncachedGs_ = realModUncached; FOLLOWUP_MODIFIERS_CACHE_GS_.clear(); }
+    }
+
     // ---- 2026-11-20: full-history follow-up (historyFollowUpGs_) - every comment is read, not just the newest ----
     // Rule 2: talked before, now only unanswered tries -> recap the conversation + the streak + best milestone.
     f = buildRow({ internal_status_comments:

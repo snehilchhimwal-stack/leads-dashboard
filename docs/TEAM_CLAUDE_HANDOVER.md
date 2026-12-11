@@ -190,7 +190,7 @@ These were stated by Snehil in earlier sessions and held in the personal account
         ▼                                                                         ▼
  Dashboard (browser, human present)                              Apps Script (Google servers, unattended)
   read leads + Movement_Log + RM_Hierarchy …                      snapshotPeriodic 00/06/12/18  → Movement_Log, SLA_History
-  render 8 tabs · region email reports (manual)                   captureDailyRmIssues 22:50    → Daily_RM_Issues
+  render 8 tabs · region email reports (manual)                   (22:50 Daily_RM_Issues census retired 2026-12-11)
   write-back: Movement_Log (on demand), Lead_Followups,           sendOvernightMorningEmails 10:00  ─┐
    SLA_History, Daily_Cohort_History, Feature_Usage, Send_Log     sendOvernightFollowupEmails 13:00  ├─ Gmail → managers
                                                                   sendAllIssuesEmails 17:00         ─┘
@@ -214,7 +214,7 @@ All `.gs` files share **one global namespace** (the split into files is organisa
 | `RmHierarchy.gs` | GS-011 | `RM_Hierarchy`/`Manager_Directory` tabs, `RM_HIERARCHY_RAW_` seed, alias maps, `resolveRecipientBucketsForRms_`, audits. |
 | `RmHierarchy.private.gs` | — | **Never in git.** Name → email table from an HR export. |
 | `RmHierarchySync.gs` | GS-014 | Nightly ~23:15 sync from the HR roster sheet; report-only until switched on. |
-| `DailyRmIssueLog.gs` | GS-003 | Nightly 22:50 company-wide issue census (`Daily_RM_Issues`), backfill/repair tools, the `.gs` mirror of the RM-performance classifier, `reportRmPerformanceNow`. |
+| `DailyRmIssueLog.gs` | GS-003 | The `.gs` mirror of the RM-performance classifier, `reportRmPerformanceNow`, `isPreSalesRmGs_`. The nightly 22:50 `Daily_RM_Issues` census and its backfill/repair tools were **retired 2026-12-11** (what is left: a no-op `captureDailyRmIssues` stub and the one-off `retireDailyRmIssuesTabNow`). |
 | `InteractionHistoryLogger.gs` | GS-006 | `Comment_History` forward capture (30-day prune). |
 | `UnmatchedCommentLogger.gs` | GS-013 | `Unmatched_Comments_Log` of comments no keyword rule matched (30-day prune). |
 | `OpsChecklistRunner.gs` | GS-009 | Weekly Monday ~09:00 summary email of the automatable `OPS_CHECKLIST.md` checks (incl. cell budget, stale-tab check). |
@@ -264,7 +264,7 @@ Record ids `SHEET-001…025`. "R" = retention.
 | `SLA_History` | snapshot job + dashboard | SLA trend | none |
 | `Daily_Cohort_History` | `MovementTracker.gs` auto + dashboard | Tracking cohort tables | none |
 | `Lead_Followups` | dashboard Generate flow; 13:00 job refreshes | follow-up text for emails | cleared each Generate |
-| `Daily_RM_Issues` | `captureDailyRmIssues` 22:50 | **nothing in the repo reads it any more** (§18.2) | 7 days |
+| `Daily_RM_Issues` | **retired 2026-12-11** (was `captureDailyRmIssues` 22:50) | nothing; archived to Drive and the tab deleted (§18.2) | - |
 | `Comment_History` | snapshot job | no dashboard reader (forward-capture dataset) | 30 days |
 | `Unmatched_Comments_Log` | snapshot job | human review → new keyword rules | 30 days |
 | `Send_Log` | dashboard after a region-email send | no code reader (audit trail) | none |
@@ -324,7 +324,7 @@ Priority when several fire (`ISSUE_PRIORITY_GS_`): Inactive-RM → Not Updated �
 | IST | Handler | File | Installed by | What it does |
 |---|---|---|---|---|
 | 00:00, 06:00, 12:00, 18:00 | `snapshotPeriodic` | `MovementTracker.gs` | `setupMovementTracking()` | Core capture first (hash lookup + append to `Movement_Log`), then optional phases inside an 840 s budget (SLA_History, the two loggers, prunes, cohort history). Four separate `atHour` triggers, deliberately not `everyHours(6)` (which drifts/skips under load). |
-| 22:50 | `captureDailyRmIssues` | `DailyRmIssueLog.gs` | `setupDailyRmIssueLog()` | Nightly company-wide issue census (prunes `Movement_Log` up front). |
+| ~~22:50~~ | `captureDailyRmIssues` | `DailyRmIssueLog.gs` | was `setupDailyRmIssueLog()` | **Retired 2026-12-11** - was the nightly company-wide issue census; the trigger is removed (a leftover one deletes itself). |
 | ~23:15 | `syncRmHierarchyNightly` | `RmHierarchySync.gs` | `setupRmHierarchySync()` | HR-sheet sync; report-only until apply is enabled. |
 | 10:00 | `sendOvernightMorningEmails` | `OvernightEmailer.gs` | `setupOvernightEmailer()` | Combined email: Section 1 overnight + Section 2 Checkpoint 1 of yesterday's 17:00 buckets. |
 | 10:30 | `sweepBouncesAfterMorning` | `EmailSweep.gs` | `setupEmailSweepTrigger()` | Bounce-only check. |
@@ -440,7 +440,7 @@ Hold alerts until the rest of the job is confirmed (D2); keep reports and sweeps
 
 Google Sheets caps a **workbook at 10,000,000 cells of declared grid size**, summed over every tab. `clearContent()` does **not** shrink the grid; only `deleteRows()` does. This one fact produced at least six incidents (2026-08-26, 09-06, 09-17, 09-21, 09-24, 09-28). Rules the code now follows:
 
-- **Prune before you write** where an after-write prune could never self-heal (`pruneDailyRmIssueLog_` runs before the nightly write; `captureDailyRmIssues_` also prunes `Movement_Log` up front, in a try/catch).
+- **Prune before you write** where an after-write prune could never self-heal (`pruneDailyRmIssueLog_` ran before the nightly write and `captureDailyRmIssues_` also pruned `Movement_Log` up front, in a try/catch - both retired 2026-12-11).
 - **Archive-then-verify-then-delete** to the Drive folder **"Leads Dashboard Archive"** (a subfolder per table, a manifest `archive_log.csv`), in 5,000-row chunks (a single CSV for 110k rows hit Drive's file-size ceiling on 2026-09-28). Archives are idempotent (P18: an identical file is reused; files are trashed if the proof fails).
 - **`pruneMovementLog_`** reads only the `snapshot_at` column and, when the expired rows are a contiguous prefix, archives them and removes them with ONE `deleteRows`; otherwise it falls back to a full rewrite. Its first version was unsafe against interruption and caused the catastrophic 2026-09-12 data loss.
 - **Weekly cell-budget report** (`reportWorkbookCellUsageNow`; WARN at 70%, CRITICAL at 85%) in the Monday ops-checklist email.
@@ -597,7 +597,7 @@ This is the chapter you asked for. Every entry says **what it is, where, when it
 | `MOVEMENT_LOG_RUNS_COLUMNS` | `js/tab-movement.js:55` | Looks intended for a header self-heal check like `MOVEMENT_LOG_COLUMNS`, never wired; the one write hardcodes the shape. The `.gs` twin is used. | Wire it up or remove. |
 | `.hover-row:hover .card-detail{…}` | `dashboard.html:133` | CSS for a class never attached to markup (sibling `.hover-card` is used). | Remove or apply. |
 | `sendOneOvernightEmail_` | `OvernightEmailer.gs` | The pre-redesign standalone 10:00 send. **Superseded 2026-09-23/24** by `sendCombinedMorningEmail_`/`sendCombinedFollowupEmail_`; not called by the live loop; kept alive by `Tests_OvernightEmailer.gs` (its Gmail-failure branch) and by comments elsewhere that name its pattern; retention clarified in a comment-only commit 2026-10-03 (`bed9dd2`). | **A genuine pending policy decision**: keep as a manual single-region tool or retire it with its ~2 test blocks. |
-| **The `Daily_RM_Issues` nightly census itself** (`captureDailyRmIssues`, `Daily_RM_Issues` tab, backfill/repair helpers) | `DailyRmIssueLog.gs` | Built 2026-09-01 as the data source of the Repeat Offenders tab. On **2026-09-04/05** the tab moved to reconstructing the eligible book from `Movement_Log`, so **nothing in this repo reads `Daily_RM_Issues` any more** (`HANDOVER.md` §9.3, P18 note "the dashboard moved to Movement_Log on 2026-09-05"). Yet it still writes ~10,000 rows a night (≈ 1.5 M cells at 7-day retention), caused three of the 10M-cell crashes, and consumed the entire P18 effort. The `.gs` classifier in the same file *is* still used by `reportRmPerformanceNow()`. | **Strong candidate for retirement** — a decision for Snehil, not something to do silently. Check nothing external (a Looker/Sheets chart) reads the tab first [unknown]. |
+| **The `Daily_RM_Issues` nightly census itself - RETIRED 2026-12-11** (`captureDailyRmIssues`, `Daily_RM_Issues` tab, backfill/repair helpers) | `DailyRmIssueLog.gs` | Built 2026-09-01 as the data source of the Repeat Offenders tab. On **2026-09-04/05** the tab moved to reconstructing the eligible book from `Movement_Log`, so **nothing in this repo reads `Daily_RM_Issues` any more** (`HANDOVER.md` §9.3, P18 note "the dashboard moved to Movement_Log on 2026-09-05"). Yet it still writes ~10,000 rows a night (≈ 1.5 M cells at 7-day retention), caused three of the 10M-cell crashes, and consumed the entire P18 effort. The `.gs` classifier in the same file *is* still used by `reportRmPerformanceNow()`. | **Strong candidate for retirement** — a decision for Snehil, not something to do silently. Check nothing external (a Looker/Sheets chart) reads the tab first [unknown]. |
 | `Send_Log` writer (dashboard), `Comment_History` writer | `js/sheets-writeback.js`, `InteractionHistoryLogger.gs` | Audit-trail/forward-capture datasets with **no code reader** by design (`Comment_History`: "a forward-capture interaction-history dataset", pruned to 30 days since 2026-09-29; before that unbounded-by-design). | Keep; retention decisions in `retention-decisions-needed.md`. |
 | `CONFIG.MIN_CALLS_AFTER_48H` (= 10) | `js/core-foundation.js` | Was display-only and disagreed with the real threshold (known MED finding #2, `GS-012` EXC-088). **Removed 2026-11-13** together with `CONFIG.MIN_CALLS_PER_DAY`: `renderAlertCard` now prints the customer's pooled calls against `callTarget` (lead-check logic audit F1, `docs/_planning/LEAD_CHECK_LOGIC_AUDIT_2026-11-13.md`). | Done. |
 | `_leadContentHashViaServiceGs_` | `MovementTracker.gs` | The pre-2026-10-14 content hash, one `Utilities.formatDate` service call per date field. **Kept on purpose as a reference**: `Tests_MovementTracker.gs` and `benchmarkSnapshotCostNow()` compare the live `_leadContentHashGs_` (which now uses the arithmetic `istFormatGs_`) against it to prove no lead's hash changed. Nothing in production calls it - do not delete it, and do not "simplify" the two into one. | Leave. |
@@ -736,7 +736,7 @@ User-made decisions (dates are when stated; "D#" labels belong to the Email Oper
 | 2026-10-08 | `Daily_RM_Issues` rows lost their dates and were deleted as "older than the window"; an unintended midday capture run | A Date written to a bulk range read back blank (chunk-dependent); the editor's Run lagged one selection | Text-written date columns, undated rows get a date, refill; **put read-only helpers first**. |
 | 2026-10-09 | `snapshotPeriodic` died after 1,360 s with platform "Error code INTERNAL" | Platform fault in `computeDigest` under heavy call volume; not a catchable JS error | Expected occasional noise; watchdog superseded by next run. |
 | **2026-10-10 17:04** | **First scheduled 17:00 run on the new Email Ops code failed after 50 s; no email sent** | New ledger tabs were *created inside the job*; the spreadsheet service then timed out; the job's own first `getLastRow()` of `AllIssues_Log` wasn't wrapped in `withRetry_` | Re-ran by hand at 17:12 (28 buckets, 0 failed); first reads retried; `precreateEmailOpsTabsNow()`. **Lesson: pre-create tabs at a quiet time; never rely on in-job tab creation.** I should have pre-created them before the first scheduled run. |
-| 2026-10-13 22:53 and 2026-10-09 | `captureDailyRmIssues` **timed out at the 30-minute limit (1,802.9 s)** twice in a week | The same per-lead SLA loop over every lead plus very large writes; nothing in the repo reads `Daily_RM_Issues` (§18.2) | Not fixed. The arithmetic IST formatter (next row) removes a large share of its per-lead cost; retiring the job is Snehil's decision. |
+| 2026-10-13 22:53 and 2026-10-09 | `captureDailyRmIssues` **timed out at the 30-minute limit (1,802.9 s)** twice in a week | The same per-lead SLA loop over every lead plus very large writes; nothing in the repo reads `Daily_RM_Issues` (§18.2) | Not fixed. The arithmetic IST formatter (next row) removes a large share of its per-lead cost; retiring the job is Snehil's decision. **Retired 2026-12-11** (cleanup plan Q1). |
 | 2026-10-14 06:08 | `snapshotPeriodic` took 946 s and **skipped its four maintenance steps** (prunes, cohort persist) | Every per-lead step ran 3-10x slower than its median (core capture 266 s vs 88; SLA_History write 261 vs 75; Comment_History log 360 vs 61) while the single big reads (6 s, 35 s) were normal - the loops make tens of thousands of `Utilities.formatDate` service calls (about 20k hashing, 50k computing SLA flags), so a slow platform multiplies them. Not data volume (7,326 leads, 655 changed). 4 of 21 runs since 9 Oct took over 600 s; the 10:00 email job was 2.3x slower the same morning | `istFormatGs_` (arithmetic, byte-identical, no service call); maintenance skipped for budget is OWED and done first by the next run; the watchdog is silent on a single maintenance skip; `benchmarkSnapshotCostNow()` proves it against the real service (`HANDOVER.md` section 4.3.4 P19). **Lesson: count the service calls inside per-row loops; a platform slowdown scales with them.** |
 
 Recurring themes worth internalising: (1) *date-like strings become dates*; (2) *the workbook's size and structure changes are the dominant fragility*; (3) *"fixed in git" ≠ "live"*; (4) *a test harness that provides browser/Node globals can hide an Apps Script gap*; (5) *a platform "INTERNAL" error does not unwind through try/catch, so a run record can stay `running`*.
@@ -765,7 +765,7 @@ Recurring themes worth internalising: (1) *date-like strings become dates*; (2) 
 2. The **17:30** bounce-check slot, the **10-minute** minimum email age, and the 3-hour limit for re-sending a copy that itself bounced are my choices.
 3. An email still being sent after ~17:45 is first bounce-checked at 10:30 next morning.
 4. Which Google account the triggers run as; whether the RM-hierarchy sync **apply** has been switched on.
-5. Whether anything outside this repo reads `Daily_RM_Issues`.
+5. Whether anything outside this repo reads `Daily_RM_Issues`. (Moot since its retirement on 2026-12-11; the rows are in the Drive archive.)
 6. Whether the team still wants the To-Do Dashboard workflow and the Downloads-copy rule.
 
 ### 21.3 Known gaps and findings (carried from `OPEN_ITEMS.md` §F and later work)
@@ -779,12 +779,12 @@ Recurring themes worth internalising: (1) *date-like strings become dates*; (2) 
 - The dashboard's manual region-email flow has no stale block, no re-route, no ledger.
 - 7 retention decisions (`OPEN_ITEMS.md` §B) and the `Manager_Directory` rebuild question (does a rebuild preserve hand-filled emails?).
 - Email Ops: row-count and duplicate-id checks on the Leads tab (EO-10 remainder); live `runAllTests()` not re-run after the 2026-10-10 retry/pre-create fix.
-- **Structural:** the workbook's steady-state size is uncapped; a separate log spreadsheet or retiring `Daily_RM_Issues` would give the most headroom. `snapshotPeriodic` and `captureDailyRmIssues` can still hit platform limits (§20).
-- Pending retirement decisions: `sendOneOvernightEmail_`, `collatedCountLabel`, `MOVEMENT_LOG_RUNS_COLUMNS`, the `.hover-row` CSS, `Daily_RM_Issues` (§18.2).
+- **Structural:** the workbook's steady-state size is uncapped; a separate log spreadsheet would give the most headroom (`Daily_RM_Issues` was retired 2026-12-11). `snapshotPeriodic` can still hit platform limits (§20).
+- Pending retirement decisions: `sendOneOvernightEmail_`, `collatedCountLabel`, `MOVEMENT_LOG_RUNS_COLUMNS`, the `.hover-row` CSS. (`Daily_RM_Issues` was decided: retired 2026-12-11, §18.2.)
 - Cleanup: `working files on 28th…`, `.claude/worktrees/…`, the two stale Apps Script projects, `Debug_NoIssueLeads` (§18.9).
 - Weekly spot-check routine failing on the old account (§2.3).
 - **Overdue chores right now** (`python3 test/check-staleness.py`, 2026-10-10): the `Movement_Log` dedup-health check (last done 2026-09-25, due 2026-10-02) and the `leads`-header-vs-`HEADER_ALIASES` check (last done 2026-09-22, due 2026-10-02) are both STALE; the deploy-register refresh and the spot-check routine are AT-RISK. The "Claude memory index vs reality" watch item refers to the old account's memory and should be rewritten for the team account.
-- `captureDailyRmIssues` timed out at 1,802.9 s on 2026-10-13 22:53 (and on 2026-10-09). Unfixed; see §20 and §18.2 (`Daily_RM_Issues` retirement).
+- `captureDailyRmIssues` timed out at 1,802.9 s on 2026-10-13 22:53 (and on 2026-10-09). Resolved by retiring the job on 2026-12-11; see §20 and §18.2.
 
 ---
 

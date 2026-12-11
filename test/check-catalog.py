@@ -1077,10 +1077,16 @@ def check_sheet_tab_coverage():
             if m:
                 referenced.setdefault(m.group(1), (rel, i))
     declared = set()
-    sheets_dir = os.path.join(ROOT, "docs", "sheets")
-    if os.path.isdir(sheets_dir):
+    # docs/_archive/ too (2026-12-11, SHEET-003 retirement): a retired tab's
+    # record moves there per HOW_TO_RETIRE_A_COMPONENT.md, but a one-off
+    # retire tool may still name the tab in code -- the archived record
+    # still declares it. Only SHEET- files are read from the archive.
+    for sheets_dir, only_sheet in ((os.path.join(ROOT, "docs", "sheets"), False),
+                                   (os.path.join(ROOT, "docs", "_archive"), True)):
+        if not os.path.isdir(sheets_dir):
+            continue
         for fname in sorted(os.listdir(sheets_dir)):
-            if not fname.endswith(".md"):
+            if not fname.endswith(".md") or (only_sheet and not fname.startswith("SHEET-")):
                 continue
             text = open(os.path.join(sheets_dir, fname), encoding="utf-8").read()
             declared |= set(SHEET_RECORD_TAB.findall(text))

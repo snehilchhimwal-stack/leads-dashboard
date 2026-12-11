@@ -347,9 +347,10 @@ function emailRerouteReviewPlanGs_(entries, openLeadsByName, hierarchy, now) {
 }
 
 // { rmNameLowerCase: count of OPEN leads } from the leads tab as the emails read it (readLeadsTab_: an inactive RM's copy of a transferred lead is left out). Throws when the
-// tab cannot be read (the caller then leaves every row alone).
-function emailRerouteOpenLeadsByNameGs_(ss) {
-  const tab = readLeadsTab_(ss);
+// tab cannot be read (the caller then leaves every row alone). readLeads (optional, P3 2026-12-11): a function returning readLeadsTab_'s result, so the 16:30 job
+// reads the tab once for this review and its freshness line.
+function emailRerouteOpenLeadsByNameGs_(ss, readLeads) {
+  const tab = readLeads ? readLeads() : readLeadsTab_(ss);
   const out = {};
   tab.dataRows.forEach(function (row) {
     const rm = String(getVal_(row, tab.colIndex, 'RM') || '').trim().toLowerCase();
@@ -362,12 +363,12 @@ function emailRerouteOpenLeadsByNameGs_(ss) {
 }
 
 // The daily review (see the header above). Writes the renewals / endings (not in TEST MODE) and returns the plan for the report. Never throws.
-function emailRerouteDailyReviewGs_(ss, now) {
+function emailRerouteDailyReviewGs_(ss, now, readLeads) {
   try {
     const entries = emailRerouteReadEntriesGs_(ss);
     if (!entries.some(function (e) { return emailRerouteIsActiveGs_(e, now.getTime()); })) return [];
     let openLeads = null, hierarchy = null;
-    try { openLeads = emailRerouteOpenLeadsByNameGs_(ss); } catch (e1) { Logger.log('Re-route review: leads tab not readable - every row keeps its date: ' + e1); }
+    try { openLeads = emailRerouteOpenLeadsByNameGs_(ss, readLeads); } catch (e1) { Logger.log('Re-route review: leads tab not readable - every row keeps its date: ' + e1); }
     try { hierarchy = emailRerouteHierarchyGs_(ss); } catch (e2) { Logger.log('Re-route review: RM_Hierarchy not readable - every row keeps its date: ' + e2); openLeads = null; }
     const plan = emailRerouteReviewPlanGs_(entries, openLeads, hierarchy, now);
     const sheet = ss.getSheetByName(EMAIL_REROUTE_SHEET_);

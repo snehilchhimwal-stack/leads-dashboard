@@ -171,10 +171,11 @@ const EMAIL_LEDGER_JOB_LABELS_ = {
 
 // Rows of an evidence tab whose day column (column B in all three tabs) is on/after startDayKey, as objects keyed by header name, each with its
 // sheet row number as `rowNo`. Rows are appended in time order, so these are the tail of the sheet (contiguous).
-function emailLedgerReadRowsGs_(sheet, headers, startDayKey) {
+// knownDays (optional, P5 2026-12-11): the day column as already read by this run (emailLedgerKnownDaysGs_); it must cover rows 2..last exactly.
+function emailLedgerReadRowsGs_(sheet, headers, startDayKey, knownDays) {
   if (!sheet || sheet.getLastRow() < 2) return [];
   const last = sheet.getLastRow();
-  const days = sheet.getRange(2, 2, last - 1, 1).getValues();
+  const days = knownDays && knownDays.length === last - 1 ? knownDays : sheet.getRange(2, 2, last - 1, 1).getValues();
   let first = -1;
   for (let i = 0; i < days.length; i++) {
     if (emailLedgerDayKeyOfGs_(days[i][0]) >= startDayKey) { first = i; break; }
@@ -192,11 +193,12 @@ function emailLedgerReadRowsGs_(sheet, headers, startDayKey) {
 // guards. A FAILED / PLANNED / SKIPPED / BLOCKED id is not in it, so a re-run still sends it. Empty in TEST MODE and when the
 // ledger cannot be read (logged): the guard never blocks a run on its own failure. A recovery run never asks (recovering an
 // ATTEMPTING / UNCONFIRMED email is never automatic - a human checks it).
-function emailLedgerSentOrMaybeSentTodayGs_(ss, job, dayKey) {
+function emailLedgerSentOrMaybeSentTodayGs_(ss, job, dayKey, h) {
   const out = {};
   if (TEST_MODE_OVERRIDE_EMAIL_) return out;
   try {
-    emailLedgerReadRowsGs_(ss.getSheetByName(EMAIL_LEDGER_SHEET_), EMAIL_LEDGER_HEADERS_, dayKey).forEach(function (r) {
+    const known = emailLedgerKnownDaysGs_(h);
+    emailLedgerReadRowsGs_(known ? h.ledger : ss.getSheetByName(EMAIL_LEDGER_SHEET_), EMAIL_LEDGER_HEADERS_, dayKey, known).forEach(function (r) {
       const status = String(r.status || '');
       const id = String(r.email_id == null ? '' : r.email_id).trim();
       if (id && r.job === job && emailLedgerDayKeyOfGs_(r.cycle_day) === dayKey &&
@@ -361,11 +363,15 @@ function emailLedgerOpenGs_(ss) {
     h.exclusions = emailLedgerEnsureSheetGs_(ss, EMAIL_LEDGER_EXCLUSIONS_SHEET_, EMAIL_LEDGER_EXCLUSION_HEADERS_, EMAIL_LEDGER_EXCLUSION_TEXT_COLUMNS_);
     const last = h.ledger.getLastRow();
     if (last >= 2) {
-      h.ledger.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) {
+      // P5 (2026-12-11): the id AND day columns in one read; the day column is kept (knownDays) for this run's "already sent today" guard and prune.
+      const idDay = h.ledger.getRange(2, 1, last - 1, 2).getValues();
+      idDay.forEach(function (r, i) {
         const id = String(r[0] == null ? '' : r[0]).trim();
         if (id) h.rowById[id] = i + 2;
       });
+      h.knownDays = idDay.map(function (r) { return [r[1]]; });
     }
+    h.knownLast = last;
   } catch (e) {
     h.disabled = true;
     h.failures = 1;
@@ -570,21 +576,36 @@ function emailLedgerTrackSendGs_(h, meta, sendFn) {
   return sent;
 }
 
+// P5 (2026-12-11): the ledger's day column as read when the handle was opened, [[value], ...] for rows 2..knownLast - or null when it cannot be trusted: no live
+// handle, rows removed since (emailLedgerShiftHandleGs_), or fewer rows now than then. Rows appended since are NOT in it; callers check the length. Read it
+// together with the handle's own sheet (h.ledger): Apps Script returns a new Sheet object from every getSheetByName call.
+function emailLedgerKnownDaysGs_(h) {
+  if (!h || h.disabled || !h.ledger || !h.knownDays || h.knownDaysStale) return null;
+  return h.ledger.getLastRow() >= h.knownLast ? h.knownDays : null;
+}
+
 // Archives (to Drive) and then removes the LEADING rows of a tab whose day (column dayCol) is before cutoffKey; returns how many. Rows are appended in time order, so a
 // sheet that is somehow out of order is only ever trimmed from the top. EL-8 (audit 2026-10-13): a blank day cell used to stop the scan for good (nothing was ever pruned
 // again); a blank row among the old leading rows now goes with them - but never as the last row removed. Throws when the archive fails (then nothing is deleted).
-function emailLedgerPruneLeadingGs_(sheet, name, headers, dayCol, cutoffKey) {
+// knownDays (optional, P5): the day column as read earlier this run for rows 2..(1 + knownDays.length); rows appended since are read only if the scan reaches them.
+function emailLedgerPruneLeadingGs_(sheet, name, headers, dayCol, cutoffKey, knownDays) {
   const last = sheet.getLastRow();
   if (last < 2) return 0;
-  const days = sheet.getRange(2, dayCol, last - 1, 1).getValues();
-  let old = 0, firstKey = '';
-  for (let i = 0; i < days.length; i++) {
-    const key = emailLedgerDayKeyOfGs_(days[i][0]);
-    if (!key) continue;
-    if (key >= cutoffKey) break;
-    old = i + 1;
-    if (!firstKey) firstKey = key;
-  }
+  const scan = function (days) {
+    let old = 0, firstKey = '', stopped = false;
+    for (let i = 0; i < days.length; i++) {
+      const key = emailLedgerDayKeyOfGs_(days[i][0]);
+      if (!key) continue;
+      if (key >= cutoffKey) { stopped = true; break; }
+      old = i + 1;
+      if (!firstKey) firstKey = key;
+    }
+    return { old: old, firstKey: firstKey, stopped: stopped };
+  };
+  let days = knownDays && knownDays.length <= last - 1 ? knownDays : null;
+  let res = days ? scan(days) : null;
+  if (!res || (!res.stopped && days.length < last - 1)) { days = sheet.getRange(2, dayCol, last - 1, 1).getValues(); res = scan(days); }
+  const old = res.old, firstKey = res.firstKey;
   if (!old) return 0;
   const rows = sheet.getRange(2, 1, old, headers.length).getValues();
   archiveRowsToDriveCsv_(name, headers, rows, firstKey + '_to_' + emailLedgerDayKeyOfGs_(days[old - 1][0])); // throws on failure -> nothing is deleted
@@ -598,7 +619,7 @@ function pruneEmailLedgerGs_(h, now) {
   if (!emailLedgerLiveGs_(h)) return;
   emailLedgerGuardGs_(h, 'prune', function () {
     const cutoffKey = istDayKeyGs_(new Date(now.getTime() - EMAIL_LEDGER_RETENTION_DAYS_ * 24 * 3600 * 1000));
-    const removed = emailLedgerPruneLeadingGs_(h.ledger, EMAIL_LEDGER_SHEET_, EMAIL_LEDGER_HEADERS_, 2, cutoffKey);
+    const removed = emailLedgerPruneLeadingGs_(h.ledger, EMAIL_LEDGER_SHEET_, EMAIL_LEDGER_HEADERS_, 2, cutoffKey, emailLedgerKnownDaysGs_(h));
     if (removed) emailLedgerShiftHandleGs_(h, removed);
     emailLedgerPruneLeadingGs_(h.exclusions, EMAIL_LEDGER_EXCLUSIONS_SHEET_, EMAIL_LEDGER_EXCLUSION_HEADERS_, 2, cutoffKey);
   });
@@ -618,6 +639,7 @@ function emailLedgerShiftHandleGs_(h, removed) {
   };
   h.rowById = shift(h.rowById, true);
   h.rows = shift(h.rows, false);
+  h.knownDaysStale = true; // P5: the day column read at open no longer lines up with the sheet
   if (h.touched) h.touched = shift(h.touched, false);
 }
 
@@ -781,6 +803,9 @@ function releaseHeldIncidentsGs_(now) {
     const sheet = emailIncidentSheetGs_(false);
     if (!sheet || sheet.getLastRow() < 2) return 0;
     const col = function (n) { return EMAIL_INCIDENT_HEADERS_.indexOf(n); };
+    // P4 (2026-12-11): read the notification column first - almost every hour nothing is HELD or SEND-FAILED, and then the full rows are not read at all.
+    const notes = sheet.getRange(2, col('notification') + 1, sheet.getLastRow() - 1, 1).getValues();
+    if (!notes.some(function (r) { return r[0] === 'HELD' || incidentSendRetriesGs_(r[0]) >= 0; })) return 0;
     const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, EMAIL_INCIDENT_HEADERS_.length).getValues();
     const ageMinutes = function (r) { const at = r[col('detected_at')]; return at instanceof Date ? (now.getTime() - at.getTime()) / 60000 : -1; };
     const held = rows.filter(function (r) { return r[col('notification')] === 'HELD' && ageMinutes(r) > EMAIL_INCIDENT_RELEASE_AFTER_MINUTES_; });

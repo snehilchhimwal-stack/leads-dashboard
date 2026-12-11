@@ -23,8 +23,7 @@ they are the same integration seen from two runtimes.
 - **Read:** the `leads` tab, `Movement_Log`, `RM_Hierarchy`,
   `SLA_History`, `Daily_Cohort_History`, `Lead_Followups` (poll).
 - **Write:** `Movement_Log` snapshots, `Lead_Followups`, `SLA_History`,
-  `Daily_Cohort_History`, `Send_Log`, and the backend's `Daily_RM_Issues`
-  / `Overnight_Log` / `AllIssues_Log` / `Comment_History` /
+  `Daily_Cohort_History`, `Send_Log`, and the backend's `Overnight_Log` / `AllIssues_Log` / `Comment_History` /
   `Unmatched_Comments_Log`.
 
 ## Called from — `JS-XXX` / `GS-XXX` list
@@ -69,7 +68,7 @@ they are the same integration seen from two runtimes.
 | 401 mid-session | expired token; the next user action re-prompts |
 | Sheets coerces date-text → serial number on write | mitigated by `RAW` value-input on the affected tabs (`JS-018` RULE-032; a documented real bug class) |
 | write while Viewer-only | permission error on every write path (`HANDOVER.md` §4.1) |
-| 10M-cell workbook ceiling | mitigated by `pruneMovementLog_` / `pruneDailyRmIssueLog_` (structural `deleteRows`) |
+| 10M-cell workbook ceiling | mitigated by `pruneMovementLog_` (structural `deleteRows`); `pruneDailyRmIssueLog_` too until the `Daily_RM_Issues` tab was retired 2026-12-11 |
 
 ## Rate-limit / retry behaviour
 
@@ -113,7 +112,7 @@ Shared boundary between both halves of the system and the datastore
   read/write calls)
 - **Used By:** `DASH-001`, `TAB-007`, `TAB-008`, `JS-003`, `JS-004`,
   `JS-009`, `JS-018`, `JS-021`, `JS-022`, `GS-002`, `SHEET-001`,
-  `SHEET-002`, `SHEET-003`, `SHEET-004`, `SHEET-005`, `SHEET-006`,
+  `SHEET-002`, `SHEET-004`, `SHEET-005`, `SHEET-006`,
   `SHEET-007`, `SHEET-008`, `SHEET-009`, `SHEET-010`, `SHEET-011`,
   `SHEET-012`, `SHEET-013`, `SHEET-014`, `DATA-001`, `DATA-004`
 - **Related:** `EXT-002` (Gmail — the other Google API this project
@@ -141,6 +140,8 @@ Shared boundary between both halves of the system and the datastore
 ## Version / change reference
 
 Verified at `c82ec67`; record created by `DOC-033`.
+
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `SHEET-003` (`Daily_RM_Issues`) removed from Used By and from the backend write list; the cell-ceiling row names only `pruneMovementLog_` as current.
 
 ## Revalidation trigger
 

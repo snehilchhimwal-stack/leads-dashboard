@@ -1702,6 +1702,70 @@ function runEmailLedgerTests_() {
       TestAssertEqual_(timedOut.created.length + ',' + timedOut.failed.length, '7,0', 'pre-create: a timeout while adding a tab is retried and all seven are created');
     }
 
+    // ---- Phase 2 speed-ups (2026-12-11): the same answers from fewer / narrower reads ----
+    {
+      const widthsOf = function (sheet) { const w = []; const real = sheet.getRange; sheet.getRange = function (r, c, nr, nc) { w.push(nc || 1); return real(r, c, nr, nc); }; return w; };
+      // P6: logTailFromDayGs_ reads column A, then only the rows from the first one dated startDayKey on.
+      const logRows = [['date', 'marker'], [new Date('2026-12-08T17:00:00+05:30'), 'a'], [new Date('2026-12-09T17:00:00+05:30'), 'b'], ['2026-12-10', 'c'], ['', 'blank'], [new Date('2026-12-10T17:05:00+05:30'), 'd']];
+      const logSheet = TestMockSheet_('Log', logRows);
+      const logW = widthsOf(logSheet);
+      const tail = logTailFromDayGs_(logSheet, logSheet.getLastRow(), 2, '2026-12-09', 'test');
+      TestAssertEqual_(tail.firstRowNo + '|' + tail.rows.map(function (r) { return r[1]; }).join(','), '3|b,c,blank,d', 'P6 logTailFromDayGs_: starts at the first row dated on/after the day, and keeps every row after it');
+      TestAssertEqual_(logW.join(','), '1,2', 'P6 logTailFromDayGs_: one read of the day column, then one read of the tail');
+      TestAssertEqual_(logTailFromDayGs_(logSheet, logSheet.getLastRow(), 2, '2026-12-11', 'test').rows.length, 0, 'P6 logTailFromDayGs_: no row that new -> nothing');
+      TestAssertEqual_(logTailFromDayGs_(logSheet, 1, 2, '2026-12-01', 'test').rows.length, 0, 'P6 logTailFromDayGs_: a header-only tab -> nothing');
+      TestAssertEqual_(logTailFromDayGs_(logSheet, logSheet.getLastRow(), 2, '2026-01-01', 'test').firstRowNo, 2, 'P6 logTailFromDayGs_: every row on/after the day -> the whole tab from row 2');
+
+      // P4: the P&L check reads Manager_Directory alone.
+      const ssMd = TestMockSpreadsheet_({ 'Manager_Directory': TestMockSheet_('Manager_Directory', [['name', 'r', 'x', 'email'], ['Test TL A', '', '', TEST_EMAIL_PRIMARY_], ['Nobody Mailless', '', '', '']]) });
+      TestAssertEqual_(JSON.stringify(managerDirectoryEmailsGs_(ssMd)), JSON.stringify({ 'test tl a': TEST_EMAIL_PRIMARY_ }), 'P4 managerDirectoryEmailsGs_: name -> email from Manager_Directory, rows without an email left out');
+
+      // P5: the ledger's day column is read once at open and reused by the guard and the prune.
+      const ledgerRows = [L.slice()];
+      const mkRow = function (id, day) { const r = L.map(function () { return ''; }); r[0] = id; r[1] = day; return r; };
+      ledgerRows.push(mkRow('old-1', '2026-01-01'), mkRow('old-2', '2026-01-02'), mkRow('new-1', dayKey));
+      const ssL = TestMockSpreadsheet_({});
+      ssL._sheets[EMAIL_LEDGER_SHEET_] = TestMockSheet_(EMAIL_LEDGER_SHEET_, ledgerRows);
+      const h = emailLedgerOpenGs_(ssL);
+      TestAssertEqual_(h.knownDays.map(function (r) { return r[0]; }).join(',') + '|' + h.knownLast, '2026-01-01,2026-01-02,' + dayKey + '|4', 'P5 emailLedgerOpenGs_: keeps the day column it read with the ids');
+      TestAssertEqual_(emailLedgerKnownDaysGs_(h) === h.knownDays, true, 'P5 emailLedgerKnownDaysGs_: usable while nothing was removed');
+      const ledW = widthsOf(h.ledger);
+      const fromKnown = emailLedgerReadRowsGs_(h.ledger, L, dayKey, emailLedgerKnownDaysGs_(h));
+      TestAssertEqual_(fromKnown.map(function (r) { return r.email_id + '@' + r.rowNo; }).join(',') + '|' + ledW.join(','), 'new-1@4|' + L.length, 'P5 emailLedgerReadRowsGs_: with the known days only the tail is read, same rows');
+      h.ledger.appendRow(mkRow('new-2', dayKey));
+      TestAssertEqual_(emailLedgerReadRowsGs_(h.ledger, L, dayKey, emailLedgerKnownDaysGs_(h)).map(function (r) { return r.email_id; }).join(','), 'new-1,new-2', 'P5 emailLedgerReadRowsGs_: a row appended since open is not missed (the column is read again)');
+      TestAssertEqual_(JSON.stringify(emailLedgerSentOrMaybeSentTodayGs_(ssL, 'no-such-job', dayKey, h)), '{}', 'P5 emailLedgerSentOrMaybeSentTodayGs_: runs with the handle');
+      const cutoff = '2026-02-01';
+      DriveApp = TestMockDriveApp_();
+      try {
+        TestAssertEqual_(emailLedgerPruneLeadingGs_(h.ledger, EMAIL_LEDGER_SHEET_, L, 2, cutoff, emailLedgerKnownDaysGs_(h)), 2, 'P5 prune: the known days find the same two old rows');
+      } finally { DriveApp = realDrive; }
+      TestAssertEqual_(h.ledger.getRange(2, 1, 1, 1).getValues()[0][0], 'new-1', 'P5 prune: …and removes exactly them');
+      emailLedgerShiftHandleGs_(h, 2);
+      TestAssertEqual_(emailLedgerKnownDaysGs_(h), null, 'P5 emailLedgerKnownDaysGs_: not used once rows were removed');
+      TestAssertEqual_(emailLedgerKnownDaysGs_(null) + '|' + emailLedgerKnownDaysGs_({ disabled: true }), 'null|null', 'P5 emailLedgerKnownDaysGs_: no live handle -> null');
+      // every known day old, rows appended since: the prune reads the column again rather than guess
+      const pSheet = TestMockSheet_('P', [L.slice(), mkRow('o1', '2026-01-01'), mkRow('n1', dayKey)]);
+      DriveApp = TestMockDriveApp_();
+      try {
+        TestAssertEqual_(emailLedgerPruneLeadingGs_(pSheet, 'P', L, 2, cutoff, [['2026-01-01']]), 1, 'P5 prune: known days that end before the cutoff are re-checked against the sheet');
+      } finally { DriveApp = realDrive; }
+
+      // P4: the watchdog reads only Incident_Log's notification column while nothing is HELD or SEND-FAILED.
+      const incRow = function (note) { const r = EMAIL_INCIDENT_HEADERS_.map(function () { return ''; }); r[0] = 'INC-1'; r[EMAIL_INCIDENT_HEADERS_.indexOf('notification')] = note; return r; };
+      const ssI = TestMockSpreadsheet_({});
+      ssI._sheets[EMAIL_INCIDENT_LOG_SHEET_] = TestMockSheet_(EMAIL_INCIDENT_LOG_SHEET_, [EMAIL_INCIDENT_HEADERS_.slice(), incRow('SENT'), incRow('RELEASED')]);
+      const incW = [];
+      (function (sheet) { const real = sheet.getRange; sheet.getRange = function (r, c, nr, nc) { if (r >= 2) incW.push(nc || 1); return real(r, c, nr, nc); }; })(ssI._sheets[EMAIL_INCIDENT_LOG_SHEET_]); // data rows only, not the header check
+      const realActive = SpreadsheetApp.getActiveSpreadsheet;
+      SpreadsheetApp.getActiveSpreadsheet = function () { return ssI; };
+      try {
+        incW.length = 0;
+        TestAssertEqual_(releaseHeldIncidentsGs_(new Date()), 0, 'P4 releaseHeldIncidentsGs_: nothing held -> nothing released');
+        TestAssertEqual_(incW.join(','), '1', 'P4 releaseHeldIncidentsGs_: …only the notification column is read, never the full rows');
+      } finally { SpreadsheetApp.getActiveSpreadsheet = realActive; }
+    }
+
     // ---- (11) the 10:00 / 13:00 jobs are untouched by the gate change (they ignore missingLeadIds) ----
     TestAssertOnlyTestEmails_();
   } finally {

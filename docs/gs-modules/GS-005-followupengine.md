@@ -163,6 +163,8 @@ Verified at `c82ec67`; record created by DOC-029.
 
 **2026-11-05** (`af92f5a`, P-5, no behaviour change): `latestOutcomeGs_` classified EVERY comment in a lead's history (only the returned one is used), on ~8,000 open leads per snapshot run - the CPU behind the Comment_History log / unmatched scan spikes (30 s normally, 480-1,020 s on slow runs, 14-31 Oct, Movement_Log_Runs). Now only the returned entry is classified, and `inferOutcomeGs_` caches results by text per execution (`INFER_OUTCOME_CACHE_GS_`, like the dashboard twin; the uncached body is `inferOutcomeUncachedGs_`). Verified: 749 suite emails identical, twin check 0 mismatches.
 
+**2026-12-11** (cleanup plan Phase 2, P8, same output): `detectFollowupModifiersGs_` is cached per (comment, primary outcome) for the execution (`FOLLOWUP_MODIFIERS_CACHE_GS_`, a copy returned), as `inferOutcomeGs_` already is.
+
 ## Revalidation trigger
 
 Any commit touching `FollowupEngine.gs` or `Tests_FollowupEngine.gs`;

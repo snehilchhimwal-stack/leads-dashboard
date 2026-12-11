@@ -665,7 +665,19 @@ const FOLLOWUP_MODIFIERS_GS_ = [
 // (overnightFollowupHintGs_) appends these to the primary suggestion.
 // `primaryOutcome` lets a modifier suppress itself when the primary
 // suggestion already covers the same ground (see budgetConcern's skipIf).
+// P8 (2026-12-11): cached per (comment, primaryOutcome) for the execution, the same way inferOutcomeGs_ is - the result depends on nothing else, and the
+// history walk runs it over every entry of every lead on each of the three email runs. A copy is returned, so a caller can never change the cached list.
+const FOLLOWUP_MODIFIERS_CACHE_GS_ = new Map();
 function detectFollowupModifiersGs_(comment, primaryOutcome) {
+  const cacheKey = String(comment) + '\u0000' + String(primaryOutcome);
+  const cached = FOLLOWUP_MODIFIERS_CACHE_GS_.get(cacheKey);
+  if (cached !== undefined) return cached.slice();
+  const result = detectFollowupModifiersUncachedGs_(comment, primaryOutcome);
+  if (FOLLOWUP_MODIFIERS_CACHE_GS_.size > 50000) FOLLOWUP_MODIFIERS_CACHE_GS_.clear(); // a bound, far above one run's distinct comments
+  FOLLOWUP_MODIFIERS_CACHE_GS_.set(cacheKey, result);
+  return result.slice();
+}
+function detectFollowupModifiersUncachedGs_(comment, primaryOutcome) {
   const c = fixSpellingGs_(splitCallStatusGs_(comment).text.toLowerCase());
   if (!c) return [];
   const words = _wordsOfGs_(c);

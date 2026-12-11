@@ -191,7 +191,7 @@ gotcha); `OPS_CHECKLIST.md` (worst-performer methodology drift);
 
 - **Depends On:** `JS-003` (render gate), `JS-008`, `JS-013`, `JS-014`
   (`mainRegionFor`), `JS-017`, `JS-021` (`movementSnapshots`), `JS-022`,
-  `SHEET-002` (`Movement_Log`), `SHEET-003` (`Daily_RM_Issues` history),
+  `SHEET-002` (`Movement_Log`),
   `SHEET-006` (`RM_Hierarchy`), `EXT-004` (jsPDF), `DATA-004`
 - **Used By:** `DASH-001`
 - **Related:** `GS-003` (the `.gs` console mirror of the same scoring),
@@ -233,6 +233,8 @@ record reflects the post-session state.
 
 **2026-10-19** (user request, SLA rule changes - see `GS-012` 2026-10-19): Repeat Offenders: the score tooltips name "No follow up in last 4 hours"; Not Updated eligibility is `pastGrace` only (`JS-008`). History is keyed by rule key, so old days still count under the same rule.
 
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `SHEET-003` (`Daily_RM_Issues`) removed from Depends On (archived and deleted; this tab has not read it since 2026-09-04); `## Lifecycle / retention` now names `Movement_Log`.
+
 ## Revalidation trigger
 
 Any commit touching `js/tab-repeat-offenders.js`,
@@ -252,7 +254,7 @@ pairs) and §9.
 
 ## Lifecycle / retention
 
-N/A — code. Its history source `SHEET-003` retains 7 days.
+N/A — code. Its history source is `Movement_Log` (`SHEET-002`, 7 days); `SHEET-003` (`Daily_RM_Issues`) was retired 2026-12-11.
 
 ## Next action
 

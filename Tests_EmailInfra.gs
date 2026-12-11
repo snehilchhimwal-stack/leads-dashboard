@@ -1304,15 +1304,18 @@ function runEmailInfraTests_() {
         try {
           const at = function (iso) { return new Date(iso); };
           const alertsAfter = function (fn) { const b = TestGmailLog_.sent.length; fn(); return TestGmailLog_.sent.slice(b).filter(function (e) { return /an email address cannot be resolved/.test(e.subject); }); };
-          const early = '2026-10-07T09:00:00+05:30'; // before any job deadline: only the config check can speak
+          const early = '2026-10-07T05:00:00+05:30'; // before any job deadline: only the config check can speak
           TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at(early)); }).length, 0, 'watchdog config check: silent while every address resolves');
           setTable(Object.assign(fullTable(), (function () { const m = {}; m[CH_LEVEL_NAME_] = ''; return m; })()));
-          const first = alertsAfter(function () { checkEmailJobsCompletedGs_(at(early)); });
+          // P4 (2026-12-11): the address check runs once per 6-hour IST slot - a later hourly run in the same slot does not check again.
+          TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-07T05:30:00+05:30')); }).length, 0, 'watchdog config check (P4): a run in a slot already checked skips the address check');
+          TestAssertEqual_(emailConfigCheckSlotGs_(at('2026-10-07T05:59:00+05:30')) + ' ' + emailConfigCheckSlotGs_(at('2026-10-07T06:00:00+05:30')) + ' ' + emailConfigCheckSlotGs_(at('2026-10-07T23:59:00+05:30')), '2026-10-07|0 2026-10-07|1 2026-10-07|3', 'watchdog config check (P4): the IST 6-hour slots');
+          const first = alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-07T09:00:00+05:30')); });
           TestAssertEqual_(first.length, 1, 'watchdog config check: an unresolvable address produces ONE alert');
           TestAssert_(first[0].body.indexOf(CH_LEVEL_NAME_) !== -1 && /RmHierarchy\.private\.gs/.test(first[0].body) && /showEmailConfigNow/.test(first[0].body), 'watchdog config check: …naming the person, the private file and how to check it');
-          TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-07T10:00:00+05:30')); }).length, 0, 'watchdog config check: the next hourly run the same day does NOT repeat it');
+          TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-07T13:00:00+05:30')); }).length, 0, 'watchdog config check: the next check the same day does NOT repeat it');
           setTable(Object.assign(fullTable(), (function () { const m = {}; m[CH_LEVEL_NAME_] = ''; m[LEADERSHIP_NAMES_[1]] = ''; return m; })()));
-          TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-07T11:00:00+05:30')); }).length, 1, 'watchdog config check: a DIFFERENT set of problems alerts again');
+          TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-07T19:00:00+05:30')); }).length, 1, 'watchdog config check: a DIFFERENT set of problems alerts again');
           TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-08T09:00:00+05:30')); }).length, 1, 'watchdog config check: the next day alerts again while the problem persists');
           setTable(fullTable());
           TestAssertEqual_(alertsAfter(function () { checkEmailJobsCompletedGs_(at('2026-10-09T09:00:00+05:30')); }).length, 0, 'watchdog config check: silent again once it is fixed');

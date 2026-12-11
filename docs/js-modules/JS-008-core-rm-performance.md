@@ -245,6 +245,8 @@ dead code). No source line moved; `#L1241`/`#L1269` unchanged.
 
 **2026-10-19** (user request): `RM_PERF_RULES` - `isNotUpdated` is eligible on `pastGrace` alone (the never-connected path went with `enrichLead`'s `neverConnectedPastWindow`, `GS-012` RULE-089); `followupOverdue`'s label is "No follow up in last 4 hours". Twin `RM_PERF_RULES_GS_` / `computeRmPerfEligibilityGs_` (`GS-003`) changed in the same commit.
 
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `## Lifecycle / retention` no longer names `SHEET-003` as the history source (it never was after 2026-09-04; the tab is retired). This module is the replacement the retirement names. No code change.
+
 ## Revalidation trigger
 
 Any commit touching `js/core-rm-performance.js`; **any `RM_PERF_*`
@@ -264,7 +266,7 @@ the same commit, and run `OPS_CHECKLIST.md`'s worst-performer items.
 
 ## Lifecycle / retention
 
-N/A — code. Its history source `SHEET-003` retains 7 days.
+N/A — code. Its history source is `Movement_Log` (`SHEET-002`, 7 days); `SHEET-003` (`Daily_RM_Issues`) was retired 2026-12-11.
 
 ## Next action
 

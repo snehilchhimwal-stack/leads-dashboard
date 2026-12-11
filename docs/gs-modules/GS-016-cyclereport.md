@@ -160,6 +160,8 @@ Apps Script backend; a time-driven job (16:30 IST) with a run record watched by 
 
 **2026-12-11**: the scheduled `sendEmailCycleReport` first calls `warnUnmatchedRmsGs_` (`GS-011`), so an RM whose leads would go to the backstop email is reported before the 17:00 report. Fail-soft; the cycle report is unaffected.
 
+**2026-12-11** (cleanup plan Phase 2, P3, same report): the leads tab is read once at 16:30 - the re-route review reads it only when a re-route is active, and the freshness line reuses that read; otherwise freshness reads just the `lead_assigned_at` column (`cycleLeadsAssignedAtColumnGs_`).
+
 ## Revalidation trigger
 
 Any commit touching `CycleReport.gs` or `Tests_CycleReport.gs`; the evidence tabs' columns (`GS-015`); `emailJobScheduleGs_`.

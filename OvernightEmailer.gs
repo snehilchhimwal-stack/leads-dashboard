@@ -668,7 +668,9 @@ function loadYesterdaysAllIssuesBucketsGs_(ss, now, allIssuesLogSheet) {
   const byRegion = {};
   if (lastRow < 2) return byRegion;
 
-  const rows = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, 14).getValues(); }, 'read AllIssues_Log for Checkpoint 1');
+  // P6 (2026-12-11): only the rows from yesterday on (logTailFromDayGs_, EmailInfra.gs) - the tab is never pruned, and older rows are skipped below anyway.
+  const tail = logTailFromDayGs_(logSheet, lastRow, 14, yesterdayKey, 'read AllIssues_Log for Checkpoint 1');
+  const rows = tail.rows;
   rows.forEach(function (r, i) {
     const dateCell = r[0];
     const dateKey = dateCell instanceof Date ? istDayKeyGs_(dateCell) : String(dateCell || '');
@@ -680,7 +682,7 @@ function loadYesterdaysAllIssuesBucketsGs_(ss, now, allIssuesLogSheet) {
     try {
       snapshotEntries = JSON.parse(snapshotRaw);
     } catch (e) {
-      Logger.log('loadYesterdaysAllIssuesBucketsGs_: could not parse issue_snapshot_json on AllIssues_Log row ' + (i + 2) + ' -- skipping this row: ' + e);
+      Logger.log('loadYesterdaysAllIssuesBucketsGs_: could not parse issue_snapshot_json on AllIssues_Log row ' + (i + tail.firstRowNo) + ' -- skipping this row: ' + e);
       return;
     }
     if (!snapshotEntries || !snapshotEntries.length) return;
@@ -693,7 +695,7 @@ function loadYesterdaysAllIssuesBucketsGs_(ss, now, allIssuesLogSheet) {
     if (isFutworkRow) snapshotEntries.forEach(function (e) { if (!e.region) e.region = realRegion; });
     if (!byRegion[region]) byRegion[region] = [];
     byRegion[region].push({
-      rowNumber: i + 2, bucketLabel: String(r[2] || ''), primaryRole: String(r[3] || ''),
+      rowNumber: i + tail.firstRowNo, bucketLabel: String(r[2] || ''), primaryRole: String(r[3] || ''),
       to: String(r[4] || ''), cc: String(r[5] || ''), snapshotEntries: snapshotEntries,
     });
   });
@@ -719,11 +721,12 @@ function rehomeBackstopAllIssuesRowsGs_(ss, now, logSheet, legacyRecipients, hie
   const yesterdayKey = istDayKeyGs_(new Date(now.getTime() - 24 * 3600 * 1000));
   const lastRow = lastRowRetryGs_(logSheet);
   if (lastRow < 2) return out;
-  const rows = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, 14).getValues(); }, 'read AllIssues_Log for the backstop re-route');
+  const tail = logTailFromDayGs_(logSheet, lastRow, 14, yesterdayKey, 'read AllIssues_Log for the backstop re-route'); // P6: from yesterday on
+  const rows = tail.rows;
   const existingIds = {};
   rows.forEach(function (r) { const id = String(r[8] || '').trim(); if (id) existingIds[id] = true; });
   rows.forEach(function (r, i) {
-    const rowNumber = i + 2;
+    const rowNumber = i + tail.firstRowNo;
     const dateKey = r[0] instanceof Date ? istDayKeyGs_(r[0]) : String(r[0] || '');
     if (dateKey !== yesterdayKey || String(r[2] || '').trim() !== BACKSTOP_BUCKET_LABEL_ || r[11] || !r[9]) return;
     const region = String(r[1] || '').trim();
@@ -904,6 +907,7 @@ function sendCombinedMorningEmail_(ss, overnightLogSheet, allIssuesLogSheet, reg
 
   let sentMessage = null;
   let sendFailureReason = null;
+  let sentIds = null; // P5 (2026-12-11): the message/thread ids, fetched from Gmail once and reused for the Overnight_Log row
   emailLedgerAttemptGs_(ctx.ledger, ctx.emailId); // a row left ATTEMPTING = the run died mid-send; the outcome is unknown
   try {
     sentMessage = sendGuardedEmailGs_({ to: to, cc: cc, subject: subject, plainBody: plainBody, htmlBody: html, leadIds: claimedLeadIds }, 'send combined morning email (' + region + bucketNote + ')');
@@ -930,7 +934,7 @@ function sendCombinedMorningEmail_(ss, overnightLogSheet, allIssuesLogSheet, reg
   }
   if (!sendFailureReason) {
     // ACCEPTED = Gmail took the message; recorded BEFORE the Overnight_Log write below so a failure there cannot lose the evidence.
-    const sentIds = emailLedgerSentIdsGs_(sentMessage);
+    sentIds = emailLedgerSentIdsGs_(sentMessage);
     emailLedgerResultGs_(ctx.ledger, ctx.emailId, { status: EMAIL_LEDGER_STATUS_.ACCEPTED, messageId: sentIds.messageId, threadId: sentIds.threadId, leadIds: claimedLeadIds.map(String) });
   }
 
@@ -957,7 +961,7 @@ function sendCombinedMorningEmail_(ss, overnightLogSheet, allIssuesLogSheet, reg
   if (!sendFailureReason) {
     const issueLog = [];
     section1Leads.forEach(function (l) { if (l.issue) issueLog.push({ lead_id: l.lead_id, RM: l.RM, issueKey: l.issue.key, issueLabel: l.issue.label }); }); // RM: N-3, the 13:00 job re-reads this RM's row
-    const threadId = sentMessage.getThread().getId();
+    const threadId = (sentIds && sentIds.threadId) || sentMessage.getThread().getId(); // P5: fetched again only if the first fetch failed
     // Step 9/11: wrapped in its own try/catch, matching
     // sendOneAllIssuesEmail_'s own established precedent for this exact
     // shape of write (AllIssuesEmailer.gs) — this JSON blob is
@@ -1173,7 +1177,7 @@ function sendOvernightMorningEmailsBody_(opts) {
   // today, and an ACCEPTED one unless it now carries a lead its sent email did not (a later Section 2 for a recipient whose
   // Section 1 already went out is still sent - the documented "Section 2 proceeds separately" path). Same rule as the 17:00 job
   // (AI-3). Not in a recovery, which picks its own targets; empty when the ledger is off.
-  const ledgerSentToday = (emailLedgerLiveGs_(ledger) && !recoverIds) ? emailLedgerSentOrMaybeSentTodayGs_(ss, ledgerJob, todayKey) : {};
+  const ledgerSentToday = (emailLedgerLiveGs_(ledger) && !recoverIds) ? emailLedgerSentOrMaybeSentTodayGs_(ss, ledgerJob, todayKey, ledger) : {};
 
   // Two-checkpoint email lifecycle redesign (Step 6/11) — yesterday's
   // 17:00 AllIssues_Log rows still awaiting Checkpoint 1, grouped by
@@ -1212,7 +1216,7 @@ function sendOvernightMorningEmailsBody_(opts) {
   const loggedRecipientsToday = {};
   const priorLastRow = lastRowRetryGs_(logSheet);
   if (priorLastRow >= 2) {
-    withRetry_(function () { return logSheet.getRange(2, 1, priorLastRow - 1, 6).getValues(); }, 'read Overnight_Log for idempotency check')
+    logTailFromDayGs_(logSheet, priorLastRow, 6, todayKey, 'read Overnight_Log for idempotency check').rows // P6: today's rows only
       .forEach(function (r) {
         const cell = r[0];
         const key = cell instanceof Date ? istDayKeyGs_(cell) : String(cell);
@@ -1426,6 +1430,7 @@ function sendOvernightMorningEmailsBody_(opts) {
   lap('pass 2: prepare buckets (section 2 + ledger meta)', preparedRegions.length + ' region(s)');
   emailLedgerPlanGs_(ledger, [].concat.apply([], preparedRegions.map(function (p) { return p.unionToSend.map(function (k) { return p.ledgerMeta[k]; }); })));
   lap('ledger plan write (emailLedgerPlanGs_)');
+  const followupPushLeads = []; // P1 (2026-12-11): every issue lead an email below carried, written to Lead_Followups after the loop
   preparedRegions.forEach(function (p) {
     const region = p.region, section1ByEmail = p.section1ByEmail, section2ByEmail = p.section2ByEmail;
     const section1SkippedReason = p.section1SkippedReason, ledgerMeta = p.ledgerMeta;
@@ -1446,7 +1451,10 @@ function sendOvernightMorningEmailsBody_(opts) {
         emailLedgerFailIfOpenGs_(ledger, ledgerMeta[emailKey].emailId, 'Unexpected error: ' + bucketErr);
         failure = { reason: 'Unexpected error: ' + bucketErr, section1Leads: s1 ? s1.leads : [], section2: s2 };
       }
-      if (!failure) return;
+      if (!failure) {
+        if (s1 && s1.leads) s1.leads.forEach(function (l) { if (l.issue) followupPushLeads.push(l); }); // P1: the leads the 13:00 reply follows up
+        return;
+      }
       const failedTo = (s1 && s1.rec.to) || (s2 && s2.to) || '';
       const failedCc = (s1 && s1.rec.cc) || (s2 && s2.cc) || '';
       failure.section1Leads.forEach(function (l) {
@@ -1472,6 +1480,11 @@ function sendOvernightMorningEmailsBody_(opts) {
   }
   notifyLeadSendFailuresGs_(failedLeadEntries);
   lap('recovery close-out + failure alert');
+  // P1 (2026-12-11, user decision): the leads the 13:00 reply will follow up go on Lead_Followups NOW, so the team has until 13:00 to type a suggestion
+  // (before, they were put there at 13:00 and waited for for about 100 s). Upsert - a suggestion already typed for a lead stays. Not in TEST MODE; never
+  // throws into the run (the emails already went out).
+  pushMorningLeadsToFollowupsGs_(ss, followupPushLeads, dataRows, colIndex);
+  lap('push the morning leads to Lead_Followups', followupPushLeads.length + ' lead(s)');
   // 2026-11-25 (user request, Akash A Ugale only): his team's overnight other-source leads - its own email (AllIssuesEmailer.gs).
   if (!recoverIds) sendTeamOtherSourcesReportsGs_('overnight', { dataRows: dataRows, colIndex: colIndex, now: now, win: win, hierarchyData: hierarchyData, baselineMap: baselineMap, lastSnapshotMap: lastSnapshotMap, ledger: ledger });
   lap('team other-sources report');
@@ -1484,6 +1497,56 @@ function sendOvernightMorningEmailsBody_(opts) {
 }
 
 const LEAD_FOLLOWUPS_SHEET_ = 'Lead_Followups';
+
+// P1 (2026-12-11): writes the 10:00 email's issue leads to Lead_Followups (see the call in sendOvernightMorningEmailsBody_). `leads` are the email's
+// lead objects ({ lead_id, region, RM, issue: { label } }); the comments come from the lead's own row (the same text the 13:00 push writes). Returns how
+// many leads were written; 0 in TEST MODE, when there are none, when the tab does not exist, or when the write failed (logged).
+function pushMorningLeadsToFollowupsGs_(ss, leads, dataRows, colIndex) {
+  if (TEST_MODE_OVERRIDE_EMAIL_ || !leads || !leads.length) return 0;
+  try {
+    const rowByLeadRm = {};
+    (dataRows || []).forEach(function (row) {
+      const key = String(getVal_(row, colIndex, 'lead_id') || '').trim() + '|' + String(getVal_(row, colIndex, 'RM') || '').trim().toLowerCase();
+      if (!rowByLeadRm[key]) rowByLeadRm[key] = row;
+    });
+    const entries = leads.map(function (l) {
+      const row = rowByLeadRm[String(l.lead_id).trim() + '|' + String(l.RM || '').trim().toLowerCase()];
+      return { lead_id: String(l.lead_id), region: l.region, RM: l.RM, issue: canonicalIssueLabelGs_(l.issue.label), comments: row ? combinedCommentsTextGs_(row, colIndex) : '(no comments logged)' };
+    });
+    return pushUnresolvedToLeadFollowups_(ss, entries) ? entries.length : 0;
+  } catch (e) {
+    Logger.log('Lead_Followups: the 10:00 leads could not be written (the 13:00 job adds any that are missing): ' + e);
+    return 0;
+  }
+}
+
+// P1 (2026-12-11, user request): the ops email after the 13:00 replies - every lead a reply followed up that had NO typed suggestion in Lead_Followups,
+// so it went out with the automatic one. { subject, lines }, or null when every lead had one. buckets = the 13:00 buckets that were sent
+// ({ region, to, unresolvedRows: [{ lead_id, RM, issue }] }); suggestions = { lead_id: { suggestion } }. Pure.
+function followupSuggestionsPendingLinesGs_(buckets, suggestions) {
+  const byRegion = {};
+  const seen = {};
+  let n = 0;
+  (buckets || []).forEach(function (b) {
+    (b.unresolvedRows || []).forEach(function (u) {
+      const id = String(u.lead_id);
+      if ((suggestions || {})[id] || seen[id]) return;
+      seen[id] = true;
+      n++;
+      const region = String(u.region || b.region || '').trim() || '(no region)';
+      (byRegion[region] = byRegion[region] || []).push('  ' + id + ' - ' + (u.RM || '(no RM)') + ' - ' + (u.issue || ''));
+    });
+  });
+  if (!n) return null;
+  const lines = [n + ' lead(s) in today\'s 13:00 follow-up emails had no typed suggestion in Lead_Followups (column F), so they went out with the automatic one.', ''];
+  Object.keys(byRegion).sort().forEach(function (region) {
+    lines.push(region + ' (' + byRegion[region].length + ')');
+    lines.push.apply(lines, byRegion[region].sort());
+    lines.push('');
+  });
+  lines.push('The 10:00 email puts its leads on Lead_Followups right after it is sent; a suggestion typed in column F before 13:00 goes into the 13:00 reply.');
+  return { subject: '13:00 follow-up: ' + n + ' lead(s) went out without a typed suggestion', lines: lines };
+}
 const FOLLOWUP_WAIT_POLL_MS_ = 20000;
 const FOLLOWUP_WAIT_MAX_ATTEMPTS_ = 6; // ~2 minutes total, see waitForFollowupSuggestions_
 
@@ -1504,8 +1567,11 @@ const FOLLOWUP_WAIT_MAX_ATTEMPTS_ = 6; // ~2 minutes total, see waitForFollowupS
 // anything that was already there. Returns false (nothing written) when
 // the tab doesn't exist — the caller treats that exactly like "waited
 // and nothing came back": send without it.
-function pushUnresolvedToLeadFollowups_(ss, entries) {
+// opts.onlyMissing (P1, 2026-12-11): add rows only for leads not already on the sheet - a row the 10:00 job wrote is left exactly as it is (its
+// updated_at too), so what the team typed against it since 10:00 is read back as it is.
+function pushUnresolvedToLeadFollowups_(ss, entries, opts) {
   if (!entries.length) return false;
+  const onlyMissing = !!(opts && opts.onlyMissing);
   const sheet = ss.getSheetByName(LEAD_FOLLOWUPS_SHEET_);
   if (!sheet) return false;
 
@@ -1539,6 +1605,7 @@ function pushUnresolvedToLeadFollowups_(ss, entries) {
         newRows[newRowIndexByLeadId[e.lead_id]] = [e.lead_id, e.region, e.RM, e.issue, e.comments, '', updatedAt, e.comments];
         return;
       }
+      if (idx !== undefined && onlyMissing) return;
       if (idx !== undefined) {
         // Column F (index 5, "suggested_followup") is deliberately
         // preserved untouched — same as the original's column-skipping
@@ -1579,11 +1646,13 @@ function pushUnresolvedToLeadFollowups_(ss, entries) {
 // into today's 1pm email with zero freshness signal. updatedAt (column
 // G) lets the caller show its actual age. See buildFollowupSuggestionLineGs_
 // below for where that gets turned into the visible "(typed Xh ago)" text.
-function waitForFollowupSuggestions_(ss, leadIds) {
+// maxAttempts (P1, 2026-12-11): how many reads; the 13:00 job now reads ONCE (the leads are on the sheet since 10:00), so it never sleeps.
+function waitForFollowupSuggestions_(ss, leadIds, maxAttempts) {
   const sheet = ss.getSheetByName(LEAD_FOLLOWUPS_SHEET_);
   if (!sheet) return {};
+  const attempts = maxAttempts || FOLLOWUP_WAIT_MAX_ATTEMPTS_;
   let lookup = {};
-  for (let attempt = 1; attempt <= FOLLOWUP_WAIT_MAX_ATTEMPTS_; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     lookup = withRetry_(function () {
       const lastRow = sheet.getLastRow();
       const out = {};
@@ -1596,9 +1665,9 @@ function waitForFollowupSuggestions_(ss, leadIds) {
       return out;
     }, 'read Lead_Followups suggestions (attempt ' + attempt + ')');
     const missing = leadIds.filter(function (id) { return !lookup[id]; });
-    Logger.log('[timing] Lead_Followups wait: attempt ' + attempt + ' of ' + FOLLOWUP_WAIT_MAX_ATTEMPTS_ + ', ' + missing.length + ' of ' + leadIds.length + ' lead(s) still without a typed suggestion');
+    Logger.log('[timing] Lead_Followups read: attempt ' + attempt + ' of ' + attempts + ', ' + missing.length + ' of ' + leadIds.length + ' lead(s) still without a typed suggestion');
     if (!missing.length) return lookup;
-    if (attempt < FOLLOWUP_WAIT_MAX_ATTEMPTS_) Utilities.sleep(FOLLOWUP_WAIT_POLL_MS_);
+    if (attempt < attempts) Utilities.sleep(FOLLOWUP_WAIT_POLL_MS_);
   }
   return lookup; // time's up — whatever's filled in, possibly partial, possibly empty
 }
@@ -1845,7 +1914,10 @@ function loadTodaysCheckpoint1PendingGs_(ss, now, allIssuesLogSheet) {
   const byEmail = {};
   if (lastRow < 2) return byEmail;
 
-  const rows = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, 14).getValues(); }, 'read AllIssues_Log for Checkpoint 2');
+  // P6 (2026-12-11): Checkpoint 1 is stamped this morning only on rows dated yesterday (the 17:00 cycle it follows up), so the rows from the day before
+  // yesterday on are enough - one day of margin.
+  const tail = logTailFromDayGs_(logSheet, lastRow, 14, istDayKeyGs_(new Date(now.getTime() - 2 * 24 * 3600 * 1000)), 'read AllIssues_Log for Checkpoint 2');
+  const rows = tail.rows;
   rows.forEach(function (r, i) {
     const checkpoint1SentAtCell = r[11]; // checkpoint1_sent_at, col L, 0-indexed 11
     if (!checkpoint1SentAtCell) return; // Checkpoint 1 not done yet -- nothing for Checkpoint 2 to build on
@@ -1860,7 +1932,7 @@ function loadTodaysCheckpoint1PendingGs_(ss, now, allIssuesLogSheet) {
       snapshotEntries = JSON.parse(snapshotRaw);
       checkpoint1Entries = JSON.parse(checkpoint1Raw);
     } catch (e) {
-      Logger.log('loadTodaysCheckpoint1PendingGs_: could not parse JSON on AllIssues_Log row ' + (i + 2) + ' -- skipping this row: ' + e);
+      Logger.log('loadTodaysCheckpoint1PendingGs_: could not parse JSON on AllIssues_Log row ' + (i + tail.firstRowNo) + ' -- skipping this row: ' + e);
       return;
     }
     if (!checkpoint1Entries || !checkpoint1Entries.length) return;
@@ -1879,7 +1951,7 @@ function loadTodaysCheckpoint1PendingGs_(ss, now, allIssuesLogSheet) {
     if (!byEmail[key]) {
       byEmail[key] = { to: to, cc: String(r[5] || ''), bucketLabel: String(r[2] || ''), primaryRole: String(r[3] || ''), rowNumbers: [], snapshotEntries: [], checkpoint1Entries: [] };
     }
-    byEmail[key].rowNumbers.push(i + 2);
+    byEmail[key].rowNumbers.push(i + tail.firstRowNo);
     // Deduped by lead_id: every row sharing a recipient already holds the FULL merged Checkpoint 1 list, so a plain
     // concat repeated each lead once per row (and pushed one cell past Sheets' 50,000-character limit on 2026-09-25).
     byEmail[key].snapshotEntries = dedupeByLeadIdGs_(byEmail[key].snapshotEntries.concat(snapshotEntries));
@@ -2051,7 +2123,9 @@ function sendCombinedFollowupEmail_(ss, overnightLogSheet, overnightLogRowNumber
     }
   }
   const replyDone = outcome !== 'failed';
-  writeFollowupResultGs_(overnightLogSheet, overnightLogRowNumber, resultNote, region);
+  // P7 (2026-12-11): when the reply went out (or may have), followup_result is written below together with followup_sent_at - the two cells sit side by side
+  // (columns I-J), so one write and one flush instead of two. A definite failure still writes only the note, here.
+  if (!replyDone) writeFollowupResultGs_(overnightLogSheet, overnightLogRowNumber, resultNote, region);
   // The ledger keeps the delivery evidence separately from the Overnight_Log note: ACCEPTED (with the Gmail ids), UNCONFIRMED (the
   // send ended ambiguously - may have gone), BLOCKED (the gate refused) or FAILED.
   emailLedgerResultGs_(ctx.ledger, ctx.emailId, outcome === 'sent'
@@ -2084,10 +2158,11 @@ function sendCombinedFollowupEmail_(ss, overnightLogSheet, overnightLogRowNumber
     try {
       writeUnlessTestModeGs_(function () {
         const stamp = istStampGs_(); // the real send time, not the job's start time (email audit P9 / F12)
-        overnightLogSheet.getRange(overnightLogRowNumber, 9, 1, 1).setValues([[outcome === 'unconfirmed' ? 'unconfirmed ' + stamp : stamp]]);
-      }, 'write followup_sent_at back to Overnight_Log (' + region + ')');
+        overnightLogSheet.getRange(overnightLogRowNumber, 9, 1, 2).setValues([[outcome === 'unconfirmed' ? 'unconfirmed ' + stamp : stamp, String(resultNote).slice(0, 500)]]);
+      }, 'write followup_sent_at + followup_result back to Overnight_Log (' + region + ')');
     } catch (logErr) {
       Logger.log('followup_sent_at write failed for ' + region + ' (reply itself ' + outcome + '): ' + logErr);
+      writeFollowupResultGs_(overnightLogSheet, overnightLogRowNumber, resultNote, region); // P7: the note on its own (best-effort, never throws)
       notifyOpsAlertGs_('1pm follow-up: followup_sent_at NOT written - ' + region + ' (reply itself ' + outcome + ')', alertLines([
         'Error: ' + logErr,
         'Overnight_Log row ' + overnightLogRowNumber + ', column I (followup_sent_at) is still blank, so a same-day re-run of sendOvernightFollowupEmailsNow (or a recovery) would send this reply AGAIN into the same thread. Type the send time into that cell by hand before re-running anything.',
@@ -2135,7 +2210,9 @@ function sendOvernightFollowupEmails_(opts) {
 
   // 9 columns, not 8 — col I (index 8) is followup_sent_at (Step 8/11's
   // idempotency guard, see ensureOvernightLogSheet_'s own comment).
-  const logRows = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, 9).getValues(); }, 'read Overnight_Log');
+  // P6 (2026-12-11): only today's rows (logTailFromDayGs_, EmailInfra.gs) - the tab is never pruned, and only today's rows are used below.
+  const logTail = logTailFromDayGs_(logSheet, lastRow, 9, todayKey, 'read Overnight_Log');
+  const logRows = logTail.rows;
   lap('read Overnight_Log + ledger guard', logRows.length + ' rows');
   // Column A was written as a plain "yyyy-MM-dd" string (todayKey), but
   // Sheets auto-detects strings that look like dates and silently stores
@@ -2150,7 +2227,7 @@ function sendOvernightFollowupEmails_(opts) {
   // reply came from, same pattern AllIssues_Log's own checkpoint columns
   // already use.
   const todaysRuns = logRows
-    .map(function (r, i) { return { r: r, rowNumber: i + 2 }; })
+    .map(function (r, i) { return { r: r, rowNumber: i + logTail.firstRowNo }; })
     .filter(function (entry) {
       const cell = entry.r[0];
       const key = cell instanceof Date ? istDayKeyGs_(cell) : String(cell);
@@ -2275,12 +2352,14 @@ function sendOvernightFollowupEmails_(opts) {
     const pushEntries = allUnresolved.map(function (r) {
       return { lead_id: r.lead_id, region: r.region, RM: r.RM, issue: r.issue, comments: combinedCommentsTextGs_(r.sourceRow, colIndex) };
     });
-    const started = pushUnresolvedToLeadFollowups_(ss, pushEntries);
-    lap('push unresolved leads to Lead_Followups', allUnresolved.length + ' lead(s)');
-    if (started) {
-      suggestionByLeadId = waitForFollowupSuggestions_(ss, allUnresolved.map(function (r) { return r.lead_id; }));
-      lap('wait for typed suggestions (waitForFollowupSuggestions_)', Object.keys(suggestionByLeadId).length + ' suggestion(s) found');
-    }
+    // P1 (2026-12-11, user decision): the 10:00 job already put these leads on Lead_Followups right after the morning email, so the team had until
+    // now to type a suggestion. Here only a lead missing from the sheet is added (the 10:00 push failed, or a dashboard Generate cleared the tab), and
+    // the sheet is read ONCE - no waiting. The reply goes out either way; a lead with nothing typed gets the automatic suggestion, as before, and is
+    // listed in one ops email after the replies (followupSuggestionsPendingLinesGs_).
+    try { pushUnresolvedToLeadFollowups_(ss, pushEntries, { onlyMissing: true }); } catch (pushErr) { Logger.log('Lead_Followups: could not add the missing leads - reading what is there: ' + pushErr); }
+    lap('add missing leads to Lead_Followups', allUnresolved.length + ' lead(s)');
+    suggestionByLeadId = waitForFollowupSuggestions_(ss, allUnresolved.map(function (r) { return r.lead_id; }), 1);
+    lap('read typed suggestions once (waitForFollowupSuggestions_)', Object.keys(suggestionByLeadId).length + ' suggestion(s) found');
   }
 
   // ---- Section 2: this morning's Checkpoint 1 rows still awaiting
@@ -2328,6 +2407,7 @@ function sendOvernightFollowupEmails_(opts) {
   // dropping Opportunity+/closed leads entirely rather than showing them
   // as a separate "already handled" list.
   const followupBucketFailures = [];
+  const threwBuckets = []; // P1: buckets whose reply threw - their leads are not listed as "went out without a suggestion"
   // Region+recipient keys already handed to a reply this run (email audit P3). loadTodaysCheckpoint1PendingGs_ is read
   // once, before this loop, so without this a second Overnight_Log row for the SAME region+recipient (a duplicate morning
   // row) would carry the same Section 2 again in a second reply.
@@ -2401,6 +2481,7 @@ function sendOvernightFollowupEmails_(opts) {
       emailLedgerFailIfOpenGs_(ledger, r.ledgerId, 'unexpected error: ' + bucketErr);
       writeFollowupResultGs_(logSheet, r.rowNumber, 'failed: unexpected error: ' + bucketErr, r.region);
       followupBucketFailures.push(r.region + ' — ' + r.subject + ' — to ' + r.to + ': ' + bucketErr);
+      threwBuckets.push(r);
     }
   });
   lap('send loop (sendCombinedFollowupEmail_ per bucket, incl. its ledger + log writes)', perRegion.length + ' bucket(s), ' + followupBucketFailures.length + ' threw');
@@ -2408,6 +2489,13 @@ function sendOvernightFollowupEmails_(opts) {
     notifyOpsAlertGs_('1pm follow-up: ' + followupBucketFailures.length + ' bucket(s) failed — every other bucket was still sent', followupBucketFailures);
   }
   if (!recoverIds) alertUnconsumedCheckpoint2Gs_(ss, checkpoint1PendingByEmail, section2Consumed, now, baselineMap, leadsData); // OE-02
+  // P1 (2026-12-11, user request): one email to ops listing the leads whose 13:00 reply went out with no typed suggestion. Not on a recovery run.
+  if (!recoverIds) {
+    try {
+      const pendingLines = followupSuggestionsPendingLinesGs_(perRegion.filter(function (r) { return r.to && threwBuckets.indexOf(r) === -1; }), suggestionByLeadId);
+      if (pendingLines) sendOpsAlertNowGs_(pendingLines.subject, pendingLines.lines);
+    } catch (pendErr) { Logger.log('Follow-up suggestions pending email not sent: ' + pendErr); }
+  }
   lap('failure alert + unconsumed checkpoint 2 alert');
   if (recoverIds) {
     // A targeted reply that this run found nothing pending for (its row was already sent, or is gone): closed with the reason, never left failed without one -

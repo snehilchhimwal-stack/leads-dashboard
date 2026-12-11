@@ -96,7 +96,7 @@ Exact header aliases: `js/core-sheets-fetch.js` `HEADER_ALIASES` `#L17`.
 
 Read-only for automation: `MovementTracker.gs`'s 4×/day trigger,
 `OvernightEmailer.gs` (10:00/13:00), `AllIssuesEmailer.gs` (17:00),
-`DailyRmIssueLog.gs` (22:50) all *read* it. See each `GS-XXX` record's
+and until 2026-12-11 `DailyRmIssueLog.gs` (22:50, retired) all *read* it. See each `GS-XXX` record's
 Trigger Schedule.
 
 ## Apps Script functions touching it
@@ -162,8 +162,8 @@ EXC-004/005). A malformed row is parsed best-effort and kept.
 - **Depends On:** `EXT-001` (Sheets API) — for access; the external CRM
   export for content
 - **Used By:** `DASH-001`, `JS-003`, `JS-006`, `JS-009`, `GS-001`,
-  `GS-003`, `GS-004`, `GS-006`, `GS-008`, `GS-010`, `GS-013`,
-  `SHEET-002`, `SHEET-003`, `SHEET-004`, `SHEET-009`, `SHEET-010`,
+  `GS-004`, `GS-006`, `GS-008`, `GS-010`, `GS-013`,
+  `SHEET-002`, `SHEET-004`, `SHEET-009`, `SHEET-010`,
   `DATA-001`, `DATA-002`, `DATA-003`, `DATA-004` — transitively every
   `TAB-XXX`
 - **Related:** every `SHEET-XXX` — they are all derived from or about
@@ -194,6 +194,8 @@ consumers" and the "Readers" table's `readLeadsTab_` row listed the wrong
 caller set — `GS-008` doesn't call `readLeadsTab_` (it reads the tab
 directly, as the record's own `GS-008` Readers row already said), and
 `GS-006`/`GS-012`/`GS-013`/`GS-016` were missing entirely. Fixed both.
+
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `SHEET-003` (`Daily_RM_Issues`) removed from Used By (tab archived and deleted), and `GS-003` too: its only read of this tab was the retired 22:50 census (what is left of `DailyRmIssueLog.gs` reads `Movement_Log`).
 
 ## Revalidation trigger
 

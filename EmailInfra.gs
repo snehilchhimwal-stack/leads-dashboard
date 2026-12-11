@@ -192,7 +192,7 @@ function pnlHeadConfigProblemsGs_() {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     if (!ss || typeof ss.getSheetByName !== 'function' || !ss.getSheetByName(RM_HIERARCHY_SHEET_) || !ss.getSheetByName(MANAGER_DIRECTORY_SHEET_)) return [];
-    emails = loadRmHierarchyAndEmails_(ss).emailByManagerNameLower || {};
+    emails = managerDirectoryEmailsGs_(ss);
   } catch (e) {
     Logger.log('pnlHeadConfigProblemsGs_: Manager_Directory could not be read — P&L Cc not checked: ' + e);
     return [];
@@ -200,6 +200,23 @@ function pnlHeadConfigProblemsGs_() {
   return Object.keys(names).filter(function (name) { return !String(managerEmailByNameGs_(emails, name) || '').trim(); }).map(function (name) {
     return { key: 'pnl:' + name.toLowerCase(), detail: 'no address for the P&L head "' + name + '" in Manager_Directory — the P&L Cc is being SKIPPED on every email for ' + names[name].join(', ') + '.' };
   });
+}
+
+// P4 (2026-12-11): { managerNameLowerCase: email } from Manager_Directory alone - the same rows loadRmHierarchyAndEmails_ (RmHierarchy.gs) reads into
+// emailByManagerNameLower, without also reading all of RM_Hierarchy, which the P&L check does not need. Throws when the tab cannot be read.
+function managerDirectoryEmailsGs_(ss) {
+  const sheet = ss.getSheetByName(MANAGER_DIRECTORY_SHEET_);
+  return withRetry_(function () {
+    const out = {};
+    const last = sheet.getLastRow();
+    if (last < 2) return out;
+    sheet.getRange(2, 1, last - 1, 4).getValues().forEach(function (row) {
+      const name = String(row[0] || '').trim().toLowerCase();
+      const email = String(row[3] || '').trim();
+      if (name && email) out[name] = email;
+    });
+    return out;
+  }, 'managerDirectoryEmailsGs_');
 }
 
 // Logs where each configured address comes from (the Executions log) — for a human checking a deploy.
@@ -1326,8 +1343,16 @@ function checkEmailJobsCompletedGs_(now) {
   // Address configuration (email audit P13): the corporate addresses are looked up from the private employee table, so a missing
   // table / a person with no row must not go unnoticed. One alert per day for as long as the SAME set of problems persists.
   lap('alerts + auto-recovery for the problems (writes Incident_Log via notifyOpsAlertGs_)');
-  const configProblems = emailConfigProblemsGs_();
-  lap('address-setup check (emailConfigProblemsGs_)', configProblems.length + ' problem(s)');
+  // P4 (2026-12-11): the address check runs once per 6-hour slot of the IST day (00-06, 06-12, 12-18, 18-24), not every hour - it alerts at most once a
+  // day per set of problems anyway, and skipping it keeps the hourly run short. A problem is still reported within about 6 hours.
+  const configSlot = emailConfigCheckSlotGs_(now);
+  let lastSlot = null;
+  try { lastSlot = PropertiesService.getScriptProperties().getProperty(EMAIL_CONFIG_CHECKED_SLOT_PROPERTY_); } catch (e) { lastSlot = null; }
+  const configProblems = lastSlot === configSlot ? [] : emailConfigProblemsGs_();
+  if (lastSlot !== configSlot) {
+    try { PropertiesService.getScriptProperties().setProperty(EMAIL_CONFIG_CHECKED_SLOT_PROPERTY_, configSlot); } catch (e) { Logger.log('watchdog: could not record its address-check slot: ' + e); }
+  }
+  lap('address-setup check (emailConfigProblemsGs_)', lastSlot === configSlot ? 'skipped - already checked in slot ' + configSlot : configProblems.length + ' problem(s)');
   if (configProblems.length) {
     const configKey = emailJobAlertedKeyGs_('__config');
     const configMarker = day + '|config|' + configProblems.map(function (p) { return p.key; }).join(',');
@@ -1347,6 +1372,13 @@ function checkEmailJobsCompletedGs_(now) {
   lap('release held Incident_Log rows (releaseHeldIncidentsGs_)');
   lap.total();
   return problems;
+}
+
+// The 6-hour slot of the IST day the address check last ran in (P4): 'yyyy-MM-dd|0' .. '|3'. Pure.
+const EMAIL_CONFIG_CHECKED_SLOT_PROPERTY_ = 'EMAIL_CONFIG_CHECKED_SLOT';
+function emailConfigCheckSlotGs_(now) {
+  const istHour = Math.floor((((now.getTime() + 19800000) % 86400000) + 86400000) % 86400000 / 3600000); // IST = UTC+5:30, no DST
+  return istDayKeyGs_(now) + '|' + Math.floor(istHour / 6);
 }
 
 // 2026-10-21: after alerting that an email job died ('stuck') or failed, the watchdog runs that job's recovery itself (once - the
@@ -1707,6 +1739,24 @@ function loadRegionRecipients_(ss) {
     });
     return map;
   }, 'loadRegionRecipients_');
+}
+
+// P6 (2026-12-11): Overnight_Log and AllIssues_Log are never pruned, and each job only uses the rows of one or two days. This reads column A (the day) first and
+// then only the rows from the first one dated startDayKey or later: { rows, firstRowNo } - rows[i] is sheet row firstRowNo + i. Rows are appended in time order,
+// so every row dated startDayKey or later is in the tail; the caller still filters by day exactly as before. A Date cell is read as its IST day, a text cell by
+// its first 10 characters ('yyyy-MM-dd'); a blank cell is passed over. Same retry as a full read.
+function logTailFromDayGs_(sheet, lastRow, numCols, startDayKey, label) {
+  if (lastRow < 2) return { rows: [], firstRowNo: 2 };
+  const days = withRetry_(function () { return sheet.getRange(2, 1, lastRow - 1, 1).getValues(); }, label + ' (days)');
+  let first = -1;
+  for (let i = 0; i < days.length; i++) {
+    const c = days[i][0];
+    const key = c instanceof Date ? istDayKeyGs_(c) : String(c == null ? '' : c).trim().slice(0, 10);
+    if (key && key >= startDayKey) { first = i; break; }
+  }
+  if (first === -1) return { rows: [], firstRowNo: lastRow + 1 };
+  const rows = withRetry_(function () { return sheet.getRange(first + 2, 1, lastRow - 1 - first, numCols).getValues(); }, label);
+  return { rows: rows, firstRowNo: first + 2 };
 }
 
 // Reads the leads tab and returns {colIndex, dataRows} — same

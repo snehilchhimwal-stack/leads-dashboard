@@ -135,8 +135,8 @@ silently.
 
 Snapshot of `SHEET-001` (`leads`). Feeds `SHEET-005` (`SLA_History`,
 written in the same capture) and `SHEET-008` (`Daily_Cohort_History`,
-guarded persist). `SHEET-003` (`Daily_RM_Issues`) can be *backfilled*
-from it.
+guarded persist). `SHEET-003` (`Daily_RM_Issues`) could be *backfilled*
+from it until it was retired 2026-12-11.
 
 ## Important logic / business rules
 
@@ -167,9 +167,9 @@ Part 6 §6.3; `OPS_CHECKLIST.md` (freshness).
 - **Used By:** `TAB-004`, `TAB-007`, `TAB-008`, `JS-006`, `JS-008`,
   `JS-013`, `JS-018`, `JS-021`, `JS-022`, `JS-023`, `JS-024`, `GS-001`,
   `GS-003`, `GS-008`, `GS-009`, `GS-010`, `GS-021` (via `GS-008`'s
-  `lastChangeMap`, added 2026-10-10), `SHEET-003`, `SHEET-005`,
+  `lastChangeMap`, added 2026-10-10), `SHEET-005`,
   `SHEET-008`, `DATA-002`, `DATA-004`
-- **Related:** `SHEET-003` (backfillable from it)
+- **Related:** none (`SHEET-003`, once backfillable from it, was retired 2026-12-11)
 
 ## Source of truth
 
@@ -198,6 +198,8 @@ Verified at `c82ec67`; record created by `DOC-032`.
 **2026-10-10** (`59db11b`): `GS-021` (`StaleLeads.gs`) starts reading this tab's history indirectly, through `GS-008`'s `buildMovementLogMapsGs_`/`lastChangeMap` — a lead's last real content change here is how staleness is judged. This record's `Used By`/readers were not updated at the time; fixed in this spot-check pass (2026-11-03).
 
 **2026-10-15** (`2146e13`, Audit D1, MT-01/MT-03): the retention exception and the script lock described in `## Data Lifecycle` and `## Exceptions & error handling` above — a still-live lead's single newest row survives the 7-day cutoff instead of being pruned unconditionally, and the prune (plus the append) now run under a script lock, skipping (not erroring) on contention. No column change. This record's lifecycle/exceptions sections were not updated at the time; fixed in this spot-check pass (2026-11-03).
+
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `SHEET-003` (`Daily_RM_Issues`) removed from Used By and Related (archived and deleted). `GS-003`'s RM Performance ranking still reads this tab.
 
 ## Revalidation trigger
 

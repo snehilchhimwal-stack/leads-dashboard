@@ -98,7 +98,8 @@ ordering (step 6) that swaps when maintenance is "owed" from a prior run.
   region in `Movement_Log`.
 - The 10M-cell workbook ceiling: `Movement_Log` (~5.6M cells) +
   `Daily_RM_Issues` (~2.4M) ≈ 8M of 10M — this hub is the largest
-  contributor (`DailyRmIssueLog.gs` `#L69-72`).
+  contributor (`DailyRmIssueLog.gs` `#L69-72`). (`Daily_RM_Issues` was
+  retired 2026-12-11 - archived to Drive and the tab deleted.)
 
 ## Related documentation
 
@@ -148,6 +149,8 @@ that had never been folded into this overlay, and replaced a stale
 `#L536` self-heal citation with the real current watchdog
 (`snapshotRunProblemsGs_`) behaviour.
 
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): the cell-ceiling note and `## Lifecycle / retention` mark `SHEET-003` retired.
+
 ## Revalidation trigger
 
 Any participant record (`GS-006` / `GS-008` / `GS-013` / `JS-018` / any of
@@ -165,7 +168,7 @@ that role over (Governance Model / `CONSOLIDATED`). Current as of
 ## Lifecycle / retention
 
 N/A — an overlay. The tabs it writes carry their own retention
-(`SHEET-002` / `SHEET-003` = 7d; the rest `TBD`, `DOC-037`).
+(`SHEET-002` = 7d; the rest `TBD`, `DOC-037`; `SHEET-003`, 7d, retired 2026-12-11).
 
 ## Next action
 

@@ -417,7 +417,7 @@ function sendAllIssuesEmails_(opts) {
   const alreadyLoggedRegionsToday = {};
   const priorLastRow = lastRowRetryGs_(logSheet);
   if (priorLastRow >= 2) {
-    withRetry_(function () { return logSheet.getRange(2, 1, priorLastRow - 1, 2).getValues(); }, 'read AllIssues_Log for idempotency check')
+    logTailFromDayGs_(logSheet, priorLastRow, 2, todayKey, 'read AllIssues_Log for idempotency check').rows // P6: today's rows only
       .forEach(function (r) {
         const cell = r[0];
         const key = cell instanceof Date ? istDayKeyGs_(cell) : String(cell);
@@ -431,7 +431,8 @@ function sendAllIssuesEmails_(opts) {
   // that cannot be read falls back to the log alone (logged) - the guard never blocks a run on its own failure.
   if (!TEST_MODE_OVERRIDE_EMAIL_ && !recoverIds) {
     try {
-      emailLedgerReadRowsGs_(ss.getSheetByName(EMAIL_LEDGER_SHEET_), EMAIL_LEDGER_HEADERS_, todayKey).forEach(function (r) {
+      const knownDays = emailLedgerKnownDaysGs_(ledger); // P5: reuses the day column read at open
+      emailLedgerReadRowsGs_(knownDays ? ledger.ledger : ss.getSheetByName(EMAIL_LEDGER_SHEET_), EMAIL_LEDGER_HEADERS_, todayKey, knownDays).forEach(function (r) {
         const status = String(r.status || '');
         if (r.job === ledgerJob && emailLedgerDayKeyOfGs_(r.cycle_day) === todayKey &&
           (status === EMAIL_LEDGER_STATUS_.ACCEPTED || status === EMAIL_LEDGER_STATUS_.ATTEMPTING || status === EMAIL_LEDGER_STATUS_.UNCONFIRMED)) {
@@ -899,7 +900,8 @@ function sendOneAllIssuesEmail_(ss, logSheet, region, rec, leads, dateLabel, tod
   });
 
   try {
-    const threadId = sentMessage ? sentMessage.getThread().getId() : '';
+    // P5 (2026-12-11): reuse the thread id the ledger already fetched above - one Gmail call per email instead of two. Fetched again only if that failed.
+    const threadId = sentIds.threadId || (sentMessage ? sentMessage.getThread().getId() : '');
     // issue_snapshot_json (col J, two-checkpoint email lifecycle redesign,
     // docs/_planning/EMAIL_LIFECYCLE_TWO_CHECKPOINT_REDESIGN.md Part 5/8) --
     // `leads` here IS the bucket's exact reported population, already in

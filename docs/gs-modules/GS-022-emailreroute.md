@@ -138,6 +138,8 @@ Apps Script backend; a pure/near-pure helper layer used by the sweep and by the 
 
 **2026-12-11**: the next manager's email and role are looked up through `managerEmailByNameGs_` / `lookupRmChain_` (`GS-011`, the shared name rule).
 
+**2026-12-11** (P3): `emailRerouteDailyReviewGs_` / `emailRerouteOpenLeadsByNameGs_` take an optional reader of the leads tab, so the 16:30 job shares one read with its freshness line.
+
 ## Revalidation trigger
 
 Any commit touching `EmailReroute.gs` or `Tests_EmailReroute.gs`; the shape of an `Email_Ledger` row; `sendGuardedEmailGs_` / `sendThreadedGmailReply_`; the late-send cutoffs; `loadRmHierarchyAndEmails_`.

@@ -150,8 +150,7 @@ Movement hub) in `LOGIC_AUDIT.md` Part 1 §1.
 - **Depends On:** `GS-002` (`Core.gs`), `GS-004` (`EmailInfra.gs`),
   `GS-005` (`FollowupEngine.gs` — `latestOutcomeGs_`), `GS-006`
   (`InteractionHistoryLogger.gs` — the shared dedup / read-back /
-  retention helpers, since 2026-10-13), `GS-003` (`DailyRmIssueLog.gs` —
-  `dailyRmIssueDateKeyGs_`, since 2026-10-13), `SHEET-001`, `SHEET-010`,
+  retention helpers, since 2026-10-13), `SHEET-001`, `SHEET-010`,
   `SHEET-026`
 - **Used By:** `GS-008` (`MovementTracker.gs` — `snapshotOpenLeads_`
   invokes it, same piggyback pattern as InteractionHistoryLogger),
@@ -190,6 +189,8 @@ Verified at `c82ec67`; record created by DOC-029.
 **2026-11-05** (`3092603`, audit D-3): the one-line wrapper `unmatchedCommentDedupKeyGs_` (FN-251) was removed; `scanUnmatchedCommentsGs_` calls `commentHistoryDedupKeyGs_` (`GS-006` FN-213) directly. No behaviour change.
 
 **2026-12-10** (cleanup plan S6): `pruneUnmatchedCommentsLog_` (FN-309) delegates to `pruneCommentLogGs_` (`GS-006`), shared with `Comment_History`. An old top block is removed with one delete. Rows out of order take the old rewrite, which puts the reviewed checkboxes back on the kept rows and now deletes its cleared tail. Empty rows (no date, no lead_id, only an unchecked box) are removed without archiving; a row holding anything else, a note for example, is kept. `scanUnmatchedCommentsGs_`'s append grows the grid first (`commentLogEnsureRowsGs_`, `GS-006`).
+
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `GS-003` removed from Depends On: `dailyRmIssueDateKeyGs_` moved unchanged to `Core.gs` (`GS-002` FN-540), already a dependency. No code change in this file.
 
 ## Revalidation trigger
 

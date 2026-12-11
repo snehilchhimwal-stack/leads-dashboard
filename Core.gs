@@ -278,6 +278,14 @@ function esc_(s) {
 // Lives in whichever Google account owns the nightly trigger (whoever last
 // ran setupMovementTracking()/setupDailyRmIssueLog()), since DriveApp calls
 // from a time-driven trigger execute as that trigger's owner.
+// 'yyyy-MM-dd' (IST) for a date cell - a real Date, or a string that starts with that shape - or '' when it cannot be read. Moved here from
+// DailyRmIssueLog.gs when the Daily_RM_Issues census was retired (2026-12-11); the Unmatched_Comments logger and retireDailyRmIssuesTabNow use it.
+function dailyRmIssueDateKeyGs_(cell) {
+  if (cell instanceof Date) return isNaN(cell.getTime()) ? '' : istDayKeyGs_(cell);
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(cell === null || cell === undefined ? '' : cell).trim());
+  return m ? m[1] : '';
+}
+
 const ARCHIVE_ROOT_FOLDER_ = 'Leads Dashboard Archive';
 // One manifest file in ARCHIVE_ROOT_FOLDER_ itself (not per-subfolder) — a
 // single append-only ledger of every archive event across every table, so

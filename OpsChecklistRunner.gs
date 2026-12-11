@@ -218,18 +218,18 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
     // percentages of the ceiling (WORKBOOK_CELL_ALERT_WARN_PCT_/
     // WORKBOOK_CELL_ALERT_CRITICAL_PCT_), not an absolute row count, since
     // the mix of tabs and their per-row width both drift over time. Always
-    // names the top 3 tabs by cell count — Movement_Log/Daily_RM_Issues have
-    // their own scheduled prune, but a CRITICAL reading means their normal
-    // 7-day cadence hasn't kept up (same "an after-write prune can't
-    // self-heal" trap as the 09-24 incident) and pruneMovementLogNow() /
-    // pruneDailyRmIssueLogNow() need running by hand now, not next capture.
+    // names the top 3 tabs by cell count — Movement_Log has its own
+    // scheduled prune, but a CRITICAL reading means its normal 7-day
+    // cadence hasn't kept up (same "an after-write prune can't self-heal"
+    // trap as the 09-24 incident) and pruneMovementLogNow() needs running by
+    // hand now, not next capture. (Daily_RM_Issues was retired 2026-12-11.)
     const cellUsage = computeWorkbookCellUsageGs_(ss);
     const cellPct = (cellUsage.pctUsed * 100).toFixed(1) + '%';
     const topTabsLine = cellUsage.sheets.slice(0, 3).map(function (s) { return s.name + ' (' + fmtCellsGs_(s.cells) + ')'; }).join(', ');
     if (cellUsage.pctUsed >= WORKBOOK_CELL_ALERT_CRITICAL_PCT_) {
       issueCount++;
       lines.push('CELL BUDGET CRITICAL: ' + fmtCellsGs_(cellUsage.totalCells) + ' / ' + fmtCellsGs_(cellUsage.ceiling) + ' cells (' + cellPct +
-        ') — a capture WILL crash soon (HANDOVER.md section 9.2/9.3). Run pruneMovementLogNow() / pruneDailyRmIssueLogNow() now. Largest tabs: ' + topTabsLine + '.');
+        ') — a capture WILL crash soon (HANDOVER.md section 9.2/9.3). Run pruneMovementLogNow() now. Largest tabs: ' + topTabsLine + '.');
     } else if (cellUsage.pctUsed >= WORKBOOK_CELL_ALERT_WARN_PCT_) {
       issueCount++;
       lines.push('Cell budget WARNING: ' + fmtCellsGs_(cellUsage.totalCells) + ' / ' + fmtCellsGs_(cellUsage.ceiling) + ' cells (' + cellPct +

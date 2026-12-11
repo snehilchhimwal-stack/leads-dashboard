@@ -42,9 +42,9 @@ timestamps / `call_attempts` — from `DATA-001` on the browser side, from
 ## Stored As
 
 - Browser: in-memory flags on `leads` / `issueLeads` (not persisted).
-- Backend: `SLA_History` (`SHEET-005`) row per run (`GS-008` FN-221);
-  `Daily_RM_Issues` (`SHEET-003`) row per open flagged lead at 22:50
-  (`GS-003` FN-187).
+- Backend: `SLA_History` (`SHEET-005`) row per run (`GS-008` FN-221).
+  (`Daily_RM_Issues`, `SHEET-003`, one row per open flagged lead at 22:50
+  via `GS-003` FN-187, was retired 2026-12-11.)
 
 ## Display
 
@@ -62,8 +62,8 @@ reviewing Repeat Offenders.
 
 The **flags** are transient (recomputed every render / every run). The
 **persisted derivatives** point at their own records: `SHEET-005`
-`SLA_History` (`TBD`, long-lived, `DOC-036`) and `SHEET-003`
-`Daily_RM_Issues` (**7 days**, confirmed).
+`SLA_History` (`TBD`, long-lived, `DOC-036`). (`SHEET-003`
+`Daily_RM_Issues`, 7 days, was retired 2026-12-11.)
 
 ## What happens on update
 
@@ -110,7 +110,7 @@ Part 1 §1 layers 6, 7, 17.
 - **Depends On:** `JS-005`, `JS-006`, `JS-008`, `JS-012`, `GS-002`,
   `GS-003`, `GS-004`, `GS-008`, `GS-012`, `SHEET-001`, `SHEET-002`,
   `DATA-001`, `DATA-004`
-- **Used By:** `TAB-002`, `GS-001`, `GS-010`, `SHEET-003`, `SHEET-005`,
+- **Used By:** `TAB-002`, `GS-001`, `GS-010`, `SHEET-005`,
   `DATA-005` (the region email consumes the same flags)
 - **Related:** `DATA-004` (supplies the baselines + history this flow
   aggregates)
@@ -144,11 +144,13 @@ both anchors were already corrected on their OWN records (`JS-006`,
 `GS-003`) but this record's duplicate citation of the same two functions
 was never propagated. Fixed both anchors here; no other field affected.
 
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `SHEET-003` (`Daily_RM_Issues`) removed from Used By, `## Stored As`, `## Retention`, the revalidation trigger and `## Lifecycle / retention`.
+
 ## Revalidation trigger
 
 Any SLA rule/threshold change on either runtime (`JS-006` / `JS-005` /
 `GS-012`); an `RM_PERF_*` / `RM_PERF_*_GS_` constant change; the
-`ISSUE_PRIORITY` order changes; `SHEET-003` / `SHEET-005` columns change.
+`ISSUE_PRIORITY` order changes; `SHEET-005` columns change.
 
 ## Handover relationship
 
@@ -158,8 +160,8 @@ runtimes in the same commit, and run `OPS_CHECKLIST.md`.
 
 ## Lifecycle / retention
 
-Flags transient. Persisted derivatives: `SHEET-003` (7d), `SHEET-005`
-(`TBD`, `DOC-036`).
+Flags transient. Persisted derivative: `SHEET-005` (`TBD`, `DOC-036`).
+(`SHEET-003`, 7d, retired 2026-12-11.)
 
 ## Next action
 

@@ -276,13 +276,30 @@ function cycleReportRenderGs_(data, now) {
 function cycleFreshnessLevelGs_(ageHours) { return leadsFreshnessLevelGs_(ageHours); }
 
 // How fresh the Leads tab looks now: { level: GREEN|AMBER|RED|UNKNOWN, ageHours, newest, text }. UNKNOWN (never a guess) when the tab cannot be read.
-function cycleLeadsFreshnessGs_(ss, now) {
+// P3 (2026-12-11): leadsTab, when given, is the leads tab already read by this run (the re-route review) and is reused. Otherwise only the header row and the
+// lead_assigned_at column are read - the only column this needs - instead of the whole tab. Same answer: the copies readLeadsTab_ leaves out are older
+// copies of a lead, never its newest assignment.
+function cycleLeadsFreshnessGs_(ss, now, leadsTab) {
   try {
-    const leads = readLeadsTab_(ss);
+    const leads = leadsTab || cycleLeadsAssignedAtColumnGs_(ss);
     return leadsFreshnessFromRowsGs_(leads.colIndex, leads.dataRows, now);
   } catch (e) {
     return { level: 'UNKNOWN', ageHours: null, newest: null, text: 'UNKNOWN: the Leads tab could not be read (' + String((e && e.message) || e) + ')' };
   }
+}
+
+// { colIndex, dataRows } holding only the lead_assigned_at column of the leads tab (column 0 of each row). Throws when the tab or the column is missing.
+function cycleLeadsAssignedAtColumnGs_(ss) {
+  const tabName = resolveTabName_(ss);
+  const src = ss.getSheetByName(tabName);
+  if (!src) throw new Error('Tab "' + tabName + '" not found.');
+  return withRetry_(function () {
+    const lastRow = src.getLastRow(), lastCol = src.getLastColumn();
+    if (lastRow < 3) return { colIndex: {}, dataRows: [] };
+    const col = buildColIndex_(src.getRange(2, 1, 1, lastCol).getValues()[0]).lead_assigned_at;
+    if (col === undefined) throw new Error('no lead_assigned_at column');
+    return { colIndex: { lead_assigned_at: 0 }, dataRows: src.getRange(3, col + 1, lastRow - 2, 1).getValues() };
+  }, 'cycleLeadsAssignedAtColumnGs_');
 }
 
 // Upserts the day's row in Daily_Report (fail-open: the report email never depends on it). TEST MODE writes nothing.
@@ -337,7 +354,7 @@ function buildEmailCycleReportGs_(ss, now, opts) {
     exclusionRows: emailLedgerReadRowsGs_(ss.getSheetByName(EMAIL_LEDGER_EXCLUSIONS_SHEET_), EMAIL_LEDGER_EXCLUSION_HEADERS_, startKey),
     incidentRows: emailLedgerReadRowsGs_(ss.getSheetByName(EMAIL_INCIDENT_LOG_SHEET_), EMAIL_INCIDENT_HEADERS_, startKey),
     configProblems: typeof emailConfigProblemsGs_ === 'function' ? emailConfigProblemsGs_() : [],
-    freshness: cycleLeadsFreshnessGs_(ss, now),
+    freshness: cycleLeadsFreshnessGs_(ss, now, opts && opts.leadsTab),
     jobProblems: cycleReportJobProblemsGs_(now),
     audits: cycleReportAuditsGs_(),
     followupLog: typeof followupTrackerReadLogGs_ === 'function' ? followupTrackerReadLogGs_(ss, startKey) : undefined,
@@ -362,8 +379,11 @@ function sendEmailCycleReport_(opts) {
   }
   // 2026-12-09: the daily re-route review (EmailReroute.gs) - renews the re-routes of people who still have leads, ends the rest - BEFORE the report is built, so it shows
   // the result. Never throws; in TEST MODE it only reports what it would do.
-  const rerouteReview = typeof emailRerouteDailyReviewGs_ === 'function' ? emailRerouteDailyReviewGs_(ss, now) : [];
-  const built = buildEmailCycleReportGs_(ss, now, { scheduled: !!o.scheduled, rerouteReview: rerouteReview });
+  // P3 (2026-12-11): the review reads the leads tab only when a re-route is active; the freshness line then reuses that read instead of reading it again.
+  let leadsTab = null;
+  const readLeadsOnce = function () { if (!leadsTab) leadsTab = readLeadsTab_(ss); return leadsTab; };
+  const rerouteReview = typeof emailRerouteDailyReviewGs_ === 'function' ? emailRerouteDailyReviewGs_(ss, now, readLeadsOnce) : [];
+  const built = buildEmailCycleReportGs_(ss, now, { scheduled: !!o.scheduled, rerouteReview: rerouteReview, leadsTab: leadsTab });
   const to = TEST_MODE_OVERRIDE_EMAIL_ || opsAlertEmailGs_();
   sendGuardedEmailGs_({ to: to, subject: (TEST_MODE_OVERRIDE_EMAIL_ ? '[TEST MODE] ' : '') + built.subject, plainBody: built.plainBody, htmlBody: built.html }, 'send the 16:30 cycle report');
   if (!TEST_MODE_OVERRIDE_EMAIL_) {

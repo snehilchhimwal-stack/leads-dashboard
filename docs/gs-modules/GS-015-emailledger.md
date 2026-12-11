@@ -189,6 +189,8 @@ Apps Script backend; a library called from the 17:00 emailer. Part of the Email 
 
 **2026-11-04** (`5ed90a7`, audit 2026-11-04 N-1): `emailLedgerSplitLeadsGs_` treats only a repeat of the same lead_id under the SAME RM as a covered duplicate (`leadRmKeyGs_`, `GS-012`). Before, the 17:00 job silently dropped a second RM's copy of a shared customer in the same region, contradicting the one-copy-per-RM rule (`3b8f3cf`).
 
+**2026-12-11** (cleanup plan Phase 2, P4 + P5, no behaviour change): `emailLedgerOpenGs_` reads the id and day columns together and keeps the day column on the handle (`knownDays`); the 10:00 and 17:00 "already sent today" guards (`emailLedgerSentOrMaybeSentTodayGs_`'s new `h` argument, `emailLedgerReadRowsGs_`'s `knownDays`) and the 17:00 prune (`emailLedgerPruneLeadingGs_`'s `knownDays`) reuse it - `emailLedgerKnownDaysGs_` drops it once rows were removed, and a column that no longer covers the sheet is read again. `releaseHeldIncidentsGs_` reads only Incident_Log's notification column unless something is HELD or SEND-FAILED.
+
 ## Revalidation trigger
 
 Any commit touching `EmailLedger.gs` or `Tests_EmailLedger.gs`; the `AllIssues_Log`/ledger column lists; the send gate

@@ -66,7 +66,7 @@ pattern not a blank:
     Archive/Delete:   old rows deleted in place; row allocation shrunk in the same run
     Sensitivity:      operational
 
-  Daily_RM_Issues:
+  Daily_RM_Issues:   (retired 2026-12-11 - kept as a worked example)
     Data Type:        historical
     Retention Period: 7 days  (as of the 2026-09-07 fix)
     Enforced By:      FN pruneDailyRmIssueLog_  (DailyRmIssueLog.gs — added 2026-09-07 after a real cell-limit incident)

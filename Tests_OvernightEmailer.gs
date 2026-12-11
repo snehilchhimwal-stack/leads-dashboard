@@ -706,6 +706,54 @@ function runOvernightEmailerTests_() {
     TestAssert_(withRealDate['L-NEW'].updatedAt instanceof Date, 'waitForFollowupSuggestions_: updatedAt comes back as a real Date when the cell actually is one');
     TestAssertEqual_(withRealDate['L-NEW'].updatedAt.getTime(), new Date('2026-09-08T18:34:00+05:30').getTime(), 'waitForFollowupSuggestions_: updatedAt carries the exact timestamp through, not a re-derived one');
 
+    // ---- P1 (2026-12-11, user decision): the 10:00 job puts its leads on Lead_Followups; 13:00 adds only missing ones and reads once ----
+    {
+      const p1Ss = TestMockSpreadsheet_({ 'Lead_Followups': TestMockSheet_('Lead_Followups', [lfHeader, ['L-TYPED', 'Pune', 'Test RM One', 'Follow-up Overdue', 'from 10:00', 'Call at 6 pm', 'T10', 'from 10:00']]) });
+      const p1Sheet = p1Ss.getSheetByName('Lead_Followups');
+      pushUnresolvedToLeadFollowups_(p1Ss, [
+        { lead_id: 'L-TYPED', region: 'Pune', RM: 'Test RM One', issue: 'Follow-up Overdue', comments: 'from 13:00' },
+        { lead_id: 'L-MISSING', region: 'Pune', RM: 'Test RM One', issue: 'Follow-up Overdue', comments: 'added at 13:00' },
+      ], { onlyMissing: true });
+      TestAssertEqual_(p1Sheet.getRange(2, 1, 1, 8).getValues()[0].join('|'), 'L-TYPED|Pune|Test RM One|Follow-up Overdue|from 10:00|Call at 6 pm|T10|from 10:00', 'P1 onlyMissing: a row already on the sheet is left exactly as it is (comments and updated_at too)');
+      TestAssertEqual_(p1Sheet.getLastRow() + '|' + p1Sheet.getRange(3, 1, 1, 1).getValues()[0][0], '3|L-MISSING', 'P1 onlyMissing: a lead not on the sheet is added');
+
+      let p1Sleeps = 0;
+      const realUtilities = Utilities;
+      Utilities = Object.assign({}, realUtilities, { sleep: function () { p1Sleeps++; } });
+      let once;
+      try { once = waitForFollowupSuggestions_(p1Ss, ['L-TYPED', 'L-MISSING'], 1); } finally { Utilities = realUtilities; }
+      TestAssertEqual_(Object.keys(once).join(',') + '|' + p1Sleeps, 'L-TYPED|0', 'P1: the 13:00 read happens once and never sleeps, even with a lead still blank');
+
+      // The 10:00 push: the email's issue leads, with the comments of their own row; nothing in TEST MODE.
+      const hdr = TestFixture_leadsHeader_();
+      const ci = buildColIndex_(hdr);
+      const mkLeadRow = function (id, rm, comments) { const r = hdr.map(function () { return ''; }); r[ci.lead_id] = id; r[ci.RM] = rm; r[ci.internal_status_comments] = comments; return r; };
+      const rows10 = [mkLeadRow('L-10A', 'Test RM One', 'Test RM One: rang, no answer - 2026-12-11 09:00'), mkLeadRow('L-10A', 'Test RM Two', 'other RM copy')];
+      const ss10 = TestMockSpreadsheet_({ 'Lead_Followups': TestMockSheet_('Lead_Followups', [lfHeader]) });
+      const leads10 = [{ lead_id: 'L-10A', region: 'Pune', RM: 'Test RM One', issue: { key: 'x', label: 'Follow-up Overdue' } }];
+      const savedTm = TEST_MODE_OVERRIDE_EMAIL_;
+      try {
+        TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
+        TestAssertEqual_(pushMorningLeadsToFollowupsGs_(ss10, leads10, rows10, ci) + '|' + ss10.getSheetByName('Lead_Followups').getLastRow(), '0|1', 'P1 10:00 push: nothing is written in TEST MODE');
+        TEST_MODE_OVERRIDE_EMAIL_ = '';
+        TestAssertEqual_(pushMorningLeadsToFollowupsGs_(ss10, leads10, rows10, ci), 1, 'P1 10:00 push: writes the email\'s leads');
+        const w = ss10.getSheetByName('Lead_Followups').getRange(2, 1, 1, 8).getValues()[0];
+        TestAssertEqual_([w[0], w[2], w[5]].join('|') + '|' + (String(w[4]).indexOf('rang, no answer') !== -1), 'L-10A|Test RM One||true', 'P1 10:00 push: lead, RM, comments of that RM\'s own row, and F left blank for the team');
+        TestAssertEqual_(pushMorningLeadsToFollowupsGs_(ss10, [], rows10, ci) + '|' + pushMorningLeadsToFollowupsGs_(TestMockSpreadsheet_({}), leads10, rows10, ci), '0|0', 'P1 10:00 push: no leads, or no Lead_Followups tab -> nothing written, no error');
+      } finally { TEST_MODE_OVERRIDE_EMAIL_ = savedTm; }
+
+      // The pending email's body (pure).
+      const buckets = [
+        { region: 'Pune', to: 'x', unresolvedRows: [{ lead_id: 'L-1', RM: 'Test RM One', issue: 'Follow-up Overdue', region: 'Pune' }, { lead_id: 'L-2', RM: 'Test RM One', issue: 'Not Updated', region: 'Pune' }] },
+        { region: 'Thane', to: 'y', unresolvedRows: [{ lead_id: 'L-3', RM: 'Test RM Two', issue: 'Stuck 48h+', region: 'Thane' }, { lead_id: 'L-1', RM: 'Test RM One', issue: 'Follow-up Overdue', region: 'Pune' }] },
+      ];
+      TestAssertEqual_(followupSuggestionsPendingLinesGs_(buckets, { 'L-1': {}, 'L-2': {}, 'L-3': {} }), null, 'P1 pending email: nothing to send when every lead had a typed suggestion');
+      const pend = followupSuggestionsPendingLinesGs_(buckets, { 'L-2': { suggestion: 'typed' } });
+      TestAssertEqual_(pend.subject, '13:00 follow-up: 2 lead(s) went out without a typed suggestion', 'P1 pending email: subject counts each lead once');
+      const body = pend.lines.join('\n');
+      TestAssert_(body.indexOf('Pune (1)') !== -1 && body.indexOf('L-1 - Test RM One - Follow-up Overdue') !== -1 && body.indexOf('Thane (1)') !== -1 && body.indexOf('L-3 - Test RM Two') !== -1 && body.indexOf('L-2') === -1, 'P1 pending email: lists each lead without a suggestion by region, with RM and issue, and leaves out the typed one');
+    }
+
     // lfSs's Lead_Followups still has L-NEW's own real suggestion from
     // the earlier upsert test — waitForFollowupSuggestions_ legitimately
     // returns the WHOLE sheet's current lookup, not filtered down to just

@@ -137,7 +137,7 @@ Belongs to `TAB-004`.
   (`computeRmPerformance*`, the shared region-key / hierarchy helpers),
   `JS-009` (`sheetsApiValuesGet`), `JS-010` (`esc`), `JS-014`
   (`mainRegionFor`), `JS-017` (the Worker), `JS-021`
-  (`movementSnapshots`), `SHEET-002`, `SHEET-003`, `SHEET-006`,
+  (`movementSnapshots`), `SHEET-002`, `SHEET-006`,
   `EXT-001`, `EXT-003`
 - **Used By:** `TAB-004`, `JS-003` (`fetchRmHierarchyForRollup` in the
   `Promise.all` gate), `JS-008`, `JS-012` (`renderAll` calls
@@ -184,6 +184,8 @@ Architecture Redesign (`9dea24a`, 2026-09-12): `_repeatOffendersLastResult`/
 
 **2026-10-19** (user request, SLA rule changes - see `GS-012` 2026-10-19): Tooltip text only: "No follow up in last 4 hours" (was "Follow-up Overdue").
 
+**2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `SHEET-003` (`Daily_RM_Issues`) removed from Depends On (the dashboard fetch was removed 2026-09-04, `7dc47ae`); `## Lifecycle / retention` now names `Movement_Log` only.
+
 ## Revalidation trigger
 
 Any commit touching `js/tab-repeat-offenders.js`; the worker message
@@ -207,8 +209,8 @@ correction). A methodology change here must update §9 and run
 
 ## Lifecycle / retention
 
-N/A — code. Its history source `SHEET-003` retains 7 days;
-`Movement_Log` (`SHEET-002`) 7 days.
+N/A — code. Its history source is `Movement_Log` (`SHEET-002`), 7 days.
+`SHEET-003` (`Daily_RM_Issues`) was retired 2026-12-11.
 
 ## Next action
 
