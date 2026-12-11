@@ -1190,7 +1190,7 @@ function sendTeamOtherSourcesReportsGs_(kind, ctx) {
       const guardKind = TEAM_OTHER_KINDS_[kind];
       if (wasChReportSentTodayGs_(guardKind, 'team', personName)) { Logger.log('Team other-source report (' + kind + ') for ' + personName + ' already sent today - not re-sending.'); return; }
       const rows = (ctx.hierarchyData && ctx.hierarchyData.byRmNameLower) || {};
-      const me = rows[personName.toLowerCase()];
+      const me = lookupRmChain_(rows, personName);
       const realTo = me && String(me.email || '').trim();
       // Not in RM_Hierarchy (left, renamed) - nothing to send; logged only, ops are not paged for a person who is gone.
       if (!realTo) { Logger.log('Team other-source report (' + kind + '): ' + personName + ' has no RM_Hierarchy row with an email - skipped.'); return; }

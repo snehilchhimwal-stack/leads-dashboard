@@ -53,6 +53,27 @@ function runRmHierarchyTests_() {
     TestAssert_(!!chain && chain.tl === 'Test A1 One', 'lookupRmChain_: extra inner spaces still resolve the row');
     chain = lookupRmChain_({ 'jugnu': { tl: 'X' } }, 'Jugnu .');
     TestAssert_(!!chain && chain.tl === 'X', 'lookupRmChain_: "Jugnu ." finds the "jugnu" key');
+    chain = lookupRmChain_({ 'test  spaced   row': { tl: 'Y' } }, 'Test Spaced Row');
+    TestAssert_(!!chain && chain.tl === 'Y', 'lookupRmChain_: a row stored with extra spaces is found by the plain name');
+    TestAssertEqual_(lookupRmChain_({ 'jugnu': { tl: 'X' } }, ''), undefined, 'lookupRmChain_: a blank name finds nothing');
+
+    // ---- 2026-12-11 (backstop plan, part 3): ONE name rule for the chain AND the email lookup ----
+    {
+      const dir = { 'mainuddin t': 'a@x', 'jugnu': 'b@x', 'test  spaced   row': 'c@x' };
+      TestAssertEqual_(managerEmailByNameGs_(dir, 'Mainuddin T'), 'a@x', 'managerEmailByNameGs_: plain name');
+      TestAssertEqual_(managerEmailByNameGs_(dir, 'Mainuddin T.'), 'a@x', 'managerEmailByNameGs_: trailing dot');
+      TestAssertEqual_(managerEmailByNameGs_(dir, '  mainuddin   t  '), 'a@x', 'managerEmailByNameGs_: case and spaces');
+      TestAssertEqual_(managerEmailByNameGs_(dir, 'Test Spaced Row'), 'c@x', 'managerEmailByNameGs_: a key stored with extra spaces');
+      TestAssertEqual_(managerEmailByNameGs_(dir, 'Nobody'), '', 'managerEmailByNameGs_: no match is blank');
+      TestAssertEqual_(managerEmailByNameGs_(null, 'Nobody'), '', 'managerEmailByNameGs_: no table is blank, no throw');
+      // Every spelling variant must get the SAME answer from both lookups - a variant one path accepts and the other rejects is
+      // exactly the "Jugnu ." bug (the email lookup matched, the chain lookup did not, the lead went to the backstop).
+      const rows = {}; Object.keys(dir).forEach(function (k) { rows[k] = { tl: 'T-' + k }; });
+      ['Jugnu', 'Jugnu .', 'JUGNU.', ' jugnu  ', 'Mainuddin T', 'Mainuddin  T .', 'Test Spaced Row', 'test  spaced   row', 'Nobody', 'Jugnu X']
+        .forEach(function (v) {
+          TestAssertEqual_(!!lookupRmChain_(rows, v), !!managerEmailByNameGs_(dir, v), 'one name rule: "' + v + '" gets the same answer from the chain and the email lookup');
+        });
+    }
 
     // ---- resolveRecipientBucketsForRms_: every branch ----
     let resolved = resolveRecipientBucketsForRms_(ss, ['Test RM One', 'Test RM Two']);
@@ -467,6 +488,56 @@ function runRmHierarchyTests_() {
     let auditNowThrew = null;
     try { auditUnresolvedRmsNow(); } catch (e) { auditNowThrew = e; }
     TestAssertEqual_(auditNowThrew, null, 'auditUnresolvedRmsNow: the console wrapper runs without throwing');
+
+    // ---- 2026-12-11 (backstop plan, part 2): the audit judges by the email resolver, and warns before 17:00 ----
+    {
+      const savedTab = ss._sheets[auditMonthShort];
+      ss._sheets[auditMonthShort] = TestMockSheet_(auditMonthShort, auditRows.concat([
+        auditLeadRow({ lead_id: 'L-NOMAIL', client_id: 'C-NOMAIL', RM: 'Test RM NoMail' }),
+        auditLeadRow({ lead_id: 'L-ORPHAN', client_id: 'C-ORPHAN', RM: 'Test RM Orphan' }),
+        auditLeadRow({ lead_id: 'L-DOT', client_id: 'C-DOT', RM: 'Test RM One .' }),
+        auditLeadRow({ lead_id: 'L-FUT', client_id: 'C-FUT', RM: 'Futwork Caller 7' }),
+      ]));
+      try {
+        const byName2 = {};
+        auditUnresolvedRms_(ss).forEach(function (r) { byName2[r.name] = r; });
+        TestAssert_(/no email in Manager_Directory/.test((byName2['Test RM NoMail'] || {}).reason || ''), 'auditUnresolvedRms_ (part 2): a manager with no email IS reported, with that reason');
+        TestAssert_(/no TL\/TM\/RH\/CH/.test((byName2['Test RM Orphan'] || {}).reason || ''), 'auditUnresolvedRms_ (part 2): an RM with no manager on record IS reported, with that reason');
+        TestAssert_(/Not found/.test((byName2['Ghost RM Nobody Knows'] || {}).reason || ''), 'auditUnresolvedRms_ (part 2): a missing row says so');
+        TestAssert_(/Excluded/.test((byName2['Test RM Excl'] || {}).reason || ''), 'auditUnresolvedRms_ (part 2): an Excluded row says so');
+        TestAssert_(!byName2['Test RM One .'], 'auditUnresolvedRms_ (part 2): a trailing-dot spelling of a known RM is not a gap (the shared name rule)');
+        TestAssert_(!byName2['Futwork Caller 7'], 'auditUnresolvedRms_ (part 2): a Futwork caller is routed to the Futwork bucket, not a gap');
+        TestAssertEqual_(Object.keys(byName2).sort().join(','), 'Ghost RM Nobody Knows,Test RM Excl,Test RM NoMail,Test RM Orphan', 'auditUnresolvedRms_ (part 2): exactly the four RMs the emails could not route');
+
+        // The warning: one ops email naming every RM, its leads and the reason.
+        TestGmailLog_reset_();
+        const warned = warnUnmatchedRmsGs_(ss, 'before the 17:00 report');
+        TestAssertEqual_(warned.length, 4, 'warnUnmatchedRmsGs_: returns the audit result');
+        const mails = TestGmailLog_.sent.filter(function (m) { return /Unmatched RMs: 4 name\(s\) would go to the backstop email \(before the 17:00 report\)/.test(m.subject); });
+        TestAssertEqual_(mails.length, 1, 'warnUnmatchedRmsGs_: ONE warning email for all names');
+        TestAssertEqual_(mails[0] && mails[0].to, TEST_EMAIL_PRIMARY_, 'warnUnmatchedRmsGs_: to the ops address');
+        ['"Test RM NoMail"', 'L-NOMAIL', 'no email in Manager_Directory', '"Ghost RM Nobody Knows"', 'How to fix'].forEach(function (needle) {
+          TestAssertContains_(mails[0] ? mails[0].body : '', needle, 'warnUnmatchedRmsGs_: the email names ' + needle);
+        });
+      } finally {
+        ss._sheets[auditMonthShort] = savedTab;
+      }
+      // Silent when every RM resolves.
+      ss._sheets[auditMonthShort] = TestMockSheet_(auditMonthShort, auditRows.slice(0, 2).concat([auditLeadRow({ lead_id: 'L-OK', client_id: 'C-OK', RM: 'Test RM One' })]));
+      try {
+        TestGmailLog_reset_();
+        TestAssertEqual_(warnUnmatchedRmsGs_(ss, 'x').length, 0, 'warnUnmatchedRmsGs_: nothing unmatched -> empty result');
+        TestAssertEqual_(TestGmailLog_.sent.length, 0, 'warnUnmatchedRmsGs_: nothing unmatched -> no email');
+      } finally {
+        ss._sheets[auditMonthShort] = savedTab;
+      }
+      // Fail-soft: the check itself failing never throws into the calling job.
+      const realAudit = auditUnresolvedRms_;
+      auditUnresolvedRms_ = function () { throw new Error('simulated read failure'); };
+      let threw = null, got;
+      try { got = warnUnmatchedRmsGs_(ss, 'x'); } catch (e) { threw = e; } finally { auditUnresolvedRms_ = realAudit; }
+      TestAssertEqual_(threw + '|' + got, 'null|null', 'warnUnmatchedRmsGs_: a failing check returns null and does not throw');
+    }
 
     // ---- auditManagerDirectoryEmailGaps_: email-gap scan (CHECKLIST-005, 2026-09-09) ----
     // TestFixture_managerDirectoryRows_ already has exactly one real gap

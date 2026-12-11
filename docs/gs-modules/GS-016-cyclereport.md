@@ -158,6 +158,8 @@ Apps Script backend; a time-driven job (16:30 IST) with a run record watched by 
 
 **2026-10-16** (`6ca53d2`; observation O1, `docs/_planning/EMAIL_E2E_COVERAGE_2026-10-16.md`): `cycleReportInWindowGs_` is now `[start, end)` - start inclusive, end exclusive - so a row at exactly 16:30:00.000 is counted in one report (the next), not two. `Tests_EmailLifecycleMatrix.gs` M9. **Not live until pasted.**
 
+**2026-12-11**: the scheduled `sendEmailCycleReport` first calls `warnUnmatchedRmsGs_` (`GS-011`), so an RM whose leads would go to the backstop email is reported before the 17:00 report. Fail-soft; the cycle report is unaffected.
+
 ## Revalidation trigger
 
 Any commit touching `CycleReport.gs` or `Tests_CycleReport.gs`; the evidence tabs' columns (`GS-015`); `emailJobScheduleGs_`.

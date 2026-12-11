@@ -1238,6 +1238,8 @@ function syncRmHierarchyNightly() {
       ]);
       throw e;
     }
+    // 2026-12-11 (backstop plan, part 2): after the sync, warn about any RM whose leads would still go to the backstop email.
+    warnUnmatchedRmsGs_(SpreadsheetApp.getActiveSpreadsheet(), 'after the nightly HR sync');
   });
 }
 function syncRmHierarchyNightlyNow() { syncRmHierarchyNightly(); }

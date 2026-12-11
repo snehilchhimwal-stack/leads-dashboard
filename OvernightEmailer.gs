@@ -700,6 +700,85 @@ function loadYesterdaysAllIssuesBucketsGs_(ss, now, allIssuesLogSheet) {
   return byRegion;
 }
 
+// 2026-12-11 (user: "why still" - the 11 Dec 10:00 Bangalore digest went to the "Unmatched RMs (backstop)" email for a lead whose
+// RM had been fixed at 18:14 the day before). The 10:00 and 13:00 follow-ups reuse the recipient saved on yesterday's 17:00
+// AllIssues_Log row, so a routing fix made after 17:00 did not reach them. Run at the start of the 10:00 job, BEFORE
+// loadYesterdaysAllIssuesBucketsGs_: every one of yesterday's backstop rows whose Checkpoint 1 is not done yet has its leads'
+// RMs resolved again with today's RM_Hierarchy. The leads that now resolve move to a NEW AllIssues_Log row per real recipient
+// (same date and region, bucket/role/to/cc as a 17:00 bucket would have, sent_at blank - nothing was sent to them at 17:00,
+// thread_id "moved-from-backstop:..." - the row's identity, so a re-run never adds it twice). Both follow-ups already merge
+// several rows of one recipient, so the moved leads join that manager's own Checkpoint 1/2.
+// The backstop row: leads still unresolved stay in its snapshot (it is followed up as before); when every lead moved, its
+// snapshot is kept as the record of what went out at 17:00 and checkpoint1_sent_at is stamped, so neither follow-up sends it
+// and the morning audit does not report a gap. Moved only into ordinary buckets: never into a consolidated person's or the
+// Futwork bucket (those are keyed to a pseudo-region), never into another "Unmatched RMs" fallback, never for a CH-level RM.
+// Fail-soft per row: a row that cannot be resolved again is left exactly as it was. TEST MODE writes nothing (logged only).
+// Returns { moved: [{ fromRow, region, to, bucketLabel, leadIds }], rowsChecked }.
+function rehomeBackstopAllIssuesRowsGs_(ss, now, logSheet, legacyRecipients, hierarchyData) {
+  const out = { moved: [], rowsChecked: 0 };
+  const yesterdayKey = istDayKeyGs_(new Date(now.getTime() - 24 * 3600 * 1000));
+  const lastRow = lastRowRetryGs_(logSheet);
+  if (lastRow < 2) return out;
+  const rows = withRetry_(function () { return logSheet.getRange(2, 1, lastRow - 1, 14).getValues(); }, 'read AllIssues_Log for the backstop re-route');
+  const existingIds = {};
+  rows.forEach(function (r) { const id = String(r[8] || '').trim(); if (id) existingIds[id] = true; });
+  rows.forEach(function (r, i) {
+    const rowNumber = i + 2;
+    const dateKey = r[0] instanceof Date ? istDayKeyGs_(r[0]) : String(r[0] || '');
+    if (dateKey !== yesterdayKey || String(r[2] || '').trim() !== BACKSTOP_BUCKET_LABEL_ || r[11] || !r[9]) return;
+    const region = String(r[1] || '').trim();
+    if (!region || isMultiRegionKeyGs_(region) || region === FUTWORK_REGION_KEY_) return;
+    let entries;
+    try { entries = JSON.parse(r[9]); } catch (e) { return; } // the 10:00 loader reports an unreadable snapshot itself
+    if (!entries || !entries.length) return;
+    out.rowsChecked++;
+    const rmNames = Array.from(new Set(entries.map(function (e) { return String(e.RM || '').trim(); }).filter(Boolean)));
+    let resolution;
+    try {
+      resolution = resolveRecipientEmailsForRegion_(ss, region, rmNames, legacyRecipients, { hierarchyData: hierarchyData });
+    } catch (e) {
+      Logger.log('Backstop re-route: AllIssues_Log row ' + rowNumber + ' (' + region + ') left as it was - its RMs could not be resolved again: ' + e);
+      return;
+    }
+    const moves = [];
+    const movedRm = {};
+    (resolution.results || []).forEach(function (rec) {
+      const label = String(rec.bucketLabel || '').trim();
+      if (!rec.to || !label || label.indexOf('Unmatched RMs') === 0 || label === FUTWORK_REGION_KEY_ || isAllIssuesConsolidatedRecipientGs_(label)) return;
+      const rmSet = new Set(rec.rmNames || []);
+      const moving = entries.filter(function (e) { return rmSet.has(String(e.RM || '').trim()); });
+      if (!moving.length) return;
+      moves.push({ rec: rec, entries: moving });
+      (rec.rmNames || []).forEach(function (n) { movedRm[n] = true; });
+    });
+    if (!moves.length) return;
+    const remaining = entries.filter(function (e) { return !movedRm[String(e.RM || '').trim()]; });
+    const origin = String(r[8] || '').trim() || ('row ' + rowNumber);
+    moves.forEach(function (m) {
+      const id = 'moved-from-backstop:' + origin + ':' + String(m.rec.to).trim().toLowerCase();
+      const leadIds = m.entries.map(function (e) { return String(e.lead_id); });
+      if (!existingIds[id]) {
+        const row = [r[0], region, m.rec.bucketLabel, m.rec.primaryRole || '', m.rec.to, m.rec.cc || '', m.entries.length, '', id,
+          jsonForCellGs_(m.entries, 'issue_snapshot_json (backstop re-route, ' + region + ')')];
+        writeUnlessTestModeGs_(appendRowOnceGs_(logSheet, row, 8), 'append the backstop re-route row (' + region + ' -> ' + m.rec.bucketLabel + ')');
+        existingIds[id] = true;
+      }
+      out.moved.push({ fromRow: rowNumber, region: region, to: m.rec.to, bucketLabel: m.rec.bucketLabel, leadIds: leadIds });
+      Logger.log('Backstop re-route: ' + region + ' - ' + leadIds.length + ' lead(s) of ' + Array.from(new Set(m.entries.map(function (e) { return e.RM; }))).join(', ') +
+        ' moved from yesterday\'s backstop row ' + rowNumber + ' to ' + m.rec.bucketLabel + ' (their RM resolves now).');
+    });
+    if (remaining.length) {
+      writeUnlessTestModeGs_(function () {
+        logSheet.getRange(rowNumber, 10, 1, 1).setValue(jsonForCellGs_(remaining, 'issue_snapshot_json (backstop remainder, ' + region + ')'));
+      }, 'trim the backstop row ' + rowNumber + ' to its still-unresolved leads');
+    } else {
+      writeUnlessTestModeGs_(function () { logSheet.getRange(rowNumber, 12, 1, 1).setValue(istStampGs_(now)); },
+        'close the backstop row ' + rowNumber + ' (every lead re-routed)');
+    }
+  });
+  return out;
+}
+
 // The 10:00 combined email's subject — one definition, shared with backfillTodaysOvernightLogRecipientsNow (OE-08, audit
 // 2026-10-13: the backfill had kept the pre-2026-09-23 "Google Overnight Leads" format, so its rows named a subject no email had).
 function combinedMorningSubjectGs_(bucketLabel, primaryRole, regionDisplay, dateLabel) {
@@ -1101,6 +1180,11 @@ function sendOvernightMorningEmailsBody_(opts) {
   // region. Loaded ONCE here, same "don't reload per-region" discipline
   // the hierarchy/movement loads above already follow.
   const allIssuesLogSheet = ensureAllIssuesLogSheet_(ss);
+  // 2026-12-11: yesterday's backstop leads whose RM resolves by now go to their real manager's follow-up, not the backstop's.
+  // Fail-soft: a problem here must never stop the 10:00 emails. Not in a recovery run (the first run already did it).
+  if (!recoverIds) {
+    try { rehomeBackstopAllIssuesRowsGs_(ss, now, allIssuesLogSheet, recipients, hierarchyData); } catch (e) { Logger.log('Backstop re-route skipped: ' + e); }
+  }
   const yesterdaysAllIssuesByRegion = loadYesterdaysAllIssuesBucketsGs_(ss, now, allIssuesLogSheet); // OE-12: the sheet just ensured, not a second ensure
   // OE-01 (audit 2026-10-13), recovery only: today's ledger rows by id. A recovery bucket whose id changed since the failure
   // (the documented fix "correct the address, then recover" changes `to`, which is part of the id) is matched through these.
@@ -2819,7 +2903,7 @@ function debugFollowupStatusNow() {
         // Mirrors resolveRecipientBucketsForRms_ (RmHierarchy.gs) exactly.
         const primaryName = chain.tl || chain.tm || chain.rh || chain.ch || '';
         if (!primaryName) { Logger.log('    ' + rmName + ': found in RM_Hierarchy, but has no TL/TM/RH/CH on record at all.'); return; }
-        const primaryEmail = hierarchyData.emailByManagerNameLower[primaryName.toLowerCase()];
+        const primaryEmail = managerEmailByNameGs_(hierarchyData.emailByManagerNameLower, primaryName);
         if (!primaryEmail) { Logger.log('    ' + rmName + ': reports to "' + primaryName + '", but that manager has NO EMAIL in Manager_Directory yet — fill it in there to fix this.'); return; }
         // A CH-tier primary is a NORMAL bucket recipient now (per
         // explicit correction) — chLevelRms is reserved for someone AT

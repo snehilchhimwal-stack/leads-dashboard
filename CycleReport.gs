@@ -383,6 +383,9 @@ function sendEmailCycleReport_(opts) {
 // A crash alerts ops before re-throwing - same shape as the email jobs.
 function sendEmailCycleReport() {
   runEmailJobTrackedGs_(CYCLE_REPORT_JOB_, function () {
+    // 2026-12-11 (backstop plan, part 2): first, before the 17:00 report, warn about any RM whose leads would go to the
+    // "Unmatched RMs (backstop)" email. Fail-soft (warnUnmatchedRmsGs_ never throws) - the cycle report goes out either way.
+    warnUnmatchedRmsGs_(SpreadsheetApp.getActiveSpreadsheet(), 'before the 17:00 report');
     try {
       sendEmailCycleReport_({ scheduled: true });
     } catch (e) {

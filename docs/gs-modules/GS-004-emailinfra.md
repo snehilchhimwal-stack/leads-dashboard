@@ -316,6 +316,8 @@ local `.gs` tests pass (+1 new).
 
 **2026-12-10** (cleanup plan M1): new `timingLapGs_(job)` returns `lap(step, detail)`, which logs `[timing] <job>: <step> in Ns (total so far Ns)`, and `lap.total(detail)`. `checkEmailJobsCompletedGs_` (the watchdog) logs a lap for each step: the job checks, the alerts and auto-recovery, the address-setup check and its alert, and releasing held `Incident_Log` rows, then a total. Log lines only; no behaviour changes. The same helper times `captureDailyRmIssues_` (`GS-003`) and the 10:00 / 13:00 jobs (`GS-010`).
 
+**2026-12-11**: `BACKSTOP_BUCKET_LABEL_` names the backstop bucket label (read by the 10:00 job's backstop re-route, `GS-010`); `pnlHeadConfigProblemsGs_` and `regionPnlHeadEmailGs_` look the P&L head's email up through `managerEmailByNameGs_` (`GS-011`).
+
 ## Revalidation trigger
 
 Any commit touching `EmailInfra.gs` or `Tests_EmailInfra.gs`;

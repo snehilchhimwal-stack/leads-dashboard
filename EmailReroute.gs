@@ -193,9 +193,9 @@ function emailRerouteNextGs_(data, deadEmail, nameHint, opsEmail) {
     for (let j = 0; j < above.length; j++) {
       const m = String(above[j] || '').trim();
       if (!m) continue;
-      const email = dir[m.toLowerCase()];
+      const email = managerEmailByNameGs_(dir, m);
       if (!email || emailRerouteLowerGs_(email) === dead) continue;
-      return { email: String(email).trim(), name: m, role: (rows[m.toLowerCase()] && rows[m.toLowerCase()].role) || '', via: EMAIL_REROUTE_VIA_HIERARCHY_, deadName: deadName };
+      return { email: String(email).trim(), name: m, role: (lookupRmChain_(rows, m) || {}).role || '', via: EMAIL_REROUTE_VIA_HIERARCHY_, deadName: deadName };
     }
   }
   const opsName = Object.keys(dir).filter(function (k) { return emailRerouteLowerGs_(dir[k]) === ops; })[0];

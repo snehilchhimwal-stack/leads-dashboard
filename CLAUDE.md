@@ -183,6 +183,9 @@ into it. Every `.gs` file shares ONE global namespace regardless of filename
     `python3 test/check-gs-runtime-globals.py` (added 2026-10-07) after touching a `.gs` file: it flags
     browser/Node-only globals (`atob`, `TextDecoder`, `Promise`, ...) that the test runners provide but the real
     editor does not. Real incident: `runAllTests()` threw `atob is not defined` in 3 suites the first time it ran live.
+  - **Name lookups:** run `python3 test/check-name-lookups.py` (added 2026-12-11) after touching RM_Hierarchy /
+    Manager_Directory lookups: every person lookup must go through `lookupRmChain_` / `managerEmailByNameGs_`. Real incident:
+    the email lookup ignored a trailing " ." but the chain lookup did not, so "Jugnu ." leads went to the backstop email.
   - This still doesn't change the general point: `python3` is useful for
     local dry-runs/validation Node would otherwise cover and for building
     `.docx`/`.pptx` output, but GitHub Actions remains the authoritative

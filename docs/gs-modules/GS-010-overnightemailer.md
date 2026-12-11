@@ -578,6 +578,8 @@ ending the session.
 
 **2026-12-10** (cleanup plan M1): `sendOvernightMorningEmailsBody_` (the 10:00 job and its recovery run), `sendOvernightMorningEmails_` and `sendOvernightFollowupEmails_` (the 13:00 job and its recovery run) log `[timing]` laps through `timingLapGs_` (`GS-004`), and `waitForFollowupSuggestions_` logs each wait attempt. Log lines only; no change to what is sent, to whom, or when.
 
+**2026-12-11** (backstop plan, part 1): `rehomeBackstopAllIssuesRowsGs_` runs at the start of the 10:00 job (not in a recovery run), before `loadYesterdaysAllIssuesBucketsGs_`. For each of yesterday's `AllIssues_Log` rows labelled `BACKSTOP_BUCKET_LABEL_` (`GS-004`) whose Checkpoint 1 is not done, the leads' RMs are resolved again with today's RM_Hierarchy; leads that now reach a manager move to a new `AllIssues_Log` row per recipient (bucket/role/to/cc as a 17:00 bucket, `sent_at` blank, `thread_id` `moved-from-backstop:<origin>:<to>` - idempotent), so both follow-ups send them to that manager. The backstop row keeps its still-unresolved leads, or, when all moved, keeps its snapshot and gets `checkpoint1_sent_at` stamped (no backstop follow-up, no morning-audit gap). Never moved into a consolidated, Futwork or other `Unmatched RMs` bucket, nor for a CH-level RM; fail-soft per row; TEST MODE writes nothing. Why: the 11 Dec 10:00 Bangalore digest still went to the backstop for a lead whose RM had been fixed after the 10 Dec 17:00 report.
+
 ## Revalidation trigger
 
 Any commit touching `OvernightEmailer.gs` or `Tests_OvernightEmailer.gs`;

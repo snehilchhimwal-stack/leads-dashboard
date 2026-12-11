@@ -286,6 +286,8 @@ narrative (all 3 changed files — this one, `OvernightEmailer.gs`,
 
 **2026-11-04** (`952e975`, audit 2026-11-04 Stage 4, D-1, no behaviour change): `sendAllIssuesEmails_` builds its candidates with the shared `emailCandidateBaseGs_` / `dedupeEmailCandidatesGs_` / `groupEmailLeadsByRegionGs_` (`GS-004`) instead of its own copy of those steps.
 
+**2026-12-11**: the team report finds the person's own row with `lookupRmChain_` (`GS-011`, the shared name rule) instead of a plain lower-cased key.
+
 ## Revalidation trigger
 
 Any commit touching `AllIssuesEmailer.gs` or `Tests_AllIssuesEmailer.gs`;

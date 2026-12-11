@@ -164,6 +164,8 @@ Apps Script backend; a time-driven job (23:15 IST) sharing the email jobs' lock,
 
 **2026-10-19** (`2b67916`): pinned user-confirmed changes (`FN-531`, `RULE-092`, `CFG-147`). Thane TM Sanket Yadav left (address bounced 2026-10-19); the user reassigned his three S1s. `applyRmHierarchyReassignmentsNow()` writes the pins onto the live tab (backup first, exact name, idempotent, TEST MODE writes nothing; `Manager_Directory` only reported); `RMSYNC_CONFIRMED_LEAVERS_` gains Sanket Yadav for `removeRmHierarchyLeaversNow()` (still refused while he has open leads). The nightly sync reads the pins (`computeRmHierarchySyncPlanGs_` gained an `opts` argument; the state reads before the plan and gains `pinsDone`) and adds the PENDING IN HR LIVE / NOW MATCHES HR sections and ", N pending in HR Live" to the subject. Confirmed leavers are also kept out of the new-joiner list (before this, a leaver HR still listed as current could have been re-added in apply mode). Tests: control (no pins = would revert / re-add), pins respected in APPLY mode, pending repeats nightly, "now matches" once then silence, the reassignment function (idempotent, TEST MODE), and the real 2026-10-19 entries vs `RM_HIERARCHY_RAW_`. **Not live until pasted.**
 
+**2026-12-11**: after a successful nightly sync, `syncRmHierarchyNightly` calls `warnUnmatchedRmsGs_` (`GS-011`) - one ops email if any open lead's RM would still go to the backstop email.
+
 ## Revalidation trigger
 
 Any commit touching `RmHierarchySync.gs` or its `Tests_` file; a change to the HR sheet's columns; `RM_Hierarchy` / `Manager_Directory`

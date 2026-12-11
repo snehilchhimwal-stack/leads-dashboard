@@ -136,6 +136,8 @@ Apps Script backend; a pure/near-pure helper layer used by the sweep and by the 
 
 **2026-10-15** (`7ef68d3`, audit 2026-10-13 ER-1..ER-6, ES-3): which addresses a bounce names now uses the sweep's whole-address / failed-address matching (ER-1, ER-3; `GS-017` FN-483). A bounce already handled by a row since ended by hand no longer re-creates it (ER-2, outcome `ENDED`); `endAllEmailReroutesNow` stamps `expires_at` and the history view counts ENDED rows up to then (ER-6; FN-485). The re-send is gated on its own ledger row (ER-5; EXC-158), goes to the addresses recorded in that row with the banner added directly (ER-4), and runs under a short script lock, else `DEFERRED` (ES-3; FN-486, CFG-136, EXC-159). **Not live until pasted.**
 
+**2026-12-11**: the next manager's email and role are looked up through `managerEmailByNameGs_` / `lookupRmChain_` (`GS-011`, the shared name rule).
+
 ## Revalidation trigger
 
 Any commit touching `EmailReroute.gs` or `Tests_EmailReroute.gs`; the shape of an `Email_Ledger` row; `sendGuardedEmailGs_` / `sendThreadedGmailReply_`; the late-send cutoffs; `loadRmHierarchyAndEmails_`.

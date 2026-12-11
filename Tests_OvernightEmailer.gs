@@ -1909,6 +1909,84 @@ function runOvernightEmailerTests_() {
       TestAssertEqual_(legacy.kpis[0].value, 1, 'checkpoint section (N-3): a stored result without an RM still matches by lead_id');
     }
 
+    // ---- 2026-12-11 (backstop plan, part 1): yesterday's backstop leads whose RM resolves by now are re-routed before 10:00 ----
+    {
+      const yest = new Date(now.getTime() - 24 * 3600 * 1000);
+      const hd = loadRmHierarchyAndEmails_(ss);
+      const mk = function (rowsIn) {
+        const ssB = TestMockSpreadsheet_({});
+        const sh = ensureAllIssuesLogSheet_(ssB);
+        rowsIn.forEach(function (r) { sh.appendRow(r); });
+        return { ss: ssB, sh: sh };
+      };
+      const snap = function (list) { return JSON.stringify(list.map(function (p) { return { lead_id: p[0], RM: p[1], TL: '', status: 'Suspect', issueLabel: 'Not Updated', followup: '' }; })); };
+      const backstopRow = function (date, region, entries, thread, cp1) {
+        return [date, region, BACKSTOP_BUCKET_LABEL_, '', TEST_EMAIL_CH_, '', entries.length, date, thread, snap(entries), '', cp1 || '', '', ''];
+      };
+      const data = function (sh) { return sh.getRange(2, 1, sh.getLastRow() - 1, 14).getValues(); };
+
+      // (a) a mixed row: the lead of an RM who resolves now moves, the unresolved one stays.
+      let t = mk([backstopRow(yest, 'Test Region', [['R1', 'Test RM One'], ['R2', 'Gone RM']], 'T-1')]);
+      let res = rehomeBackstopAllIssuesRowsGs_(t.ss, now, t.sh, {}, hd);
+      let d = data(t.sh);
+      TestAssertEqual_(d.length, 2, 'backstop re-route (a): one new row for the RM that resolves now');
+      TestAssertEqual_([d[1][1], d[1][2], d[1][4], d[1][6], d[1][7]].join('|'), 'Test Region|Test A1 One|' + TEST_EMAIL_PRIMARY_ + '|1|', 'backstop re-route (a): the new row is that manager\'s bucket, 1 lead, sent_at blank (nothing went to them at 17:00)');
+      TestAssertEqual_(String(d[1][8]).indexOf('moved-from-backstop:T-1:'), 0, 'backstop re-route (a): the new row is identified as moved from the backstop row');
+      TestAssertEqual_(JSON.parse(d[1][9]).map(function (e) { return e.lead_id; }).join(','), 'R1', 'backstop re-route (a): the moved lead is in the new row');
+      TestAssertEqual_(JSON.parse(d[0][9]).map(function (e) { return e.lead_id; }).join(','), 'R2', 'backstop re-route (a): the still-unresolved lead stays on the backstop row');
+      TestAssertEqual_(d[0][11], '', 'backstop re-route (a): the backstop row still gets its own Checkpoint 1 (not closed)');
+      TestAssertEqual_(res.moved.length + ':' + res.moved[0].leadIds.join(','), '1:R1', 'backstop re-route (a): reported as one move of R1');
+      // The 10:00 loader now hands R1 to the manager and R2 to the backstop.
+      const loaded = loadYesterdaysAllIssuesBucketsGs_(t.ss, now, t.sh)['Test Region'] || [];
+      TestAssertEqual_(loaded.map(function (b) { return b.bucketLabel + ':' + b.snapshotEntries.map(function (e) { return e.lead_id; }).join(','); }).sort().join(' | '),
+        'Test A1 One:R1 | ' + BACKSTOP_BUCKET_LABEL_ + ':R2', 'backstop re-route (a): the 10:00 loader follows R1 up with its manager and R2 with the backstop');
+
+      // (b) a re-run (a retried 10:00 job) adds nothing.
+      rehomeBackstopAllIssuesRowsGs_(t.ss, now, t.sh, {}, hd);
+      TestAssertEqual_(t.sh.getLastRow() - 1, 2, 'backstop re-route (b): a second run adds no second copy');
+
+      // (c) every lead resolves: the backstop row keeps its snapshot as the record and is closed for both follow-ups.
+      t = mk([backstopRow(yest, 'Test Region', [['R3', 'Test RM One'], ['R4', 'Test RM Two']], 'T-2')]);
+      rehomeBackstopAllIssuesRowsGs_(t.ss, now, t.sh, {}, hd);
+      d = data(t.sh);
+      TestAssertEqual_(d.length, 2, 'backstop re-route (c): both RMs share one manager - one new row');
+      TestAssertEqual_(JSON.parse(d[1][9]).map(function (e) { return e.lead_id; }).sort().join(','), 'R3,R4', 'backstop re-route (c): both leads moved');
+      TestAssertEqual_(JSON.parse(d[0][9]).length, 2, 'backstop re-route (c): the backstop row keeps what it sent at 17:00');
+      TestAssert_(!!d[0][11], 'backstop re-route (c): the backstop row is closed (checkpoint1_sent_at stamped) so no backstop follow-up goes out');
+      TestAssertEqual_((loadYesterdaysAllIssuesBucketsGs_(t.ss, now, t.sh)['Test Region'] || []).map(function (b) { return b.bucketLabel; }).join(','), 'Test A1 One', 'backstop re-route (c): the 10:00 loader sees only the manager\'s row');
+      TestAssertEqual_(Object.keys(loadTodaysCheckpoint1PendingGs_(t.ss, now, t.sh)).length, 0, 'backstop re-route (c): the closed backstop row gives the 13:00 job nothing either');
+      TestAssertEqual_(opsAuditCheckpoint1GapsGs_(opsAuditReadAllIssuesLogGs_(t.ss, istDayKeyGs_(yest)).filter(function (r) { return r.rowNo === 2; }), [{ status: 'ACCEPTED', region: 'x', to: 'y' }]), null,
+        'backstop re-route (c): the morning audit does not report the closed backstop row as a Checkpoint 1 gap');
+
+      // (d) left alone: nothing resolves, Checkpoint 1 already done, another day, an ordinary bucket, a CH-level RM.
+      t = mk([
+        backstopRow(yest, 'Test Region', [['R5', 'Gone RM']], 'T-3'),
+        backstopRow(yest, 'Test Region', [['R6', 'Test RM One']], 'T-4', istStampGs_(now)),
+        backstopRow(new Date(now.getTime() - 3 * 24 * 3600 * 1000), 'Test Region', [['R7', 'Test RM One']], 'T-5'),
+        [yest, 'Test Region', 'Test A1 One', 'A1', TEST_EMAIL_PRIMARY_, '', 1, yest, 'T-6', snap([['R8', 'Test RM One']]), '', '', '', ''],
+        backstopRow(yest, 'Test Region', [['R9', 'Test CH Self']], 'T-7'),
+      ]);
+      const before = JSON.stringify(data(t.sh));
+      res = rehomeBackstopAllIssuesRowsGs_(t.ss, now, t.sh, {}, hd);
+      TestAssertEqual_(JSON.stringify(data(t.sh)), before, 'backstop re-route (d): rows with nothing to move are not touched');
+      TestAssertEqual_(res.moved.length, 0, 'backstop re-route (d): nothing reported as moved');
+
+      // (e) TEST MODE writes nothing.
+      t = mk([backstopRow(yest, 'Test Region', [['R1', 'Test RM One']], 'T-8')]);
+      const realTm = TEST_MODE_OVERRIDE_EMAIL_;
+      TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
+      try { rehomeBackstopAllIssuesRowsGs_(t.ss, now, t.sh, {}, hd); } finally { TEST_MODE_OVERRIDE_EMAIL_ = realTm; }
+      d = data(t.sh);
+      TestAssertEqual_(d.length + '|' + d[0][11], '1|', 'backstop re-route (e): TEST MODE adds no row and closes nothing');
+
+      // (f) a resolver failure leaves the row exactly as it was.
+      t = mk([backstopRow(yest, 'Test Region', [['R1', 'Test RM One']], 'T-9')]);
+      const realResolve = resolveRecipientEmailsForRegion_;
+      resolveRecipientEmailsForRegion_ = function () { throw new Error('simulated hierarchy failure'); };
+      try { res = rehomeBackstopAllIssuesRowsGs_(t.ss, now, t.sh, {}, hd); } finally { resolveRecipientEmailsForRegion_ = realResolve; }
+      TestAssertEqual_((t.sh.getLastRow() - 1) + '|' + res.moved.length, '1|0', 'backstop re-route (f): a resolver failure moves nothing');
+    }
+
     TestAssertOnlyTestEmails_();
   } finally {
     TestEnv_tearDown_();

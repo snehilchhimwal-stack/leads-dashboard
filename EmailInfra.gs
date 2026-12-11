@@ -197,7 +197,7 @@ function pnlHeadConfigProblemsGs_() {
     Logger.log('pnlHeadConfigProblemsGs_: Manager_Directory could not be read — P&L Cc not checked: ' + e);
     return [];
   }
-  return Object.keys(names).filter(function (name) { return !String(emails[name.toLowerCase()] || '').trim(); }).map(function (name) {
+  return Object.keys(names).filter(function (name) { return !String(managerEmailByNameGs_(emails, name) || '').trim(); }).map(function (name) {
     return { key: 'pnl:' + name.toLowerCase(), detail: 'no address for the P&L head "' + name + '" in Manager_Directory — the P&L Cc is being SKIPPED on every email for ' + names[name].join(', ') + '.' };
   });
 }
@@ -230,7 +230,7 @@ function regionPnlHeadEmailGs_(ss, region, hierarchyData) {
   });
   if (!name) return '';
   const data = hierarchyData || loadRmHierarchyAndEmails_(ss);
-  const email = String((data.emailByManagerNameLower || {})[name.toLowerCase()] || '').trim();
+  const email = String(managerEmailByNameGs_(data.emailByManagerNameLower, name) || '').trim();
   if (!email) Logger.log('No email on record in Manager_Directory for the ' + region + ' P&L head "' + name + '" - so no P&L Cc was added.');
   return email;
 }
@@ -1501,6 +1501,11 @@ function ensureRegionRecipientsSheet_(ss) {
   return sheet;
 }
 
+// The bucket label of the company-wide "no RM_Hierarchy match" backstop email (results.push below). 2026-12-11: named, because
+// the 10:00 job re-routes yesterday's backstop rows whose RMs resolve by now (rehomeBackstopAllIssuesRowsGs_, OvernightEmailer.gs).
+const BACKSTOP_BUCKET_LABEL_ = 'Unmatched RMs (backstop)';
+
+
 // Per-A1-bucketed recipients for one region's email — see
 // resolveRecipientBucketsForRms_'s (RmHierarchy.gs) own comment for the
 // bucketing rule (one email per distinct A1, never several combined into
@@ -1605,7 +1610,7 @@ function resolveRecipientEmailsForRegion_(ss, region, rmNames, legacyRecipients,
       // request, this goes only to OPS_ALERT_EMAIL_ + CH_LEVEL_EMAIL_, not
       // leadership". This branch now matches that same rule.
       const chUnresolvedNames = resolved.unresolved.map(function (u) { return u.rmName; });
-      results.push({ to: chLevelEmailGs_(), cc: undefined, rmNames: chUnresolvedNames, source: 'CH-level backstop (no RM_Hierarchy match and no Region_Recipients fallback for ' + region + ': ' + chUnresolvedNames.join(', ') + ')', bucketLabel: 'Unmatched RMs (backstop)', primaryRole: '' });
+      results.push({ to: chLevelEmailGs_(), cc: undefined, rmNames: chUnresolvedNames, source: 'CH-level backstop (no RM_Hierarchy match and no Region_Recipients fallback for ' + region + ': ' + chUnresolvedNames.join(', ') + ')', bucketLabel: BACKSTOP_BUCKET_LABEL_, primaryRole: '' });
     }
   }
 

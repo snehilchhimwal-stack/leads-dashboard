@@ -906,17 +906,23 @@ function auditUnresolvedRms_(ss) {
     const rmName = String(getVal_(row, colIndex, 'RM') || '').trim();
     if (!rmName) return;
     if (leadershipEmailByNameGs_(rmName)) return; // self-CH fallback works fine without a row
-    const chain = lookupRmChain_(data.byRmNameLower, rmName);
-    if (chain && !chain.excluded) return; // resolves fine — not a gap
+    if (isFutworkRmNameGs_(rmName)) return; // routed to the Futwork bucket, never through RM_Hierarchy
     if (!byName[rmName]) byName[rmName] = { count: 0, leadIds: [] };
     byName[rmName].count++;
     if (byName[rmName].leadIds.length < 20) byName[rmName].leadIds.push(leadId);
   });
 
-  return Object.keys(byName).sort().map(function (name) {
+  // 2026-12-11 (backstop plan, part 2): judged by the SAME resolver the emails use (resolveRecipientBucketsForRms_), so every
+  // reason a lead would land in the "Unmatched RMs" email is caught - not only "no row" / "Excluded" as before, also "no
+  // manager on record" and "the manager has no email in Manager_Directory". `reason` says which.
+  const names = Object.keys(byName);
+  if (!names.length) return [];
+  const reasonByName = {};
+  resolveRecipientBucketsForRms_(ss, names, data).unresolved.forEach(function (u) { reasonByName[u.rmName] = u.reason; });
+  return names.filter(function (name) { return Object.prototype.hasOwnProperty.call(reasonByName, name); }).sort().map(function (name) {
     const inCompanyRoster = typeof EMPLOYEE_EMAIL_BY_NAME_RAW_ !== 'undefined' &&
       EMPLOYEE_EMAIL_BY_NAME_RAW_.some(function (r) { return r[0] === name; });
-    return { name: name, count: byName[name].count, leadIds: byName[name].leadIds, inCompanyRoster: inCompanyRoster };
+    return { name: name, count: byName[name].count, leadIds: byName[name].leadIds, inCompanyRoster: inCompanyRoster, reason: reasonByName[name] };
   });
 }
 
@@ -937,9 +943,57 @@ function auditUnresolvedRmsNow() {
       ? 'exact name IS in the company email roster — a current employee, just missing from RM_Hierarchy\'s sales-track table specifically'
       : 'exact name is NOT in the company email roster either — likely departed, or a spelling variant needing an alias row';
     const more = r.count > r.leadIds.length ? (' (+' + (r.count - r.leadIds.length) + ' more)') : '';
-    Logger.log('  "' + r.name + '" — ' + r.count + ' open lead(s): ' + r.leadIds.join(', ') + more + '  [' + hint + ']');
+    Logger.log('  "' + r.name + '" — ' + r.count + ' open lead(s): ' + r.leadIds.join(', ') + more + ' - ' + r.reason + '  [' + hint + ']');
   });
   Logger.log('For each: either add a name-variant alias row to RM_HIERARCHY_RAW_ (if this is a real employee spelled differently on the leads sheet) and run rebuildRmHierarchy(), or reassign these leads to their current owner in the sheet (if the person has left).');
+}
+
+// 2026-12-11 (backstop plan, part 2): the same check, run on its own before the 17:00 report (from the 16:30 cycle-report job)
+// and after the nightly HR sync, so a name that would land in the "Unmatched RMs (backstop)" email is fixed BEFORE it does.
+// Silent when every open lead's RM reaches a manager; otherwise ONE plain ops email (to the ops address, no Cc) with each name,
+// its open leads, why it does not resolve, and how to fix it. Fail-soft: never throws into the job that calls it.
+// Returns the audit result, or null when the check itself could not run.
+function warnUnmatchedRmsGs_(ss, when) {
+  let results;
+  try {
+    results = auditUnresolvedRms_(ss);
+  } catch (e) {
+    Logger.log('Unmatched-RM check (' + when + ') could not run - nothing sent: ' + e);
+    return null;
+  }
+  if (!results.length) {
+    Logger.log('Unmatched-RM check (' + when + '): every open lead\'s RM reaches a manager - nothing to send.');
+    return results;
+  }
+  const lines = unmatchedRmWarningLinesGs_(results, when);
+  try {
+    sendOpsAlertNowGs_('Unmatched RMs: ' + results.length + ' name(s) would go to the backstop email (' + when + ')', lines);
+  } catch (e) {
+    Logger.log('Unmatched-RM warning not sent: ' + e + '\n' + lines.join('\n'));
+  }
+  return results;
+}
+
+// The warning's body. Pure.
+function unmatchedRmWarningLinesGs_(results, when) {
+  const lines = [results.length + ' RM name(s) on open Google leads do not reach a manager (' + when + '). Their leads go to the',
+    '"Unmatched RMs (backstop)" email instead of their manager\'s.', ''];
+  results.forEach(function (r) {
+    const more = r.count > r.leadIds.length ? (' (+' + (r.count - r.leadIds.length) + ' more)') : '';
+    lines.push('* "' + r.name + '" - ' + r.count + ' open lead(s): ' + r.leadIds.join(', ') + more);
+    lines.push('    Why: ' + r.reason + '.');
+    lines.push('    ' + (r.inCompanyRoster ? 'This exact name is in the company email roster (a current employee).'
+      : 'This exact name is not in the company email roster (a spelling variant, a new joiner, or someone who left).'));
+  });
+  lines.push('', 'How to fix:',
+    '- A spelling variant of a current person: add an alias pin (add: true, same chain) in RMSYNC_PINNED_OVERRIDES_ and run applyRmHierarchyReassignmentsNow.',
+    '- A new joiner the nightly sync could not place: the same, with their own chain from HR Live.',
+    '- Someone who left: reassign their leads in the CRM.',
+    '- "no email in Manager_Directory": fill in that manager\'s email there.',
+    '',
+    'Fixed before 17:00, the 17:00 report routes them correctly. Fixed later, tomorrow\'s 10:00 follow-up still moves their',
+    'leads to the right manager (the backstop re-route). Run auditUnresolvedRmsNow to check again after a fix.');
+  return lines;
 }
 
 // Same small-independently-retried-steps shape as ensureRmHierarchySheet_/
@@ -1246,12 +1300,35 @@ function lookupRmChain_(byRmNameLower, rmName) {
   if (byRmNameLower[exact]) return byRmNameLower[exact];
   const stripped = stripRoleSuffix_(rmName).toLowerCase();
   if (stripped && stripped !== exact && byRmNameLower[stripped]) return byRmNameLower[stripped];
-  // 2026-12-10: last, the same normalisation as the email lookup (normPersonName_: inner spaces collapsed, trailing dots dropped).
-  // The 2026-12-05 fix changed only normPersonName_, so the leads-sheet "Jugnu ." still missed the "Jugnu" row here and his
-  // leads kept going to the Unmatched backstop.
-  const norm = normPersonName_(stripped || exact);
-  if (norm && norm !== exact && norm !== stripped) return byRmNameLower[norm];
-  return undefined;
+  // 2026-12-10/11: last, the shared name rule (normPersonName_: inner spaces collapsed, trailing dots dropped) on BOTH sides -
+  // the 2026-12-05 fix changed only the email lookup, so the leads-sheet "Jugnu ." still missed the "Jugnu" row here and his
+  // leads kept going to the Unmatched backstop. A row stored with extra spaces is found too.
+  if (!exact) return undefined;
+  const idx = rmNameNormIndexGs_(byRmNameLower);
+  return idx[normPersonName_(exact)] || (stripped ? idx[normPersonName_(stripped)] : undefined) || undefined;
+}
+
+// 2026-12-11 (backstop plan, part 3): ONE name rule for every RM_Hierarchy / Manager_Directory lookup. The tables stay keyed by
+// the plain lower-cased name (other code iterates their keys); a lookup that misses that exact key falls back to this index,
+// keyed by normPersonName_. Built per call, only on a miss (rare), so a table changed later is never read through a stale copy.
+// The first row wins when two keys normalise the same. Pure.
+function rmNameNormIndexGs_(table) {
+  const idx = {};
+  Object.keys(table || {}).forEach(function (k) {
+    const n = normPersonName_(k);
+    if (n && !Object.prototype.hasOwnProperty.call(idx, n)) idx[n] = table[k];
+  });
+  return idx;
+}
+
+// A manager's email from loadRmHierarchyAndEmails_'s emailByManagerNameLower, under the same name rule as lookupRmChain_.
+// '' when there is none. Every caller that used to index the table with name.toLowerCase() goes through this.
+function managerEmailByNameGs_(emailByManagerNameLower, name) {
+  const dir = emailByManagerNameLower || {};
+  const exact = String(name || '').trim().toLowerCase();
+  if (!exact) return '';
+  if (dir[exact]) return dir[exact];
+  return rmNameNormIndexGs_(dir)[normPersonName_(exact)] || '';
 }
 
 // `hierarchyData`, when passed, is used INSTEAD OF calling
@@ -1313,7 +1390,7 @@ function resolveRecipientBucketsForRms_(ss, rmNames, hierarchyData) {
       // 2026-10-21: or the row's own email - an alias row (e.g. "Mukesh Mishra Admin", same person as "Mukesh Mishra") has no
       // Manager_Directory row of its own, so its leads fell to the "Unmatched RMs (backstop)" email instead of the CH-level report.
       const sameAs = SAME_PERSON_AS_[normPersonName_(rmName)] || '';
-      const selfEmail = (sameAs && data.emailByManagerNameLower[sameAs.toLowerCase()]) || data.emailByManagerNameLower[String(rmName).trim().toLowerCase()] || chain.email || '';
+      const selfEmail = (sameAs && managerEmailByNameGs_(data.emailByManagerNameLower, sameAs)) || managerEmailByNameGs_(data.emailByManagerNameLower, rmName) || chain.email || '';
       if (selfEmail) {
         // Real recorded role (e.g. "Cluster Head", "City Lead", "Commercial
         // Head") — whichever of the three isTopOfOrgRole_ matched, not a
@@ -1323,7 +1400,7 @@ function resolveRecipientBucketsForRms_(ss, rmNames, hierarchyData) {
         // actually on record for him, not a label that reads as the wrong
         // title.
         // SAME_PERSON_AS_: an alias reports under the person's own name, so its leads join that person's CH-level email.
-        const sameRow = sameAs && data.byRmNameLower[sameAs.toLowerCase()];
+        const sameRow = sameAs && lookupRmChain_(data.byRmNameLower, sameAs);
         chLevelRms.push({ rmName: rmName, chName: sameAs || rmName, chEmail: selfEmail, chRole: sameRow ? sameRow.role : chain.role });
         return;
       }
@@ -1336,15 +1413,15 @@ function resolveRecipientBucketsForRms_(ss, rmNames, hierarchyData) {
     const isLoanTeamRm = chain.ch && String(chain.ch).trim().toLowerCase() === LOAN_TEAM_CH_NAME_;
     const primaryName = isLoanTeamRm ? chain.ch : (chain.tl || chain.tm || chain.rh || chain.ch || '');
     if (!primaryName) { unresolved.push({ rmName: rmName, reason: 'Found in RM_Hierarchy, but has no TL/TM/RH/CH on record at all' }); return; }
-    const primaryEmail = data.emailByManagerNameLower[primaryName.toLowerCase()];
+    const primaryEmail = managerEmailByNameGs_(data.emailByManagerNameLower, primaryName);
     if (!primaryEmail) { unresolved.push({ rmName: rmName, reason: 'Reports to "' + primaryName + '", but that manager has no email in Manager_Directory' }); return; }
 
     // Prefer the primary's OWN chain (see docblock above); fall back to
     // the reporting RM's chain only if the primary has no row of their
     // own in the hierarchy (shouldn't normally happen, since they
     // resolved to a real email above, but stay defensive).
-    const key = primaryName.toLowerCase();
-    const primaryChain = data.byRmNameLower[key] || chain;
+    const key = normPersonName_(primaryName); // 2026-12-11: the shared name rule, so two spellings of one manager are one bucket
+    const primaryChain = lookupRmChain_(data.byRmNameLower, primaryName) || chain;
 
     if (!buckets[key]) buckets[key] = { primaryName: primaryName, primaryEmail: primaryEmail, primaryRole: primaryChain.role, ccSet: new Set(), extraCc: new Set(), rmNames: [] };
     const ccCandidates = [primaryChain.rh, primaryChain.ch];
@@ -1353,12 +1430,12 @@ function resolveRecipientBucketsForRms_(ss, rmNames, hierarchyData) {
     }
     ccCandidates.forEach(function (name) {
       if (!name) return;
-      const email = data.emailByManagerNameLower[name.toLowerCase()];
+      const email = managerEmailByNameGs_(data.emailByManagerNameLower, name);
       if (email) buckets[key].ccSet.add(email);
     });
     buckets[key].rmNames.push(rmName);
     (EXTRA_CC_FOR_RM_[String(rmName).trim().toLowerCase()] || []).forEach(function (name) {
-      const email = data.emailByManagerNameLower[String(name).trim().toLowerCase()];
+      const email = managerEmailByNameGs_(data.emailByManagerNameLower, name);
       if (email) buckets[key].extraCc.add(email);
     });
   });
