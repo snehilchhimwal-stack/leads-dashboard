@@ -153,7 +153,7 @@ bug `auditUnresolvedRmsNow()` can't see).
   `withRetry_`, `passesGoogleNonUtmSearchGs_`; a file-level circular
   reference, harmless in Apps Script's single namespace), `SHEET-006`,
   `SHEET-007`, `SHEET-012`
-- **Used By:** `GS-001`, `GS-004` (`EmailInfra.gs`), `GS-009`
+- **Used By:** `GS-001`, `GS-003` (`DailyRmIssueLog.gs` — FN-543 reads `loadRmHierarchyAndEmails_` to rank Pre Sales and Sales separately, since 2026-11-16), `GS-004` (`EmailInfra.gs`), `GS-009`
   (`OpsChecklistRunner.gs` — the audit functions), `GS-010`,
   `GS-014` (`RmHierarchySync.gs` — reads `normPersonName_` and the tab constants), `SHEET-006`, `SHEET-007`
 - **Related:** `JS-022` (`tab-repeat-offenders.js` — the separate
@@ -353,6 +353,8 @@ Apps Script editor.
 **2026-10-19** (`2b67916`): Thane TM Sanket Yadav left (his address bounced on 2026-10-19; `Email_Reroutes` already redirects his mail to Bipin More) - confirmed by the user, who reassigned his three S1s: Mohit Manwani -> A1 Ganesh Saroj (`Ganesh Saroj / - / Swapnil Gowalkar / Bipin More`), Riyan Jamadar and Tisha Valecha -> A1 Mayuresh Jadhav (`Mayuresh Jadhav / - / - / Bipin More`, as Mayuresh's own row). Sanket's row is removed from `RM_HIERARCHY_RAW_` (`CFG-054`); the three rows carry dated comments. The live tab is changed by `applyRmHierarchyReassignmentsNow()` then `removeRmHierarchyLeaversNow()` (`GS-014` `FN-531`, `FN-524`), and the nightly sync will not revert the three while HR Live still shows Sanket (`GS-014` `RULE-092`). `Tests_RmHierarchy.gs`'s Tisha Valecha assertion now expects A1 Mayuresh Jadhav. `RmHierarchy.private.gs` untouched. **Not live until pasted.**
 
 **2026-12-11** (backstop plan, parts 2 and 3): ONE name rule for every RM_Hierarchy / Manager_Directory lookup - `lookupRmChain_` falls back to a `normPersonName_` index (`rmNameNormIndexGs_`) on a miss, and the new `managerEmailByNameGs_` does the same for emails; every caller that indexed the tables with `name.toLowerCase()` now uses one of the two (resolver, P&L Cc, CH-level self email, team reports, Email_Reroute), and the resolver keys buckets by `normPersonName_`. Guarded by `test/check-name-lookups.py`. `auditUnresolvedRms_` now judges by `resolveRecipientBucketsForRms_` itself (adds "no manager on record" and "manager has no email", skips Futwork callers) and returns a `reason`; the new `warnUnmatchedRmsGs_` sends ONE ops email listing every RM whose leads would go to the backstop, with the reason and the fix - called before the 17:00 report (16:30 cycle-report job, `GS-016`) and after the nightly HR sync (`GS-014`). Silent when nothing is unmatched; fail-soft.
+
+**2026-12-11** (catalog fix, no code change): `GS-003` added to Used By — its RM Performance ranking (FN-543, `computeRmPerformanceCohortsGs_`) calls `loadRmHierarchyAndEmails_` to split Pre Sales from Sales (since 2026-11-16, `abb3a87`).
 
 ## Revalidation trigger
 

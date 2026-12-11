@@ -68,9 +68,13 @@ nothing.
    record is created, and `HANDOVER.md`'s relevant section is updated in
    the same commit if the removal is architectural (`CLAUDE.md`).
 7. **Sub-table components** (`FN-` / `BTN-` / `CFG-` / `RULE-` / `UI-` /
-   …) don't have their own file — retiring one is: strike its row in the
-   owning record's sub-table (leave the row, mark it `~~FN-NNN~~
-   (retired <date>)`), and its `INDEX.md` sub-component row the same
+   …) don't have their own file — retiring one is: strike its row
+   (mark it `~~FN-NNN~~ (retired <date>)`) and move it, unchanged, out of
+   the live sub-table into the owning record's `## Retired sub-table rows`
+   section (just above `## Data lineage`; create it with the table's own
+   header if missing), so the live tables show only current code
+   (2026-12-11, owner decision). Never delete the row; its ID stays
+   reserved. Strike its `INDEX.md` sub-component row, if any, the same
    way.
 
 ---

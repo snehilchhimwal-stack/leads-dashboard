@@ -118,7 +118,6 @@ Never — no `setupXxx()`, no schedule.
 | CFG-091 | `TRANSIENT_ERROR_RE_` `#L614` | `/timed out\|service (spreadsheets\|gmail\|error)\|internal error\|server error occurred/i` | the error wording `withRetry_` (FN-196) treats as Google's own transient hiccup and retries (4 attempts, 2 s + 4 s + 6 s backoff). `server error occurred` was added 2026-10-07 (email audit P12 / F22) — the platform's "We're sorry, a server error occurred. Please wait a bit and try again." ended the 2 Oct 13:00 run `Failed`. Deliberately narrow: a permanent refusal (quota, permission) is still thrown on the first attempt |
 | CFG-092 | `OPS_ALERT_NAME_` `#L61` / `CH_LEVEL_NAME_` `#L62` / `FUTWORK_ROUTE_NAME_` `#L63` (+ blank overrides `OPS_ALERT_EMAIL_` `#L85`, `CH_LEVEL_EMAIL_` `#L108`, `FUTWORK_ROUTE_EMAIL_` `#L119`) | `'Snehil Chhimwal'` / `'Ashish Ivlekar'` / `'Snehil Chhimwal'`; the three `*_EMAIL_` overrides are `''` | **added 2026-10-07 (email audit P13 / F24)** — the people the ops-alert, CH-level and Futwork-route addresses belong to. The repository is public, so it holds only these NAMES; each address is looked up from `RmHierarchy.private.gs` (git-ignored) at the moment it is needed, via the accessors in FN-338. Personnel change = edit the name here AND add the person's row to the private file |
 | CFG-114 | `LEADS_FRESH_AMBER_HOURS_`, `LEADS_FRESH_RED_HOURS_` | `3`, `5` | the Leads-tab freshness thresholds in hours (decision D4); moved here from `CycleReport.gs` on 2026-10-09 so the rules sit with the other shared helpers. A 16:30 report warning only - not the same thing as a *stale lead* (`GS-021`) | the 16:30 report's AMBER/RED for the Leads tab |
-| ~~CFG-145~~ (retired 2026-12-11) | `CH_REPORT_NO_ROLE_EMAILS_` `#L288` / `CH_REPORT_NO_ROLE_NAMES_` `#L291` (both `let`, test-overridable) | `['<personal address, redacted 2026-12-11>']` / `['Snehil Chhimwal']` | CH-level reports to any of these (by address, or by the name's address in the private employee table) show no role label | `chLevelReportRoleGs_` (FN-529); `Tests_Mocks.gs` empties both |
 | CFG-146 | `CONSOLIDATED_REGION_KEY_PREFIX_` `#L366` | `'Multi-region: '` | prefix of a consolidated person's pseudo-region key | `consolidatedRegionKeyGs_` / `isMultiRegionKeyGs_` (FN-530); stored keys in `AllIssues_Log` / `Email_Ledger` carry it |
 
 ## Exceptions — `EXC-XXX` sub-table
@@ -130,6 +129,17 @@ Never — no `setupXxx()`, no schedule.
 | EXC-065 | `TEST_MODE_OVERRIDE_EMAIL_` left set after testing | **no guard** — silently redirects every recipient | every scheduled email goes to one address, no indicator (`LOGIC_AUDIT.md` Part 6/7) |
 | EXC-150 | the "Leads NOT sent" HTML report itself fails to send (`notifyLeadSendFailuresGs_`) | since 2026-10-13 (audit EI-1): logged, then the same content goes out as a plain-text ops alert through `notifyOpsAlertGs_` (its retries and the Gmail API path); a second failure is only logged | ops still get the list of unsent leads, as plain text |
 | EXC-151 | `markChReportSentGs_` cannot read its Script Property | since 2026-10-13 (audit EI-3): nothing is written (today's earlier marks are kept), returns `false`, logged | that one CH-level report may be re-sent by a same-day re-run (fails open) |
+
+## Retired sub-table rows
+
+Rows for code that no longer exists, moved here out of the live tables above (2026-12-11, owner decision) so those
+tables show only current code. Each ID stays reserved and is never reused; the record's change log says why each went.
+
+### Config constants (retired)
+
+| ID | Constant | Value | Meaning | Changing it affects |
+|---|---|---|---|---|
+| ~~CFG-145~~ (retired 2026-12-11) | `CH_REPORT_NO_ROLE_EMAILS_` `#L288` / `CH_REPORT_NO_ROLE_NAMES_` `#L291` (both `let`, test-overridable) | `['<personal address, redacted 2026-12-11>']` / `['<personal name, redacted 2026-12-11>']` | CH-level reports to any of these (by address, or by the name's address in the private employee table) show no role label | `chLevelReportRoleGs_` (FN-529); `Tests_Mocks.gs` empties both |
 
 ## Data lineage
 
@@ -298,7 +308,7 @@ local `.gs` tests pass (+1 new).
 
 **2026-10-17** (CH-level no-role, user request): `chLevelReportToGs_` now delegates to new `chLevelReportRealToGs_()` (ops + CH-level, ignoring TEST MODE). New `let CH_REPORT_NO_ROLE_EMAILS_ = ['<personal address, redacted 2026-12-11>']` and `chLevelReportRoleGs_(role)`: '' when any real CH-level recipient matches the list (case-insensitive, trimmed), else the role. Used for the subjects of `notifyChLevelLeadsGs_` (`GS-010`) and `notifyChLevelIssuesGs_` (`GS-001`). `Tests_Mocks.gs` saves/empties/restores the list.
 
-**2026-10-19** (`06a5084`, CH-level no-role by name, user request): new `let CH_REPORT_NO_ROLE_NAMES_ = ['Snehil Chhimwal']` (CFG-145). `chLevelReportRoleGs_` (FN-529) also resolves each name through `resolvedEmailForNameGs_` (the private employee table; a lookup that throws counts as no address) and adds it to the no-role list, because his CH-level reports go to his work address, which never appears in this file. Display only, as before.
+**2026-10-19** (`06a5084`, CH-level no-role by name, user request): new `let CH_REPORT_NO_ROLE_NAMES_ = ['<personal name, redacted 2026-12-11>']` (CFG-145). `chLevelReportRoleGs_` (FN-529) also resolves each name through `resolvedEmailForNameGs_` (the private employee table; a lookup that throws counts as no address) and adds it to the no-role list, because his CH-level reports go to his work address, which never appears in this file. Display only, as before.
 
 **2026-10-21** (`426fa0f`): watchdog auto-recovery (also, separately, the 10:00/17:00 jobs now plan every bucket up front — not part of this file). `emailJobScheduleGs_` (FN-332) gives each of the three email jobs a `recover` function name; `checkEmailJobsCompletedGs_` (FN-333) calls new `emailJobAutoRecoverGs_` (FN-533) right after alerting on a `stuck`/`failed` problem, running that job's own recovery once (never throws; outcome goes to ops either way). +23 lines (1567L -> 1590L; anchors below re-mapped in this spot-check pass).
 
@@ -321,6 +331,8 @@ local `.gs` tests pass (+1 new).
 **2026-12-11** (cleanup plan Phase 2, P4 + P6, no change to what is sent): the hourly watchdog checks the address setup (`emailConfigProblemsGs_`) once per 6-hour IST slot (`emailConfigCheckSlotGs_`, script property `EMAIL_CONFIG_CHECKED_SLOT`) instead of every hour; the P&L-head check reads Manager_Directory alone (`managerDirectoryEmailsGs_`) instead of all of RM_Hierarchy. New `logTailFromDayGs_` reads a log's day column, then only the rows from a given day on - used for Overnight_Log and AllIssues_Log, which are never pruned.
 
 **2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): `chLevelReportRoleGs_` and its two lists `CH_REPORT_NO_ROLE_EMAILS_` / `CH_REPORT_NO_ROLE_NAMES_` removed - CH-level subjects have shown the region and no role since 2026-11-23, so nothing called it. FN-529 now lists `chLevelReportRealToGs_` only (row edited, not struck); CFG-145 struck. `Tests_Mocks.gs` no longer empties the lists.
+
+**2026-12-11** (catalog layout, owner decision, no code change): the 1 struck rows moved out of the live FN/CFG/EXC tables into a new `## Retired sub-table rows` section, unchanged; IDs stay reserved.
 
 ## Revalidation trigger
 

@@ -63,7 +63,6 @@ on the next 17:00 fire automatically (`CLAUDE.md` gotcha).
 | FN-179 | `sendAllIssuesEmailsNow()` / `setupAllIssuesEmailTrigger()` `#L887/#L946` | — | manual run / installs the trigger | Gmail sends / creates a trigger | FN-174 / `ScriptApp` | Apps Script editor, manual | specific |
 | FN-299 | `removeAllIssuesLogRowsInWindowGs_(ss, from, to, recipient, expectedCount)` `#L978` / `removeTestModeAllIssuesRowsNow()` `#L974` | a spreadsheet, a time window, a recipient, an expected row count | deletes those `AllIssues_Log` rows | archives them to a Drive CSV first (`archiveRowsToDriveCsv_`, `GS-002`) and checks the archive, then `deleteRows`; touches NOTHING unless the header is as expected, the matching rows are one contiguous block, and their count equals `expectedCount` | `archiveRowsToDriveCsv_` (`GS-002`) | run once by hand from the Apps Script editor (`removeTestModeAllIssuesRowsNow`, window 2026-09-24 10:00-10:30 IST, recipient the tester, expected 28) — not wired to any trigger | specific — **one-off remediation, 2026-09-26** for the rows a TEST MODE run wrote before `writeUnlessTestModeGs_` existed; safe to re-run (a second run finds nothing). Same pattern as `removeDedupIncidentRowsNow` (`GS-008`) |
 | FN-341 | `testModeRowsRecipientGs_()` `#L972` | none | the tester address whose test-mode `AllIssues_Log` rows `removeTestModeAllIssuesRowsNow` (FN-299) deletes — the ops address | none | `opsAlertEmailGs_` (`GS-004` FN-338) | `removeTestModeAllIssuesRowsNow` | specific — **added 2026-10-07 (email audit P13)**; replaces the old test-rows recipient string constant (a corporate address in a public repo) |
-| ~~FN-406~~ (retired 2026-12-11) | `allIssuesRecoveryTargetsGs_(ss, now)` / `allIssuesLateCutoffPassedGs_(now)` (thin wrappers over `GS-015` FN-409) | the workbook, the time | today's FAILED, BLOCKED or PLANNED 17:00 bucket rows `[{emailId, region, bucket, status}]`; whether it is past 18:30 IST | reads `Email_Ledger` | `emailLedgerReadRowsGs_` (`GS-015`) | FN-407 | specific - RULE-056 |
 | FN-407 | `recoverFailedAllIssuesBuckets_(opts)` / `recoverFailedAllIssuesBucketsNow()` / `recoverFailedAllIssuesBucketsForceNow()` / `sendAllIssuesEmails_({ onlyEmailIds })` | `{now, force}` | `{targets, cutoff, ran}` | re-runs the 17:00 pipeline for ONLY the targeted buckets (region guard skipped, exclusions and CH-level reports not repeated), closes untargeted-but-missing buckets as SKIPPED; the entry points go through the job lock (job `recoverAllIssuesBuckets`, alerts held) | `sendAllIssuesEmails_`, `withEmailJobLockGs_` (`GS-004`) | the Apps Script editor (manual) | specific - RULE-056 |
 | FN-526 | `isAllIssuesConsolidatedRecipientGs_(bucketLabel)` `#L104` / `emailRoleLabelGs_(bucketLabel, primaryRole)` `#L111` | a bucket's primary name (+ its role) | bool / the role to SHOW ('' for a consolidated person) | none | — | `sendAllIssuesEmails_`, `allIssuesSubjectGs_`, `sendOneAllIssuesEmail_`; `GS-010` 10:00/13:00 senders | specific — display only: the ledger id and `AllIssues_Log` keep the role (2026-10-16/17) |
 | FN-527 | `consolidatedAllIssuesRecGs_(parts)` `#L118` / `allIssuesConsolidatedCcGs_()` `#L97` | a consolidated person's per-region buckets (sorted) | ONE recipient record: To = the first region's To (a different To elsewhere is logged and added to Cc), Cc = only the configured address, never the person's own; TEST MODE keeps the real To/Cc as `originalTo`/`originalCc` | `Logger.log` on a To mismatch; `warnEmailConfigOnceGs_` when the Cc name has no address (falls back to the ops address) | `resolvedEmailForNameGs_` / `opsAlertEmailGs_` (`GS-004`) | `sendAllIssuesEmails_`; `GS-010` 10:00 combined send | specific — consolidated recipients (2026-10-16; Snehil Chhimwal gets no Cc, 2026-10-17) |
@@ -99,6 +98,17 @@ on the next 17:00 fire automatically (`CLAUDE.md` gotcha).
 | EXC-152 | the Leads tab returns zero data rows (`readLeadsTab_`) | since 2026-10-13 (audit EI-13): ops alert "17:00 All-Issues: the Leads tab has NO data rows - no emails were sent" (names the tab, says to re-run `sendAllIssuesEmailsNow()` once it is filled); the run still completes | no 17:00 emails; ops are told why instead of it looking like a quiet day |
 | EXC-153 | a CH-level All-Issues report fails to send (gate block or Gmail error) | since 2026-10-13 (audit AI-2): ops alert for every failure (was: gate blocks only), with the lead ids and a by-hand re-send note (not covered by `recoverFailedAllIssuesBucketsNow`; check Gmail Drafts on a Gmail error); not marked as sent | ops get an alert and can re-send |
 | EXC-154 | `Email_Ledger` cannot be read for the "already sent today" guard (RULE-076) | logged; the guard uses `AllIssues_Log` alone; never blocks the run | none |
+
+## Retired sub-table rows
+
+Rows for code that no longer exists, moved here out of the live tables above (2026-12-11, owner decision) so those
+tables show only current code. Each ID stays reserved and is never reused; the record's change log says why each went.
+
+### Significant functions (retired)
+
+| ID | Function | Inputs | Outputs | Side effects | Calls | Called by | Reusable or feature-specific |
+|---|---|---|---|---|---|---|---|
+| ~~FN-406~~ (retired 2026-12-11) | `allIssuesRecoveryTargetsGs_(ss, now)` / `allIssuesLateCutoffPassedGs_(now)` (thin wrappers over `GS-015` FN-409) | the workbook, the time | today's FAILED, BLOCKED or PLANNED 17:00 bucket rows `[{emailId, region, bucket, status}]`; whether it is past 18:30 IST | reads `Email_Ledger` | `emailLedgerReadRowsGs_` (`GS-015`) | FN-407 | specific - RULE-056 |
 
 ## Data lineage
 
@@ -291,6 +301,8 @@ narrative (all 3 changed files — this one, `OvernightEmailer.gs`,
 **2026-12-11** (cleanup plan Phase 2, P5 + P6): the 17:00 job reuses the thread id the ledger already fetched for the AllIssues_Log row, its ledger guard reuses the day column read at open, and its "already logged today" check reads AllIssues_Log from today on (`logTailFromDayGs_`).
 
 **2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): FN-406 struck: `allIssuesRecoveryTargetsGs_` and `allIssuesLateCutoffPassedGs_` (thin wrappers) were removed - nothing called them outside tests; the 17:00 recovery (FN-407) goes straight to the shared `GS-015` FN-409 (`emailRecoverBucketsGs_`). `Tests_AllIssuesEmailer.gs` adjusted.
+
+**2026-12-11** (catalog layout, owner decision, no code change): the 1 struck rows moved out of the live FN/CFG/EXC tables into a new `## Retired sub-table rows` section, unchanged; IDs stay reserved.
 
 ## Revalidation trigger
 

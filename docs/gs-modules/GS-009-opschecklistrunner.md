@@ -70,7 +70,6 @@ automatically.
 |---|---|---|---|---|
 | CFG-082 | `TRACKED_COMPONENT_IDS_GS_` `#L57` (added 2026-10-03) | the 9 real dashboard tab ids (`tab-morning` … `tab-oppmonitor`) | which components this checker judges | `checkStaleComponents_` (FN-322); **byte-for-byte mirror** of `js/sheets-writeback.js`'s `TRACKED_COMPONENT_IDS` — kept in sync by hand, parity-checked (`test/check-runtime-parity.py`) |
 | CFG-083 | `STALE_COMPONENT_DAYS_GS_` `#L61` (added 2026-10-03) | `30` | the staleness threshold, in days, since a tab's last recorded use (a tab never recorded at all is stale outright since 2026-12-11) | `checkStaleComponents_` (FN-322); no `.js` twin — the actual 30-day *judgment* only happens server-side (Part 4), the browser side (Part 3) only writes timestamps |
-| ~~CFG-084~~ (retired 2026-12-11) | `FEATURE_USAGE_TRACKING_STARTED_GS_` `#L79` (added 2026-10-03) | `2026-10-03` (the date `Feature_Usage`, `SHEET-018`, started accumulating real rows) | the rollout-grace anchor — a tab with zero rows reads as "too early to tell" until this date is itself `STALE_COMPONENT_DAYS_GS_` days in the past | `checkStaleComponents_` (FN-322); this file's own header "ROLLOUT NOTE" has the full reasoning — a future reader must NOT read "9 tabs never used" right after shipping as the checker being broken |
 
 ## Exceptions — `EXC-XXX` sub-table
 
@@ -81,8 +80,24 @@ automatically.
 | EXC-078 | a send fails | `withSendRetry_` (`GS-004`) retries; persistent failure raises | shows as Failed in Executions; the check summary is still logged |
 | EXC-101 | the workbook's total declared cell usage crosses `WORKBOOK_CELL_ALERT_WARN_PCT_`/`WORKBOOK_CELL_ALERT_CRITICAL_PCT_` (`GS-002` CFG-071) — added 2026-09-28 after 3 real 10M-cell crashes (`HANDOVER.md` §9.2/9.3, 09-06/09-19/09-24) | `issueCount` incremented once (WARN and CRITICAL are mutually exclusive, never both); the summary names the top 3 tabs by cell count | the Monday email reads "Cell budget WARNING" or "CELL BUDGET CRITICAL" with the largest tabs named; CRITICAL also names `pruneMovementLogNow()` as the immediate recovery (`pruneDailyRmIssueLogNow()` dropped from the message 2026-12-11 with the census) |
 | EXC-107 | `Feature_Usage` (`SHEET-018`) doesn't exist yet — added 2026-10-03 | `checkStaleComponents_` returns `status: 'missing'`; `buildWeeklyOpsChecklistSummary_` reports it as an informational line, **not** an issue (`issueCount` untouched) | the Monday email reads "Feature usage tracking: Feature_Usage sheet not found yet" — expected until someone signs into the dashboard at least once after Part 3 shipped |
-| ~~EXC-108~~ (retired 2026-12-11) | a tracked tab has zero `Feature_Usage` rows, but `FEATURE_USAGE_TRACKING_STARTED_GS_` (`CFG-084`) is not yet `STALE_COMPONENT_DAYS_GS_` (`CFG-083`) days in the past — added 2026-10-03 | that tab is bucketed `neverObserved`, **not** `stale`; contributes 0 to `issueCount` | the Monday email names it in a separate, non-alarming "never recorded as used yet … expected for a while" line, distinct from the numbered "N tab(s) to review" section |
 | EXC-166 | one of the five weekly checks (RM hierarchy, Manager_Directory, Movement_Log freshness, cell budget, feature usage) throws - added 2026-10-15, audit 2026-10-13 OC-1 | caught in `buildWeeklyOpsChecklistSummary_` (FN-228); `issueCount` +1; the other checks still run | the Monday email has a "<check> check FAILED (<message>) - the other checks still ran; run this check by hand." line; before OC-1 the throw aborted the whole summary and no email was sent |
+
+## Retired sub-table rows
+
+Rows for code that no longer exists, moved here out of the live tables above (2026-12-11, owner decision) so those
+tables show only current code. Each ID stays reserved and is never reused; the record's change log says why each went.
+
+### Significant config (retired)
+
+| ID | Constant | Value | Meaning | Relationships |
+|---|---|---|---|---|
+| ~~CFG-084~~ (retired 2026-12-11) | `FEATURE_USAGE_TRACKING_STARTED_GS_` `#L79` (added 2026-10-03) | `2026-10-03` (the date `Feature_Usage`, `SHEET-018`, started accumulating real rows) | the rollout-grace anchor — a tab with zero rows reads as "too early to tell" until this date is itself `STALE_COMPONENT_DAYS_GS_` days in the past | `checkStaleComponents_` (FN-322); this file's own header "ROLLOUT NOTE" has the full reasoning — a future reader must NOT read "9 tabs never used" right after shipping as the checker being broken |
+
+### Exceptions (retired)
+
+| ID | Condition | Handling | User-visible result |
+|---|---|---|---|
+| ~~EXC-108~~ (retired 2026-12-11) | a tracked tab has zero `Feature_Usage` rows, but `FEATURE_USAGE_TRACKING_STARTED_GS_` (`CFG-084`) is not yet `STALE_COMPONENT_DAYS_GS_` (`CFG-083`) days in the past — added 2026-10-03 | that tab is bucketed `neverObserved`, **not** `stale`; contributes 0 to `issueCount` | the Monday email names it in a separate, non-alarming "never recorded as used yet … expected for a while" line, distinct from the numbered "N tab(s) to review" section |
 
 ## Data lineage
 
@@ -241,6 +256,8 @@ Validation above for the full list). Test-only commit.
 **2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): the cell-usage CRITICAL message and its comment in `OpsChecklistRunner.gs` no longer mention `pruneDailyRmIssueLogNow()` (deleted with the census); EXC-101 updated. Text only.
 
 **2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): the "too early to judge" (`neverObserved`) bucket of `checkStaleComponents_` and its weekly summary line are removed, with `FEATURE_USAGE_TRACKING_STARTED_GS_` and the header ROLLOUT NOTE - the grace ended 2026-11-02 and the bucket was always empty after. `checkStaleComponents_` returns `{status, stale, recent}`; a tab never recorded is `stale` (`neverUsed`). FN-322 and CFG-083 text updated, CFG-084 and EXC-108 struck, Responsibilities updated, `#L` anchors re-grepped. `Tests_OpsChecklistRunner.gs` adjusted.
+
+**2026-12-11** (catalog layout, owner decision, no code change): the 2 struck rows moved out of the live FN/CFG/EXC tables into a new `## Retired sub-table rows` section, unchanged; IDs stay reserved.
 
 ## Revalidation trigger
 
