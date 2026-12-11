@@ -1,6 +1,6 @@
 # Apps Script cleanup and speed plan — 10 Dec 2026
 
-**Status:** proposal only. No code has changed. Approve items by ID. Anything that changes an email's content or recipients is marked, and needs Snehil's explicit OK.
+**Status (2026-12-11):** all phases done or skipped by owner decision; see the status line under each section and the first measurements in section 11. (Originally a proposal: items were approved by ID, and anything changing an email's content or recipients needed Snehil's explicit OK.)
 
 **How this was built:**
 - A static scan of all 50 `.gs` files: 23 production files (20,256 lines) and 27 test files, covering 1,187 definitions and who calls each.
@@ -219,3 +219,9 @@ Not recommended: caching the hierarchy load. Each run already reads it only 1–
 |---|---|---|---|
 | Snapshot run | 137–442 s; 2 kills in 2 days | ~90–130 s; no kills | same |
 | Script time per day | ~57 min on a good day, ~107 min with a kill | ~45 min | ~25–30 min |
+
+**First measurement, 11 Dec 2026** (Executions page, 7 days of runs; only a few runs since the last changes went live, so re-check after a full week):
+- **Snapshot:** 140 s, 57 s and 45 s on 11 Dec, against 129–1,803 s before. The last kill was 10 Dec 00:18; none since S1–S6 went live.
+- **Triggered script time, 00:00–16:35:** 16.8 min on 11 Dec, against 21–32 min on 5–8 Dec and 68–70 min on 9–10 Dec (kill days). A full day without the census should land at about 22–25 min, inside the 25–30 min estimate. Confirm on 12 Dec that no 22:50 census run appears.
+- **13:00 email:** 182 s, against 214–327 s on 5–10 Dec. **10:00 email:** 135 s, in its usual 112–176 s range (no change expected).
+- **Watchdog:** mostly 3–17 s. One run (11 Dec 05:06) took 180 s; its `[timing]` lines show every step slow at once (address check 43 s, usually a few seconds), so it looks like a slow-Sheets moment, not a code problem. Watch for repeats.
