@@ -36,8 +36,8 @@ timestamps / `call_attempts` — from `DATA-001` on the browser side, from
 3. Headline issue: `ISSUE_PRIORITY` (`JS-005` CFG-012) / `primaryIssueGs_`
    (`GS-012` FN-249).
 4. RM-performance aggregation over history: `computeRmPerformance`
-   (`JS-008` FN-052, `RULE-013`) / `computeRmPerformanceGs_` (`GS-003`
-   FN-190).
+   (`JS-008` FN-052, `RULE-013`) / `computeRmPerformanceCohortsGs_` (`GS-003`
+   FN-543; was `computeRmPerformanceGs_`, FN-190, removed 2026-12-11).
 
 ## Stored As
 
@@ -118,8 +118,8 @@ Part 1 §1 layers 6, 7, 17.
 ## Source of truth
 
 `js/core-lead-model.js` `enrichLead` `#L241`; `SlaEngine.gs`
-`computeSlaFlags_` `#L46`; `DailyRmIssueLog.gs` `computeRmPerformanceGs_`
-`#L1289`.
+`computeSlaFlags_` `#L46`; `DailyRmIssueLog.gs` `computeRmPerformanceCohortsGs_`
+`#L689` (2026-12-11; was `computeRmPerformanceGs_` `#L1289`).
 
 ## Validation
 
@@ -145,6 +145,8 @@ both anchors were already corrected on their OWN records (`JS-006`,
 was never propagated. Fixed both anchors here; no other field affected.
 
 **2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `SHEET-003` (`Daily_RM_Issues`) removed from Used By, `## Stored As`, `## Retention`, the revalidation trigger and `## Lifecycle / retention`.
+
+**2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): step 4 and `## Source of truth` name `computeRmPerformanceCohortsGs_` (`GS-003` FN-543): `computeRmPerformanceGs_` (FN-190) was removed, unused since 2026-11-16.
 
 ## Revalidation trigger
 

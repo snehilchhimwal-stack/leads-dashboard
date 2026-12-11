@@ -17,7 +17,7 @@
  *
  * Depends on Core.gs (getVal_, isOpenLead_, canonicalStage_,
  * istDayKeyGs_) and FollowupEngine.gs
- * (latestCommentTimestamp_, countTodayCommentEntries_) — load order
+ * (latestCommentTimestamp_) — load order
  * between files doesn't matter to Apps Script (see Core.gs's own note),
  * this is just documenting the real dependency.
  *

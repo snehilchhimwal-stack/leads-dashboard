@@ -57,7 +57,8 @@ UI action that triggered it.
 
 `OpsChecklistRunner.gs`'s weekly `[Ops Checklist]` email (`GS-009`) —
 Part 4's `checkStaleComponents_` reads this tab every Monday, buckets
-each tracked tab into stale/neverObserved/recent, and names any
+each tracked tab into stale/recent (a `neverObserved` bucket existed
+until 2026-12-11), and names any
 30+-day-stale tab in the summary. Same role `Movement_Log_Runs`
 (`SHEET-015`) plays for `checkMovementLogFreshness_`.
 
@@ -213,6 +214,8 @@ for the full list (exact-30-day boundary, malformed/missing data,
 repeated-run/restart consistency on the `.gs` side; restart/repeated-
 session throttle behavior on the browser side). No production code
 changed — test-only commit.
+
+**2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): `GS-009`'s `checkStaleComponents_` no longer has a "too early to judge" (`neverObserved`) bucket - a tracked tab with no row here is stale. Destination text updated.
 
 ## Revalidation trigger
 

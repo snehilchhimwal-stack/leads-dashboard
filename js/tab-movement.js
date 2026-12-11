@@ -320,7 +320,7 @@ function movementUnavailableReason(){
 // on every one of those, every filter change.
 // Content-hash dedup (Lead History & Versioning Review, Phase 6) — the
 // browser-writer counterpart of MovementTracker.gs's
-// _latestContentHashByKeyGs_. Deliberately NOT cached like
+// _latestContentHashFromRowsGs_. Deliberately NOT cached like
 // buildMovementHistories() below: browserSnapshotOpenLeads calls
 // fetchMovementLog immediately before this, specifically so a capture
 // the Apps Script trigger already made since this tab was last loaded is

@@ -272,9 +272,6 @@ function cycleReportRenderGs_(data, now) {
   return { subject: subject, html: renderOvernightReportEmailHTML_(opts), plainBody: plainTextReportGs_(opts) };
 }
 
-// GREEN / AMBER / RED from the age (hours) of the newest lead assignment (decision D4); the rules live in EmailInfra.gs so every emailer shares them.
-function cycleFreshnessLevelGs_(ageHours) { return leadsFreshnessLevelGs_(ageHours); }
-
 // How fresh the Leads tab looks now: { level: GREEN|AMBER|RED|UNKNOWN, ageHours, newest, text }. UNKNOWN (never a guess) when the tab cannot be read.
 // P3 (2026-12-11): leadsTab, when given, is the leads tab already read by this run (the re-route review) and is reused. Otherwise only the header row and the
 // lead_assigned_at column are read - the only column this needs - instead of the whole tab. Same answer: the copies readLeadsTab_ leaves out are older

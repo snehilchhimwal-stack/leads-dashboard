@@ -332,23 +332,6 @@ function chLevelReportRealToGs_() {
   return (ch && ch !== ops) ? ops + ',' + ch : ops; // chLevelEmailGs_ falls back to the ops address: never "a,a"
 }
 
-// 2026-10-17: the CH-level reports (10:00 notifyChLevelLeadsGs_, 17:00 notifyChLevelIssuesGs_) show NO role label (e.g.
-// "City Lead") when they go to one of these addresses - matched case-insensitively against the REAL recipients (in TEST MODE,
-// the address the report would have gone to before the override). Display only: the ledger id/primaryRole keep the role.
-// N-6 (audit 2026-11-04): every CH-level report also goes to the ops address (chLevelReportRealToGs_), and the ops person is the
-// no-role name below, so in practice NO CH-level report carries a role label. That matches the request (no role on email to him);
-// a report that did not include him would keep its role. `let`: test override (Tests_Mocks.gs empties it; tests set their own).
-let CH_REPORT_NO_ROLE_EMAILS_ = ['snehil.chhimwal@gmail.com'];
-// 2026-10-19: also by NAME - the address is looked up in the private employee table (corporate addresses never live in this public
-// file), because his CH-level reports actually go to his work address. Same test-override convention as the list above.
-let CH_REPORT_NO_ROLE_NAMES_ = ['Snehil Chhimwal'];
-function chLevelReportRoleGs_(role) {
-  const byName = (CH_REPORT_NO_ROLE_NAMES_ || []).map(function (n) { try { return resolvedEmailForNameGs_(n) || ''; } catch (e) { return ''; } });
-  const no = (CH_REPORT_NO_ROLE_EMAILS_ || []).concat(byName).map(function (a) { return String(a || '').trim().toLowerCase(); }).filter(String);
-  const to = String(chLevelReportRealToGs_() || '').split(/[,;]/).map(function (a) { return a.replace(/.*</, '').replace(/>.*/, '').trim().toLowerCase(); });
-  return to.some(function (a) { return a && no.indexOf(a) !== -1; }) ? '' : String(role || '');
-}
-
 // CH-level reports once per day (email audit P10 / F11). A CH-level report (a CH personally holding leads, or an RM whose chain
 // resolves up to a CH) is sent to OPS + the CH-level address, but it was never LOGGED: the region guards of the 10:00 and 17:00
 // jobs key off a log row, which a region with ONLY CH-level leads never gets — so every re-run of the job re-sent the same

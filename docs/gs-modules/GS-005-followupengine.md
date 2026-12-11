@@ -32,7 +32,7 @@ dashboard would confuse everyone reading both.
 - `latestOutcomeGs_` / `detectFollowupModifiersGs_` — latest-outcome +
   modifier detection.
 - Comment-timestamp parsing helpers (`parseDatedCommentEntries_`,
-  `latestCommentTimestamp_`, `countTodayCommentEntries_`).
+  `latestCommentTimestamp_`).
 
 ## Trigger schedule
 
@@ -53,7 +53,7 @@ next trigger fire of whatever calls it (`GS-010` / `GS-001` / `GS-013` /
 | FN-207 | `_signalMatchesGs_(commentWords, signal)` / `_anySignalGs_(commentWords, signals)` / `_signalWordsOfGs_(signal)` / `_wordsOfGs_(text)` `#L139/#L151/#L134/#L130` | tokenised comment + signal(s) | bool | none | FN-206 | FN-205 | reusable |
 | FN-208 | `overnightFollowupHintGs_(row, colIndex, now, baselineEntry)` / `noCommentFollowUpGs_(row, colIndex, now, baselineEntry)` / `unmatchedFollowUpGs_(comment, loggedBy)` `#L668/#L691/#L485` | a lead row / a comment | follow-up text (from `FOLLOWUP_SUGGESTIONS_GS_` or a fallback) | none | `latestOutcomeGs_` (FN-209) | `GS-010`, `GS-001` | reusable — **twins of `suggestedFollowUp` / `noCommentFollowUp` / `unmatchedFollowUp` (`JS-007`)** |
 | FN-209 | `latestOutcomeGs_(row, colIndex)` / `detectFollowupModifiersGs_(comment, primaryOutcome)` `#L726/#L590` | a lead row / a comment | latest outcome / detected modifiers | none | FN-205, `combinedCommentsTextGs_` (FN-211) | `GS-013`, `GS-006`, `GS-010` | reusable - since 2026-10-15 (FE-4) the "specific time" modifier needs am/pm or minutes on the hour ("after 6pm", "around 5:30"); a bare number ("after 2 days") or minutes followed by a money unit ("around 1.25 cr") is not a time |
-| FN-210 | `parseDatedCommentEntries_(internalComments, stageComments)` / `latestCommentTimestamp_(...)` / `countTodayCommentEntries_(..., now)` `#L56/#L74/#L80` | comment fields | dated entries / latest timestamp / today's count | none | — | `computeSlaFlags_` (`GS-012`), FN-209 | reusable — shared with `SlaEngine.gs`; since 2026-10-15 (SE-3) an entry counts only in the `Name: text - YYYY-MM-DD HH:MM` shape (same regex as the JS `parseActionLog` and `latestOutcomeGs_`), so an unattributed dated line no longer counts here while the dashboard ignores it |
+| FN-210 | `parseDatedCommentEntries_(internalComments, stageComments)` / `latestCommentTimestamp_(...)` `#L56/#L74` (this row also listed `countTodayCommentEntries_` until it was removed 2026-12-11: unused since the 2026-11-02 rule change) | comment fields | dated entries / latest timestamp | none | — | `computeSlaFlags_` (`GS-012`), FN-209 | reusable — shared with `SlaEngine.gs`; since 2026-10-15 (SE-3) an entry counts only in the `Name: text - YYYY-MM-DD HH:MM` shape (same regex as the JS `parseActionLog` and `latestOutcomeGs_`), so an unattributed dated line no longer counts here while the dashboard ignores it |
 | FN-211 | `combinedCommentsTextGs_(row, colIndex)` / `overnightStatusLabelGs_(stage)` `#L613/#L623` | a row / a stage | joined comment text / a status label | none | — | FN-205, FN-209, `GS-010` | reusable |
 | FN-521 | `_hasToLetPropertyGs_(commentWords)` `#L157` (added 2026-10-15) | a tokenised comment | `true` when the words `to let` appear and the next word is not one of `_TO_LET_NOT_PROPERTY_NEXT_GS_` (him/her/me/us/them/you/know) | none (pure) | - | the `Resale / Rental (Out of Scope)` rule's `test()` in `OUTCOME_RULES_GS_` | specific - **audit 2026-10-13 FE-3**: 'to let' was a plain signal and matched "asked to let him know"; twin of `_hasToLetProperty` (`JS-007` FN-522) |
 
@@ -132,8 +132,8 @@ Part 4 §4.1; `CLAUDE.md` (duplication gotcha); `GS-013`
 - **Depends On:** `GS-002` (`Core.gs`) — the only dependency
 - **Used By:** `GS-001` (`AllIssuesEmailer.gs`), `GS-006`
   (`InteractionHistoryLogger.gs`), `GS-010` (`OvernightEmailer.gs`),
-  `GS-012` (`SlaEngine.gs` — `latestCommentTimestamp_`,
-  `countTodayCommentEntries_`), `GS-013` (`UnmatchedCommentLogger.gs`),
+  `GS-012` (`SlaEngine.gs` — `latestCommentTimestamp_`),
+  `GS-013` (`UnmatchedCommentLogger.gs`),
   `SHEET-010`, `DATA-003`
 - **Related:** `JS-007` (`core-outcome-engine.js` — the client twin)
 
@@ -164,6 +164,8 @@ Verified at `c82ec67`; record created by DOC-029.
 **2026-11-05** (`af92f5a`, P-5, no behaviour change): `latestOutcomeGs_` classified EVERY comment in a lead's history (only the returned one is used), on ~8,000 open leads per snapshot run - the CPU behind the Comment_History log / unmatched scan spikes (30 s normally, 480-1,020 s on slow runs, 14-31 Oct, Movement_Log_Runs). Now only the returned entry is classified, and `inferOutcomeGs_` caches results by text per execution (`INFER_OUTCOME_CACHE_GS_`, like the dashboard twin; the uncached body is `inferOutcomeUncachedGs_`). Verified: 749 suite emails identical, twin check 0 mismatches.
 
 **2026-12-11** (cleanup plan Phase 2, P8, same output): `detectFollowupModifiersGs_` is cached per (comment, primary outcome) for the execution (`FOLLOWUP_MODIFIERS_CACHE_GS_`, a copy returned), as `inferOutcomeGs_` already is.
+
+**2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): removed, with no caller left: `countTodayCommentEntries_` (unused since the 2026-11-02 rule change; FN-210 edited to drop it, not struck), `historyQuoteRequirementGs_` / `historyQuoteGs_` (no caller since 2026-11-23, "follow-up reads every comment but quotes none") and `historyNoReachAdviceGs_` (no caller since 2026-11-25). The last three never had rows here. Their JS twins went from `js/core-outcome-engine.js` (`JS-007`) in the same change, and `test/check-followup-single-path.py` no longer lists them (its decider-only helper list is now empty). Responsibilities and Used By no longer name `countTodayCommentEntries_`.
 
 ## Revalidation trigger
 

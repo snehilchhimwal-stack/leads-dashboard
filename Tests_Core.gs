@@ -145,46 +145,6 @@ function runCoreTests_() {
     TestAssertEqual_(parseIstDayKeyOrDateGs_(''), null, 'parseIstDayKeyOrDateGs_: blank returns null');
     TestAssertEqual_(parseIstDayKeyOrDateGs_(null), null, 'parseIstDayKeyOrDateGs_: null input returns null, not a throw');
 
-    // ---- businessMinutesBetweenGs_ ----
-    // Entirely within one working day (9am-7pm IST, WORK_START_HOUR_/
-    // WORK_END_HOUR_ from SlaEngine.gs): 10am -> 11am = 60 real minutes,
-    // all inside the window.
-    const workDayStart = new Date('2026-08-17T10:00:00+05:30'); // a Monday
-    const workDayPlus1h = new Date('2026-08-17T11:00:00+05:30');
-    TestAssertEqual_(businessMinutesBetweenGs_(workDayStart, workDayPlus1h), 60, 'businessMinutesBetweenGs_: 1 real hour fully inside working hours = 60 business minutes');
-
-    // Overnight span: 6pm to 10am next day should only count the portion
-    // inside 9am-7pm each day (1 hour on day 1, 1 hour on day 2 = 120),
-    // not the ~16 real hours in between.
-    const evening = new Date('2026-08-17T18:00:00+05:30');
-    const nextMorning = new Date('2026-08-18T10:00:00+05:30');
-    TestAssertEqual_(businessMinutesBetweenGs_(evening, nextMorning), 120, 'businessMinutesBetweenGs_: overnight span only counts in-window minutes on each side');
-
-    TestAssertEqual_(businessMinutesBetweenGs_(workDayPlus1h, workDayStart), 0, 'businessMinutesBetweenGs_: end before start returns 0, not negative');
-    TestAssertEqual_(businessMinutesBetweenGs_(null, workDayPlus1h), 0, 'businessMinutesBetweenGs_: null start returns 0 instead of throwing');
-
-    // ---- businessMinutesBetweenGs_ cannot loop forever on a wrong day key (2026-10-14) ----
-    // The loop ends only because each pass moves the cursor to the next IST midnight. A day key that is wrong at a day boundary (a formatter
-    // bug) used to freeze the cursor and HANG the snapshot and every email job. It is now forward-only and capped at 4,000 passes.
-    const realDayKeyBm = istDayKeyGs_;
-    let bmKeyCalls = 0;
-    istDayKeyGs_ = function (d) { bmKeyCalls++; return Utilities.formatDate(new Date(d.getTime() - 60000), 'Asia/Kolkata', 'yyyy-MM-dd'); }; // one minute short: 00:00:30 IST reads as the previous day
-    try {
-      const bmWrongKey = businessMinutesBetweenGs_(new Date('2026-10-14T00:00:30+05:30'), new Date('2026-10-17T12:00:00+05:30'));
-      TestAssert_(typeof bmWrongKey === 'number' && isFinite(bmWrongKey), 'businessMinutesBetweenGs_: a wrong day key still returns a number');
-      TestAssert_(bmKeyCalls < 50, 'businessMinutesBetweenGs_: …after a handful of passes, not thousands (forward-only cursor; day-key calls: ' + bmKeyCalls + ')');
-    } finally {
-      istDayKeyGs_ = realDayKeyBm;
-    }
-    let bmCapCalls = 0;
-    istDayKeyGs_ = function (d) { bmCapCalls++; return realDayKeyBm(d); };
-    try {
-      businessMinutesBetweenGs_(new Date('2000-01-01T00:00:00+05:30'), new Date('2100-01-01T00:00:00+05:30')); // 36,500 days
-      TestAssert_(bmCapCalls <= 4000, 'businessMinutesBetweenGs_: an absurdly long span stops at the 4,000-pass cap instead of walking every day (day-key calls: ' + bmCapCalls + ')');
-    } finally {
-      istDayKeyGs_ = realDayKeyBm;
-    }
-
     // ---- esc_ ----
     TestAssertEqual_(esc_('<b>Tom & "Jerry"</b>'), '&lt;b&gt;Tom &amp; &quot;Jerry&quot;&lt;/b&gt;', 'esc_: escapes <, >, &, " for safe HTML embedding');
     TestAssertEqual_(esc_(null), '', 'esc_: null becomes empty string, not the literal text "null"');

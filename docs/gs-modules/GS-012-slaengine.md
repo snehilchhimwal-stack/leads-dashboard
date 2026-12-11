@@ -155,7 +155,7 @@ MEDIUM #2; `CLAUDE.md` (duplication gotcha).
 ## Relationships
 
 - **Depends On:** `GS-002` (`Core.gs`), `GS-005` (`FollowupEngine.gs` —
-  `latestCommentTimestamp_`, `countTodayCommentEntries_`), `GS-004`
+  `latestCommentTimestamp_`), `GS-004`
   (`EmailInfra.gs` — `readLeadsTab_`, added 2026-09-23 for FN-270 —
   `computeSlaFlags_`/`primaryIssueGs_` still have no dependency on it)
 - **Used By:** `GS-001` (`AllIssuesEmailer.gs`), `GS-003`
@@ -288,6 +288,8 @@ until pasted into the Sheet's Apps Script editor.
 **2026-11-05** (`d290405`, audit 2026-11-04 Stage 5, user request "13:00 should share the same path", no behaviour change): new `recheckLoggedLeadGs_` - the re-check of a lead an earlier email already reported (stage, RM, Opportunity+, open, current SLA flags) - used by `computeAllIssuesCheckpointGs_` and by the 13:00 job (`GS-010`), which used to keep their own copies. Verified like Stage 4: every email the full suite produces at a pinned 13:00 clock (749) is identical before and after.
 
 **2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): RULE-091's `Daily_RM_Issues` aside marks the tab retired. `DailyRmIssueLog.gs` (`GS-003`) still calls `computeSlaFlags_` from its RM Performance ranking; only the census call is gone. No code change here.
+
+**2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): `countTodayCommentEntries_` (`GS-005`) was removed (unused since the 2026-11-02 rule change); Depends On no longer names it and the `SlaEngine.gs` load-order comment was edited to match. Comment only in this file.
 
 ## Revalidation trigger
 

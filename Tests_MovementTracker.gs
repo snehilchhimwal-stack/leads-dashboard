@@ -1092,12 +1092,11 @@ function runMovementTrackerTests_() {
       ]);
       const hashSs = TestMockSpreadsheet_({ 'Movement_Log': hashSheet });
       const hashSpy = spySheet(hashSheet);
-      const hashes = _latestContentHashByKeyGs_(hashSs);
+      const hashes = _latestContentHashFromRowsGs_(_readMovementLogRowsGs_(hashSs)); // _latestContentHashByKeyGs_ removed 2026-12-11 (D4)
       TestAssertEqual_(hashes['L-1|Test RM One'], 'H2', 'F23 hash lookup: the latest hash per lead + RM wins');
       TestAssertEqual_(hashes['L-1|Test RM Two'], 'H3', 'F23 hash lookup: a second RM copy of the same lead keeps its own hash');
       TestAssertEqual_(hashes['L-9|Test RM One'], undefined, 'F23 hash lookup: a row with no hash is skipped');
-      TestAssert_(hashSpy.reads.every(function (r) { return r.nr === 1 || r.nc === 1; }), 'F23 hash lookup: every data read is ONE column (4 columns in 4 reads, not 27 at once)');
-      TestAssertEqual_(Object.keys(_latestContentHashByKeyGs_(TestMockSpreadsheet_({ 'Movement_Log': TestMockSheet_('Movement_Log', [mlHeader.slice(0, -1), mlRow(yday, 'L-1', 'C-1', 1).slice(0, -1)]) }))).length, 0, 'F23 hash lookup: …and it is empty, so the capture writes everything (the safe direction)');
+      TestAssertEqual_(Object.keys(_latestContentHashFromRowsGs_(_readMovementLogRowsGs_(TestMockSpreadsheet_({ 'Movement_Log': TestMockSheet_('Movement_Log', [mlHeader.slice(0, -1), mlRow(yday, 'L-1', 'C-1', 1).slice(0, -1)]) })))).length, 0, 'F23 hash lookup: …and it is empty, so the capture writes everything (the safe direction)');
 
       const histSheet = TestMockSheet_('Movement_Log', [mlHeader,
         mlRow(yday, 'L-H1', 'C-H', 3), mlRow(yday, 'L-H2', '', 4), mlRow(yday, '', 'C-X', 5)]);
@@ -1336,7 +1335,6 @@ function runMovementTrackerTests_() {
       }
 
       // ---- MT-04 (2026-10-13): one Movement_Log read gives the same hash map and the same baseline as the separate reads ----
-      TestAssertEqual_(JSON.stringify(_latestContentHashFromRowsGs_(_readMovementLogRowsGs_(hashSs))), JSON.stringify(_latestContentHashByKeyGs_(hashSs)), 'MT-04: the hash map from the shared read equals _latestContentHashByKeyGs_');
       (function () {
         const read = readLeadsTab_(ss);
         const sla = ss.getSheetByName('SLA_History') || ensureSlaHistorySheet_(ss);

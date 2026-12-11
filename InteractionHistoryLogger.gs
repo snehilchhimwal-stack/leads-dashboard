@@ -289,9 +289,8 @@ function commentBeyondRetentionGs_(ts, now, retentionDays) {
 // says so (result.complete === false); the snapshot then hands the rest to its catch-up run a few minutes later (MovementTracker.gs,
 // "Catch-up run", continueSnapshotLeftovers). Nothing is lost either way: a comment not yet in the tab is simply found again by the
 // next scan (the de-dup reads the tab). Only one log may run at a time (COMMENT_HISTORY_LOG_RUNNING_PROP_), so a catch-up and a
-// snapshot never append the same comment twice.
-const COMMENT_HISTORY_SNAPSHOT_HARD_STOP_S_ = 1500;      // seconds after the SNAPSHOT started - leaves ~5 min before the 30-min kill
-const COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ = 1500;         // the catch-up run's limit for this step, from the catch-up's own start
+// snapshot never append the same comment twice. Its two time limits (COMMENT_HISTORY_SNAPSHOT_HARD_STOP_S_ and
+// COMMENT_HISTORY_FOLLOWUP_BUDGET_S_) live in MovementTracker.gs, next to the snapshot and catch-up code that reads them.
 const COMMENT_HISTORY_DEADLINE_CHECK_EVERY_ = 200;       // leads between clock checks
 const COMMENT_HISTORY_WRITE_CHUNK_ = 250;                // rows per append (the clock is checked between chunks)
 const COMMENT_HISTORY_LOG_RUNNING_PROP_ = 'COMMENT_HISTORY_LOG_RUNNING'; // ISO start of the log run in progress

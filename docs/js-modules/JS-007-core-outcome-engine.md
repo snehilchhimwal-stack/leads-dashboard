@@ -161,6 +161,8 @@ Verified at `c82ec67`; record created by DOC-027.
 
 **2026-10-15** (`8ef279d`, audit 2026-10-13 FE-1..3, FE-5): twin of the `FollowupEngine.gs` change (`GS-005`). 'declining', 'broker' and 'ringing' now match only exactly (RULE-085), so "still deciding", "voice broken" and "bringing wife" no longer read as Call Declined / CP-Broker / Ringing; 'brokers' and 'rining' were added as literal signals. 'to let' left the Resale / Rental signals and matches only as a property type via `_hasToLetProperty` (FN-522, RULE-086). The header comment lists the intended email-vs-dashboard differences (FE-5); stale `OvernightEmailer.gs` references now name `FollowupEngine.gs`. Assertions in `tests/frontend-harness.html`. Live after push to GitHub Pages (repo not pushed yet).
 
+**2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): twins of the `FollowupEngine.gs` removals (`GS-005`): `historyQuoteRequirement` / `historyQuote` (no caller since 2026-11-23) and `historyNoReachAdvice` (no caller since 2026-11-25) removed. None had a row here. `test/check-followup-single-path.py` no longer lists them.
+
 ## Revalidation trigger
 
 Any commit touching `js/core-outcome-engine.js`; **`OUTCOME_RULES` gains

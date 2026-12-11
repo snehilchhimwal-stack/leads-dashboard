@@ -28,7 +28,7 @@ and "what IST day is this instant."
 - `buildColIndex_` / `getVal_` / `resolveTabName_` — header-row column
   mapping.
 - `istDayKeyGs_` / `pad2Gs_` — the canonical IST-day key.
-- `businessMinutesBetweenGs_` — business-hour math.
+- (`businessMinutesBetweenGs_`, business-hour math, was removed 2026-12-11: no production caller since 2026-10-19. The browser `businessMinutesBetween`, `JS-006`, stays.)
 - `esc_` — HTML escaping for the email templates.
 - `archiveRowsToDriveCsv_` / `archiveAppendManifestRow_` (added
   2026-09-21) — the shared Drive-CSV archival mechanism `pruneMovementLog_`
@@ -59,7 +59,7 @@ Never — it has no `setupXxx()` and no schedule.
 | FN-182 | `isOppOrAbove_(stage, closingReason, leadClosingReason)` `#L115` | stage + reasons | bool | none | FN-181 | the emailers, `DailyRmIssueLog.gs` | reusable — twin of `JS-006` `isOppOrAbove` |
 | FN-183 | `isClosedStage_(stage)` / `isOpenLead_(stage, closingReason, leadClosingReason)` `#L125/#L141` | stage + reasons | bool | none | FN-181 | every emailer + logger (open-lead filter) | reusable — **`isOpenLead_` is the twin of `JS-006` `isLeadClosed`** (`LOGIC_AUDIT.md` Part 1 §4b) |
 | FN-184 | `buildColIndex_(headerRow)` / `getVal_(row, colIndex, key)` / `resolveTabName_(ss)` `#L159/#L175/#L153` | a header row / a row + key / a spreadsheet | column-index map / a cell value / the leads tab name | none | `HEADER_ALIASES_` (`GS-004`) | every file that reads a leads row | reusable |
-| FN-185 | `businessMinutesBetweenGs_(start, end)` / `pad2Gs_(n)` `#L245/#L215` | two dates / a number | business minutes / a 2-char string | none | — | `pad2Gs_`: `businessMinutesBetweenGs_` and the IST schedule/cutoff builders in `CycleReport.gs`, `EmailInfra.gs`, `EmailLedger.gs`, `EmailReroute.gs`, `EmailSweep.gs`, `FollowupTracker.gs`, `OpsAudit.gs`, `OvernightEmailer.gs` (not FN-180, which uses `istFormatGs_` since `c590758`); `businessMinutesBetweenGs_` has no production caller since 2026-10-19 (`4b83dae` removed its only use, `computeSlaFlags_`'s never-connected branch, `GS-012` RULE-089) - only `Tests_Core.gs` exercises it | reusable — twin of `JS-006` `businessMinutesBetween` |
+| FN-185 | `pad2Gs_(n)` `#L217` (this row also listed `businessMinutesBetweenGs_` until it was removed 2026-12-11) | a number | a 2-char string | none | — | the IST schedule/cutoff builders in `CycleReport.gs`, `EmailInfra.gs`, `EmailLedger.gs`, `EmailReroute.gs`, `EmailSweep.gs`, `FollowupTracker.gs`, `OpsAudit.gs`, `OvernightEmailer.gs` (not FN-180, which uses `istFormatGs_` since `c590758`); `businessMinutesBetweenGs_` had no production caller from 2026-10-19 (`4b83dae` removed its only use, `computeSlaFlags_`'s never-connected branch, `GS-012` RULE-089) and was removed 2026-12-11 with its `Tests_Core.gs` block; the JS `businessMinutesBetween` (`JS-006`) stays | reusable |
 | FN-306 | `parseIstDayKeyOrDateGs_(cell)` `#L231` (added 2026-09-29) | a Sheet cell value | the parsed `Date` (day-level, local midnight), or `null` if unparseable | none (pure) | — | `pruneCommentHistory_` (`GS-006` FN-307), `pruneUnmatchedCommentsLog_` (`GS-013` FN-309) | reusable — handles a cell written by `istDayKeyGs_` (FN-180) coming back as EITHER the original string or a Sheets-auto-converted Date, same coercion class as `EXC-068`/`EXC-089` |
 | FN-186 | `esc_(s)` `#L269` | any value | HTML-escaped string | none | — | `renderOvernightReportEmailHTML_` (`GS-004`), all email builders | reusable — the backend `esc` |
 | FN-265 | `archiveRowsToDriveCsv_(tableName, header, rows, rowDateRangeLabel)` (added 2026-09-21) | table name + header/rows arrays + a date-range label | the created Drive `File`, or `null` if `rows` is empty | creates/reuses `ARCHIVE_ROOT_FOLDER_`/a per-table subfolder (since 2026-10-15 CO-1: only a non-trashed one, via FN-520), writes a dated CSV (a cell containing `"`, `,`, a line feed or - since CO-2 - a lone `\r` is quoted), appends a manifest row | `archiveAppendManifestRow_` (FN-266) | `pruneMovementLog_` (`GS-008`), `pruneDailyRmIssueLog_` (`GS-003`) | reusable — the shared archive mechanism both prune functions call |
@@ -123,7 +123,7 @@ project.** `FUNNEL_ORDER_` / `STAGE_ALIASES_` / `CLOSED_STAGE_*` ↔
 `CONFIG.*` (`JS-005`) — ported verbatim. `isOpenLead_` ↔ `isLeadClosed`
 (`JS-006`). `istDayKeyGs_` ↔ `istDateKey` (`JS-005`) — different
 mechanism, verified equivalent (`LOGIC_AUDIT.md` Part 4 §4.6).
-`businessMinutesBetweenGs_` ↔ `businessMinutesBetween` (`JS-006`). Every
+(`businessMinutesBetweenGs_` ↔ `businessMinutesBetween` (`JS-006`) is no longer a pair: the `.gs` side was removed 2026-12-11, unused.) Every
 one must be edited on both sides (`HANDOVER.md` §6).
 
 ## Not live until pasted
@@ -191,6 +191,8 @@ the same day).
 **2026-10-15** (`8ef279d`, audit 2026-10-13 CO-1, CO-2): archive reuse now skips anything in the Drive Trash - the root folder, a table's subfolder, an identical archive file and the `archive_log.csv` ledger all go through the new `firstUntrashedDriveItemGs_` (FN-520, EXC-165), since DriveApp iterators return trashed items and a trashed archive empties after ~30 days (rows pruned into it would be lost). Both CSV escapers (`archiveRowsToDriveCsv_`, `archiveAppendManifestRow_`) now also quote a cell holding a lone `\r`, which some CSV readers treat as a record end. Tests in `Tests_Core.gs`. **Not live until pasted.**
 
 **2026-12-11** (`Daily_RM_Issues` census retired, cleanup plan Q1; `../changes/2026-12-11-census-retirement.md`): `dailyRmIssueDateKeyGs_` moved here unchanged from `DailyRmIssueLog.gs` (new FN-540; `GS-003` FN-354 struck) because the census that owned it was deleted and `GS-013` and the retire tool still use it. `pruneDailyRmIssueLog_`, one of the two original callers of the Drive archive, is gone; `archiveRowsToDriveCsv_` is also used once by `retireDailyRmIssuesTabNow()` (`GS-003` FN-539).
+
+**2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): `businessMinutesBetweenGs_` removed (no production caller since 2026-10-19, `4b83dae`); FN-185 now lists `pad2Gs_` only, and the Responsibilities and Cross-runtime duplication sections say so. Its JS twin `businessMinutesBetween` (`JS-006`) is still used and stays. The `dailyRmIssueDateKeyGs_` block (FN-540) moved a few lines up, above the `ARCHIVE_ROOT_FOLDER_` comment; no change to it. `Tests_Core.gs` lost the removed function's tests.
 
 ## Revalidation trigger
 

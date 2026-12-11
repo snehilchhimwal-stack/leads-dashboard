@@ -24,7 +24,6 @@ function showDailyChecklistNow() {
 const DAILY_CHECKLIST_SHEET_ = 'Daily_Checklist';
 const DAILY_CHECKLIST_HEADERS_ = ['report_day', 'stage', 'check', 'flag', 'evidence', 'evaluated_at'];
 const DAILY_CHECKLIST_TEXT_COLUMNS_ = [1]; // report_day kept as plain text
-const DAILY_CHECKLIST_STAGES_ = 11; // A..K
 const DAILY_CHECKLIST_FLAG_RANK_ = { RED: 3, AMBER: 2, GREEN: 1, GREY: 0 };
 
 // The worst of some flags (RED > AMBER > GREEN); GREY only when nothing else is there. Pure.

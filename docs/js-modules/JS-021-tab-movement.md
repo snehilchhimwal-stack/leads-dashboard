@@ -125,7 +125,8 @@ region-email cycle mirrors `OvernightEmailer.gs` (`GS-010`).
 `MOVEMENT_LOG_RUNS_COLUMNS` here mirror `MovementTracker.gs`'s
 `MOVEMENT_LOG_RUNS_SHEET_` / `MOVEMENT_LOG_RUNS_COLUMNS_` (`GS-008`)
 exactly. `latestMovementLogHashByKey` (FN-258, here) is the browser
-counterpart of `_latestContentHashByKeyGs_` (`GS-008`); the actual hash
+counterpart of `_latestContentHashFromRowsGs_` (`GS-008`; the separate-read
+`_latestContentHashByKeyGs_` was removed 2026-12-11); the actual hash
 computation is `leadContentHash` (`JS-018`), which must stay
 byte-for-byte identical to `GS-008`'s `_leadContentHashGs_` — **a real
 cross-runtime bug was found and fixed in the same commit before it
@@ -202,6 +203,8 @@ for the content-hash dedup pair (FN-258 added, `Movement_Log_Runs`
 constants added, cross-runtime duplication section updated).
 
 **2026-10-07** (`7799e44`, email audit P15 / F18): `buildTodayCallBaseline` and `lastSnapshotBefore` key by `lead_id` (they were `client_id || 'l:' + lead_id`), mirroring `GS-008`'s `_readMovementLogRowsGs_`; `computeStalledLeads` compares a never-commented lead's `call_attempts` only with ITS OWN snapshots (`buildMovementHistories` stays per customer — it also feeds customer-level history views). The `MOVEMENT_LOG_RUNS_COLUMNS` comment now says the Apps Script writer has two more columns (`total_s`, `skipped_phases`) that a browser "Snapshot now" row leaves blank (email audit F23). Live as soon as GitHub Pages deploys.
+
+**2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): the `GS-008` counterpart named in Cross-runtime duplication and in the `js/tab-movement.js` comment is now `_latestContentHashFromRowsGs_` (`_latestContentHashByKeyGs_` was removed). Comment only.
 
 ## Revalidation trigger
 

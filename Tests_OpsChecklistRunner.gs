@@ -157,19 +157,13 @@ function runOpsChecklistRunnerTests_() {
     TestAssertContains_(criticalSummary.lines.join('\n'), 'pruneMovementLogNow', 'buildWeeklyOpsChecklistSummary_: CRITICAL names the actual recovery function to run, not just "do something"');
     TestAssertEqual_(criticalSummary.issueCount, 1, 'buildWeeklyOpsChecklistSummary_: a CRITICAL cell budget contributes exactly 1 to issueCount (not double-counted with WARNING)');
 
-    // ---- checkStaleComponents_ / Part 4 (2026-10-03): Feature_Usage
-    // missing entirely, but `now` is still within STALE_COMPONENT_DAYS_GS_
-    // of FEATURE_USAGE_TRACKING_STARTED_GS_ (2026-10-03) -- this mirrors
-    // the EXISTING cleanSs/dirtySs fixtures above, neither of which seeds
-    // a Feature_Usage sheet at all, with the suite's own `now` of
-    // 2026-09-09 (BEFORE tracking even started) -- confirms the rollout
-    // grace period reads as "too early to tell", not as 9 flagged issues,
-    // so neither the clean nor dirty case's issueCount assertions above
-    // were silently relying on checkStaleComponents_ being unreachable. ----
+    // ---- checkStaleComponents_: Feature_Usage missing entirely. Every tracked component is stale (neverUsed); the weekly
+    // summary reports the missing sheet instead of counting them (its 'missing' branch). The 30-day "too early to judge"
+    // grace (neverObserved) was removed 2026-12-11 (cleanup plan D6): it had been off since 2026-11-02. ----
     const earlyUsage = checkStaleComponents_(cleanSs, now);
     TestAssertEqual_(earlyUsage.status, 'missing', 'checkStaleComponents_: reports "missing" when Feature_Usage does not exist yet');
-    TestAssertEqual_(earlyUsage.stale.length, 0, 'checkStaleComponents_: a missing sheet within the rollout grace period flags nothing as stale');
-    TestAssertEqual_(earlyUsage.neverObserved.length, TRACKED_COMPONENT_IDS_GS_.length, 'checkStaleComponents_: every tracked component reads as neverObserved (not stale) during the rollout grace period');
+    TestAssertEqual_(earlyUsage.stale.filter(function (c) { return c.neverUsed; }).length, TRACKED_COMPONENT_IDS_GS_.length, 'checkStaleComponents_: a missing sheet marks every tracked component neverUsed');
+    TestAssert_(!('neverObserved' in earlyUsage), 'checkStaleComponents_: no neverObserved bucket any more (D6)');
 
     // ---- checkStaleComponents_: Feature_Usage exists with a real mix --
     // one genuinely stale (45 days), one freshly used, and (since `now`
@@ -193,7 +187,6 @@ function runOpsChecklistRunnerTests_() {
     TestAssert_(staleMorning.ageDays > 30, 'checkStaleComponents_: tab-morning\'s computed ageDays genuinely exceeds the 30-day threshold');
     const neverUsedPromoted = mixedUsage.stale.filter(function (c) { return c.neverUsed; });
     TestAssertEqual_(neverUsedPromoted.length, TRACKED_COMPONENT_IDS_GS_.length - 2, 'checkStaleComponents_: every other tracked component (no row at all) is promoted into stale once the rollout grace period has passed, not left in neverObserved');
-    TestAssertEqual_(mixedUsage.neverObserved.length, 0, 'checkStaleComponents_: neverObserved is empty once the rollout grace period has passed — those components are all in stale instead');
 
     // ---- checkStaleComponents_: every tracked component used recently --
     // confirms "all clear" reads cleanly with zero stale/neverObserved. ----
@@ -203,7 +196,6 @@ function runOpsChecklistRunnerTests_() {
     const allRecentSs = TestMockSpreadsheet_({ 'Feature_Usage': TestMockSheet_('Feature_Usage', allRecentRows) });
     const allRecentUsage = checkStaleComponents_(allRecentSs, usageNow);
     TestAssertEqual_(allRecentUsage.stale.length, 0, 'checkStaleComponents_: zero stale when every tracked component was used within 30 days');
-    TestAssertEqual_(allRecentUsage.neverObserved.length, 0, 'checkStaleComponents_: zero neverObserved when every tracked component has a row');
     TestAssertEqual_(allRecentUsage.recent.length, TRACKED_COMPONENT_IDS_GS_.length, 'checkStaleComponents_: every tracked component lands in recent');
 
     // ---- checkStaleComponents_ / Part 6 (2026-10-03) boundary coverage:

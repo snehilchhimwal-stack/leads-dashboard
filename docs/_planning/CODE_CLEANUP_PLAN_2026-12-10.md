@@ -76,7 +76,7 @@ The 17:00 job already logs timings (AllIssuesEmailer.gs ~306, ~338). Several sav
 
 ## 4. Phase 2 — other speed wins
 
-**Status 2026-12-11:** P3-P8 built and tested (P7 without the M1 measurement first: one write instead of two per sent reply). P1 waits on Q4 and P2 on Q1.
+**Status 2026-12-11:** P3-P8 built and tested (P7 without the M1 measurement first: one write instead of two per sent reply). P1 (Q4 answer) and the census retirement (Q1 answer) shipped with them in `df9e93f`; P2 is no longer needed (the census is gone).
 
 | ID | Change | Where | Saves | Risk | Email change? |
 |---|---|---|---|---|---|
@@ -104,6 +104,8 @@ The 17:00 job already logs timings (AllIssuesEmailer.gs ~306, ~338). Several sav
 | D9 | *(optional, larger)* `baselineMap`: no longer read (SlaEngine.gs ~203), but still built and passed through ~10 functions in 5 files | 5 files | Many test edits |
 
 D1–D8 remove about 180 production lines plus their test blocks, with no change to any email or tab.
+
+**Status 2026-12-11:** D1-D8 done (backup tag `backup/pre-phase3-2026-12-11`; removed code in `docs/_archive/code/2026-12-11-phase3-removed-code.md`). D7's two constants are still used, so they were moved to MovementTracker.gs, not removed; no `continueCommentHistoryLog` trigger or function existed live. D9 skipped (owner decision).
 
 ## 6. Phase 4 — merge duplicates (output must stay byte-for-byte the same)
 

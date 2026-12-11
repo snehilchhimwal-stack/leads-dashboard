@@ -56,7 +56,7 @@ Never - no trigger of its own.
 
 | ID | Constant | Value | Meaning | Changing it affects |
 |---|---|---|---|---|
-| CFG-119 | `DAILY_CHECKLIST_SHEET_`, `DAILY_CHECKLIST_HEADERS_`, `DAILY_CHECKLIST_STAGES_`, `DAILY_CHECKLIST_FLAG_RANK_` | `Daily_Checklist`, `report_day, stage, check, flag, evidence, evaluated_at`, `11`, RED 3 > AMBER 2 > GREEN 1 > GREY 0 | the tab and its columns; how many rows a day; which flag wins when stages are combined | where the rows go (never reorder the columns by hand); how G, I and K combine |
+| CFG-119 | `DAILY_CHECKLIST_SHEET_`, `DAILY_CHECKLIST_HEADERS_`, `DAILY_CHECKLIST_FLAG_RANK_` (this row also listed `DAILY_CHECKLIST_STAGES_` = `11` until it was removed 2026-12-11, never read) | `Daily_Checklist`, `report_day, stage, check, flag, evidence, evaluated_at`, RED 3 > AMBER 2 > GREEN 1 > GREY 0 | the tab and its columns; which flag wins when stages are combined | where the rows go (never reorder the columns by hand); how G, I and K combine |
 
 ## Exceptions - `EXC-XXX` sub-table
 
@@ -128,6 +128,8 @@ Apps Script backend; evaluated inside the 16:30 report job (no trigger, no lock 
 **2026-10-15** (`7ef68d3`, audit 2026-10-13 DC-2, CR-3): stage J reads the report's new `checkFailed` count (accepted emails whose bounce status is `UNKNOWN (...)`) and is AMBER - "could not be checked: the bounce search failed (missing evidence, not a bounce)" - when nothing bounced but some could not be checked; before, such emails were reported as "not checked yet". **Not live until pasted.**
 
 **2026-10-16** (`6ca53d2`; O1): `dailyChecklistAuditGs_` judges an audit result against the cycle window `[start, end)`, like `cycleReportInWindowGs_` (`GS-016`): a result at exactly the end belongs to the next cycle. `Tests_DailyChecklist.gs`. **Not live until pasted.**
+
+**2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): `const DAILY_CHECKLIST_STAGES_` (never read) removed; CFG-119 edited to drop it, not struck.
 
 ## Revalidation trigger
 

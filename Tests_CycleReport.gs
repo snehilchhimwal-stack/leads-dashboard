@@ -233,7 +233,7 @@ function runCycleReportTests_() {
     }
 
     // ================= Leads-tab freshness (decision D4) =================
-    TestAssertEqual_([0, 3, 3.01, 5, 5.01, 30].map(cycleFreshnessLevelGs_).join(','), 'GREEN,GREEN,AMBER,AMBER,RED,RED', 'freshness level: up to 3 h is GREEN, over 3 h AMBER, over 5 h RED');
+    TestAssertEqual_([0, 3, 3.01, 5, 5.01, 30].map(function (h) { return leadsFreshnessLevelGs_(h); }).join(','), 'GREEN,GREEN,AMBER,AMBER,RED,RED', 'freshness level: up to 3 h is GREEN, over 3 h AMBER, over 5 h RED');
     {
       const fresh = function (level, text) { return { level: level, ageHours: level === 'UNKNOWN' ? null : 4, newest: null, text: text || level + ': text' }; };
       const mk = function (fr) { return cycleReportDataGs_({ window: win, ledgerRows: [L('allIssues17', 'ACCEPTED', { leads_sent: 2 })], exclusionRows: [], incidentRows: [], configProblems: [], freshness: fr }); };

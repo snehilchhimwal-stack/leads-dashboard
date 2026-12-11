@@ -932,15 +932,6 @@ function sendAllIssuesEmailsNow() { sendAllIssuesEmails(); }
 // only until the late-send cutoff (18:30 IST); after that nothing is sent late. A bucket whose leads were resolved meanwhile is closed as SKIPPED with the reason.
 const EMAIL_RECOVERY_JOB_ = 'recoverAllIssuesBuckets';
 
-// Today's recoverable 17:00 buckets from the ledger: [{ emailId, region, bucket, status }] (the shared reader is EmailLedger.gs's).
-function allIssuesRecoveryTargetsGs_(ss, now) {
-  return emailLedgerRecoveryTargetsGs_(ss, now, EMAIL_LEDGER_JOB_ALL_ISSUES_);
-}
-
-function allIssuesLateCutoffPassedGs_(now) {
-  return emailLateCutoffPassedGs_(now, ALL_ISSUES_LATE_CUTOFF_HOUR_, ALL_ISSUES_LATE_CUTOFF_MINUTE_);
-}
-
 // opts.now (tests), opts.force (past the cutoff on purpose). Returns { targets, cutoff, ran }.
 function recoverFailedAllIssuesBuckets_(opts) {
   return emailRecoverBucketsGs_({

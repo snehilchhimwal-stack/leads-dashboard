@@ -31,17 +31,6 @@
  * manual, per OPS_CHECKLIST.md — the email ends with a plain-text
  * reminder to run both by hand.
  *
- * ROLLOUT NOTE (Part 4) — right after Feature_Usage first starts
- * accumulating rows, every tracked tab reads as "never recorded as used
- * yet," not "stale." That's expected, not a bug: there's no 30 days of
- * history to judge yet. checkStaleComponents_ only promotes a
- * never-observed tab into a real flagged issue once
- * FEATURE_USAGE_TRACKING_STARTED_GS_ itself is more than
- * STALE_COMPONENT_DAYS_GS_ days in the past — see that function's own
- * comment for why. A future reader who sees "9 tab(s) never used" in the
- * first weekly email after shipping this should NOT read that as the
- * checker being broken.
- *
  * ============================== SETUP (one-time) ==============================
  *   1. Same Apps Script project as every other file this project needs —
  *      see Core.gs's own header for the full list.
@@ -71,13 +60,6 @@ const TRACKED_COMPONENT_IDS_GS_ = [
 ];
 const STALE_COMPONENT_DAYS_GS_ = 30;
 
-// The date Feature_Usage started accumulating real rows (SHEET-018's own
-// "Version / change reference" date). Used ONLY to decide whether a
-// component with NO row at all is "too early to judge" or "has had a full
-// 30-day window with zero recorded use" — see checkStaleComponents_ below.
-// Months are 0-indexed in the JS Date constructor: 9 = October.
-const FEATURE_USAGE_TRACKING_STARTED_GS_ = new Date(2026, 9, 3);
-
 // Parses a cell written by js/sheets-writeback.js's istDateTimeValue — a
 // literal 'YYYY-MM-DD HH:mm:ss' string, written RAW over the Sheets REST
 // API, which (unlike an Apps Script setValue() of a date-shaped string —
@@ -95,28 +77,20 @@ function parseFeatureUsageTimestampGs_(cell) {
 }
 
 // Pure(ish) — reads Feature_Usage, writes nothing. Buckets every tracked
-// component into stale (>= STALE_COMPONENT_DAYS_GS_ days since last
-// recorded use, OR never recorded at all once tracking itself has run
-// that long) / neverObserved (no row yet, but tracking hasn't had a full
-// window to judge that absence) / recent. neverObserved and "stale because
-// never used" are kept visually distinct in the email (see
-// buildWeeklyOpsChecklistSummary_'s call site) — "too early to tell" and
-// "had 30 days to show up and didn't" are different findings, and
-// collapsing them would either spam the very first weekly email after
-// rollout or permanently hide a genuinely-unused tab behind "still early."
+// component into stale (more than STALE_COMPONENT_DAYS_GS_ days since its
+// last recorded use, or never recorded at all: neverUsed) / recent.
+// 2026-12-11 (cleanup plan D6): the "too early to judge" bucket
+// (neverObserved) is gone - it applied only in Feature_Usage's first 30
+// days (3 Oct - 2 Nov 2026) and has been empty ever since.
 function checkStaleComponents_(ss, now) {
   const nowMs = (now || new Date()).getTime();
-  const trackingAgeDays = (nowMs - FEATURE_USAGE_TRACKING_STARTED_GS_.getTime()) / 86400000;
-  const neverObservedIsStale = trackingAgeDays > STALE_COMPONENT_DAYS_GS_;
-
   const sheet = ss.getSheetByName(FEATURE_USAGE_SHEET_GS_);
   const lastRow = sheet ? sheet.getLastRow() : 0;
   if (!sheet || lastRow < 2) {
     const never = TRACKED_COMPONENT_IDS_GS_.slice();
     return {
       status: sheet ? 'empty' : 'missing',
-      stale: neverObservedIsStale ? never.map(function (id) { return { id: id, neverUsed: true }; }) : [],
-      neverObserved: neverObservedIsStale ? [] : never,
+      stale: never.map(function (id) { return { id: id, neverUsed: true }; }),
       recent: [],
     };
   }
@@ -133,12 +107,11 @@ function checkStaleComponents_(ss, now) {
     if (!prev || (at && (!prev.lastUsedAt || at.getTime() > prev.lastUsedAt.getTime()))) byComponent[id] = { lastUsedAt: at, useCount: r[2] };
   });
 
-  const neverObserved = [], stale = [], recent = [];
+  const stale = [], recent = [];
   TRACKED_COMPONENT_IDS_GS_.forEach(function (id) {
     const row = byComponent[id];
     if (!row || !row.lastUsedAt) {
-      if (neverObservedIsStale) stale.push({ id: id, neverUsed: true });
-      else neverObserved.push(id);
+      stale.push({ id: id, neverUsed: true });
       return;
     }
     const ageDays = (nowMs - row.lastUsedAt.getTime()) / 86400000;
@@ -149,7 +122,7 @@ function checkStaleComponents_(ss, now) {
     }
   });
 
-  return { status: 'ok', neverObserved: neverObserved, stale: stale, recent: recent };
+  return { status: 'ok', stale: stale, recent: recent };
 }
 
 // Pure(ish) — reads RM_Hierarchy, Manager_Directory, and Movement_Log,
@@ -244,8 +217,7 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
 
   try {
     // Stale-component check (Part 4, 2026-10-03) — see checkStaleComponents_'s
-    // own header for the neverObserved vs. stale distinction and the
-    // rollout-grace reasoning.
+    // own header.
     const componentUsage = checkStaleComponents_(ss, now);
     if (componentUsage.status === 'missing') {
       lines.push('Feature usage tracking: Feature_Usage sheet not found yet — it is created on first use by the dashboard\'s recordComponentUsage (js/sheets-writeback.js). Nothing to report until someone signs in and uses a tracked tab.');
@@ -257,10 +229,7 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
           lines.push('  - ' + c.id + (c.neverUsed ? ' (never recorded as used — Feature_Usage has had a full ' + STALE_COMPONENT_DAYS_GS_ + '-day window)' : ' (' + c.ageDays.toFixed(0) + 'd ago, used ' + c.useCount + ' time(s) total)'));
         });
       }
-      if (componentUsage.neverObserved.length) {
-        lines.push(componentUsage.neverObserved.length + ' dashboard tab(s) never recorded as used yet: ' + componentUsage.neverObserved.join(', ') + ' — expected for a while right after Feature_Usage tracking started; worth a look if it persists past ' + STALE_COMPONENT_DAYS_GS_ + ' days.');
-      }
-      if (!componentUsage.stale.length && !componentUsage.neverObserved.length) {
+      if (!componentUsage.stale.length) {
         lines.push('Feature usage: all ' + TRACKED_COMPONENT_IDS_GS_.length + ' tracked tab(s) used within the last ' + STALE_COMPONENT_DAYS_GS_ + ' days.');
       }
     }

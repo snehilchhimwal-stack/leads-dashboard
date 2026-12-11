@@ -465,10 +465,10 @@ function runAllIssuesEmailerTests_() {
       TestAssertContains_(TestGmailLog_.drafts[TestGmailLog_.drafts.length - 1].htmlBody, 'L-CHI', 'notifyChLevelIssuesGs_: the lead is in the HTML body');
     }
 
-    // ---- 2026-10-17: no role label in the CH-level reports (10:00 + 17:00) that go to a CH_REPORT_NO_ROLE_EMAILS_ address ----
+    // ---- CH-level reports (10:00 + 17:00) never carry a role label (subjects show region since 2026-11-23; the per-recipient
+    // CH_REPORT_NO_ROLE_* switch and chLevelReportRoleGs_ were removed 2026-12-11 - cleanup plan D4) ----
     {
-      const tag = 'CH-level no-role recipient: ';
-      TestAssertEqual_(JSON.stringify(TestEnv_realGlobals_.CH_REPORT_NO_ROLE_EMAILS_) + '|' + JSON.stringify(TestEnv_realGlobals_.CH_REPORT_NO_ROLE_NAMES_), JSON.stringify([TEST_EMAIL_PRIMARY_]) + '|' + JSON.stringify(['Snehil Chhimwal']), tag + 'production lists: the gmail address + Snehil Chhimwal by name');
+      const tag = 'CH-level no role: ';
       const chRms = [{ rmName: 'Test City Lead', chName: 'Test City Lead', chEmail: TEST_EMAIL_CH_, chRole: 'City Lead' }];
       const issues = function (id) { return { 'Test City Lead': [{ lead_id: id, RM: 'Test City Lead', TL: '', status: 'Suspect', issueLabel: 'Not Updated', followup: 'call' }] }; };
       const night = function (id) { return { 'Test City Lead': [{ lead_id: id, RM: 'Test City Lead', TL: '', status: 'Suspect', followup: 'call' }] }; };
@@ -480,33 +480,16 @@ function runAllIssuesEmailerTests_() {
         notifyChLevelLeadsGs_('Pune', chRms, night('L-NR-O' + n), 'test date');
         return TestGmailLog_.drafts.slice(d0);
       };
-      const savedNoRole = CH_REPORT_NO_ROLE_EMAILS_;
       try {
-        CH_REPORT_NO_ROLE_EMAILS_ = [' ' + TEST_EMAIL_PRIMARY_.toUpperCase() + ' ']; // the ops address (To) - case/space-insensitive
         const a = both(1);
         TestAssertEqual_(a.length, 2, tag + 'both reports sent');
         TestAssertEqual_(a[0].subject.indexOf('Test City Lead (Pune) Google Leads With Issue'), 0, tag + '17:00 subject: name (region), no "(City Lead)"');
         TestAssertContains_(a[1].subject, '(Test City Lead) Pune Google Overnight Leads', tag + '10:00 subject: name, no " - City Lead"');
         TestAssert_(a.every(function (d) { return [d.subject, d.htmlBody, d.body].every(noRole); }), tag + 'no role label in subject, HTML or plain body of either report');
-
-        CH_REPORT_NO_ROLE_EMAILS_ = [TEST_EMAIL_SECONDARY_]; // not a recipient -> unchanged
-        const b = both(2);
-        TestAssertContains_(b[0].subject, 'Test City Lead (Pune) Google Leads With Issue', tag + 'other recipient: 17:00 subject is name (region) too - no role in any subject');
-        TestAssertContains_(b[1].subject, '(Test City Lead) Pune', tag + 'other recipient: 10:00 subject has no role either');
-
-        // TEST MODE: the REAL recipient decides, not the override address.
         TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_SECONDARY_;
-        CH_REPORT_NO_ROLE_EMAILS_ = [TEST_EMAIL_PRIMARY_];
         const c = both(3);
         TestAssert_(c.length === 2 && c.every(function (d) { return d.to === TEST_EMAIL_SECONDARY_ && noRole(d.subject); }), tag + 'TEST MODE: sent to the override, role hidden because the real recipient matches');
-        CH_REPORT_NO_ROLE_EMAILS_ = [TEST_EMAIL_SECONDARY_];
-        const d = both(4);
-        TestAssert_(d.length === 2 && d.every(function (x) { return noRole(x.subject); }), tag + 'TEST MODE: subjects never carry the role (2026-11-23)');
-        TEST_MODE_OVERRIDE_EMAIL_ = '';
-        CH_REPORT_NO_ROLE_EMAILS_ = [TEST_EMAIL_CH_]; // the CH-level address (second To) also matches
-        TestAssertEqual_(chLevelReportRoleGs_('City Lead') + '|' + (CH_REPORT_NO_ROLE_EMAILS_ = [], chLevelReportRoleGs_('City Lead')), '|City Lead', tag + 'chLevelReportRoleGs_: any real To matches; empty list keeps the role');
       } finally {
-        CH_REPORT_NO_ROLE_EMAILS_ = savedNoRole;
         TEST_MODE_OVERRIDE_EMAIL_ = '';
         PropertiesService = TestMockPropertiesService_();
       }

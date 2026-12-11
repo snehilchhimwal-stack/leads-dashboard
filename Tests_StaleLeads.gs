@@ -52,7 +52,6 @@ function TestSL_world_(extra) {
   return ss;
 }
 
-function TestSL_headings_(sections) { return sections.map(function (s) { return s.heading; }); }
 function TestSL_ids_(sections) { return [].concat.apply([], sections.filter(function (s) { return s.columns && s.columns[0] === 'Lead ID'; }).map(function (s) { return s.rows.map(function (r) { return r[0]; }); })); }
 
 function runStaleLeadsTests_() {

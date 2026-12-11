@@ -524,41 +524,7 @@ function _lastMovementLogSnapshotByKeyGs_(ss, cutoffMs) {
   return _collapseLatestByKeyGs_(_readMovementLogRowsGs_(ss), cutoffMs);
 }
 
-// Content-hash dedup (Phase 6) — one extra, dedicated read of
-// Movement_Log's key/timestamp/content_hash columns only (not the full
-// row width _readMovementLogHistoryRowsGs_ reads), collapsed to each
-// lead's MOST RECENT hash regardless of retention cutoff — unlike
-// _collapseLatestByKeyGs_ above, dedup must compare against whatever the
-// latest row actually is, not "latest before some boundary". A sheet
-// with no content_hash column yet (not upgraded, or genuinely empty)
-// returns {} — every lead in that case falls through to "no prior hash",
-// so the fresh capture always writes, which is the safe direction to
-// fail in (an extra row, never a wrongly-skipped one).
-function _latestContentHashByKeyGs_(ss) {
-  const map = {};
-  const sheet = ss.getSheetByName(MOVEMENT_LOG_SHEET);
-  if (!sheet) return map;
-  // Only the four columns the lookup needs (email audit F23) - the comment above has always said "key/timestamp/content_hash
-  // columns only", but the code read every column of every row.
-  const data = _readMovementLogColumnsGs_(sheet, ['snapshot_at', 'lead_id', 'RM', CONTENT_HASH_COLUMN_]);
-  if (!data.rowCount || data.idx.snapshot_at === -1 || data.idx[CONTENT_HASH_COLUMN_] === -1) return map; // not upgraded yet
-
-  for (let i = 0; i < data.rowCount; i++) {
-    const ts = data.cols.snapshot_at[i][0];
-    if (!(ts instanceof Date)) continue;
-    const hash = String(data.cols[CONTENT_HASH_COLUMN_][i][0] || '').trim();
-    if (!hash) continue; // a pre-upgrade row has no hash to compare against
-    const key = _dedupKeyGs_(data.idx.lead_id === -1 ? '' : data.cols.lead_id[i][0], data.idx.RM === -1 ? '' : data.cols.RM[i][0]);
-    const cur = map[key];
-    if (!cur || ts.getTime() > cur.atMs) map[key] = { atMs: ts.getTime(), hash: hash };
-  }
-
-  const out = {};
-  Object.keys(map).forEach(function (k) { out[k] = map[k].hash; });
-  return out;
-}
-
-// The same { dedupKey: latest hash } map as _latestContentHashByKeyGs_, from rows _readMovementLogRowsGs_ already read (MT-04,
+// The { dedupKey: latest hash } map (the separate-read _latestContentHashByKeyGs_ was removed 2026-12-11), from rows _readMovementLogRowsGs_ already read (MT-04,
 // 2026-10-13) - so snapshotOpenLeads_ reads Movement_Log once for both the dedup and the SLA baseline. Same rules: rows with
 // no hash are skipped and the first of two equal timestamps wins (_collapseLatestChangeGs_ uses a strict >, like the reader).
 function _latestContentHashFromRowsGs_(rows) {
@@ -2010,6 +1976,10 @@ const SNAPSHOT_CATCHUP_BUDGET_S_ = 840; // a step only STARTS inside this; the C
 const SNAPSHOT_CATCHUP_PROPERTY_ = 'SNAPSHOT_LEFTOVERS'; // { since, attempts, phases: [step names] } while a catch-up is pending
 // The order the catch-up runs them in: maintenance first (it keeps the workbook under its cell limit), then the comment steps.
 const SNAPSHOT_CATCHUP_PHASES_ = SNAPSHOT_MAINTENANCE_PHASES_.concat(['Unmatched_Comments_Log scan', 'Comment_History log']);
+// The Comment_History log's time limits (moved here from InteractionHistoryLogger.gs on 2026-12-11: only this file reads them).
+// Both are 1500 s on purpose but mean different things: the first counts from the SNAPSHOT's start, the second from the catch-up's.
+const COMMENT_HISTORY_SNAPSHOT_HARD_STOP_S_ = 1500;      // seconds after the SNAPSHOT started - leaves ~5 min before the 30-min kill
+const COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ = 1500;         // the catch-up run's limit for this step, from the catch-up's own start
 
 function readSnapshotLeftoversGs_() {
   try {
@@ -2073,7 +2043,7 @@ function continueSnapshotLeftovers(opts) {
   try {
     ScriptApp.getProjectTriggers().forEach(function (t) {
       const fn = t.getHandlerFunction();
-      if (fn === SNAPSHOT_CATCHUP_FN_ || fn === 'continueCommentHistoryLog') ScriptApp.deleteTrigger(t); // the second: the 9 Dec first version's name
+      if (fn === SNAPSHOT_CATCHUP_FN_) ScriptApp.deleteTrigger(t);
     });
   } catch (e) { Logger.log('[catch-up] could not remove its own trigger (' + e + ').'); }
 

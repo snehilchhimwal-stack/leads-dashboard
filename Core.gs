@@ -238,46 +238,11 @@ function parseIstDayKeyOrDateGs_(cell) {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
-// Same day-by-day working-hours walk as dashboard.html's
-// businessMinutesBetween — day boundaries come from Apps Script's own
-// timezone-aware formatting instead of hand-rolled IST math, which makes
-// this simpler than the browser version, not harder. WORK_START_HOUR_/
-// WORK_END_HOUR_ live in SlaEngine.gs (they're SLA-rule config, read here
-// only because this function needs them).
-function businessMinutesBetweenGs_(start, end) {
-  if (!start || !end || end <= start) return 0;
-  let totalMs = 0;
-  let cursor = new Date(start.getTime());
-
-  // The `guard` cap and the forward-only cursor below were added 2026-10-14: this loop ends only because each pass moves the cursor to the
-  // NEXT IST midnight. If a day key were ever wrong at a day boundary (a formatter bug) the cursor would stay put and this would never
-  // return - a hang, not a failure, in the snapshot and in every email job. 4,000 passes is eleven years of days.
-  for (let guard = 0; cursor < end && guard < 4000; guard++) {
-    const dayKey = istDayKeyGs_(cursor);
-    const dayOpen = new Date(dayKey + 'T' + pad2Gs_(WORK_START_HOUR_) + ':00:00+05:30');
-    const dayClose = new Date(dayKey + 'T' + pad2Gs_(WORK_END_HOUR_) + ':00:00+05:30');
-    const midnight = new Date(dayKey + 'T00:00:00+05:30');
-
-    const segStart = cursor > dayOpen ? cursor : dayOpen;
-    const segEnd = end < dayClose ? end : dayClose;
-    if (segEnd > segStart) totalMs += (segEnd.getTime() - segStart.getTime());
-
-    const nextMidnight = new Date(midnight.getTime() + 24 * 60 * 60 * 1000); // next IST day's midnight — IST has no DST, so a fixed 24h jump is always correct
-    cursor = nextMidnight > cursor ? nextMidnight : new Date(cursor.getTime() + 24 * 60 * 60 * 1000); // forward-only, whatever the day key said
-  }
-  return totalMs / 60000;
-}
-
 function esc_(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// Single shared parent every archived table's own subfolder lives under —
-// one place in Drive, not tables scattered as separate top-level folders.
-// Lives in whichever Google account owns the nightly trigger (whoever last
-// ran setupMovementTracking()/setupDailyRmIssueLog()), since DriveApp calls
-// from a time-driven trigger execute as that trigger's owner.
 // 'yyyy-MM-dd' (IST) for a date cell - a real Date, or a string that starts with that shape - or '' when it cannot be read. Moved here from
 // DailyRmIssueLog.gs when the Daily_RM_Issues census was retired (2026-12-11); the Unmatched_Comments logger and retireDailyRmIssuesTabNow use it.
 function dailyRmIssueDateKeyGs_(cell) {
@@ -286,6 +251,11 @@ function dailyRmIssueDateKeyGs_(cell) {
   return m ? m[1] : '';
 }
 
+// Single shared parent every archived table's own subfolder lives under —
+// one place in Drive, not tables scattered as separate top-level folders.
+// Lives in whichever Google account owns the nightly trigger (whoever last
+// ran setupMovementTracking()/setupDailyRmIssueLog()), since DriveApp calls
+// from a time-driven trigger execute as that trigger's owner.
 const ARCHIVE_ROOT_FOLDER_ = 'Leads Dashboard Archive';
 // One manifest file in ARCHIVE_ROOT_FOLDER_ itself (not per-subfolder) — a
 // single append-only ledger of every archive event across every table, so

@@ -568,10 +568,10 @@ function runInteractionHistoryLoggerTests_() {
       _liveDedupKeysGs_ = function () { return {}; };
       const runCu = function (advance) { cuOrder = []; cuClock = 0; cuAdvance = advance || {}; return continueSnapshotLeftovers({ nowMs: function () { return cuClock; } }); };
 
-      ScriptApp = TestMockScriptApp_([SNAPSHOT_CATCHUP_FN_, 'continueCommentHistoryLog', 'snapshotPeriodic']);
+      ScriptApp = TestMockScriptApp_([SNAPSHOT_CATCHUP_FN_, 'snapshotPeriodic']);
       PropertiesService.getScriptProperties().deleteProperty(SNAPSHOT_CATCHUP_PROPERTY_);
       TestAssertEqual_(runCu(), null, 'catch-up handler: nothing waiting - does nothing');
-      TestAssertEqual_(ScriptApp._state.deleted.join(','), SNAPSHOT_CATCHUP_FN_ + ',continueCommentHistoryLog', 'catch-up handler: deletes its own trigger (and the first version name), never the snapshot trigger');
+      TestAssertEqual_(ScriptApp._state.deleted.join(','), SNAPSHOT_CATCHUP_FN_, 'catch-up handler: deletes its own trigger, never the snapshot\'s');
 
       ScriptApp = TestMockScriptApp_([]);
       setLeftovers({ since: new Date().toISOString(), attempts: 1, phases: SNAPSHOT_CATCHUP_PHASES_ });

@@ -77,12 +77,6 @@ function latestCommentTimestamp_(internalComments, stageComments) {
   return dates.reduce(function (a, b) { return b > a ? b : a; });
 }
 
-function countTodayCommentEntries_(internalComments, stageComments, now) {
-  const todayKey = istDayKeyGs_(now);
-  return parseDatedCommentEntries_(internalComments, stageComments)
-    .filter(function (d) { return istDayKeyGs_(d) === todayKey; }).length;
-}
-
 // ---------------------------------------------------------------------
 // Keyword-based outcome inference.
 // ---------------------------------------------------------------------
@@ -820,19 +814,6 @@ function historyShortDateGs_(ts) {
   const m = String(ts || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? (Number(m[3]) + ' ' + HISTORY_MONTHS_GS_[Number(m[2]) - 1]) : '';
 }
-// Quote ~120 chars of a long comment centred on its requirement words (BHK / budget), so a long note does not
-// get cut before the part that matters.
-function historyQuoteRequirementGs_(text) {
-  const t = String(text || '').replace(/\s+/g, ' ').trim();
-  const m = t.match(/\d\s*bhk\b|\b\d+(\.\d+)?\s*(cr|crore|crores|lac|lacs|lakh|lakhs|l)\b/i);
-  if (t.length <= 120 || !m) return historyQuoteGs_(t);
-  const start = Math.max(0, Math.min(m.index - 50, t.length - 117));
-  return (start > 0 ? '...' : '') + t.slice(start, start + 114).trim() + '...';
-}
-function historyQuoteGs_(text) {
-  const t = String(text || '').replace(/\s+/g, ' ').trim();
-  return t.length > 120 ? t.slice(0, 117) + '...' : t;
-}
 // Every dated entry with text, oldest first. Status comments as they are; stage entries only when a note was typed with
 // the stage change ("Stage / note"), and then only the note.
 function historyEntriesGs_(internalComments, stageComments) {
@@ -886,13 +867,6 @@ function historyWhatsAppSentGs_(e) {
   const t = fixSpellingGs_(String(e.comment).toLowerCase());
   return /\b(whatsapp|whats app|wp|wa)\b/.test(t) &&
     /\b(text|texted|sent|send|msg|msgd|message|messaged|drop|dropped|ping|pinged|shared)\b/.test(t);
-}
-// The not-reached advice for an outcome, minus any "send a WhatsApp" step when one already went out with no reply.
-function historyNoReachAdviceGs_(outcome, whatsAppAlreadySent) {
-  let advice = FOLLOWUP_SUGGESTIONS_GS_[outcome] || 'Retry at a different time of day.';
-  if (!whatsAppAlreadySent) return advice;
-  advice = advice.replace(/;\s*consider a WhatsApp follow-up\.?\s*$/i, '.');
-  return /whatsapp/i.test(advice) ? 'Retry at a different time of day.' : advice;
 }
 // dials / connectedCalls (optional, 2026-11-20): the lead's call_attempts and call_count columns - every CRM click-to-call
 // and phone dial, logged with a status or not. Used only while the customer has never been reached: the logged statuses

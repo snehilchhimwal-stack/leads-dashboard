@@ -548,13 +548,6 @@ function emailLedgerFailIfOpenGs_(h, emailId, reason) {
   }
 }
 
-// A planned email that was deliberately not sent (nothing to say). Plans it first if the caller had not.
-function emailLedgerSkipGs_(h, meta, reason) {
-  if (!emailLedgerLiveGs_(h)) return;
-  if (!h.rowById[meta.emailId]) emailLedgerPlanGs_(h, [meta]);
-  emailLedgerResultGs_(h, meta.emailId, { status: EMAIL_LEDGER_STATUS_.SKIPPED, reason: reason, leadIds: [] });
-}
-
 // Runs `sendFn` (which sends ONE email and returns what the send returned) through the ledger: plan (if not yet planned), attempt,
 // then the outcome. The error, if any, is re-thrown unchanged so the caller's own handling is untouched. meta = { emailId, job,
 // dayKey, region, bucketLabel, primaryRole, to, cc, subject, leadIds }. Used by the CH-level reports.

@@ -25,14 +25,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Functions allowed to turn an outcome into follow-up text.
 TEXT_BUILDERS = {
-    "FollowupEngine.gs": {"historyDecideGs_", "legacySingleCommentFollowUpGs_", "historyNoReachAdviceGs_"},
-    "js/core-outcome-engine.js": {"historyDecide", "legacySingleCommentFollowUp", "historyNoReachAdvice"},
+    "FollowupEngine.gs": {"historyDecideGs_", "legacySingleCommentFollowUpGs_"},
+    "js/core-outcome-engine.js": {"historyDecide", "legacySingleCommentFollowUp"},
 }
 # Helpers in TEXT_BUILDERS that are only parts of the history decider: each may be called ONLY from there.
-DECIDER_ONLY_HELPERS = {
-    "FollowupEngine.gs": ("historyNoReachAdviceGs_", "historyDecideGs_"),
-    "js/core-outcome-engine.js": ("historyNoReachAdvice", "historyDecide"),
-}
+# Empty since 2026-12-11: its one entry (historyNoReachAdvice / historyNoReachAdviceGs_) was deleted as dead code (cleanup plan
+# D3 - no caller since 2026-11-25). Add a ("file", ("helper", "owner")) entry here if a new decider-only helper appears.
+DECIDER_ONLY_HELPERS = {}
 TEXT_PATTERNS = [r"FOLLOWUP_SUGGESTIONS(?:_GS_)?\[", r"\bunmatchedFollowUp(?:Gs_)?\("]
 
 # Entry points and the history call that must come first in each.

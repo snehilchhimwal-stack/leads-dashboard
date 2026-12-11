@@ -18,6 +18,11 @@ function TestDRIL_row_(overrides) {
 }
 
 // The DR-03 completion marker is ONE Script Property, while these tests run captures against many separate mock spreadsheets on the
+// The three real RM-performance stages in a row (computeRmPerformanceGs_, which only chained them, was removed 2026-12-11 - D5).
+function TestDRIL_rmPerformance_(ss) {
+  return classifyRmPerformanceGs_(aggregateRmPerformanceGs_(reconstructRmPerformanceObservationsGs_(ss)));
+}
+
 function runDailyRmIssueLogTests_() {
   const now = new Date();
   const header = TestFixture_leadsHeader_();
@@ -199,7 +204,7 @@ function runDailyRmIssueLogTests_() {
 
     const rmPerfAObservations = reconstructRmPerformanceObservationsGs_(rmPerfA.ss);
     TestAssert_(rmPerfAObservations.length > 0, 'reconstructRmPerformanceObservationsGs_: produced observations from the seeded Movement_Log');
-    const rmPerfAResults = computeRmPerformanceGs_(rmPerfA.ss);
+    const rmPerfAResults = TestDRIL_rmPerformance_(rmPerfA.ss);
     const rmPerfAByName = {}; rmPerfAResults.forEach(function (r) { rmPerfAByName[r.name] = r; });
 
     TestAssertEqual_(rmPerfAByName['Bad Broad'].classification, 'Below Expectations', 'classifyRmPerformanceGs_: 6/6 leads chronically violated (100% breadth) classifies as Below Expectations, not concentrated');
@@ -247,7 +252,7 @@ function runDailyRmIssueLogTests_() {
     for (let i = 1; i <= 7; i++) rmPerfBClose('B-WATCH-OK' + i, 'Watch1');
     ['GoodA', 'GoodB', 'GoodC'].forEach(function (rm) { for (let i = 1; i <= 8; i++) rmPerfBClose('B-' + rm + '-L' + i, rm); });
 
-    const rmPerfBResults = computeRmPerformanceGs_(rmPerfB.ss);
+    const rmPerfBResults = TestDRIL_rmPerformance_(rmPerfB.ss);
     const rmPerfBByName = {}; rmPerfBResults.forEach(function (r) { rmPerfBByName[r.name] = r; });
 
     TestAssertEqual_(rmPerfBByName['Watch1'].classification, 'Watch — concentrated', 'classifyRmPerformanceGs_: 1/8 leads chronically violated (12.5% breadth) classifies as Watch — concentrated, not Below Expectations');
@@ -272,15 +277,15 @@ function runDailyRmIssueLogTests_() {
     days3.forEach(function (d) { rmPerfC.sheet.appendRow(rmPerfBadRow_(rmPerfC.header, 'C-SPARSE-L1', 'Sparse', d)); });
     days3.slice(0, 2).forEach(function (d) { rmPerfC.sheet.appendRow(rmPerfBadRow_(rmPerfC.header, 'C-SPARSE-L2', 'Sparse', d)); });
 
-    const rmPerfCResults = computeRmPerformanceGs_(rmPerfC.ss);
+    const rmPerfCResults = TestDRIL_rmPerformance_(rmPerfC.ss);
     const rmPerfCByName = {}; rmPerfCResults.forEach(function (r) { rmPerfCByName[r.name] = r; });
     TestAssertEqual_(rmPerfCByName['Sparse'].classification, 'Insufficient Data', 'classifyRmPerformanceGs_: fewer than RM_PERF_MIN_VOLUME_LEADS_GS_ distinct eligible leads is always Insufficient Data, regardless of violation rate');
     TestAssertEqual_(rmPerfCByName['Sparse'].distinctLeads, 2, 'classifyRmPerformanceGs_: Sparse workload is exactly the 2 seeded leads');
 
     // -- empty-input handling --
-    TestAssertEqual_(computeRmPerformanceGs_(TestMockSpreadsheet_({})).length, 0, 'computeRmPerformanceGs_: returns an empty array when Movement_Log does not exist yet');
+    TestAssertEqual_(TestDRIL_rmPerformance_(TestMockSpreadsheet_({})).length, 0, 'computeRmPerformanceGs_: returns an empty array when Movement_Log does not exist yet');
     const rmPerfEmpty = rmPerfMakeSheet_();
-    TestAssertEqual_(computeRmPerformanceGs_(rmPerfEmpty.ss).length, 0, 'computeRmPerformanceGs_: returns an empty array when Movement_Log exists but has no data rows');
+    TestAssertEqual_(TestDRIL_rmPerformance_(rmPerfEmpty.ss).length, 0, 'computeRmPerformanceGs_: returns an empty array when Movement_Log exists but has no data rows');
 
     // -- Scenario D: leadership-exclusion mirror (t-rmperf-leadexcl01) --
     // RM_PERF_NON_RM_ROLES_GS_ / RM_PERF_LEADERSHIP_NAME_EXCLUSIONS_GS_. A
@@ -321,7 +326,7 @@ function runDailyRmIssueLogTests_() {
     TestAssertEqual_(rmPerfDObservations.filter(function (o) { return o.name === 'Sourabh Sareen'; }).length, 0, 'reconstructRmPerformanceObservationsGs_: a name-list-excluded leader produces zero observations');
     TestAssert_(rmPerfDObservations.some(function (o) { return o.name === 'Real RM'; }), 'reconstructRmPerformanceObservationsGs_: a genuine RM given the identical fixture still produces observations');
 
-    const rmPerfDResults = computeRmPerformanceGs_(rmPerfD.ss);
+    const rmPerfDResults = TestDRIL_rmPerformance_(rmPerfD.ss);
     const rmPerfDNames = rmPerfDResults.map(function (r) { return r.name; });
     TestAssert_(rmPerfDNames.indexOf('Leader A1') === -1, 'computeRmPerformanceGs_: a role-excluded leader (A1) never appears in the RM Performance report');
     TestAssert_(rmPerfDNames.indexOf('Sourabh Sareen') === -1, 'computeRmPerformanceGs_: a name-list-excluded leader never appears in the RM Performance report');
@@ -381,7 +386,7 @@ function runDailyRmIssueLogTests_() {
     for (let i = 1; i <= 90; i++) rmPerfE.sheet.appendRow(rmPerfCleanRow_(rmPerfE.header, 'E-BB-CLEAN-' + i, 'GsBigBelow', rmPerfEDay));
     for (let i = 1; i <= 50; i++) rmPerfE.sheet.appendRow(rmPerfBadRow_(rmPerfE.header, 'E-BA-BAD-' + i, 'GsBigAbove', rmPerfEDay));
     for (let i = 1; i <= 50; i++) rmPerfE.sheet.appendRow(rmPerfCleanRow_(rmPerfE.header, 'E-BA-CLEAN-' + i, 'GsBigAbove', rmPerfEDay));
-    const rmPerfEResults = computeRmPerformanceGs_(rmPerfE.ss);
+    const rmPerfEResults = TestDRIL_rmPerformance_(rmPerfE.ss);
     const rmPerfEByName = {}; rmPerfEResults.forEach(function (r) { rmPerfEByName[r.name] = r; });
     TestAssert_(rmPerfEByName['GsBigBelow'].composite <= rmPerfEByName['GsBigBelow'].peerComposite * RM_PERF_FLAG_RATIO_GS_
       && rmPerfEByName['GsBigBelow'].confidence < 0.01 && rmPerfEByName['GsBigBelow'].classification === 'On Track',
@@ -404,7 +409,7 @@ function runDailyRmIssueLogTests_() {
     for (let i = 1; i <= 58; i++) rmPerfE2.sheet.appendRow(rmPerfBadRow_(rmPerfE2.header, 'E2-PEER-BAD-' + i, 'GsPeer2', rmPerfEDay));
     for (let i = 1; i <= 37; i++) rmPerfE2.sheet.appendRow(rmPerfCleanRow_(rmPerfE2.header, 'E2-PEER-CLEAN-' + i, 'GsPeer2', rmPerfEDay));
     for (let i = 1; i <= 5; i++) rmPerfE2.sheet.appendRow(rmPerfBadRow_(rmPerfE2.header, 'E2-SB-' + i, 'GsSmallBad', rmPerfEDay));
-    const rmPerfE2Results = computeRmPerformanceGs_(rmPerfE2.ss);
+    const rmPerfE2Results = TestDRIL_rmPerformance_(rmPerfE2.ss);
     const gsSmallBad = rmPerfE2Results.filter(function (r) { return r.name === 'GsSmallBad'; })[0];
     TestAssert_(!!gsSmallBad && gsSmallBad.composite <= gsSmallBad.peerComposite * RM_PERF_FLAG_RATIO_GS_,
       'classifyRmPerformanceGs_ small-n: OLD point-estimate rule would NOT flag GsSmallBad (5/5 violated, but shrinkage at n=5 keeps composite under peerComposite*1.25). Got: ' + JSON.stringify(gsSmallBad && { composite: gsSmallBad.composite, peerComposite: gsSmallBad.peerComposite }));

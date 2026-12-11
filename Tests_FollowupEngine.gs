@@ -72,7 +72,7 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('resale only'), 'Resale / Rental (Out of Scope)', 'inferOutcomeGs_ (FE-3): "resale" is unchanged');
 
     // ---- SE-3 (2026-10-13): dated entries need the "Name:" prefix, like the dashboard's parseActionLog ----
-    TestAssertEqual_(countTodayCommentEntries_('Test RM One: Ringing - 2026-08-17 10:00 | Ringing - 2026-08-17 11:00', '', now), 1, 'countTodayCommentEntries_ (SE-3): an entry without a "Name:" prefix is not counted');
+    TestAssertEqual_(parseDatedCommentEntries_('Test RM One: Ringing - 2026-08-17 10:00 | Ringing - 2026-08-17 11:00', '').length, 1, 'parseDatedCommentEntries_ (SE-3): an entry without a "Name:" prefix is not counted');
     TestAssertEqual_(latestCommentTimestamp_('Test RM One: Busy - 2026-08-17 09:00 | no name - 2026-08-17 12:00', '').getTime(), new Date('2026-08-17T09:00:00+05:30').getTime(), 'latestCommentTimestamp_ (SE-3): an unprefixed later entry does not count as the latest comment');
 
     // ---- FOLLOWUP_SUGGESTIONS_GS_ completeness ----

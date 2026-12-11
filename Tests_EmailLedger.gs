@@ -236,7 +236,7 @@ function runEmailLedgerTests_() {
       TestAssertEqual_(urows[1].status + ',' + urows[1].status_reason + ',' + urows[1].attempts, 'SKIPPED,nothing unresolved in either section,0', 'plan: a bucket known to need no email is planned directly as SKIPPED, with its reason, in the same write');
       TestAssert_(urows[1].finished_at instanceof Date, 'plan: …and stamped as finished');
 
-      emailLedgerSkipGs_(hu, planU('U3'), 'no stored recipient');
+      emailLedgerPlanGs_(hu, [planU('U3', { initialStatus: 'SKIPPED', initialReason: 'no stored recipient' })]); // emailLedgerSkipGs_ removed 2026-12-11 (D4)
       urows = TestEL_objects_(ssU.getSheetByName(EMAIL_LEDGER_SHEET_), L);
       TestAssertEqual_(urows[2].status + ',' + urows[2].status_reason, 'SKIPPED,no stored recipient', 'skip: an email that was never planned is planned and marked SKIPPED');
 
@@ -1068,7 +1068,7 @@ function runEmailLedgerTests_() {
           emailLedgerAttemptGs_(hC, idC);
           emailLedgerResultGs_(hC, idC, { status: 'FAILED', reason: 'x', leadIds: [] });
         });
-        TestAssertEqual_(allIssuesRecoveryTargetsGs_(ssC, new Date()).length, 0, 'targets: failed CH-level / 10:00 / 13:00 rows are not 17:00 recovery targets');
+        TestAssertEqual_(emailLedgerRecoveryTargetsGs_(ssC, new Date(), EMAIL_LEDGER_JOB_ALL_ISSUES_).length, 0, 'targets: failed CH-level / 10:00 / 13:00 rows are not 17:00 recovery targets');
       }
 
       // ---- (34) past the 18:30 cutoff: not sent late, unless forced ----
@@ -1078,7 +1078,7 @@ function runEmailLedgerTests_() {
         const res = recoverFailedAllIssuesBuckets_({ now: late });
         TestAssertEqual_(res.ran + ',' + res.cutoff + ',' + res.targets.length, 'false,true,1', 'cutoff: after 18:30 the failed bucket is found but not sent');
         TestAssertEqual_(TestGmailLog_.drafts.length + ',' + byRegion(w, 'Pune').status, draftsBefore + ',FAILED', 'cutoff: no email, and the ledger still says FAILED');
-        TestAssertEqual_(allIssuesLateCutoffPassedGs_(new Date(istDayKeyGs_(new Date()) + 'T18:30:00+05:30')) + ',' + allIssuesLateCutoffPassedGs_(late), 'false,true', 'cutoff: 18:30 itself is still allowed, 18:31 is not');
+        TestAssertEqual_(emailLateCutoffPassedGs_(new Date(istDayKeyGs_(new Date()) + 'T18:30:00+05:30'), ALL_ISSUES_LATE_CUTOFF_HOUR_, ALL_ISSUES_LATE_CUTOFF_MINUTE_) + ',' + emailLateCutoffPassedGs_(late, ALL_ISSUES_LATE_CUTOFF_HOUR_, ALL_ISSUES_LATE_CUTOFF_MINUTE_), 'false,true', 'cutoff: 18:30 itself is still allowed, 18:31 is not');
         const forced = recoverFailedAllIssuesBuckets_({ now: late, force: true });
         TestAssertEqual_(forced.ran + ',' + TestGmailLog_.drafts.length + ',' + byRegion(w, 'Pune').status, 'true,' + (draftsBefore + 1) + ',ACCEPTED', 'cutoff: force sends it on purpose');
       }

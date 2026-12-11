@@ -668,13 +668,6 @@ function classifyRmPerformanceGs_(byGroup) {
   return results.sort(function (a, b) { return b.composite - a.composite; });
 }
 
-// Top-level orchestration.
-function computeRmPerformanceGs_(ss) {
-  const observations = reconstructRmPerformanceObservationsGs_(ss);
-  const byGroup = aggregateRmPerformanceGs_(observations);
-  return classifyRmPerformanceGs_(byGroup);
-}
-
 // 2026-11-16 (user): Pre Sales RMs qualify leads and hand them on, so the call/follow-up rules hit them structurally (90-99% rates)
 // and they topped the sales ranking. They are now ranked SEPARATELY, each cohort against its own peer average. Pre Sales = an
 // RM_Hierarchy row whose team is "Pre Sales", or whose TL/TM/RH/CH is a Pre Sales-team person (e.g. Aarya Sadanam, Commercial,
