@@ -94,7 +94,7 @@ snippet text itself is the same every time — only the embedded payload changes
 |---|---|---|---|
 | `AllIssuesEmailer.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `Core.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `CycleReport.gs` | `7dbe93c` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
+| `CycleReport.gs` | `687fb00` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `DailyChecklist.gs` | `7dbe93c` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `DailyRmIssueLog.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `EmailInfra.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
@@ -108,7 +108,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `MovementTracker.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `OpsAudit.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `OpsChecklistRunner.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `OvernightEmailer.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
+| `OvernightEmailer.gs` | `687fb00` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `RmHierarchy.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `RmHierarchySync.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `SlaEngine.gs` | `7dbe93c` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
