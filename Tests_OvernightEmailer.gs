@@ -1972,6 +1972,110 @@ function runOvernightEmailerTests_() {
       TestAssertEqual_((t.sh.getLastRow() - 1) + '|' + res.moved.length, '1|0', 'backstop re-route (f): a resolver failure moves nothing');
     }
 
+    // ---- 2026-12-11 (owner: "if it is fixed before 13, why send it again?"): the 13:00 job moves backstop leads whose RM resolves by now ----
+    {
+      const bSubj = combinedMorningSubjectGs_(BACKSTOP_BUCKET_LABEL_, '', 'Test Region', '11 Dec 2026');
+      const u = function (id, rm) { return { lead_id: id, RM: rm, detail: 'Still: Not Updated', issue: 'Not Updated', region: 'Test Region' }; };
+      const bs = function (rows) { return { region: 'Test Region', threadId: 'T-B', to: TEST_EMAIL_CH_, cc: '', subject: bSubj, rowNumber: 2, resolvedRows: [], unresolvedRows: rows }; };
+      const ids = function (list) { return list.map(function (x) { return x.lead_id; }).join(','); };
+      const e2 = function (id, rm) { return { lead_id: id, RM: rm, issueLabel: 'Not Updated' }; };
+
+      // (a) Section 1, no 13:00 reply of the manager today: the moved lead goes out as ONE new email; the unresolved one stays.
+      let pr = [bs([u('B1', 'Test RM One'), u('B2', 'Gone RM')])];
+      let pend = {};
+      let mv = rehomeBackstopFollowupGs_(ss, now, pr, pend, {});
+      TestAssertEqual_(pr.length + '|' + ids(pr[0].unresolvedRows), '2|B2', '13:00 backstop re-route (a): the backstop reply keeps only the still-unresolved lead');
+      TestAssertEqual_([pr[1].to, pr[1].threadId, ids(pr[1].unresolvedRows), pr[1].rowNumber].join('|'), TEST_EMAIL_PRIMARY_ + '||B1|', '13:00 backstop re-route (a): a new entry for the manager - no thread (a new email), no Overnight_Log row');
+      TestAssertEqual_(pr[1].subject.indexOf('(Test A1 One) '), 0, '13:00 backstop re-route (a): the new email has the manager\'s own subject (not the backstop\'s)');
+      TestAssertEqual_(mv.length + '|' + mv[0].newEmail + '|' + mv[0].leadIds.join(','), '1|true|B1', '13:00 backstop re-route (a): reported as one move to a new email');
+
+      // (b) the manager already has a 13:00 reply in the same region: the lead joins it, no new email.
+      const own = { region: 'Test Region', threadId: 'T-M', to: TEST_EMAIL_PRIMARY_, cc: '', subject: 'x', rowNumber: 3, resolvedRows: [], unresolvedRows: [u('M1', 'Test RM One')] };
+      pr = [bs([u('B1', 'Test RM One')]), own];
+      mv = rehomeBackstopFollowupGs_(ss, now, pr, {}, {});
+      TestAssertEqual_(pr.length + '|' + ids(pr[0].unresolvedRows) + '|' + ids(own.unresolvedRows) + '|' + mv[0].newEmail, '2||M1,B1|false', '13:00 backstop re-route (b): the lead joins the manager\'s own reply; the backstop is left with nothing');
+
+      // (b2) the manager's reply is for ANOTHER region: not joined (each region's reply carries only its own leads) - a new email instead.
+      const ownOther = { region: 'Other Region', threadId: 'T-MO', to: TEST_EMAIL_PRIMARY_, cc: '', subject: 'x', rowNumber: 3, resolvedRows: [], unresolvedRows: [] };
+      pr = [bs([u('B1', 'Test RM One')]), ownOther];
+      mv = rehomeBackstopFollowupGs_(ss, now, pr, {}, {});
+      TestAssertEqual_(pr.length + '|' + ownOther.unresolvedRows.length + '|' + mv[0].newEmail, '3|0|true', '13:00 backstop re-route (b2): a manager\'s reply in another region is not joined - a new email for this region');
+
+      // (c) Section 2 (yesterday's 17:00 leads, Checkpoint 2): moved to the manager's Checkpoint 2; the backstop keeps the rest.
+      pr = [bs([])];
+      pend = {};
+      pend[checkpoint1PendingKeyGs_('Test Region', TEST_EMAIL_CH_)] = { to: TEST_EMAIL_CH_, cc: '', bucketLabel: BACKSTOP_BUCKET_LABEL_, primaryRole: '', rowNumbers: [5],
+        snapshotEntries: [e2('S1', 'Test RM One'), e2('S2', 'Gone RM')], checkpoint1Entries: [e2('S1', 'Test RM One'), e2('S2', 'Gone RM')] };
+      rehomeBackstopFollowupGs_(ss, now, pr, pend, {});
+      const bp = pend[checkpoint1PendingKeyGs_('Test Region', TEST_EMAIL_CH_)];
+      const mp = pend[checkpoint1PendingKeyGs_('Test Region', TEST_EMAIL_PRIMARY_)];
+      TestAssertEqual_(ids(bp.snapshotEntries) + '|' + ids(bp.checkpoint1Entries) + '|' + bp.rowNumbers.join(','), 'S2|S2|5', '13:00 backstop re-route (c): the backstop\'s Checkpoint 2 keeps only the still-unresolved lead (and its own row)');
+      TestAssert_(!!mp && ids(mp.snapshotEntries) === 'S1' && ids(mp.checkpoint1Entries) === 'S1' && mp.rowNumbers.length === 0, '13:00 backstop re-route (c): the manager gets S1 as Checkpoint 2, writing to no backstop row');
+      TestAssertEqual_(pr.length + '|' + (pr[1] && pr[1].threadId), '2|', '13:00 backstop re-route (c): with no 13:00 reply of their own, the manager gets a new email for it');
+
+      // (d) the manager's 13:00 email already went today: taken out of the backstop, nothing more sent.
+      pr = [bs([u('B1', 'Test RM One')])];
+      const sent = {};
+      sent[emailLedgerIdGs_(EMAIL_LEDGER_JOB_FOLLOWUP_, istDayKeyGs_(now), 'Test Region', '', '', TEST_EMAIL_PRIMARY_)] = { status: 'ACCEPTED' };
+      mv = rehomeBackstopFollowupGs_(ss, now, pr, {}, sent);
+      TestAssertEqual_(pr.length + '|' + ids(pr[0].unresolvedRows) + '|' + mv.length, '1||0', '13:00 backstop re-route (d): no second 13:00 email to a manager who already had one today');
+
+      // (e) left alone: nothing resolves, a CH-level RM, an ordinary bucket, a multi-region backstop.
+      const ordinary = { region: 'Test Region', threadId: 'T-O', to: TEST_EMAIL_PRIMARY_, cc: '', subject: 'Test Region Google Overnight + Follow-up Digest', rowNumber: 4, resolvedRows: [], unresolvedRows: [u('O1', 'Gone RM')] };
+      const multi = bs([u('X1', 'Test RM One')]); multi.region = consolidatedRegionKeyGs_('Test Person');
+      pr = [bs([u('B5', 'Gone RM'), u('B6', 'Test CH Self')]), ordinary, multi];
+      const beforeE = JSON.stringify(pr);
+      mv = rehomeBackstopFollowupGs_(ss, now, pr, {}, {});
+      TestAssertEqual_(JSON.stringify(pr) + '|' + mv.length, beforeE + '|0', '13:00 backstop re-route (e): nothing to move -> nothing changes');
+
+      // (f) a resolver failure leaves the backstop reply as it was.
+      pr = [bs([u('B1', 'Test RM One')])];
+      const realResolve13 = resolveRecipientEmailsForRegion_;
+      resolveRecipientEmailsForRegion_ = function () { throw new Error('simulated hierarchy failure'); };
+      try { mv = rehomeBackstopFollowupGs_(ss, now, pr, {}, {}); } finally { resolveRecipientEmailsForRegion_ = realResolve13; }
+      TestAssertEqual_(pr.length + '|' + ids(pr[0].unresolvedRows) + '|' + mv.length, '1|B1|0', '13:00 backstop re-route (f): a resolver failure moves nothing');
+
+      // (g) the send: no thread -> ONE new email (not a threaded reply), no "Re:", no Overnight_Log write, ledger row ACCEPTED.
+      const gSs = TestMockSpreadsheet_({});
+      const gLog = ensureOvernightLogSheet_(gSs);
+      const gAil = ensureAllIssuesLogSheet_(gSs);
+      const gLedger = emailLedgerOpenGs_(gSs);
+      const gId = emailLedgerIdGs_(EMAIL_LEDGER_JOB_FOLLOWUP_, istDayKeyGs_(now), 'Test Region', '', '', TEST_EMAIL_PRIMARY_);
+      emailLedgerPlanGs_(gLedger, [{ emailId: gId, job: EMAIL_LEDGER_JOB_FOLLOWUP_, dayKey: istDayKeyGs_(now), region: 'Test Region', bucketLabel: '', primaryRole: '', to: TEST_EMAIL_PRIMARY_, cc: '', subject: 'g', leadIds: ['B1'] }]);
+      const sentBefore = TestGmailLog_.drafts.length, repliesBefore = TestGmailLog_.threadReplies.length;
+      sendCombinedFollowupEmail_(gSs, gLog, null, gAil, 'Test Region', '', TEST_EMAIL_PRIMARY_, '', '(Test A1 One) Test Region Google Overnight + Follow-up Digest - 11 Dec 2026', null,
+        [{ lead_id: 'B1', RM: 'Test RM One', detail: 'Still: Not Updated', suggestion: 'call now' }], null, now, {}, null, { ledger: gLedger, emailId: gId });
+      const gMail = TestGmailLog_.drafts.slice(sentBefore);
+      TestAssertEqual_(gMail.length + '|' + (TestGmailLog_.threadReplies.length - repliesBefore), '1|0', '13:00 new email: sent as one new message, not as a threaded reply');
+      TestAssertEqual_(gMail[0] ? gMail[0].subject.indexOf('Re:') : 'none', -1, '13:00 new email: the subject has no "Re:"');
+      TestAssertContains_(gMail[0] ? gMail[0].body : '', 'B1', '13:00 new email: it lists the moved lead');
+      TestAssertEqual_(gLog.getLastRow(), 1, '13:00 new email: no Overnight_Log row is written (there is none for it)');
+      TestAssertEqual_(String(gSs.getSheetByName(EMAIL_LEDGER_SHEET_).getRange(gLedger.rowById[gId], emailLedgerCol_('status'), 1, 1).getValues()[0][0]), 'ACCEPTED', '13:00 new email: the ledger records it as ACCEPTED');
+
+      // (h) the whole 13:00 job: a backstop thread whose only lead's RM resolves now gets NO reply; the manager gets one new email.
+      const hSs = TestMockSpreadsheet_({
+        'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
+        'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
+      });
+      hSs._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header, TestFixture_leadRow_(header, {
+        lead_id: 'L-BS1', client_id: 'C-BS1', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 20),
+        last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
+        internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
+      })]);
+      const hLog = ensureOvernightLogSheet_(hSs);
+      hLog.appendRow([istDayKeyGs_(now), 'Pune', 'thread_backstop_h', JSON.stringify([{ lead_id: 'L-BS1', issueKey: 'followupOverdue', issueLabel: 'Follow-up Overdue' }]),
+        Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss'), TEST_EMAIL_CH_, '', combinedMorningSubjectGs_(BACKSTOP_BUCKET_LABEL_, '', 'Pune', '11 Dec 2026')]);
+      const hDrafts = TestGmailLog_.drafts.length, hReplies = TestGmailLog_.threadReplies.length;
+      const realSsH = SpreadsheetApp;
+      SpreadsheetApp = { getActiveSpreadsheet: function () { return hSs; }, flush: function () {} };
+      try { sendOvernightFollowupEmails(); } finally { SpreadsheetApp = realSsH; }
+      const hNew = TestGmailLog_.drafts.slice(hDrafts).filter(function (m) { return String(m.body).indexOf('L-BS1') !== -1; });
+      TestAssertEqual_(TestGmailLog_.threadReplies.slice(hReplies).filter(function (r) { return r.threadId === 'thread_backstop_h'; }).length, 0, '13:00 job (h): the backstop thread gets no reply - its only lead belongs to a manager now');
+      TestAssertEqual_(hNew.length + '|' + (hNew[0] ? hNew[0].to : ''), '1|' + TEST_EMAIL_PRIMARY_, '13:00 job (h): the manager gets the lead in one new email');
+      TestAssertEqual_(hNew[0] ? hNew[0].subject.indexOf('(Test A1 One) ') : 'none', 0, '13:00 job (h): …under their own subject, not "Re:" the backstop');
+      TestAssertEqual_(String(hLog.getRange(2, 10, 1, 1).getValues()[0][0]), 'skipped: nothing unresolved', '13:00 job (h): the backstop row records that nothing was left for it');
+    }
+
     TestAssertOnlyTestEmails_();
   } finally {
     TestEnv_tearDown_();

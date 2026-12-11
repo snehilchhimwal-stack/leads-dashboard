@@ -268,6 +268,7 @@ const OVERNIGHT_LOG_HEADERS_ = ['date', 'region', 'thread_id', 'lead_ids_json', 
 // Writes the 13:00 job's one-line outcome for a row into followup_result. Best-effort (never throws): a lost note must not
 // abort the caller's per-bucket loop. In TEST MODE it writes nothing (writeUnlessTestModeGs_).
 function writeFollowupResultGs_(logSheet, rowNumber, text, region) {
+  if (!rowNumber) return; // a new 13:00 email for leads moved from the backstop has no Overnight_Log row
   try {
     writeUnlessTestModeGs_(function () {
       logSheet.getRange(rowNumber, OVERNIGHT_LOG_HEADERS_.indexOf('followup_result') + 1, 1, 1).setValues([[String(text).slice(0, 500)]]);
@@ -621,6 +622,94 @@ function rehomeBackstopAllIssuesRowsGs_(ss, now, logSheet, legacyRecipients, hie
       writeUnlessTestModeGs_(function () { logSheet.getRange(rowNumber, 12, 1, 1).setValue(istStampGs_(now)); },
         'close the backstop row ' + rowNumber + ' (every lead re-routed)');
     }
+  });
+  return out;
+}
+
+// 2026-12-11 (user: "if it is fixed before 13, why send it again?"; owner decisions the same day: a lead's manager is the one its
+// 17:00 email went to, also at 10:00 and 13:00 - the one exception is the "Unmatched RMs (backstop)" email, which has no manager).
+// The 10:00 job moves yesterday's backstop leads whose RM resolves by then (rehomeBackstopAllIssuesRowsGs_); an RM fixed between
+// 10:00 and 13:00 still left its leads in the backstop's 13:00 reply. Run in the 13:00 job after Pass 1, before the ledger plan:
+// in every backstop reply (Section 1: this morning's leads; Section 2: yesterday's 17:00 leads, Checkpoint 2) the leads whose RM
+// resolves now with today's RM_Hierarchy are taken out and handed to their real manager - into that manager's own 13:00 reply in
+// the same region when there is one today, otherwise as ONE new email (a perRegion entry with no thread; the ledger row is its
+// record, there is no Overnight_Log row). Same filters as the 10:00 re-route: never into a consolidated person's, Futwork or
+// another "Unmatched RMs" bucket, never for a CH-level RM, never for a multi-region or Futwork backstop. A backstop left with
+// nothing sends no reply (its Checkpoint 2 is recorded as empty). Writes nothing itself; fail-soft per backstop.
+// Returns [{ region, from, to, bucketLabel, leadIds, newEmail }].
+function rehomeBackstopFollowupGs_(ss, now, perRegion, pendingByKey, ledgerSentToday) {
+  const out = [];
+  const trimRm = function (v) { return String(v || '').trim(); };
+  const backstops = perRegion.filter(function (r) {
+    const region = String(r.region || '').trim();
+    return r.to && String(r.subject || '').indexOf('(' + BACKSTOP_BUCKET_LABEL_ + ')') !== -1 && region && !isMultiRegionKeyGs_(region) && region !== FUTWORK_REGION_KEY_;
+  });
+  if (!backstops.length) return out;
+  const legacyRecipients = loadRegionRecipients_(ss);
+  const hierarchyData = withRetry_(function () { return loadRmHierarchyAndEmails_(ss); }, 'loadRmHierarchyAndEmails_ (13:00 backstop re-route)');
+  const todayKey = istDayKeyGs_(now);
+  const dateLabel = Utilities.formatDate(now, 'Asia/Kolkata', 'd MMM yyyy');
+  backstops.forEach(function (b) {
+    const region = String(b.region).trim();
+    const s2 = pendingByKey[checkpoint1PendingKeyGs_(region, b.to)] || null;
+    const names = {};
+    b.unresolvedRows.forEach(function (u) { if (trimRm(u.RM)) names[trimRm(u.RM)] = true; });
+    if (s2) s2.snapshotEntries.forEach(function (e) { if (trimRm(e.RM)) names[trimRm(e.RM)] = true; });
+    if (!Object.keys(names).length) return;
+    let resolution;
+    try {
+      resolution = resolveRecipientEmailsForRegion_(ss, region, Object.keys(names), legacyRecipients, { hierarchyData: hierarchyData });
+    } catch (e) {
+      Logger.log('13:00 backstop re-route: ' + region + ' left as it was - its RMs could not be resolved again: ' + e);
+      return;
+    }
+    (resolution.results || []).forEach(function (rec) {
+      const label = String(rec.bucketLabel || '').trim();
+      if (!rec.to || !label || label.indexOf('Unmatched RMs') === 0 || label === FUTWORK_REGION_KEY_ || isAllIssuesConsolidatedRecipientGs_(label)) return;
+      const rmSet = {};
+      (rec.rmNames || []).forEach(function (n) { rmSet[trimRm(n)] = true; });
+      const s1 = b.unresolvedRows.filter(function (u) { return rmSet[trimRm(u.RM)]; });
+      const s2Ids = {};
+      if (s2) s2.snapshotEntries.forEach(function (e) { if (rmSet[trimRm(e.RM)]) s2Ids[String(e.lead_id)] = true; });
+      const inS2 = function (e) { return !!s2Ids[String(e.lead_id)]; };
+      const s2Moving = s2 ? { snapshotEntries: s2.snapshotEntries.filter(inS2), checkpoint1Entries: s2.checkpoint1Entries.filter(inS2) } : null;
+      if (!s1.length && !(s2Moving && s2Moving.snapshotEntries.length)) return;
+      // Out of the backstop reply (both sections) - also when the manager's email cannot take them below (logged).
+      b.unresolvedRows = b.unresolvedRows.filter(function (u) { return !rmSet[trimRm(u.RM)]; });
+      if (s2Moving) {
+        s2.snapshotEntries = s2.snapshotEntries.filter(function (e) { return !inS2(e); });
+        s2.checkpoint1Entries = s2.checkpoint1Entries.filter(function (e) { return !inS2(e); });
+      }
+      const leadIds = s1.map(function (u) { return String(u.lead_id); }).concat(s2Moving ? s2Moving.snapshotEntries.map(function (e) { return String(e.lead_id); }) : [])
+        .filter(function (v, i, a) { return a.indexOf(v) === i; });
+      const toKey = String(rec.to).trim().toLowerCase();
+      let target = perRegion.filter(function (r) { return r !== b && String(r.region || '').trim() === region && String(r.to || '').trim().toLowerCase() === toKey; })[0];
+      let newEmail = false;
+      if (!target) {
+        const id = emailLedgerIdGs_(EMAIL_LEDGER_JOB_FOLLOWUP_, todayKey, region, '', '', rec.to);
+        if (ledgerSentToday && ledgerSentToday[id]) {
+          Logger.log('13:00 backstop re-route: ' + region + ' - ' + leadIds.join(', ') + ' taken out of the backstop reply; ' + rec.to + ' already had a 13:00 email today (' + ledgerSentToday[id].status + '), so nothing more is sent.');
+          return;
+        }
+        target = { region: region, threadId: '', to: rec.to, cc: rec.cc || '', rowNumber: null, resolvedRows: [], unresolvedRows: [],
+          subject: combinedMorningSubjectGs_(label, rec.primaryRole || '', regionHeaderOptsGs_(region, s1.concat(s2Moving ? s2Moving.snapshotEntries : [])).region, dateLabel) };
+        perRegion.push(target);
+        newEmail = true;
+      }
+      target.unresolvedRows = target.unresolvedRows.concat(s1);
+      if (s2Moving && s2Moving.snapshotEntries.length) {
+        const key = checkpoint1PendingKeyGs_(region, rec.to);
+        const t2 = pendingByKey[key];
+        if (t2) {
+          t2.snapshotEntries = dedupeByLeadIdGs_(t2.snapshotEntries.concat(s2Moving.snapshotEntries));
+          t2.checkpoint1Entries = dedupeByLeadIdGs_(t2.checkpoint1Entries.concat(s2Moving.checkpoint1Entries));
+        } else {
+          pendingByKey[key] = { to: rec.to, cc: rec.cc || '', bucketLabel: label, primaryRole: rec.primaryRole || '', rowNumbers: [], snapshotEntries: s2Moving.snapshotEntries, checkpoint1Entries: s2Moving.checkpoint1Entries };
+        }
+      }
+      out.push({ region: region, from: b.to, to: rec.to, bucketLabel: label, leadIds: leadIds, newEmail: newEmail });
+      Logger.log('13:00 backstop re-route: ' + region + ' - ' + leadIds.length + ' lead(s) moved from the backstop reply to ' + label + (newEmail ? ' (a new email - no 10:00 thread for them today)' : ' (their own 13:00 reply)') + ' - their RM resolves now.');
+    });
   });
   return out;
 }
@@ -1933,7 +2022,28 @@ function sendCombinedFollowupEmail_(ss, overnightLogSheet, overnightLogRowNumber
   let sentIds = { messageId: '', threadId: threadId }; // the evidence the ledger keeps of an accepted reply
   let ledgerStatus = EMAIL_LEDGER_STATUS_.FAILED;
   emailLedgerAttemptGs_(ctx.ledger, ctx.emailId); // a row left ATTEMPTING = the run died mid-send; the outcome is unknown
-  try {
+  if (!threadId) {
+    // 2026-12-11: no 10:00 thread to reply in - leads moved here from the backstop email (rehomeBackstopFollowupGs_) go out as a new email.
+    try {
+      sentIds = emailLedgerSentIdsGs_(sendGuardedEmailGs_({ to: sendTo, cc: sendCc, subject: subject, plainBody: plainBody, htmlBody: html, leadIds: claimedLeadIds }, 'send 13:00 email (' + region + ', leads moved from the backstop)'));
+      outcome = 'sent';
+      resultNote = 'sent (a new email: leads moved here from the backstop email)';
+    } catch (freshErr) {
+      if (freshErr && freshErr.blockedByGuard) {
+        ledgerStatus = EMAIL_LEDGER_STATUS_.BLOCKED;
+        resultNote = 'blocked: ' + String((freshErr && freshErr.message) || freshErr);
+        notifyOpsAlertGs_('1pm follow-up BLOCKED by the send-safety gate for ' + region, alertLines([String(freshErr.message || freshErr)]));
+      } else {
+        outcome = isAmbiguousSendErrorGs_(freshErr) ? 'unconfirmed' : 'failed';
+        resultNote = (outcome === 'unconfirmed' ? 'unconfirmed: the send ended ambiguously (' : 'failed: ') + freshErr + (outcome === 'unconfirmed' ? ')' : '');
+        notifyOpsAlertGs_('1pm follow-up ' + (outcome === 'unconfirmed' ? 'UNCONFIRMED' : 'failed') + ' for ' + region + ' (leads moved from the backstop)', alertLines([
+          outcome === 'unconfirmed' ? 'The send call failed in a way that does not prove the email was NOT delivered. NO second copy was sent. Check Gmail Sent for an email to ' + sendTo + '.'
+            : 'This new email (leads moved from the backstop email) did not go out. They were taken out of the backstop reply, so send them to ' + sendTo + ' by hand.',
+          'Error: ' + freshErr,
+        ]));
+      }
+    }
+  } else try {
     const threadedResp = sendThreadedGmailReply_(threadId, sendTo, sendCc || '', subject, plainBody, html);
     if (threadedResp && threadedResp.id) sentIds = { messageId: String(threadedResp.id), threadId: String(threadedResp.threadId || threadId) };
     outcome = 'sent';
@@ -1997,7 +2107,7 @@ function sendCombinedFollowupEmail_(ss, overnightLogSheet, overnightLogRowNumber
   // since Step 7 made them ride in one email). Written on success — and as "unconfirmed <time>" when delivery is unknown
   // (still truthy, so Pass 1 will not auto-resend it). A definite failure stays blank and retryable (a same-day re-run's
   // Pass 1 skips a row only when this column is truthy).
-  if (replyDone) {
+  if (replyDone && overnightLogRowNumber) { // no row: a new email for leads moved from the backstop (the ledger row is its record)
     // Step 9/11: own try/catch, consistent with every other write in this
     // function — even though this value is a small fixed-width timestamp
     // (never at real risk of the oversized-cell class of failure the
@@ -2222,6 +2332,12 @@ function sendOvernightFollowupEmails_(opts) {
   const allIssuesLogSheet = ensureAllIssuesLogSheet_(ss);
   const checkpoint1PendingByEmail = loadTodaysCheckpoint1PendingGs_(ss, now, allIssuesLogSheet); // OE-12: the sheet just ensured
   lap('read AllIssues_Log checkpoint 1 pending');
+  // 2026-12-11: backstop leads whose RM resolves by now go to their real manager, not to the backstop reply. Not in a recovery.
+  // Fail-soft: a problem here must never stop the 13:00 replies (the backstop then gets its leads, as before).
+  if (!recoverIds) {
+    try { rehomeBackstopFollowupGs_(ss, now, perRegion, checkpoint1PendingByEmail, ledgerSentToday); } catch (e) { Logger.log('13:00 backstop re-route skipped: ' + e); }
+    lap('13:00 backstop re-route');
+  }
 
   // Evidence trail (Email Ops EO-1b, EmailLedger.gs): null in TEST MODE, DISABLED when the sheets cannot be opened - either way
   // every ledger call below is a no-op and the replies go out exactly as before. Every bucket reply is recorded as PLANNED in ONE
@@ -2318,7 +2434,7 @@ function sendOvernightFollowupEmails_(opts) {
     const sendCc = TEST_MODE_OVERRIDE_EMAIL_ ? undefined : (r.cc || undefined);
     const testModeBanner = TEST_MODE_OVERRIDE_EMAIL_ ? testModeBannerGs_(r.to, r.cc) : null;
 
-    const subject = 'Re: ' + (r.subject || (r.region + ' Google Overnight Leads'));
+    const subject = r.threadId ? 'Re: ' + (r.subject || (r.region + ' Google Overnight Leads')) : r.subject; // no thread: a new email (backstop re-route)
     // One bucket throwing (2026-09-25: an oversize checkpoint cell) must not stop every OTHER bucket's follow-up.
     try {
       sendCombinedFollowupEmail_(ss, logSheet, r.rowNumber, allIssuesLogSheet, r.region, r.threadId, sendTo, sendCc, subject, testModeBanner, r.unresolvedRows, section2Input, now, baselineMap, leadsData, { ledger: ledger, emailId: r.ledgerId });
