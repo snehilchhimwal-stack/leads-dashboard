@@ -46,15 +46,6 @@
  * Checkpoint's own correctness from the (separately, extensively
  * tested) Overnight logic).
  */
-function TestEFC_leadRow_(header, overrides) {
-  const defaults = {
-    lead_id: 'L-X', client_id: 'C-X', RM: 'Test RM One', TL: 'Test A1 One', project: 'P', region: 'Pune',
-    client: 'Client', lead_assigned_at: new Date(), group_source: 'google', source_bucket: 'Non-UTM',
-    current_stage: 'Suspect', rm_is_active: true, call_attempts: 1,
-  };
-  const merged = Object.assign({}, defaults, overrides || {});
-  return header.map(function (k) { return merged[k] !== undefined ? merged[k] : ''; });
-}
 
 function runEmailLifecycleFullCycleTests_() {
   const now = new Date();
@@ -67,7 +58,7 @@ function runEmailLifecycleFullCycleTests_() {
   // Tests_AllIssuesEmailer.gs/Tests_OvernightEmailer.gs already prove
   // reliably triggers followupOverdue and nothing else.
   const rows = [banner, header,
-    TestEFC_leadRow_(header, {
+    TestFixture_leadRow_(header, {
       lead_id: 'L-CYCLE', client_id: 'C-CYCLE', RM: 'Test RM One', current_stage: 'Suspect',
       lead_assigned_at: TestFixture_hoursAgo_(now, 40),
       last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
@@ -198,7 +189,7 @@ function runEmailLifecycleFullCycleTests_() {
         'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
       });
       ssR._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-        TestEFC_leadRow_(header, {
+        TestFixture_leadRow_(header, {
           lead_id: 'L-CYCLE-R', client_id: 'C-CYCLE-R', RM: 'Test RM One', current_stage: 'Suspect',
           lead_assigned_at: TestFixture_hoursAgo_(now, 40),
           last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
@@ -261,7 +252,7 @@ function runEmailLifecycleFullCycleTests_() {
       ssC.getSheetByName('Manager_Directory').appendRow(['Test PnL Head', 'Head', 'Pune', TEST_EMAIL_CH_, 0, 'manual']);
       REGION_PNL_HEAD_CC_ = { 'Pune': 'Test PnL Head', 'Central': 'Test PnL Head' };
       const overdueRow = function (id, rm, region) {
-        return TestEFC_leadRow_(header, {
+        return TestFixture_leadRow_(header, {
           lead_id: id, client_id: 'C-' + id, RM: rm, region: region, current_stage: 'Suspect',
           lead_assigned_at: TestFixture_hoursAgo_(now, 40),
           last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
@@ -319,7 +310,7 @@ function runEmailLifecycleFullCycleTests_() {
         // 2026-11-18 by run-gs-tests-headless.py --at 00:00:20 IST; the real 10:00 job runs after the window has closed).
         const midNight = new Date(Math.min((winN.from.getTime() + winN.to.getTime()) / 2, Date.now() - 3.5 * 3600 * 1000));
         const nightRow = function (id, rm, region) {
-          return TestEFC_leadRow_(header, { lead_id: id, client_id: 'C-' + id, RM: rm, region: region, current_stage: 'Not Updated', lead_assigned_at: midNight });
+          return TestFixture_leadRow_(header, { lead_id: id, client_id: 'C-' + id, RM: rm, region: region, current_stage: 'Not Updated', lead_assigned_at: midNight });
         };
         const leadsC = ssC.getSheetByName(monthShort);
         leadsC.appendRow(nightRow('L-NIGHT-PUNE', 'Test RM One', 'Pune'));
@@ -422,7 +413,7 @@ function runEmailLifecycleFullCycleTests_() {
       ssS.getSheetByName('Manager_Directory').appendRow(['Test City Lead', 'City Lead', 'Pune', TEST_EMAIL_SECONDARY_, 3, 'manual']);
       ssS.getSheetByName('Manager_Directory').appendRow(['Test Lead A', 'TL', 'Pune', TEST_EMAIL_PRIMARY_, 1, 'manual']);
       const overdueRowS = function (id, rm, region) {
-        return TestEFC_leadRow_(header, {
+        return TestFixture_leadRow_(header, {
           lead_id: id, client_id: 'C-' + id, RM: rm, region: region, current_stage: 'Suspect',
           lead_assigned_at: TestFixture_hoursAgo_(now, 40),
           last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
@@ -472,7 +463,7 @@ function runEmailLifecycleFullCycleTests_() {
         // 2026-11-18 by run-gs-tests-headless.py --at 00:00:20 IST; the real 10:00 job runs after the window has closed).
         const midNight = new Date(Math.min((winN.from.getTime() + winN.to.getTime()) / 2, Date.now() - 3.5 * 3600 * 1000));
         const nightRowS = function (id, rm, region) {
-          return TestEFC_leadRow_(header, { lead_id: id, client_id: 'C-' + id, RM: rm, region: region, current_stage: 'Not Updated', lead_assigned_at: midNight });
+          return TestFixture_leadRow_(header, { lead_id: id, client_id: 'C-' + id, RM: rm, region: region, current_stage: 'Not Updated', lead_assigned_at: midNight });
         };
         const leadsS = ssS.getSheetByName(monthShort);
         leadsS.appendRow(nightRowS('L-NCL-PUNE', 'Test Lead A', 'Pune'));
@@ -528,7 +519,7 @@ function runEmailLifecycleFullCycleTests_() {
         'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
       });
       ss2._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-        TestEFC_leadRow_(header, {
+        TestFixture_leadRow_(header, {
           lead_id: 'L-CYCLE', client_id: 'C-CYCLE', RM: 'Test RM One', current_stage: 'Suspect',
           lead_assigned_at: TestFixture_hoursAgo_(now, 40),
           last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
@@ -596,7 +587,7 @@ function runEmailLifecycleFullCycleTests_() {
     {
       // ==== Futwork: ONE email per job across every region (2026-09-25) ====
       const flaggedFw_ = function (id, rm, region) {
-        return TestEFC_leadRow_(header, {
+        return TestFixture_leadRow_(header, {
           lead_id: id, client_id: 'C-' + id, RM: rm, TL: 'Deepali Tharwani Futwork', region: region, current_stage: 'Suspect',
           lead_assigned_at: TestFixture_hoursAgo_(now, 40),
           last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
@@ -678,7 +669,7 @@ function runEmailLifecycleFullCycleTests_() {
       const realCompute = computeAllIssuesCheckpointGs_;
       const boom = { armed: false };
       const flaggedIso_ = function (id, rm) {
-        return TestEFC_leadRow_(header, {
+        return TestFixture_leadRow_(header, {
           lead_id: id, client_id: 'C-' + id, RM: rm, region: 'Pune', current_stage: 'Suspect',
           lead_assigned_at: TestFixture_hoursAgo_(now, 40),
           last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
@@ -786,7 +777,7 @@ function runEmailLifecycleFullCycleTests_() {
 // ======================================================================================================================
 function TestEFC_e2eRows_(header, banner, created, now, state) {
   const base = function (id, client, stage, attempts) {
-    return TestEFC_leadRow_(header, {
+    return TestFixture_leadRow_(header, {
       lead_id: id, client_id: client, RM: 'Test RM One', region: 'Pune', current_stage: stage, lead_assigned_at: created,
       call_attempts: attempts, last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5),
     });

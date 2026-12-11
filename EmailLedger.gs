@@ -122,14 +122,12 @@ function showEmailLedgerTodayNow() {
   const sheet = ss.getSheetByName(EMAIL_LEDGER_SHEET_);
   if (!sheet || sheet.getLastRow() < 2) { Logger.log('Email_Ledger: no rows yet.'); return; }
   const today = istDayKeyGs_(new Date());
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, EMAIL_LEDGER_HEADERS_.length).getValues();
-  const dayCol = EMAIL_LEDGER_HEADERS_.indexOf('cycle_day'), statusCol = EMAIL_LEDGER_HEADERS_.indexOf('status');
   const counts = {};
   let total = 0;
-  rows.forEach(function (r) {
-    if (emailLedgerDayKeyOfGs_(r[dayCol]) !== today) return;
+  emailLedgerReadRowsGs_(sheet, EMAIL_LEDGER_HEADERS_, today).forEach(function (r) { // the shared ledger reader (U7, 2026-12-11)
+    if (emailLedgerDayKeyOfGs_(r.cycle_day) !== today) return;
     total++;
-    counts[r[statusCol]] = (counts[r[statusCol]] || 0) + 1;
+    counts[r.status] = (counts[r.status] || 0) + 1;
   });
   Logger.log('Email_Ledger for ' + today + ': ' + total + ' bucket email(s) - ' + Object.keys(counts).sort().map(function (k) { return k + ' ' + counts[k]; }).join(', '));
   const ex = ss.getSheetByName(EMAIL_LEDGER_EXCLUSIONS_SHEET_);
@@ -173,19 +171,34 @@ const EMAIL_LEDGER_JOB_LABELS_ = {
 // sheet row number as `rowNo`. Rows are appended in time order, so these are the tail of the sheet (contiguous).
 // knownDays (optional, P5 2026-12-11): the day column as already read by this run (emailLedgerKnownDaysGs_); it must cover rows 2..last exactly.
 function emailLedgerReadRowsGs_(sheet, headers, startDayKey, knownDays) {
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  const last = sheet.getLastRow();
-  const days = knownDays && knownDays.length === last - 1 ? knownDays : sheet.getRange(2, 2, last - 1, 1).getValues();
-  let first = -1;
-  for (let i = 0; i < days.length; i++) {
-    if (emailLedgerDayKeyOfGs_(days[i][0]) >= startDayKey) { first = i; break; }
-  }
-  if (first === -1) return [];
-  return sheet.getRange(first + 2, 1, last - first - 1, headers.length).getValues().map(function (r, i) {
-    const o = { rowNo: first + 2 + i };
+  const span = logSpanFromDayGs_(sheet, 2, startDayKey, knownDays);
+  if (!span) return [];
+  return sheet.getRange(span.firstRow, 1, span.count, headers.length).getValues().map(function (r, i) {
+    const o = { rowNo: span.firstRow + i };
     headers.forEach(function (h, j) { o[h] = r[j]; });
     return o;
   });
+}
+
+// Where a time-ordered log's rows from startDayKey on begin: { firstRow (sheet row), count (rows to the end) }, or null when the
+// sheet has no data row on/after that day. Only the day column (`dayCol`, 1-based) is read, the whole of it, and only if
+// `knownDays` (that column as already read, rows 2..last exactly) is not given. Row 1 is the header. Since 2026-12-11 (cleanup
+// plan U5) this and EmailInfra.gs's logTailFromDayGs_ share logDayStartIndexGs_ (was written out 4 times).
+function logSpanFromDayGs_(sheet, dayCol, startDayKey, knownDays) {
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  const last = sheet.getLastRow();
+  const days = knownDays && knownDays.length === last - 1 ? knownDays : sheet.getRange(2, dayCol, last - 1, 1).getValues();
+  const i = logDayStartIndexGs_(days, startDayKey);
+  return i === -1 ? null : { firstRow: i + 2, count: last - i - 1 };
+}
+
+// The index of the first entry of `days` (a getValues() column: [[cell], ...]) dated startDayKey or later, or -1. A Date cell is
+// read as its IST day, text by its first 10 characters ('yyyy-MM-dd'); a blank cell never matches.
+function logDayStartIndexGs_(days, startDayKey) {
+  for (let i = 0; i < days.length; i++) {
+    if (emailLedgerDayKeyOfGs_(days[i][0]) >= startDayKey) return i;
+  }
+  return -1;
 }
 
 // D5/D6 (2026-10-16): today's ids of `job` that the ledger shows as ACCEPTED (sent) or ATTEMPTING / UNCONFIRMED (may have been
@@ -324,23 +337,31 @@ function lastRowRetryGs_(sheet) {
 // a live MySQL import, dozens of tabs) adding a tab makes the spreadsheet service time out for a while, and the first 17:00 run on this code created three tabs mid-job and crashed
 // (HANDOVER section 8). Safe to run any number of times: a tab that already has the right header is left exactly as it is; one with a different header is reported and NOT touched.
 // Returns { created: [name], existed: [name], failed: [text] } and logs the same. (Not read-only: it adds empty tabs with their header row.)
+// The Email Ops tabs, in order: { name, headers, textCols, dayCol (the column retention prunes by; 0 = pruned elsewhere) }. One list
+// since 2026-12-11 (cleanup plan U7; precreateEmailOpsTabsNow and pruneEmailOpsTabsGs_ each kept their own). A tab whose file is not in
+// the project (typeof guard) is left out.
+function emailOpsTabSpecsGs_() {
+  const specs = [
+    { name: EMAIL_LEDGER_SHEET_, headers: EMAIL_LEDGER_HEADERS_, textCols: EMAIL_LEDGER_TEXT_COLUMNS_, dayCol: 0 }, // emailLedgerPruneGs_
+    { name: EMAIL_LEDGER_EXCLUSIONS_SHEET_, headers: EMAIL_LEDGER_EXCLUSION_HEADERS_, textCols: EMAIL_LEDGER_EXCLUSION_TEXT_COLUMNS_, dayCol: 0 },
+    { name: EMAIL_INCIDENT_LOG_SHEET_, headers: EMAIL_INCIDENT_HEADERS_, textCols: EMAIL_INCIDENT_TEXT_COLUMNS_, dayCol: 2 },
+  ];
+  // Email_Reroutes by created_at (a row is in force 14 days at most).
+  if (typeof EMAIL_REROUTE_SHEET_ !== 'undefined') specs.push({ name: EMAIL_REROUTE_SHEET_, headers: EMAIL_REROUTE_HEADERS_, textCols: EMAIL_REROUTE_TEXT_COLUMNS_, dayCol: 1 });
+  if (typeof CYCLE_REPORT_DAILY_SHEET_ !== 'undefined') specs.push({ name: CYCLE_REPORT_DAILY_SHEET_, headers: CYCLE_REPORT_DAILY_HEADERS_, textCols: CYCLE_REPORT_DAILY_TEXT_COLUMNS_, dayCol: 1 });
+  if (typeof DAILY_CHECKLIST_SHEET_ !== 'undefined') specs.push({ name: DAILY_CHECKLIST_SHEET_, headers: DAILY_CHECKLIST_HEADERS_, textCols: DAILY_CHECKLIST_TEXT_COLUMNS_, dayCol: 1 });
+  if (typeof FOLLOWUP_TRACKER_SHEET_ !== 'undefined') specs.push({ name: FOLLOWUP_TRACKER_SHEET_, headers: FOLLOWUP_TRACKER_HEADERS_, textCols: FOLLOWUP_TRACKER_TEXT_COLUMNS_, dayCol: 1 });
+  return specs;
+}
+
 function precreateEmailOpsTabsNow() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const specs = [
-    [EMAIL_LEDGER_SHEET_, EMAIL_LEDGER_HEADERS_, EMAIL_LEDGER_TEXT_COLUMNS_],
-    [EMAIL_LEDGER_EXCLUSIONS_SHEET_, EMAIL_LEDGER_EXCLUSION_HEADERS_, EMAIL_LEDGER_EXCLUSION_TEXT_COLUMNS_],
-    [EMAIL_INCIDENT_LOG_SHEET_, EMAIL_INCIDENT_HEADERS_, EMAIL_INCIDENT_TEXT_COLUMNS_],
-  ];
-  if (typeof EMAIL_REROUTE_SHEET_ !== 'undefined') specs.push([EMAIL_REROUTE_SHEET_, EMAIL_REROUTE_HEADERS_, EMAIL_REROUTE_TEXT_COLUMNS_]);
-  if (typeof CYCLE_REPORT_DAILY_SHEET_ !== 'undefined') specs.push([CYCLE_REPORT_DAILY_SHEET_, CYCLE_REPORT_DAILY_HEADERS_, CYCLE_REPORT_DAILY_TEXT_COLUMNS_]);
-  if (typeof DAILY_CHECKLIST_SHEET_ !== 'undefined') specs.push([DAILY_CHECKLIST_SHEET_, DAILY_CHECKLIST_HEADERS_, DAILY_CHECKLIST_TEXT_COLUMNS_]);
-  if (typeof FOLLOWUP_TRACKER_SHEET_ !== 'undefined') specs.push([FOLLOWUP_TRACKER_SHEET_, FOLLOWUP_TRACKER_HEADERS_, FOLLOWUP_TRACKER_TEXT_COLUMNS_]);
   const out = { created: [], existed: [], failed: [] };
-  specs.forEach(function (s) {
-    const name = s[0];
+  emailOpsTabSpecsGs_().forEach(function (s) {
+    const name = s.name;
     try {
       const had = !!withRetry_(function () { return ss.getSheetByName(name); }, 'look for ' + name);
-      withRetry_(function () { return emailLedgerEnsureSheetGs_(ss, name, s[1], s[2]); }, 'create ' + name);
+      withRetry_(function () { return emailLedgerEnsureSheetGs_(ss, name, s.headers, s.textCols); }, 'create ' + name);
       (had ? out.existed : out.created).push(name);
       if (!had) { SpreadsheetApp.flush(); Utilities.sleep(3000); } // let the spreadsheet settle before the next structural change
     } catch (e) {
@@ -643,11 +664,7 @@ function pruneEmailOpsTabsGs_(ss, now) {
   const out = {};
   if (TEST_MODE_OVERRIDE_EMAIL_) return out;
   const cutoffKey = istDayKeyGs_(new Date(now.getTime() - EMAIL_LEDGER_RETENTION_DAYS_ * 24 * 3600 * 1000));
-  const specs = [[EMAIL_INCIDENT_LOG_SHEET_, EMAIL_INCIDENT_HEADERS_, 2]]; // [tab, headers, day column]
-  if (typeof EMAIL_REROUTE_SHEET_ !== 'undefined') specs.push([EMAIL_REROUTE_SHEET_, EMAIL_REROUTE_HEADERS_, 1]); // created_at (a row is in force 14 days at most)
-  if (typeof CYCLE_REPORT_DAILY_SHEET_ !== 'undefined') specs.push([CYCLE_REPORT_DAILY_SHEET_, CYCLE_REPORT_DAILY_HEADERS_, 1]);
-  if (typeof DAILY_CHECKLIST_SHEET_ !== 'undefined') specs.push([DAILY_CHECKLIST_SHEET_, DAILY_CHECKLIST_HEADERS_, 1]);
-  if (typeof FOLLOWUP_TRACKER_SHEET_ !== 'undefined') specs.push([FOLLOWUP_TRACKER_SHEET_, FOLLOWUP_TRACKER_HEADERS_, 1]);
+  const specs = emailOpsTabSpecsGs_().filter(function (s) { return s.dayCol; }).map(function (s) { return [s.name, s.headers, s.dayCol]; }); // [tab, headers, day column]
   specs.forEach(function (t) {
     try {
       const sheet = ss.getSheetByName(t[0]);

@@ -984,6 +984,22 @@ function sendBlockedErrorGs_(label, problems, missingLeadIds) {
   return err;
 }
 
+// The amber notice box at the top of an email (one copy since 2026-12-11, cleanup plan U7; was written out 6 times). titleHtml and
+// bodyHtml are inserted as they are - escape them first.
+function amberBannerHtmlGs_(titleHtml, bodyHtml) {
+  return '<div style="background:#fef3c7; border:2px solid #f59e0b; border-radius:8px; padding:12px 16px; margin-bottom:14px; font-family:Arial,Helvetica,sans-serif;">' +
+    '<div style="font-weight:700; color:#92400e; font-size:13px;">' + titleHtml + '</div>' +
+    '<div style="color:#78350f; font-size:12.5px; margin-top:4px;">' + bodyHtml + '</div></div>';
+}
+
+// The TEST MODE banner ({ html, plain }) naming whom the email would really have gone to.
+function testModeBannerGs_(realTo, realCc) {
+  return {
+    html: amberBannerHtmlGs_('TEST MODE — real send suppressed', 'This would really have gone to: <b>' + esc_(realTo) + '</b>' + (realCc ? ' (cc: ' + esc_(realCc) + ')' : ' (no cc)')),
+    plain: 'TEST MODE — real send suppressed. This would really have gone to: ' + realTo + (realCc ? ' (cc: ' + realCc + ')' : ' (no cc)') + '\n\n',
+  };
+}
+
 // THE single sender for every report email: validate the exact payload, then draft+send it with the retry rules in
 // withSendRetry_. Throws (never sends) when the payload fails validation.
 // The display name every automated email is sent under ("Homesfy Lead Ops <the script account>"). 2026-11-25: one definition, also used
@@ -1731,12 +1747,7 @@ function loadRegionRecipients_(ss) {
 function logTailFromDayGs_(sheet, lastRow, numCols, startDayKey, label) {
   if (lastRow < 2) return { rows: [], firstRowNo: 2 };
   const days = withRetry_(function () { return sheet.getRange(2, 1, lastRow - 1, 1).getValues(); }, label + ' (days)');
-  let first = -1;
-  for (let i = 0; i < days.length; i++) {
-    const c = days[i][0];
-    const key = c instanceof Date ? istDayKeyGs_(c) : String(c == null ? '' : c).trim().slice(0, 10);
-    if (key && key >= startDayKey) { first = i; break; }
-  }
+  const first = logDayStartIndexGs_(days, startDayKey); // EmailLedger.gs (U5, 2026-12-11)
   if (first === -1) return { rows: [], firstRowNo: lastRow + 1 };
   const rows = withRetry_(function () { return sheet.getRange(first + 2, 1, lastRow - 1 - first, numCols).getValues(); }, label);
   return { rows: rows, firstRowNo: first + 2 };

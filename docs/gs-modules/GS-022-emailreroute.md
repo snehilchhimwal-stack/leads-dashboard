@@ -49,6 +49,7 @@ Never for this file. (`setupEmailSweepTrigger()` of `GS-017` must be re-run once
 | FN-431 | `emailRerouteResendGs_(ss, row, now)` / `emailRerouteWindowOpenGs_(row, now)` | a bounced ledger row | `{ ok, text }`; whether it may still be re-sent | reads the original Gmail message; plans the copy's `reroute` ledger row FIRST and sends nothing without it (ER-5); one email to the addresses recorded in that row, with the banner added here (ER-4) | `emailLedgerPlanGs_`, `emailLedgerTrackSendGs_` (`GS-015`), `sendGuardedEmailGs_` (`GS-004`), `emailRerouteBannerGs_`, `emailRerouteNoteTextGs_` | FN-432 | specific - RULE-070 |
 | FN-486 | `emailRerouteWithLockGs_(fn)` `#L389` | a function (the re-send) | its result, or null when an email job holds the script lock (fn NOT run) | takes the script lock (`tryLock`, 5 s) only for fn's duration; a lock service error runs fn without it (fail-open) | `LockService` | FN-432 | specific - ES-3, RULE-070 |
 | FN-432 | `emailRerouteHandleBouncesGs_(ss, items, ledgerRows, now)` / `emailRerouteEffectiveAddressesGs_` / `emailRerouteHierarchyGs_` | the bounced ledger rows with their bounce messages | `{ emailId: { action, text } }` (new actions `ENDED`, `DEFERRED`) | records rows; re-sends (under FN-486); never throws to the sweep | FN-427..FN-431, FN-486, `emailSweepBounceFailedAddressesGs_` / `emailSweepBounceNamesGs_` (`GS-017` FN-483), `loadRmHierarchyAndEmails_` (`GS-011`), `opsAlertEmailGs_` (`GS-004`) | `sweepEmailBouncesAndReplies_` (`GS-017`) | specific - RULE-070 |
+| FN-552 | `emailRerouteInWindowGs_(e, atMs, statusRe)` (added 2026-12-11, cleanup plan U7) | a table row, a moment, a status pattern | whether the row's status matches and the moment is inside `[created_at, expires_at)` | none (pure) | `emailRerouteDateGs_` | `emailRerouteIsActiveGs_` (FN-427, ACTIVE), `emailRerouteWasInForceGs_` (FN-485, ACTIVE or ENDED) | specific - the shared part of the two checks |
 
 ## Business rules implemented - `RULE-XXX` sub-table
 
@@ -139,6 +140,8 @@ Apps Script backend; a pure/near-pure helper layer used by the sweep and by the 
 **2026-12-11**: the next manager's email and role are looked up through `managerEmailByNameGs_` / `lookupRmChain_` (`GS-011`, the shared name rule).
 
 **2026-12-11** (P3): `emailRerouteDailyReviewGs_` / `emailRerouteOpenLeadsByNameGs_` take an optional reader of the leads tab, so the 16:30 job shares one read with its freshness line.
+
+**2026-12-11** (cleanup plan Phase 4, U7, output byte-for-byte the same; `../changes/2026-12-11-phase4-merge-duplicates.md`): `emailRerouteIsActiveGs_` and `emailRerouteWasInForceGs_` share the new FN-552 (`emailRerouteInWindowGs_`); `emailRerouteBannerGs_` builds its box with `GS-004` FN-546 (`amberBannerHtmlGs_`).
 
 ## Revalidation trigger
 

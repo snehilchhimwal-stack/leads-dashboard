@@ -96,6 +96,7 @@ Never — no `setupXxx()`, no schedule.
 | FN-530 | `consolidatedRegionKeyGs_(personName)` `#L367` / `isMultiRegionKeyGs_(regionKey)` `#L369` | a person's name / a region key | `'Multi-region: <name>'` / true for `FUTWORK_REGION_KEY_` or a consolidated key | none | — | `GS-001` 17:00, `GS-010` 10:00/13:00, `regionHeaderOptsGs_` (FN-292) | reusable — the pseudo-region convention for multi-region emails (2026-10-16) |
 | FN-532 | `dropTransferredLeadRowsGs_(rows, colIndex)` `#L1485` | the parsed leads-tab rows + column index | the same rows, minus the OLD RM's row(s) for a lead_id that was later reassigned | logs a count when rows are dropped | `getVal_`, `parseSlaDateGs_` (`GS-002`) | `readLeadsTab_` (FN-197) | specific — **added 2026-11-02**; twin of `dropTransferredLeadRows` (`JS-006` FN-534) — a lead_id under two or more RMs keeps only the rows of whichever RM holds the LATEST `lead_assigned_at`; a tie or an undatable row is left untouched |
 | FN-533 | `emailJobAutoRecoverGs_(job, recoverName)` `#L1113` | a job name + its schedule's `recover` function name (FN-332), or none | the outcome string, or `null` when there is no `recover` name or the function is not in the project | runs the named recovery function once (never throws — a failure is logged and alerted, not re-thrown) and sends ops ONE alert with the outcome | the job's own `recover` function (e.g. `recoverFailedMorningBucketsNow`) | `checkEmailJobsCompletedGs_` (FN-333), for every `stuck`/`failed` problem | specific — **added 2026-10-21**; re-sends only PLANNED/FAILED/BLOCKED emails, never an ATTEMPTING/UNCONFIRMED one |
+| FN-546 | `amberBannerHtmlGs_(titleHtml, bodyHtml)` / `testModeBannerGs_(realTo, realCc)` (added 2026-12-11, cleanup plan U7) | the banner title + body HTML (already escaped) / the real To and Cc | the amber notice box HTML / `{html, plain}` TEST MODE banner naming whom the email would really have gone to | none (pure) | `esc_` (`GS-002`) | `GS-001` (CH-level note, TEST MODE), `GS-010` (CH-level note, TEST MODE at 10:00 and 13:00), `GS-022` (`emailRerouteBannerGs_`) | reusable - one copy of a box written out 6 times |
 
 ## Config constants — `CFG-XXX` sub-table
 
@@ -333,6 +334,8 @@ local `.gs` tests pass (+1 new).
 **2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): `chLevelReportRoleGs_` and its two lists `CH_REPORT_NO_ROLE_EMAILS_` / `CH_REPORT_NO_ROLE_NAMES_` removed - CH-level subjects have shown the region and no role since 2026-11-23, so nothing called it. FN-529 now lists `chLevelReportRealToGs_` only (row edited, not struck); CFG-145 struck. `Tests_Mocks.gs` no longer empties the lists.
 
 **2026-12-11** (catalog layout, owner decision, no code change): the 1 struck rows moved out of the live FN/CFG/EXC tables into a new `## Retired sub-table rows` section, unchanged; IDs stay reserved.
+
+**2026-12-11** (cleanup plan Phase 4, U5 + U7, output byte-for-byte the same; `../changes/2026-12-11-phase4-merge-duplicates.md`): new FN-546 (`amberBannerHtmlGs_` / `testModeBannerGs_`), used by `GS-001`, `GS-010` and `GS-022`. `logTailFromDayGs_` finds its first row with `GS-015` FN-550 (`logDayStartIndexGs_`) instead of its own loop. No new file dependency (all four were already linked).
 
 ## Revalidation trigger
 

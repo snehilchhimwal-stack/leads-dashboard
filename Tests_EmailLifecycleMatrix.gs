@@ -96,7 +96,7 @@ function TestLM_killObject_() {
 function TestLM_world_() {
   return TestEL_world_(function (header, now) {
     return TestLM_REGIONS_.map(function (r) {
-      return TestEL_leadRow_(header, { lead_id: 'L-' + r.toUpperCase(), client_id: 'C-' + r.toUpperCase(), RM: 'Test RM One', region: r, lead_assigned_at: now, rm_is_active: false });
+      return TestFixture_leadRow_(header, { lead_id: 'L-' + r.toUpperCase(), client_id: 'C-' + r.toUpperCase(), RM: 'Test RM One', region: r, lead_assigned_at: now, rm_is_active: false });
     });
   });
 }
@@ -104,7 +104,7 @@ function TestLM_world_() {
 // Fresh world + fault-injecting Gmail. Returns { ss, st }.
 function TestLM_start_() {
   const ss = TestLM_world_();
-  TestEL_bind_(ss);
+  TestFixture_bind_(ss);
   const st = { attempts: {}, delivered: [], script: null, kill: TestLM_killObject_() };
   GmailApp = TestLM_gmail_(st);
   Gmail = TestLM_gmailAdv_(st);
@@ -122,9 +122,9 @@ function TestLM_startMorning_() {
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
   });
   ss._sheets['leads'] = TestMockSheet_('leads', [banner, header].concat(TestLM_REGIONS_.map(function (r) {
-    return TestEL_leadRow_(header, { lead_id: 'L-' + r.toUpperCase(), client_id: 'C-' + r.toUpperCase(), RM: 'Test RM One', region: r, current_stage: 'Not Updated', lead_assigned_at: eve });
+    return TestFixture_leadRow_(header, { lead_id: 'L-' + r.toUpperCase(), client_id: 'C-' + r.toUpperCase(), RM: 'Test RM One', region: r, current_stage: 'Not Updated', lead_assigned_at: eve });
   })));
-  TestEL_bind_(ss);
+  TestFixture_bind_(ss);
   const st = { attempts: {}, delivered: [], script: null, kill: TestLM_killObject_() };
   GmailApp = TestLM_gmail_(st);
   Gmail = TestLM_gmailAdv_(st);
@@ -418,7 +418,7 @@ function runEmailLifecycleMatrixTests_() {
     {
       emailRerouteHandleBouncesGs_ = function () { return {}; }; // the escalation has its own suite
       const ss = TestMockSpreadsheet_({});
-      TestSW_bind_(ss);
+      TestFixture_bind_(ss);
       const h = emailLedgerOpenGs_(ss);
       const subjA = 'LMA (A1) Google Leads With Issue (14-Oct-2026 to 16-Oct-2026)';
       const subjB = 'LMB (A1) Google Leads With Issue (14-Oct-2026 to 16-Oct-2026)';
@@ -509,7 +509,7 @@ function runEmailLifecycleMatrixTests_() {
 
       // ---- the same rows through the real sheet reader (buildEmailCycleReportGs_) ----
       const ss = TestLM_world_();
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const toRow = function (o, headers) { return headers.map(function (h) { return o[h] === undefined ? '' : o[h]; }); };
       const sorted = ledgerRows.slice().sort(function (x, y) { return x.planned_at - y.planned_at; });
       ss._sheets[EMAIL_LEDGER_SHEET_] = TestMockSheet_(EMAIL_LEDGER_SHEET_, [EMAIL_LEDGER_HEADERS_].concat(sorted.map(function (o) { return toRow(Object.assign({ cycle_day: TestLM_istKey_(o.planned_at) }, o), EMAIL_LEDGER_HEADERS_); })));
@@ -530,7 +530,7 @@ function runEmailLifecycleMatrixTests_() {
     // ================= M10: header injection, Bcc, recipient confinement on the exact provider call =================
     {
       const ss = TestLM_world_();
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const captured = [];
       GmailApp = {
         createDraft: function (to, subject, body, options) {

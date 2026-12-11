@@ -58,16 +58,6 @@ function TestOE_decodeRawMime_(raw) {
   return out;
 }
 
-function TestOE_leadRow_(header, overrides) {
-  const defaults = {
-    lead_id: 'L-X', client_id: 'C-X', RM: 'Test RM One', TL: 'Test A1 One', project: 'P', region: 'Pune',
-    client: 'Client', lead_assigned_at: new Date(), group_source: 'google', source_bucket: 'Non-UTM',
-    current_stage: 'Suspect', rm_is_active: true, call_attempts: 1,
-  };
-  const merged = Object.assign({}, defaults, overrides || {});
-  return header.map(function (k) { return merged[k] !== undefined ? merged[k] : ''; });
-}
-
 function runOvernightEmailerTests_() {
   const now = new Date();
   const win = overnightWindowGs_(now);
@@ -83,8 +73,8 @@ function runOvernightEmailerTests_() {
 
   const rows = [
     banner, header,
-    TestOE_leadRow_(header, { lead_id: 'L-A', client_id: 'C-A', RM: 'Test RM One', lead_assigned_at: midWindow }),
-    TestOE_leadRow_(header, { lead_id: 'L-B', client_id: 'C-B', RM: 'Test RM Two', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-A', client_id: 'C-A', RM: 'Test RM One', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-B', client_id: 'C-B', RM: 'Test RM Two', lead_assigned_at: midWindow }),
     // Duplicate customer held by the same RM under two copies — the
     // FURTHER-progressed copy (Visit Booked) must be the one that survives.
     // 'Not Updated' (FUNNEL_ORDER_ rank 0) vs 'Suspect' (rank 1) —
@@ -92,18 +82,18 @@ function runOvernightEmailerTests_() {
     // Booked" or above is >= 'opportunity' in FUNNEL_ORDER_ and would be
     // excluded entirely as Opp+ (isOppOrAbove_), not merely dedup-losing —
     // 'not updated'/'suspect' are the only two stages genuinely open here.
-    TestOE_leadRow_(header, { lead_id: 'L-DUP-1', client_id: 'C-DUP', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: midWindow }),
-    TestOE_leadRow_(header, { lead_id: 'L-DUP-2', client_id: 'C-DUP', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-DUP-1', client_id: 'C-DUP', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-DUP-2', client_id: 'C-DUP', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: midWindow }),
     // CH personally holding a lead -> must divert to notifyChLevelLeadsGs_.
-    TestOE_leadRow_(header, { lead_id: 'L-CH', client_id: 'C-CH', RM: 'Test CH Self', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-CH', client_id: 'C-CH', RM: 'Test CH Self', lead_assigned_at: midWindow }),
     // Excluded: already closed.
-    TestOE_leadRow_(header, { lead_id: 'L-CLOSED', client_id: 'C-CLOSED', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-CLOSED', client_id: 'C-CLOSED', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: midWindow }),
     // Excluded: already Opportunity+.
-    TestOE_leadRow_(header, { lead_id: 'L-OPP', client_id: 'C-OPP', RM: 'Test RM One', current_stage: 'Opportunity', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-OPP', client_id: 'C-OPP', RM: 'Test RM One', current_stage: 'Opportunity', lead_assigned_at: midWindow }),
     // Excluded: wrong source (not google).
-    TestOE_leadRow_(header, { lead_id: 'L-WRONGSRC', client_id: 'C-WRONGSRC', RM: 'Test RM One', group_source: 'Facebook', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-WRONGSRC', client_id: 'C-WRONGSRC', RM: 'Test RM One', group_source: 'Facebook', lead_assigned_at: midWindow }),
     // Excluded: outside the overnight window entirely.
-    TestOE_leadRow_(header, { lead_id: 'L-OLD', client_id: 'C-OLD', RM: 'Test RM One', lead_assigned_at: outsideWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-OLD', client_id: 'C-OLD', RM: 'Test RM One', lead_assigned_at: outsideWindow }),
   ];
 
   const ss = TestMockSpreadsheet_({
@@ -222,10 +212,10 @@ function runOvernightEmailerTests_() {
     // (-> resolved), L-CKPT-PUNE / L-CKPT-HARBOUR still open with the
     // literal 'Not Updated' stage text (-> still_open; since 2026-10-19 the
     // stage text past grace is the only Not Updated trigger).
-    ss._sheets[monthShort].appendRow(TestOE_leadRow_(header, { lead_id: 'L-CKPT-PUNE', client_id: 'C-CKPT-PUNE', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: TestFixture_hoursAgo_(now, 5) }));
-    ss._sheets[monthShort].appendRow(TestOE_leadRow_(header, { lead_id: 'L-PUNE-RESOLVED', client_id: 'C-PUNE-RESOLVED', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 60) }));
-    ss._sheets[monthShort].appendRow(TestOE_leadRow_(header, { lead_id: 'L-ALLDONE', client_id: 'C-ALLDONE', RM: 'Test RM Two', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 60) }));
-    ss._sheets[monthShort].appendRow(TestOE_leadRow_(header, { lead_id: 'L-CKPT-HARBOUR', client_id: 'C-CKPT-HARBOUR', RM: 'Harbour RM', current_stage: 'Not Updated', lead_assigned_at: TestFixture_hoursAgo_(now, 5) }));
+    ss._sheets[monthShort].appendRow(TestFixture_leadRow_(header, { lead_id: 'L-CKPT-PUNE', client_id: 'C-CKPT-PUNE', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: TestFixture_hoursAgo_(now, 5) }));
+    ss._sheets[monthShort].appendRow(TestFixture_leadRow_(header, { lead_id: 'L-PUNE-RESOLVED', client_id: 'C-PUNE-RESOLVED', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 60) }));
+    ss._sheets[monthShort].appendRow(TestFixture_leadRow_(header, { lead_id: 'L-ALLDONE', client_id: 'C-ALLDONE', RM: 'Test RM Two', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 60) }));
+    ss._sheets[monthShort].appendRow(TestFixture_leadRow_(header, { lead_id: 'L-CKPT-HARBOUR', client_id: 'C-CKPT-HARBOUR', RM: 'Harbour RM', current_stage: 'Not Updated', lead_assigned_at: TestFixture_hoursAgo_(now, 5) }));
 
     sendOvernightMorningEmails();
     TestAssertEqual_(TestGmailLog_.drafts.length, 4, 'sendOvernightMorningEmails: 2 new combined emails this run — Pune (Section 2 only) and Harbour (Section 2 only); the all-resolved third bucket sends NOTHING');
@@ -345,8 +335,8 @@ function runOvernightEmailerTests_() {
     // 2 flagged leads: one that will now read as RESOLVED (reached
     // Opportunity+), one still genuinely unresolved.
     followupSs._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-      TestOE_leadRow_(header, { lead_id: 'L-RESOLVED', client_id: 'C-RESOLVED', RM: 'Test RM One', current_stage: 'Opportunity', lead_assigned_at: midWindow }),
-      TestOE_leadRow_(header, {
+      TestFixture_leadRow_(header, { lead_id: 'L-RESOLVED', client_id: 'C-RESOLVED', RM: 'Test RM One', current_stage: 'Opportunity', lead_assigned_at: midWindow }),
+      TestFixture_leadRow_(header, {
         lead_id: 'L-UNRESOLVED', client_id: 'C-UNRESOLVED', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 20),
         last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
         internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
@@ -387,8 +377,8 @@ function runOvernightEmailerTests_() {
         ]),
         todayTs, '', ''],
     ]);
-    followupSs._sheets[monthShort].appendRow(TestOE_leadRow_(header, { lead_id: 'L-CKPT2', client_id: 'C-CKPT2', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: TestFixture_hoursAgo_(now, 5) }));
-    followupSs._sheets[monthShort].appendRow(TestOE_leadRow_(header, { lead_id: 'L-C2-CLOSED', client_id: 'C-C2-CLOSED', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 40) }));
+    followupSs._sheets[monthShort].appendRow(TestFixture_leadRow_(header, { lead_id: 'L-CKPT2', client_id: 'C-CKPT2', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: TestFixture_hoursAgo_(now, 5) }));
+    followupSs._sheets[monthShort].appendRow(TestFixture_leadRow_(header, { lead_id: 'L-C2-CLOSED', client_id: 'C-C2-CLOSED', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 40) }));
 
     const realSs1 = SpreadsheetApp;
     SpreadsheetApp = { getActiveSpreadsheet: function () { return followupSs; }, flush: function () {} };
@@ -456,7 +446,7 @@ function runOvernightEmailerTests_() {
       'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
     });
     checkpoint2OnlySs._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-      TestOE_leadRow_(header, { lead_id: 'L-CKPT3', client_id: 'C-CKPT3', RM: 'Harbour RM', region: 'Harbour', current_stage: 'Not Updated', lead_assigned_at: TestFixture_hoursAgo_(now, 6) }),
+      TestFixture_leadRow_(header, { lead_id: 'L-CKPT3', client_id: 'C-CKPT3', RM: 'Harbour RM', region: 'Harbour', current_stage: 'Not Updated', lead_assigned_at: TestFixture_hoursAgo_(now, 6) }),
     ]);
     const checkpoint2OnlyLogSheet = ensureOvernightLogSheet_(checkpoint2OnlySs);
     checkpoint2OnlyLogSheet.appendRow([istDayKeyGs_(now), 'Harbour', 'thread_harbour_2', '[]',
@@ -518,7 +508,7 @@ function runOvernightEmailerTests_() {
       'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
     });
     allResolvedSs._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-      TestOE_leadRow_(header, { lead_id: 'L-C2-ALLDONE', client_id: 'C-C2-ALLDONE', RM: 'Harbour RM', region: 'Harbour', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 30) }),
+      TestFixture_leadRow_(header, { lead_id: 'L-C2-ALLDONE', client_id: 'C-C2-ALLDONE', RM: 'Harbour RM', region: 'Harbour', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 30) }),
     ]);
     const allResolvedLogSheet = ensureOvernightLogSheet_(allResolvedSs);
     allResolvedLogSheet.appendRow([istDayKeyGs_(now), 'Harbour', 'thread_harbour_alldone', '[]',
@@ -557,7 +547,7 @@ function runOvernightEmailerTests_() {
       'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
     });
     staleSs._sheets[monthShort] = TestMockSheet_(monthShort, rows.concat([
-      TestOE_leadRow_(header, {
+      TestFixture_leadRow_(header, {
         lead_id: 'L-UNRESOLVED2', client_id: 'C-UNRESOLVED2', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 20),
         last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
         internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
@@ -592,7 +582,7 @@ function runOvernightEmailerTests_() {
       'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
     });
     totalFailSs._sheets[monthShort] = TestMockSheet_(monthShort, rows.concat([
-      TestOE_leadRow_(header, {
+      TestFixture_leadRow_(header, {
         lead_id: 'L-UNRESOLVED3', client_id: 'C-UNRESOLVED3', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 20),
         last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
         internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
@@ -641,7 +631,7 @@ function runOvernightEmailerTests_() {
     // grace, connected, stale comment) — reusing L-A here would resolve
     // as "already fine" (no connect/comment data at all), which would
     // make the "nothing sent" assertion below pass for the wrong reason.
-    const skipRows = rows.concat([TestOE_leadRow_(header, {
+    const skipRows = rows.concat([TestFixture_leadRow_(header, {
       lead_id: 'L-SKIP', client_id: 'C-SKIP', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 20),
       last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
       internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
@@ -863,7 +853,7 @@ function runOvernightEmailerTests_() {
     const P1_stamp = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss');
     // A connected, under-48h lead whose last comment is 10h old -> flagged "Follow-up Overdue" right now.
     const P1_flaggedLead = function (id, rm) {
-      return TestOE_leadRow_(header, {
+      return TestFixture_leadRow_(header, {
         lead_id: id, client_id: 'C-' + id, RM: rm || 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 20),
         last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
         internal_status_comments: (rm || 'Test RM One') + ': Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
@@ -1146,7 +1136,7 @@ function runOvernightEmailerTests_() {
       TestAssertEqual_(freeMorning._state.releases, freeMorning._state.tryLockCalls, 'job lock: a normal 10:00 run releases every lock it took');
 
       // FAIL OPEN: if the lock service itself errors, the jobs still run (and ops hear about it).
-      const ssOpen = P1_newSs([TestOE_leadRow_(header, { lead_id: 'L-LOCKOPEN', client_id: 'C-LOCKOPEN', RM: 'Test RM One', lead_assigned_at: midWindow })]);
+      const ssOpen = P1_newSs([TestFixture_leadRow_(header, { lead_id: 'L-LOCKOPEN', client_id: 'C-LOCKOPEN', RM: 'Test RM One', lead_assigned_at: midWindow })]);
       LockService = TestMockLockService_({ throwOnGet: true });
       const draftsBeforeOpen = TestGmailLog_.drafts.length, alertsBeforeOpen = TestGmailLog_.sent.length;
       try {
@@ -1271,8 +1261,8 @@ function runOvernightEmailerTests_() {
     // The 10:00 job keyed Section 1 by address, so the second bucket REPLACED the first and one RM's leads were never emailed.
     {
       const ssM = P1_newSs([
-        TestOE_leadRow_(header, { lead_id: 'L-P7-ONE', client_id: 'C-P7-ONE', RM: 'Test RM One', lead_assigned_at: midWindow }),
-        TestOE_leadRow_(header, { lead_id: 'L-P7-THREE', client_id: 'C-P7-THREE', RM: 'Test RM Three', lead_assigned_at: midWindow }),
+        TestFixture_leadRow_(header, { lead_id: 'L-P7-ONE', client_id: 'C-P7-ONE', RM: 'Test RM One', lead_assigned_at: midWindow }),
+        TestFixture_leadRow_(header, { lead_id: 'L-P7-THREE', client_id: 'C-P7-THREE', RM: 'Test RM Three', lead_assigned_at: midWindow }),
       ]);
       const before = TestGmailLog_.drafts.length;
       P1_withSs(ssM, function () { sendOvernightMorningEmails(); });
@@ -1291,7 +1281,7 @@ function runOvernightEmailerTests_() {
     {
       const runWithLoggedRecipient = function (loggedTo, tag) {
         const ssL = P1_newSs([
-          TestOE_leadRow_(header, { lead_id: 'L-' + tag + '-OVN', client_id: 'C-' + tag + '-OVN', RM: 'Test RM One', lead_assigned_at: midWindow }),
+          TestFixture_leadRow_(header, { lead_id: 'L-' + tag + '-OVN', client_id: 'C-' + tag + '-OVN', RM: 'Test RM One', lead_assigned_at: midWindow }),
           P1_flaggedLead('L-' + tag + '-S2'),
         ]);
         ensureOvernightLogSheet_(ssL).appendRow([istDayKeyGs_(now), 'Pune', 'thr-' + tag + '-earlier', '[]', P1_stamp, loggedTo, '', 'Pune Digest - earlier today']);
@@ -1344,7 +1334,7 @@ function runOvernightEmailerTests_() {
       // A lead 50h old: not in the overnight window (so it is never a Section-1 lead), flagged "Stuck 48h+" -> an active
       // Checkpoint lead against a snapshot that says "Follow-up Overdue".
       const P8_lead = function (id) {
-        return TestOE_leadRow_(header, { lead_id: id, client_id: 'C-' + id, RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 50), call_attempts: 15 });
+        return TestFixture_leadRow_(header, { lead_id: id, client_id: 'C-' + id, RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 50), call_attempts: 15 });
       };
       // Spy on the whole-sheet read; `afterFirstRead` runs right after the job's FIRST read (a re-import landing mid-run).
       const spyOnLeadsReads = function (afterFirstRead) {
@@ -1426,7 +1416,7 @@ function runOvernightEmailerTests_() {
       TestAssertEqual_(String(ovK.getRange(2, 9, 1, 1).getValues()[0][0]), '', '13:00 followup_result: …and followup_sent_at stays blank (nothing was sent)');
 
       // (3) Section 2 present but every Checkpoint-2 lead already resolved (the skip INSIDE sendCombinedFollowupEmail_)
-      const ssR = P1_newSs([TestOE_leadRow_(header, { lead_id: 'L-P9-R', client_id: 'C-P9-R', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 60) })]);
+      const ssR = P1_newSs([TestFixture_leadRow_(header, { lead_id: 'L-P9-R', client_id: 'C-P9-R', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 60) })]);
       const ovR = ensureOvernightLogSheet_(ssR);
       ovR.appendRow([istDayKeyGs_(now), 'Pune', 'thr-p9-r', '[]', P1_stamp, TEST_EMAIL_PRIMARY_, '', 'Pune Digest - test p9r']);
       ssR._sheets['AllIssues_Log'] = TestMockSheet_('AllIssues_Log', [P1_allIssuesHeader, aiRow('L-P9-R', 'thr-ai-p9r')]);
@@ -1581,7 +1571,7 @@ function runOvernightEmailerTests_() {
       // End to end: a region whose ONLY lead is CH-held. Two runs of the 10:00 job -> ONE report (and no Overnight_Log row at all,
       // which is exactly why the region guard never protected it).
       PropertiesService = TestMockPropertiesService_();
-      const ssCh = P1_newSs([TestOE_leadRow_(header, { lead_id: 'L-P10-CHONLY', client_id: 'C-P10-CHONLY', RM: 'Test CH Self', lead_assigned_at: midWindow })]);
+      const ssCh = P1_newSs([TestFixture_leadRow_(header, { lead_id: 'L-P10-CHONLY', client_id: 'C-P10-CHONLY', RM: 'Test CH Self', lead_assigned_at: midWindow })]);
       const beforeJob = TestGmailLog_.drafts.length;
       P1_withSs(ssCh, function () { sendOvernightMorningEmails(); });
       const firstRun = reports(beforeJob).filter(function (d) { return d.htmlBody.indexOf('L-P10-CHONLY') !== -1; });
@@ -1617,8 +1607,8 @@ function runOvernightEmailerTests_() {
       // 'Not Updated' (rank 0) vs 'Suspect' (rank 1): L-SIB-B is the copy that survives the per-customer collapse.
       PropertiesService = TestMockPropertiesService_();
       const ssF18m = P1_newSs([
-        TestOE_leadRow_(header, { lead_id: 'L-SIB-A', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: midWindow, call_attempts: 13 }),
-        TestOE_leadRow_(header, { lead_id: 'L-SIB-B', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: midWindow, call_attempts: 9 }),
+        TestFixture_leadRow_(header, { lead_id: 'L-SIB-A', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: midWindow, call_attempts: 13 }),
+        TestFixture_leadRow_(header, { lead_id: 'L-SIB-B', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: midWindow, call_attempts: 9 }),
       ]);
       ssF18m._sheets['Movement_Log'] = f18Log();
       const f18mBefore = TestGmailLog_.drafts.length;
@@ -1633,8 +1623,8 @@ function runOvernightEmailerTests_() {
       // ---- 13:00 follow-up: an unresolved lead's follow-up text ----
       PropertiesService = TestMockPropertiesService_();
       const ssF18f = P1_newSs([
-        TestOE_leadRow_(header, { lead_id: 'L-SIB-A', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 70), call_attempts: 13 }),
-        TestOE_leadRow_(header, { lead_id: 'L-SIB-B', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 60), call_attempts: 9 }),
+        TestFixture_leadRow_(header, { lead_id: 'L-SIB-A', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 70), call_attempts: 13 }),
+        TestFixture_leadRow_(header, { lead_id: 'L-SIB-B', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now, 60), call_attempts: 9 }),
       ]);
       ssF18f._sheets['Movement_Log'] = f18Log();
       const f18fLog = ensureOvernightLogSheet_(ssF18f);
@@ -1673,7 +1663,7 @@ function runOvernightEmailerTests_() {
           'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
           'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
         });
-        const row = function (o) { return TestEL_leadRow_(header, Object.assign({ RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: eve }, o)); };
+        const row = function (o) { return TestFixture_leadRow_(header, Object.assign({ RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: eve }, o)); };
         ssW._sheets['leads'] = TestMockSheet_('leads', [banner, header, row({ lead_id: 'L-PUNE', client_id: 'C-PUNE', region: 'Pune' }), row({ lead_id: 'L-THANE', client_id: 'C-THANE', region: 'Thane' })]
           .concat((extra || []).map(row)));
         return ssW;
@@ -1687,7 +1677,7 @@ function runOvernightEmailerTests_() {
         // ---- OE-01 (10:00): BLOCKED/FAILED, the address is corrected, recovery sends to the new address ----
         {
           const ssR = morningWorld();
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           failingGmailFor('L-PUNE');
           sendOvernightMorningEmails();
           GmailApp = TestMockGmailApp_({});
@@ -1711,7 +1701,7 @@ function runOvernightEmailerTests_() {
         // ---- OE-01 (10:00): the routing changed (a different bucket, no lead list on the failed row) -> ops alert, row left FAILED ----
         {
           const ssR = morningWorld();
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           failingGmailFor('L-PUNE');
           sendOvernightMorningEmails();
           GmailApp = TestMockGmailApp_({});
@@ -1731,7 +1721,7 @@ function runOvernightEmailerTests_() {
         // ---- OE-01 (13:00): the reply failed, the stored address is corrected by hand, the recovery sends it ----
         {
           const ssR = morningWorld();
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           sendOvernightMorningEmails();
           const logSh = ssR.getSheetByName('Overnight_Log');
           const puneThread = String(logSh.getRange(2, 1, 2, 3).getValues().filter(function (r) { return r[1] === 'Pune'; })[0][2]);
@@ -1757,7 +1747,7 @@ function runOvernightEmailerTests_() {
 
         // ---- OE-02: a Checkpoint 1 with no 13:00 thread and an unresolved lead -> ops alert ----
         {
-          TestEL_bind_(TestMockSpreadsheet_({}));
+          TestFixture_bind_(TestMockSpreadsheet_({}));
           const realCompute = computeAllIssuesCheckpointGs_;
           let state = 'reopened';
           computeAllIssuesCheckpointGs_ = function (ssX, entries) { return entries.map(function (e) { return { lead_id: e.lead_id, state: state, currentIssueLabel: 'Not Updated' }; }); };
@@ -1780,7 +1770,7 @@ function runOvernightEmailerTests_() {
         // ---- OE-03: the Overnight_Log append fails after a successful send -> ops alert ----
         {
           const ssR = morningWorld();
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           const realAppend = appendRowOnceGs_;
           appendRowOnceGs_ = function () { return function () { throw new Error('simulated append failure'); }; };
           try { sendOvernightMorningEmails(); } finally { appendRowOnceGs_ = realAppend; }
@@ -1791,7 +1781,7 @@ function runOvernightEmailerTests_() {
         // ---- OE-05: a CH-level report failing for an ordinary Gmail reason alerts ops ----
         {
           const ssR = morningWorld([{ lead_id: 'L-CHX', client_id: 'C-CHX', RM: 'Test CH Self', region: 'Pune' }]);
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           failingGmailFor('L-CHX');
           sendOvernightMorningEmails();
           const a = TestGmailLog_.sent.filter(function (e) { return /CH-level overnight report FAILED - Pune/.test(e.subject); })[0];
@@ -1823,7 +1813,7 @@ function runOvernightEmailerTests_() {
         // ---- OE-07 / OE-08: TEST MODE writes no Overnight_Log row; the backfill uses the current subject format ----
         {
           const ssR = morningWorld();
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           const logSh = ensureOvernightLogSheet_(ssR);
           TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
           try {
@@ -1842,7 +1832,7 @@ function runOvernightEmailerTests_() {
         // ---- OE-10: a failed combined email reports only the still-unresolved Checkpoint 1 leads ----
         {
           const ssR = TestMockSpreadsheet_({});
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           GmailApp.createDraft = function () { return { send: function () { throw new Error('Gmail operation not allowed for this user'); } }; };
           const realCompute = computeAllIssuesCheckpointGs_;
           computeAllIssuesCheckpointGs_ = function () { return [{ lead_id: 'L-OPEN', state: 'still_open', currentIssueLabel: 'Not Updated' }, { lead_id: 'L-DONE', state: 'resolved' }]; };
@@ -1860,7 +1850,7 @@ function runOvernightEmailerTests_() {
         // ---- OE-11: followup_sent_at cannot be written after a reply went out -> ops alert ----
         {
           const ssR = morningWorld();
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           sendOvernightMorningEmails();
           const realWrite = writeUnlessTestModeGs_;
           writeUnlessTestModeGs_ = function (fn, label) { if (/^write followup_sent_at/.test(label)) throw new Error('simulated write failure'); return realWrite(fn, label); };
@@ -1884,7 +1874,7 @@ function runOvernightEmailerTests_() {
         {
           const ssR = morningWorld();
           ssR._sheets['leads'] = TestMockSheet_('leads', [banner, header]);
-          TestEL_bind_(ssR);
+          TestFixture_bind_(ssR);
           sendOvernightMorningEmails();
           TestAssert_(TestGmailLog_.sent.some(function (e) { return /leads tab has NO data rows/.test(e.subject); }), 'EI-13: a leads tab with zero data rows alerts ops');
           TestAssert_(!TestGmailLog_.sent.some(function (e) { return /crashed/.test(e.subject); }), 'EI-13: …and the run completes (no crash alert)');
@@ -1899,9 +1889,9 @@ function runOvernightEmailerTests_() {
         {
           const ssR = TestMockSpreadsheet_({});
           ssR._sheets['leads'] = TestMockSheet_('leads', [banner, header,
-            TestOE_leadRow_(header, { lead_id: 'L-NONUTM', client_id: 'C-1', lead_assigned_at: midWindow, source_bucket: 'Non-UTM' }),
-            TestOE_leadRow_(header, { lead_id: 'L-DISPLAY', client_id: 'C-2', lead_assigned_at: midWindow, source_bucket: 'Display' })]);
-          TestEL_bind_(ssR);
+            TestFixture_leadRow_(header, { lead_id: 'L-NONUTM', client_id: 'C-1', lead_assigned_at: midWindow, source_bucket: 'Non-UTM' }),
+            TestFixture_leadRow_(header, { lead_id: 'L-DISPLAY', client_id: 'C-2', lead_assigned_at: midWindow, source_bucket: 'Display' })]);
+          TestFixture_bind_(ssR);
           downloadNoIssueLeadsNow();
           const dbg = ssR.getSheetByName('Debug_NoIssueLeads');
           const ids = dbg.getLastRow() >= 2 ? dbg.getRange(2, 1, dbg.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; }) : [];

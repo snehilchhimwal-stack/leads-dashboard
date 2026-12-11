@@ -16,7 +16,7 @@ function TestOA_cycleWorld_() {
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
   });
-  ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, TestEL_leadRow_(header, {
+  ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, TestFixture_leadRow_(header, {
     lead_id: 'L-CYCLE', client_id: 'C-CYCLE', RM: 'Test RM One', current_stage: 'Suspect',
     lead_assigned_at: TestFixture_hoursAgo_(now, 40), last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
     internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
@@ -154,7 +154,7 @@ function runOpsAuditTests_() {
     // ---- 17:00: clean, then damaged one piece at a time ----
     {
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestGmailLog_.sent.length = 0;
       const res = audit('allIssues');
@@ -182,7 +182,7 @@ function runOpsAuditTests_() {
     {
       // a duplicate log row (a possible double send)
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestGmailLog_.sent.length = 0;
       const sheet = w.ss.getSheetByName('AllIssues_Log');
@@ -194,7 +194,7 @@ function runOpsAuditTests_() {
     {
       // the ledger row is lost: the email went out with no evidence
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestGmailLog_.sent.length = 0;
       const row = TestOA_ledgerRow_(w.ss, 'allIssues17');
@@ -206,7 +206,7 @@ function runOpsAuditTests_() {
     {
       // the run died: a bucket left PLANNED
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestGmailLog_.sent.length = 0;
       const row = TestOA_ledgerRow_(w.ss, 'allIssues17');
@@ -218,7 +218,7 @@ function runOpsAuditTests_() {
     {
       // still running -> deferred (silent); never started -> skipped (the watchdog's job)
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestGmailLog_.sent.length = 0;
       PropertiesService.getScriptProperties().setProperty('EMAIL_JOB_RUN_sendAllIssuesEmails', JSON.stringify({ day: day(), startedAt: new Date(Date.now() - 5 * 60000).toISOString(), status: 'running' }));
@@ -233,7 +233,7 @@ function runOpsAuditTests_() {
     {
       // dry run and test mode: nothing sent, nothing recorded
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestGmailLog_.sent.length = 0;
       w.ss.getSheetByName('AllIssues_Log').getRange(2, 1, 1, 14).setValues([['', '', '', '', '', '', '', '', '', '', '', '', '', '']]);
@@ -251,7 +251,7 @@ function runOpsAuditTests_() {
     // ---- 10:00 and 13:00: a full cycle, then damaged ----
     {
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestOA_ageAllIssues_(w);
       sendOvernightMorningEmails();
@@ -282,7 +282,7 @@ function runOpsAuditTests_() {
     }
     {
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestOA_ageAllIssues_(w);
       sendOvernightMorningEmails();
@@ -309,7 +309,7 @@ function runOpsAuditTests_() {
     {
       // 13:00 gap with the ledger running: a second bucket was logged at 10:00 but the 13:00 job never planned it
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestOA_ageAllIssues_(w);
       sendOvernightMorningEmails();
@@ -324,7 +324,7 @@ function runOpsAuditTests_() {
     // ---- failure modes of the audit itself ----
     {
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       TestGmailLog_.sent.length = 0;
       const realRead = emailLedgerReadRowsGs_;
@@ -339,7 +339,7 @@ function runOpsAuditTests_() {
     {
       // the trigger entry: a crash is alerted at once, re-thrown, and the run record says failed
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       const realRun = opsAuditRun_;
       opsAuditRun_ = function () { throw new Error('simulated audit crash'); };
       try { TestAssertThrows_(function () { auditAllIssuesEmails(); }, 'crash: the error is re-thrown (Executions shows Failed)'); } finally { opsAuditRun_ = realRun; }
@@ -351,7 +351,7 @@ function runOpsAuditTests_() {
     {
       // the entry points run through the run record with no job lock
       const w = TestOA_cycleWorld_();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       LockService = TestMockLockService_({ denyLock: true }); // another job holds the lock
       auditAllIssuesEmails();

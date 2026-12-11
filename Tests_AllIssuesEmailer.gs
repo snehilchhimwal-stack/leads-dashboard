@@ -7,15 +7,6 @@
  * reads the real wall clock internally, so fixtures are placed using the
  * REAL current allIssuesWindowGs_(new Date()) window.
  */
-function TestAIE_leadRow_(header, overrides) {
-  const defaults = {
-    lead_id: 'L-X', client_id: 'C-X', RM: 'Test RM One', TL: 'Test A1 One', project: 'P', region: 'Pune',
-    client: 'Client', lead_assigned_at: new Date(), group_source: 'google', source_bucket: 'Non-UTM',
-    current_stage: 'Suspect', rm_is_active: true, call_attempts: 1,
-  };
-  const merged = Object.assign({}, defaults, overrides || {});
-  return header.map(function (k) { return merged[k] !== undefined ? merged[k] : ''; });
-}
 
 function runAllIssuesEmailerTests_() {
   const now = new Date();
@@ -36,14 +27,14 @@ function runAllIssuesEmailerTests_() {
     // inactiveRmNewLead requires isCreatedToday, and "N hours ago" is not
     // reliably the same IST calendar day as `now` if this suite happens
     // to run within the first N hours after midnight IST.
-    TestAIE_leadRow_(header, { lead_id: 'L-INACTIVE', client_id: 'C-INACTIVE', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
+    TestFixture_leadRow_(header, { lead_id: 'L-INACTIVE', client_id: 'C-INACTIVE', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
     // Not Updated: stage text 'Not Updated', past the 3h grace (midWindow is many hours back).
-    TestAIE_leadRow_(header, { lead_id: 'L-NOTUPDATED', client_id: 'C-NOTUPDATED', RM: 'Test RM Two', lead_assigned_at: midWindow, current_stage: 'Not Updated' }), // 2026-10-19: stage text is now the only Not Updated test
+    TestFixture_leadRow_(header, { lead_id: 'L-NOTUPDATED', client_id: 'C-NOTUPDATED', RM: 'Test RM Two', lead_assigned_at: midWindow, current_stage: 'Not Updated' }), // 2026-10-19: stage text is now the only Not Updated test
     // Behind on Today's Calls: created within window, few attempts, but
     // ALREADY connected (so it doesn't also trip Not Updated) and no
     // stale comment (so it doesn't also trip No follow up in last 4 hours) —
     // isolates underCalledToday as the ONLY thing flagged.
-    TestAIE_leadRow_(header, {
+    TestFixture_leadRow_(header, {
       lead_id: 'L-UNDERCALLED', client_id: 'C-UNDERCALLED', RM: 'Test RM One', lead_assigned_at: TestFixture_hoursAgo_(now, 5),
       call_attempts: 1, last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5),
     }),
@@ -51,24 +42,24 @@ function runAllIssuesEmailerTests_() {
     // over everything else (created today + inactive RM + also stuck,
     // by being technically past 48h... skip that combo, keep it simple:
     // Inactive-RM + implicitly under-called since 0 attempts).
-    TestAIE_leadRow_(header, { lead_id: 'L-MULTI', client_id: 'C-MULTI', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false, call_attempts: 0 }),
+    TestFixture_leadRow_(header, { lead_id: 'L-MULTI', client_id: 'C-MULTI', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false, call_attempts: 0 }),
     // Closed — excluded entirely, no issue check at all.
-    TestAIE_leadRow_(header, { lead_id: 'L-CLOSED', client_id: 'C-CLOSED', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: midWindow }),
+    TestFixture_leadRow_(header, { lead_id: 'L-CLOSED', client_id: 'C-CLOSED', RM: 'Test RM One', current_stage: 'Won', lead_assigned_at: midWindow }),
     // Wrong source — excluded via passesGoogleNonUtmSearchGs_.
-    TestAIE_leadRow_(header, { lead_id: 'L-WRONGSRC', client_id: 'C-WRONGSRC', RM: 'Test RM One', group_source: 'Facebook', lead_assigned_at: midWindow, rm_is_active: false }),
+    TestFixture_leadRow_(header, { lead_id: 'L-WRONGSRC', client_id: 'C-WRONGSRC', RM: 'Test RM One', group_source: 'Facebook', lead_assigned_at: midWindow, rm_is_active: false }),
     // In scope and open, but genuinely clean — no issue fires: assigned 5 h ago (past the 3 h grace), connected 30 min ago,
     // and 6 calls, which meets "Behind on Today's Calls"' cumulative target of 5 within the customer's first 24 h
     // (2026-11-02) at any hour of the day. (Until 2026-11-02 the rule counted calls since IST midnight, and this lead was
     // wrongly flagged just after midnight - real incident 2026-09-12; the Movement_Log baseline row below was that fix and
     // no longer affects the call rule. Comment updated 2026-11-18, lead-check audit F6.)
-    TestAIE_leadRow_(header, {
+    TestFixture_leadRow_(header, {
       lead_id: 'L-CLEAN', client_id: 'C-CLEAN', RM: 'Test RM One', lead_assigned_at: TestFixture_hoursAgo_(now, 5),
       call_attempts: 6, last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5),
     }),
     // CH personally holding a flagged lead -> must divert to notifyChLevelIssuesGs_.
     // lead_assigned_at is `now` for the same midnight-boundary reason as
     // L-INACTIVE above.
-    TestAIE_leadRow_(header, { lead_id: 'L-CH-ISSUE', client_id: 'C-CH-ISSUE', RM: 'Test CH Self', lead_assigned_at: now, rm_is_active: false }),
+    TestFixture_leadRow_(header, { lead_id: 'L-CH-ISSUE', client_id: 'C-CH-ISSUE', RM: 'Test CH Self', lead_assigned_at: now, rm_is_active: false }),
   ];
 
   // L-CLEAN's yesterday-dated Movement_Log row - the 2026-09-12 fix for the since-midnight call count. computeSlaFlags_ has
@@ -188,10 +179,10 @@ function runAllIssuesEmailerTests_() {
       'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
     });
     fwSs._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-      TestAIE_leadRow_(header, { lead_id: 'L-FW-PUNE', client_id: 'C-FW-PUNE', RM: 'Kajal Futwork', TL: 'Deepali Tharwani Futwork', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
-      TestAIE_leadRow_(header, { lead_id: 'L-FW-BLR1', client_id: 'C-FW-BLR1', RM: 'Meera Futwork', TL: 'Deepali Tharwani Futwork', region: 'Bangalore', lead_assigned_at: now, rm_is_active: false }),
-      TestAIE_leadRow_(header, { lead_id: 'L-FW-BLR2', client_id: 'C-FW-BLR2', RM: 'Meera Futwork', TL: 'Deepali Tharwani Futwork', region: 'Bangalore 2', lead_assigned_at: now, rm_is_active: false }),
-      TestAIE_leadRow_(header, { lead_id: 'L-NOT-FW', client_id: 'C-NOT-FW', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
+      TestFixture_leadRow_(header, { lead_id: 'L-FW-PUNE', client_id: 'C-FW-PUNE', RM: 'Kajal Futwork', TL: 'Deepali Tharwani Futwork', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
+      TestFixture_leadRow_(header, { lead_id: 'L-FW-BLR1', client_id: 'C-FW-BLR1', RM: 'Meera Futwork', TL: 'Deepali Tharwani Futwork', region: 'Bangalore', lead_assigned_at: now, rm_is_active: false }),
+      TestFixture_leadRow_(header, { lead_id: 'L-FW-BLR2', client_id: 'C-FW-BLR2', RM: 'Meera Futwork', TL: 'Deepali Tharwani Futwork', region: 'Bangalore 2', lead_assigned_at: now, rm_is_active: false }),
+      TestFixture_leadRow_(header, { lead_id: 'L-NOT-FW', client_id: 'C-NOT-FW', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
     ]);
     const realSsFw = SpreadsheetApp;
     const fwDraftsBefore = TestGmailLog_.drafts.length;
@@ -262,8 +253,8 @@ function runAllIssuesEmailerTests_() {
       });
       const f18Created = new Date(win.from.getTime() + 1); // inside the window and >48h old at any time of day
       f18Ss._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-        TestAIE_leadRow_(header, { lead_id: 'L-SIB-A', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: f18Created, call_attempts: 13, last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5) }),
-        TestAIE_leadRow_(header, { lead_id: 'L-SIB-B', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: f18Created, call_attempts: 9, last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5) }),
+        TestFixture_leadRow_(header, { lead_id: 'L-SIB-A', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: f18Created, call_attempts: 13, last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5) }),
+        TestFixture_leadRow_(header, { lead_id: 'L-SIB-B', client_id: 'C-SIB', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: f18Created, call_attempts: 9, last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5) }),
       ]);
       const realSsF18 = SpreadsheetApp;
       const f18DraftsBefore = TestGmailLog_.drafts.length;
@@ -292,8 +283,8 @@ function runAllIssuesEmailerTests_() {
       });
       const mrCreated = new Date(win.from.getTime() + 1); // >48h old: target 10
       mrSs._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-        TestAIE_leadRow_(header, { lead_id: 'L-MR-1', client_id: 'C-MR', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: mrCreated, call_attempts: 1 }),
-        TestAIE_leadRow_(header, { lead_id: 'L-MR-2', client_id: 'C-MR', RM: 'Test RM Three', current_stage: 'Suspect', lead_assigned_at: mrCreated, call_attempts: 2 }),
+        TestFixture_leadRow_(header, { lead_id: 'L-MR-1', client_id: 'C-MR', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: mrCreated, call_attempts: 1 }),
+        TestFixture_leadRow_(header, { lead_id: 'L-MR-2', client_id: 'C-MR', RM: 'Test RM Three', current_stage: 'Suspect', lead_assigned_at: mrCreated, call_attempts: 2 }),
       ]);
       const realSsMr = SpreadsheetApp;
       const mrBefore = TestGmailLog_.drafts.length;
@@ -799,7 +790,7 @@ function runAllIssuesEmailerTests_() {
         'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
       });
       ssCh._sheets[monthShort] = TestMockSheet_(monthShort, [banner, header,
-        TestAIE_leadRow_(header, { lead_id: 'L-P10-CHONLY', client_id: 'C-P10-CHONLY', RM: 'Test CH Self', lead_assigned_at: now, rm_is_active: false })]);
+        TestFixture_leadRow_(header, { lead_id: 'L-P10-CHONLY', client_id: 'C-P10-CHONLY', RM: 'Test CH Self', lead_assigned_at: now, rm_is_active: false })]);
       const realSsCh = SpreadsheetApp;
       SpreadsheetApp = { getActiveSpreadsheet: function () { return ssCh; }, flush: function () {} };
       try {
@@ -829,7 +820,7 @@ function runAllIssuesEmailerTests_() {
       try {
         // ---- AI-3: the "already sent today" guard also reads Email_Ledger ----
         PropertiesService = TestMockPropertiesService_();
-        const ai3 = freshSs([TestAIE_leadRow_(header, { lead_id: 'L-AI3', client_id: 'C-AI3', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false })]);
+        const ai3 = freshSs([TestFixture_leadRow_(header, { lead_id: 'L-AI3', client_id: 'C-AI3', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false })]);
         useSs(ai3);
         const ai3Mine = function (from) { return TestGmailLog_.drafts.slice(from).filter(function (d) { return d.htmlBody.indexOf('L-AI3') !== -1; }).length; };
         const ai3Start = TestGmailLog_.drafts.length;
@@ -869,8 +860,8 @@ function runAllIssuesEmailerTests_() {
         PropertiesService = TestMockPropertiesService_();
         const longId = 'L-' + new Array(110).join('9'); // over 100 characters: left out of the email as defective (EmailLedger.gs)
         const ai1 = freshSs([
-          TestAIE_leadRow_(header, { lead_id: 'L-AI1-OK', client_id: 'C-AI1-OK', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
-          TestAIE_leadRow_(header, { lead_id: longId, client_id: 'C-AI1-LONG', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
+          TestFixture_leadRow_(header, { lead_id: 'L-AI1-OK', client_id: 'C-AI1-OK', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
+          TestFixture_leadRow_(header, { lead_id: longId, client_id: 'C-AI1-LONG', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
         ]);
         useSs(ai1);
         const reports = function (from) { return TestGmailLog_.sent.slice(from).filter(function (e) { return /Leads NOT sent/.test(e.subject); }); };

@@ -668,9 +668,7 @@ function sendChLevelIssuesReportGs_(chName, chRole, parts, win, ledger) {
     noteParts.push('No A1, TM, or RH configured above ' + split.reportingRmNames.join(', ') + ' — chain resolves all the way up to ' + chName + '.');
   }
   const noteBanner = {
-    html: '<div style="background:#fef3c7; border:2px solid #f59e0b; border-radius:8px; padding:12px 16px; margin-bottom:14px; font-family:Arial,Helvetica,sans-serif;">' +
-      '<div style="font-weight:700; color:#92400e; font-size:13px;">Sent to Ops — not to ' + esc_(chName) + '</div>' +
-      '<div style="color:#78350f; font-size:12.5px; margin-top:4px;">' + esc_(noteParts.join(' ')) + '</div></div>',
+    html: amberBannerHtmlGs_('Sent to Ops — not to ' + esc_(chName), esc_(noteParts.join(' '))),
     plain: 'NOTE: sent to Ops, not to ' + chName + ' — ' + noteParts.join(' ') + '\n\n',
   };
   const reportOpts = {
@@ -775,12 +773,7 @@ function sendOneAllIssuesEmail_(ss, logSheet, region, rec, leads, dateLabel, tod
   const plainNote = ' (' + (shownRole ? shownRole + '/' : '') + rec.bucketLabel + ')';
   const plainRegion = String(region || '').indexOf(CONSOLIDATED_REGION_KEY_PREFIX_) === 0 ? headerOpts.region : region;
 
-  const testModeBanner = rec.originalTo ? {
-    html: '<div style="background:#fef3c7; border:2px solid #f59e0b; border-radius:8px; padding:12px 16px; margin-bottom:14px; font-family:Arial,Helvetica,sans-serif;">' +
-      '<div style="font-weight:700; color:#92400e; font-size:13px;">TEST MODE — real send suppressed</div>' +
-      '<div style="color:#78350f; font-size:12.5px; margin-top:4px;">This would really have gone to: <b>' + esc_(rec.originalTo) + '</b>' + (rec.originalCc ? ' (cc: ' + esc_(rec.originalCc) + ')' : ' (no cc)') + '</div></div>',
-    plain: 'TEST MODE — real send suppressed. This would really have gone to: ' + rec.originalTo + (rec.originalCc ? ' (cc: ' + rec.originalCc + ')' : ' (no cc)') + '\n\n',
-  } : null;
+  const testModeBanner = rec.originalTo ? testModeBannerGs_(rec.originalTo, rec.originalCc) : null;
 
   const makeRmSection_ = function (rm, rmLeads) {
     return {
@@ -1107,15 +1100,25 @@ function teamOtherSourceLabelGs_(groupSourceRaw, sourceBucketRaw) {
 // The person's team leads from other sources assigned inside `win`, open. kind 'issues' keeps only leads with an SLA issue.
 // ctx: { dataRows, colIndex, now, team, baselineMap, lastSnapshotMap }.
 function teamOtherLeadsGs_(kind, win, ctx) {
+  return scopedReportLeadsGs_(kind, win, ctx, function (row, rawRm) {
+    if (!rawRm || !ctx.team[rawRm.toLowerCase()]) return false;
+    return isTeamOtherSourceGs_(getVal_(row, ctx.colIndex, 'group_source'), getVal_(row, ctx.colIndex, 'source_bucket'));
+  });
+}
+
+// The lead list behind the team and project reports (one copy since 2026-12-11, cleanup plan U3): every open lead assigned inside
+// `win` that `keep(row, rawRm)` accepts (rawRm: the RM cell, trimmed, possibly ''), de-duplicated as in every other email. An RM-less
+// lead is listed under 'Unassigned'. kind 'issues' keeps only leads with an SLA issue; kind 'overnight' also records each row's
+// fingerprint for the 13:00 "untouched since 10:00" check. ctx: { dataRows, colIndex, now, baselineMap, lastSnapshotMap }.
+function scopedReportLeadsGs_(kind, win, ctx, keep) {
   const out = [];
   (ctx.dataRows || []).forEach(function (row) {
     const colIndex = ctx.colIndex;
     const leadId = String(getVal_(row, colIndex, 'lead_id') || '').trim();
     if (!leadId) return;
-    const RM = String(getVal_(row, colIndex, 'RM') || '').trim();
-    if (!RM || !ctx.team[RM.toLowerCase()]) return;
-    const gs = getVal_(row, colIndex, 'group_source'), sb = getVal_(row, colIndex, 'source_bucket');
-    if (!isTeamOtherSourceGs_(gs, sb)) return;
+    const rawRm = String(getVal_(row, colIndex, 'RM') || '').trim();
+    if (!keep(row, rawRm)) return;
+    const RM = rawRm || 'Unassigned';
     const assigned = getVal_(row, colIndex, 'lead_assigned_at');
     if (!(assigned instanceof Date) || assigned < win.from || assigned > win.to) return;
     const stage = String(getVal_(row, colIndex, 'current_stage') || '').trim();
@@ -1130,8 +1133,8 @@ function teamOtherLeadsGs_(kind, win, ctx) {
     out.push({
       identityKey: (clientId || ('l:' + leadId)) + '|' + RM.toLowerCase(),
       stageRank: FUNNEL_ORDER_.indexOf(canonicalStage_(stage) || ''),
-      lead_id: leadId, RM: RM, source: teamOtherSourceLabelGs_(gs, sb), issueLabel: issueLabel,
-      status: overnightStatusLabelGs_(stage),
+      lead_id: leadId, RM: RM, source: teamOtherSourceLabelGs_(getVal_(row, colIndex, 'group_source'), getVal_(row, colIndex, 'source_bucket')),
+      issueLabel: issueLabel, status: overnightStatusLabelGs_(stage),
       followup: overnightFollowupHintGs_(row, colIndex, ctx.now, (ctx.lastSnapshotMap || {})[leadId]),
       hash: kind === 'overnight' ? teamOtherRowHashGs_(row, colIndex) : '', // the 13:00 reply's "untouched since 10:00" check
     });
@@ -1141,22 +1144,37 @@ function teamOtherLeadsGs_(kind, win, ctx) {
 
 // Email options for one person's report. Pure.
 function teamOtherReportOptsGs_(kind, personName, leads, win, dateLabel) {
+  const issues = kind === 'issues';
+  return scopedReportOptsGs_(kind, leads, {
+    title: issues ? 'Team Leads With Issue - Other Sources' : 'Team Overnight Leads - Other Sources',
+    region: personName + ' - team',
+    subtitle: 'All sources except Google Search / Google Non-UTM · ' + (issues ? 'last 3 calendar days' : 'assigned overnight'),
+    action: issues ? 'Clear these flags with your team - each is one of the Operations SLA checks, the same ones the Google emails use.'
+      : 'Make sure each of these is called today and the outcome is logged.',
+    footerNote: 'Sent only to ' + personName + '. Covers everyone under ' + personName + ' in RM_Hierarchy (TL / TM / RH chain), every lead source except ' +
+      'Google Search and Google Non-UTM (those are in the usual Google emails). ' + (issues ? 'Leads assigned ' + allIssuesDateRangeLabelGs_(win).replace(/[()]/g, '') + ' (IST) that are open and flagged.'
+      : 'Leads assigned overnight (' + dateLabel + ' run), still open.'),
+  });
+}
+
+// The email options of a team or project 10:00 / 17:00 report (one copy since 2026-12-11, cleanup plan U3): the leads grouped by RM
+// (most leads first), the three KPI tiles and the table; `text` gives the title, region, subtitle, action and footerNote. Pure.
+function scopedReportOptsGs_(kind, leads, text) {
   const byRm = {}, rms = [];
   leads.forEach(function (l) { if (!byRm[l.RM]) { byRm[l.RM] = []; rms.push(l.RM); } byRm[l.RM].push(l); });
   rms.sort(function (a, b) { return byRm[b].length - byRm[a].length || a.localeCompare(b); });
   const issues = kind === 'issues';
   const sources = Array.from(new Set(leads.map(function (l) { return l.source; }))).length;
   return {
-    title: issues ? 'Team Leads With Issue - Other Sources' : 'Team Overnight Leads - Other Sources',
-    region: personName + ' - team',
-    subtitle: 'All sources except Google Search / Google Non-UTM · ' + (issues ? 'last 3 calendar days' : 'assigned overnight'),
+    title: text.title,
+    region: text.region,
+    subtitle: text.subtitle,
     kpis: [
       { value: leads.length, label: issues ? (leads.length === 1 ? 'Lead Flagged' : 'Leads Flagged') : (leads.length === 1 ? 'Overnight Lead' : 'Overnight Leads'), bg: '#dbeafe', fg: '#2563eb' },
       { value: rms.length, label: rms.length === 1 ? 'RM' : 'RMs', bg: '#e0e7ff', fg: '#4338ca' },
       { value: sources, label: sources === 1 ? 'Source' : 'Sources', bg: '#fef3c7', fg: '#b45309' },
     ],
-    action: issues ? 'Clear these flags with your team - each is one of the Operations SLA checks, the same ones the Google emails use.'
-      : 'Make sure each of these is called today and the outcome is logged.',
+    action: text.action,
     sections: rms.map(function (rm) {
       return {
         heading: rm, subheading: byRm[rm].length + (byRm[rm].length === 1 ? ' lead' : ' leads'),
@@ -1164,9 +1182,7 @@ function teamOtherReportOptsGs_(kind, personName, leads, win, dateLabel) {
         rows: byRm[rm].map(function (l) { return issues ? [l.lead_id, l.source, l.issueLabel, l.status, l.followup] : [l.lead_id, l.source, l.status, l.followup]; }),
       };
     }),
-    footerNote: 'Sent only to ' + personName + '. Covers everyone under ' + personName + ' in RM_Hierarchy (TL / TM / RH chain), every lead source except ' +
-      'Google Search and Google Non-UTM (those are in the usual Google emails). ' + (issues ? 'Leads assigned ' + allIssuesDateRangeLabelGs_(win).replace(/[()]/g, '') + ' (IST) that are open and flagged.'
-      : 'Leads assigned overnight (' + dateLabel + ' run), still open.'),
+    footerNote: text.footerNote,
   };
 }
 function teamOtherSubjectGs_(kind, personName, win, dateLabel) {
@@ -1226,13 +1242,18 @@ const TEAM_OTHER_MORNING_PROP_PREFIX_ = 'TEAM_OTHER_10_';
 function teamOtherRowHashGs_(row, colIndex) {
   return _leadContentHashGs_(function (k) { return getVal_(row, colIndex, k); }).slice(0, 16);
 }
-function teamOtherSaveMorningGs_(personName, record) {
-  try { PropertiesService.getScriptProperties().setProperty(TEAM_OTHER_MORNING_PROP_PREFIX_ + String(personName).toLowerCase(), JSON.stringify(record)); }
-  catch (e) { Logger.log('Team other-source: could not record the 10:00 leads for ' + personName + ' (' + e + ') - no 13:00 reply today.'); }
+function teamOtherSaveMorningGs_(personName, record) { morningRecordSaveGs_(TEAM_OTHER_MORNING_PROP_PREFIX_, personName, record, 'Team other-source'); }
+function teamOtherReadMorningGs_(personName) { return morningRecordReadGs_(TEAM_OTHER_MORNING_PROP_PREFIX_, personName); }
+// The 10:00 email's record (thread, recipients, leads) that its 13:00 reply reads, in a script property keyed prefix + name (lower case).
+// Shared by the team and project reports since 2026-12-11 (cleanup plan U3). Saving never throws (logged under `label`); a missing or
+// unreadable record reads as null, which means no 13:00 reply.
+function morningRecordSaveGs_(prefix, name, record, label) {
+  try { PropertiesService.getScriptProperties().setProperty(prefix + String(name).toLowerCase(), JSON.stringify(record)); }
+  catch (e) { Logger.log(label + ': could not record the 10:00 leads for ' + name + ' (' + e + ') - no 13:00 reply today.'); }
 }
-function teamOtherReadMorningGs_(personName) {
+function morningRecordReadGs_(prefix, name) {
   try {
-    const v = PropertiesService.getScriptProperties().getProperty(TEAM_OTHER_MORNING_PROP_PREFIX_ + String(personName).toLowerCase());
+    const v = PropertiesService.getScriptProperties().getProperty(prefix + String(name).toLowerCase());
     return v ? JSON.parse(v) : null;
   } catch (e) { return null; }
 }
@@ -1261,6 +1282,41 @@ function teamOtherFollowupOptsGs_(personName, still, handled, total) {
     footerNote: 'Sent only to ' + personName + '. A lead counts as handled once anything on it changed after 10 am (a comment, a call, a stage), or it was closed or reached Opportunity.',
   };
 }
+// Which of the 10:00 email's leads are still untouched at 13:00 (shared by the team and project replies since 2026-12-11, cleanup plan U3):
+// a lead is handled when its row is gone, it is closed or at Opportunity+, or its row changed at all since 10:00 (its fingerprint `h`).
+// Returns { still: [{ lead_id, RM, source, status, followup }], handled: count }.
+function untouchedSinceMorningGs_(morning, ctx) {
+  const rowFor = leadRowFinderGs_(ctx.dataRows || [], ctx.colIndex);
+  const still = [];
+  let handled = 0;
+  morning.leads.forEach(function (e) {
+    const row = rowFor(e);
+    if (!row) { handled++; return; }
+    const re = recheckLoggedLeadGs_(row, ctx.colIndex, ctx.now, ctx.baselineMap);
+    if (!re.open || re.oppOrAbove || teamOtherRowHashGs_(row, ctx.colIndex) !== e.h) { handled++; return; }
+    still.push({ lead_id: e.lead_id, RM: re.RM || e.RM, source: e.source, status: overnightStatusLabelGs_(re.stage),
+      followup: overnightFollowupHintGs_(row, ctx.colIndex, ctx.now, (ctx.lastSnapshotMap || {})[String(e.lead_id)]) });
+  });
+  return { still: still, handled: handled };
+}
+
+// Sends a 13:00 reply in the 10:00 email's thread; if that thread cannot be replied to, the same email as a new "Re: " message
+// (a guard block is never retried that way). mail: { to, cc, subject, opts, leadIds }. logLabel names the report in the log line,
+// what names the send for the guard. Shared by the team and project replies (U3).
+function sendMorningThreadReplyGs_(threadId, mail, logLabel, what) {
+  const plain = plainTextReportGs_(mail.opts), html = renderOvernightReportEmailHTML_(mail.opts);
+  if (threadId) {
+    try { return sendThreadedGmailReply_(threadId, mail.to, mail.cc, mail.subject, plain, html); }
+    catch (err) {
+      if (err && err.blockedByGuard) throw err;
+      Logger.log(logLabel + ': threaded reply failed (' + err + ') - sending it as a plain email instead.');
+    }
+  }
+  const msg = { to: mail.to, subject: 'Re: ' + mail.subject, plainBody: plain, htmlBody: html, leadIds: mail.leadIds };
+  if (mail.cc) msg.cc = mail.cc;
+  return sendGuardedEmailGs_(msg, what);
+}
+
 // ctx: { dataRows, colIndex, now, baselineMap, lastSnapshotMap, ledger }. Never throws.
 function sendTeamOtherFollowupsGs_(ctx) {
   TEAM_OTHER_SOURCES_PEOPLE_GS_.forEach(function (personName) {
@@ -1269,17 +1325,8 @@ function sendTeamOtherFollowupsGs_(ctx) {
       const day = istDayKeyGs_(ctx.now);
       const morning = teamOtherReadMorningGs_(personName);
       if (!morning || morning.day !== day || !(morning.leads || []).length) { Logger.log('Team other-source 13:00: no 10:00 email to ' + personName + ' today - nothing to follow up.'); return; }
-      const rowFor = leadRowFinderGs_(ctx.dataRows || [], ctx.colIndex);
-      const still = [];
-      let handled = 0;
-      morning.leads.forEach(function (e) {
-        const row = rowFor(e);
-        if (!row) { handled++; return; }
-        const re = recheckLoggedLeadGs_(row, ctx.colIndex, ctx.now, ctx.baselineMap);
-        if (!re.open || re.oppOrAbove || teamOtherRowHashGs_(row, ctx.colIndex) !== e.h) { handled++; return; }
-        still.push({ lead_id: e.lead_id, RM: re.RM || e.RM, source: e.source, status: overnightStatusLabelGs_(re.stage),
-          followup: overnightFollowupHintGs_(row, ctx.colIndex, ctx.now, (ctx.lastSnapshotMap || {})[String(e.lead_id)]) });
-      });
+      const left = untouchedSinceMorningGs_(morning, ctx);
+      const still = left.still, handled = left.handled;
       if (!still.length) {
         Logger.log('Team other-source 13:00: all ' + morning.leads.length + ' of ' + personName + "'s 10:00 leads were handled - no reply.");
         markChReportSentGs_(TEAM_OTHER_FOLLOWUP_KIND_, 'team', personName);
@@ -1293,15 +1340,8 @@ function sendTeamOtherFollowupsGs_(ctx) {
         emailId: emailLedgerIdGs_(EMAIL_LEDGER_JOB_TEAM_OTHER_13_, day, 'team', 'TM', personName, to), job: EMAIL_LEDGER_JOB_TEAM_OTHER_13_, dayKey: day,
         region: 'team', bucketLabel: personName, primaryRole: 'TM', to: to, cc: '', subject: subject, leadIds: leadIds,
       }, function () {
-        const plain = plainTextReportGs_(opts), html = renderOvernightReportEmailHTML_(opts);
-        if (morning.threadId) {
-          try { return sendThreadedGmailReply_(morning.threadId, to, '', subject, plain, html); }
-          catch (err) {
-            if (err && err.blockedByGuard) throw err;
-            Logger.log('Team other-source 13:00: threaded reply failed (' + err + ') - sending it as a plain email instead.');
-          }
-        }
-        return sendGuardedEmailGs_({ to: to, subject: 'Re: ' + subject, plainBody: plain, htmlBody: html, leadIds: leadIds }, 'send team other-source 13:00 reply (' + personName + ')');
+        return sendMorningThreadReplyGs_(morning.threadId, { to: to, cc: '', subject: subject, opts: opts, leadIds: leadIds },
+          'Team other-source 13:00', 'send team other-source 13:00 reply (' + personName + ')');
       });
       markChReportSentGs_(TEAM_OTHER_FOLLOWUP_KIND_, 'team', personName);
     } catch (e) {
@@ -1336,79 +1376,30 @@ const PROJECT_MORNING_PROP_PREFIX_ = 'PROJECT_10_';
 // keep?, e.g. the Pre Sales team only.
 function projectReportLeadsGs_(kind, win, ctx, projectName, rmFilter) {
   const want = String(projectName || '').trim().toLowerCase();
-  const out = [];
-  (ctx.dataRows || []).forEach(function (row) {
-    const colIndex = ctx.colIndex;
-    if (String(getVal_(row, colIndex, 'project') || '').trim().toLowerCase() !== want) return;
-    const leadId = String(getVal_(row, colIndex, 'lead_id') || '').trim();
-    if (!leadId) return;
-    const RM = String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned';
-    if (rmFilter && !rmFilter(RM)) return;
-    const assigned = getVal_(row, colIndex, 'lead_assigned_at');
-    if (!(assigned instanceof Date) || assigned < win.from || assigned > win.to) return;
-    const stage = String(getVal_(row, colIndex, 'current_stage') || '').trim();
-    if (!isOpenLead_(stage, getVal_(row, colIndex, 'closing_reason'), getVal_(row, colIndex, 'lead_closing_reason'))) return;
-    let issueLabel = '';
-    if (kind === 'issues') {
-      const issue = primaryIssueGs_(computeSlaFlags_(row, colIndex, ctx.now, ctx.baselineMap));
-      if (!issue) return;
-      issueLabel = issue.label;
-    }
-    const clientId = String(getVal_(row, colIndex, 'client_id') || '').trim();
-    out.push({
-      identityKey: (clientId || ('l:' + leadId)) + '|' + RM.toLowerCase(),
-      stageRank: FUNNEL_ORDER_.indexOf(canonicalStage_(stage) || ''),
-      lead_id: leadId, RM: RM, source: teamOtherSourceLabelGs_(getVal_(row, colIndex, 'group_source'), getVal_(row, colIndex, 'source_bucket')),
-      issueLabel: issueLabel, status: overnightStatusLabelGs_(stage),
-      followup: overnightFollowupHintGs_(row, colIndex, ctx.now, (ctx.lastSnapshotMap || {})[leadId]),
-      hash: kind === 'overnight' ? teamOtherRowHashGs_(row, colIndex) : '',
-    });
+  return scopedReportLeadsGs_(kind, win, ctx, function (row, rawRm) {
+    if (String(getVal_(row, ctx.colIndex, 'project') || '').trim().toLowerCase() !== want) return false;
+    return !rmFilter || rmFilter(rawRm || 'Unassigned');
   });
-  return dedupeEmailCandidatesGs_(out).leads;
 }
 
 // Email options for one project's 10:00 / 17:00 email. Pure.
 function projectReportOptsGs_(kind, projectName, leads, win, dateLabel) {
-  const byRm = {}, rms = [];
-  leads.forEach(function (l) { if (!byRm[l.RM]) { byRm[l.RM] = []; rms.push(l.RM); } byRm[l.RM].push(l); });
-  rms.sort(function (a, b) { return byRm[b].length - byRm[a].length || a.localeCompare(b); });
   const issues = kind === 'issues';
-  const sources = Array.from(new Set(leads.map(function (l) { return l.source; }))).length;
-  return {
+  return scopedReportOptsGs_(kind, leads, {
     title: issues ? 'Project Leads With Issue' : 'Project Overnight Leads',
     region: projectName,
     subtitle: 'All lead sources · ' + (issues ? 'last 3 calendar days' : 'assigned overnight'),
-    kpis: [
-      { value: leads.length, label: issues ? (leads.length === 1 ? 'Lead Flagged' : 'Leads Flagged') : (leads.length === 1 ? 'Overnight Lead' : 'Overnight Leads'), bg: '#dbeafe', fg: '#2563eb' },
-      { value: rms.length, label: rms.length === 1 ? 'RM' : 'RMs', bg: '#e0e7ff', fg: '#4338ca' },
-      { value: sources, label: sources === 1 ? 'Source' : 'Sources', bg: '#fef3c7', fg: '#b45309' },
-    ],
     action: issues ? 'Clear these flags - each is one of the Operations SLA checks (Inactive-RM Lead Added, Not Updated, No follow up in last 4 hours, Behind on Today\'s Calls, Stuck 48h+).'
       : 'Make sure each of these is called today and the outcome is logged.',
-    sections: rms.map(function (rm) {
-      return {
-        heading: rm, subheading: byRm[rm].length + (byRm[rm].length === 1 ? ' lead' : ' leads'),
-        columns: issues ? ['Lead ID', 'Source', 'Issue', 'Status', 'Suggested Follow-up'] : ['Lead ID', 'Source', 'Status', 'Suggested Follow-up'],
-        rows: byRm[rm].map(function (l) { return issues ? [l.lead_id, l.source, l.issueLabel, l.status, l.followup] : [l.lead_id, l.source, l.status, l.followup]; }),
-      };
-    }),
     footerNote: 'Covers every lead of the project ' + projectName + ', any source. ' + (issues ? 'Leads assigned ' + allIssuesDateRangeLabelGs_(win).replace(/[()]/g, '') +
       ' (IST) that are open and flagged; leads with no issue are not listed.' : 'Leads assigned overnight (' + dateLabel + ' run), still open.'),
-  };
+  });
 }
 function projectReportSubjectGs_(kind, projectName, win, dateLabel) {
   return kind === 'issues' ? projectName + ' - Leads With Issue ' + allIssuesDateRangeLabelGs_(win) : projectName + ' - Overnight Leads - ' + dateLabel;
 }
-function projectSaveMorningGs_(projectName, record) {
-  try { PropertiesService.getScriptProperties().setProperty(PROJECT_MORNING_PROP_PREFIX_ + String(projectName).toLowerCase(), JSON.stringify(record)); }
-  catch (e) { Logger.log('Project report: could not record the 10:00 leads for ' + projectName + ' (' + e + ') - no 13:00 reply today.'); }
-}
-function projectReadMorningGs_(projectName) {
-  try {
-    const v = PropertiesService.getScriptProperties().getProperty(PROJECT_MORNING_PROP_PREFIX_ + String(projectName).toLowerCase());
-    return v ? JSON.parse(v) : null;
-  } catch (e) { return null; }
-}
+function projectSaveMorningGs_(projectName, record) { morningRecordSaveGs_(PROJECT_MORNING_PROP_PREFIX_, projectName, record, 'Project report'); }
+function projectReadMorningGs_(projectName) { return morningRecordReadGs_(PROJECT_MORNING_PROP_PREFIX_, projectName); }
 
 // 10:00 ('overnight') and 17:00 ('issues'). Never throws. ctx: { dataRows, colIndex, now, win, baselineMap, lastSnapshotMap, ledger }.
 function sendProjectReportsGs_(kind, ctx) {
@@ -1463,17 +1454,8 @@ function sendProjectFollowupsGs_(ctx) {
       const day = istDayKeyGs_(ctx.now);
       const morning = projectReadMorningGs_(p.project);
       if (!morning || morning.day !== day || !(morning.leads || []).length) { Logger.log('Project 13:00: no 10:00 email for ' + p.project + ' today - nothing to follow up.'); return; }
-      const rowFor = leadRowFinderGs_(ctx.dataRows || [], ctx.colIndex);
-      const still = [];
-      let handled = 0;
-      morning.leads.forEach(function (e) {
-        const row = rowFor(e);
-        if (!row) { handled++; return; }
-        const re = recheckLoggedLeadGs_(row, ctx.colIndex, ctx.now, ctx.baselineMap);
-        if (!re.open || re.oppOrAbove || teamOtherRowHashGs_(row, ctx.colIndex) !== e.h) { handled++; return; }
-        still.push({ lead_id: e.lead_id, RM: re.RM || e.RM, source: e.source, status: overnightStatusLabelGs_(re.stage),
-          followup: overnightFollowupHintGs_(row, ctx.colIndex, ctx.now, (ctx.lastSnapshotMap || {})[String(e.lead_id)]) });
-      });
+      const left = untouchedSinceMorningGs_(morning, ctx);
+      const still = left.still, handled = left.handled;
       if (!still.length) {
         Logger.log('Project 13:00: all ' + morning.leads.length + ' of ' + p.project + "'s 10:00 leads were handled - no reply.");
         markChReportSentGs_(guardKind, 'project', p.project);
@@ -1492,15 +1474,8 @@ function sendProjectFollowupsGs_(ctx) {
         emailId: emailLedgerIdGs_(job, day, 'project', 'Project', p.project, to), job: job, dayKey: day, region: 'project', bucketLabel: p.project,
         primaryRole: 'Project', to: to, cc: cc, subject: subject, leadIds: leadIds,
       }, function () {
-        const plain = plainTextReportGs_(opts), html = renderOvernightReportEmailHTML_(opts);
-        if (morning.threadId) {
-          try { return sendThreadedGmailReply_(morning.threadId, to, cc, subject, plain, html); }
-          catch (err) {
-            if (err && err.blockedByGuard) throw err;
-            Logger.log('Project 13:00: threaded reply failed (' + err + ') - sending it as a plain email instead.');
-          }
-        }
-        return sendGuardedEmailGs_({ to: to, cc: cc, subject: 'Re: ' + subject, plainBody: plain, htmlBody: html, leadIds: leadIds }, 'send project 13:00 reply (' + p.project + ')');
+        return sendMorningThreadReplyGs_(morning.threadId, { to: to, cc: cc, subject: subject, opts: opts, leadIds: leadIds },
+          'Project 13:00', 'send project 13:00 reply (' + p.project + ')');
       });
       markChReportSentGs_(guardKind, 'project', p.project);
     } catch (e) {

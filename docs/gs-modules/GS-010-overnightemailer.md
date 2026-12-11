@@ -584,6 +584,8 @@ ending the session.
 
 **2026-12-11** (cleanup plan P1, owner-approved email change): the 10:00 job now pushes each issue lead it emailed into `Lead_Followups` right after the morning emails (`pushMorningLeadsToFollowupsGs_`: the RM's own row's collated comments, column F left blank for a human, existing rows kept; skipped in TEST MODE; fail-soft). The 13:00 job no longer waits for typed suggestions: it adds any missing leads (`pushUnresolvedToLeadFollowups_` with `onlyMissing`), reads the tab once (`waitForFollowupSuggestions_(…, 1)`) and always sends. After the replies, one ops email lists the leads that went out without a typed suggestion, grouped by region (`followupSuggestionsPendingLinesGs_`, sent with `sendOpsAlertNowGs_`; not in a recovery run, not for buckets that threw). Tests: `Tests_OvernightEmailer.gs` P1 block.
 
+**2026-12-11** (cleanup plan Phase 4, U7, output byte-for-byte the same; `../changes/2026-12-11-phase4-merge-duplicates.md`): the CH-level note banner and both TEST MODE banners (10:00, 13:00) come from `GS-004` FN-546; `buildOvernightSectionEmptyStateOptsGs_` and `buildOvernightFollowupSectionEmptyStateOptsGs_` (FN-278) now return `buildAllIssuesCheckpointEmptyStateOptsGs_` with their own title (the same shape).
+
 ## Revalidation trigger
 
 Any commit touching `OvernightEmailer.gs` or `Tests_OvernightEmailer.gs`;

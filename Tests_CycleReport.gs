@@ -3,16 +3,6 @@
  * runAllTests() (Tests_RunAll.gs). Everything is in-memory (sheets, Gmail, Properties, triggers are fakes - see Tests_Mocks.gs).
  */
 
-function TestCR_leadRow_(header, overrides) {
-  const defaults = {
-    lead_id: 'L-X', client_id: 'C-X', RM: 'Test RM One', TL: 'Test A1 One', project: 'P', region: 'Pune',
-    client: 'Client', lead_assigned_at: new Date(), group_source: 'google', source_bucket: 'Non-UTM',
-    current_stage: 'Suspect', rm_is_active: true, call_attempts: 1,
-  };
-  const merged = Object.assign({}, defaults, overrides || {});
-  return header.map(function (k) { return merged[k] !== undefined ? merged[k] : ''; });
-}
-
 function TestCR_world_(leadRowsFn) {
   const header = TestFixture_leadsHeader_();
   const banner = header.map(function () { return ''; });
@@ -29,17 +19,9 @@ function TestCR_world_(leadRowsFn) {
 
 function TestCR_standardLeads_(header, now, midWindow) {
   return [
-    TestCR_leadRow_(header, { lead_id: 'L-INACTIVE', client_id: 'C-INACTIVE', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
-    TestCR_leadRow_(header, { lead_id: 'L-NOTUPDATED', client_id: 'C-NOTUPDATED', RM: 'Test RM Two', lead_assigned_at: midWindow, current_stage: 'Not Updated' }), // 2026-10-19: stage text is now the only Not Updated test
+    TestFixture_leadRow_(header, { lead_id: 'L-INACTIVE', client_id: 'C-INACTIVE', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
+    TestFixture_leadRow_(header, { lead_id: 'L-NOTUPDATED', client_id: 'C-NOTUPDATED', RM: 'Test RM Two', lead_assigned_at: midWindow, current_stage: 'Not Updated' }), // 2026-10-19: stage text is now the only Not Updated test
   ];
-}
-
-function TestCR_bind_(ss) {
-  SpreadsheetApp.getActiveSpreadsheet = function () { return ss; };
-  TestGmailLog_reset_();
-  GmailApp = TestMockGmailApp_({});
-  Gmail = TestMockGmailAdvanced_({});
-  PropertiesService = TestMockPropertiesService_();
 }
 
 function runCycleReportTests_() {
@@ -156,7 +138,7 @@ function runCycleReportTests_() {
     const reportNow = function () { return new Date(Date.now() + 60000); };
     {
       const ss = TestCR_world_(TestCR_standardLeads_);
-      TestCR_bind_(ss);
+      TestFixture_bind_(ss);
       sendAllIssuesEmails();
       TestGmailLog_.sent.length = 0;
       const draftsAfter17 = TestGmailLog_.drafts.length;
@@ -179,7 +161,7 @@ function runCycleReportTests_() {
     {
       // an error cycle: one bucket's send is refused
       const ss = TestCR_world_(TestCR_standardLeads_);
-      TestCR_bind_(ss);
+      TestFixture_bind_(ss);
       GmailApp.createDraft = function () { return { send: function () { throw new Error('Gmail operation not allowed for this user'); } }; };
       sendAllIssuesEmails();
       GmailApp = TestMockGmailApp_({});
@@ -194,14 +176,14 @@ function runCycleReportTests_() {
     }
     {
       // nothing recorded at all
-      TestCR_bind_(TestCR_world_(null));
+      TestFixture_bind_(TestCR_world_(null));
       sendEmailCycleReport_({ now: reportNow() });
       TestAssertContains_(TestGmailLog_.drafts[0].subject, 'no emails recorded in this cycle', 'report (no data): an empty cycle says so');
     }
     {
       // test mode
       const ss = TestCR_world_(TestCR_standardLeads_);
-      TestCR_bind_(ss);
+      TestFixture_bind_(ss);
       TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
       try {
         sendEmailCycleReport_({ now: reportNow() });
@@ -215,7 +197,7 @@ function runCycleReportTests_() {
     {
       // CR-2 (audit 2026-10-13): the scheduled run stops at 16:30, so 17:00 rows planned after it are counted tomorrow only; a manual run still shows them
       const ss = TestCR_world_(null);
-      TestCR_bind_(ss);
+      TestFixture_bind_(ss);
       const h = emailLedgerOpenGs_(ss);
       const plan = function (id, day) { return { emailId: id, job: 'allIssues17', dayKey: day, region: 'Pune', bucketLabel: id, primaryRole: 'A1', to: TEST_EMAIL_PRIMARY_, leadIds: ['1'], initialStatus: 'SKIPPED' }; };
       emailLedgerPlanGs_(h, [plan('YDAY', '2026-10-08'), plan('TODAY', '2026-10-09')]);
@@ -248,17 +230,17 @@ function runCycleReportTests_() {
     {
       const freshOf = function (rowsFn) { return cycleLeadsFreshnessGs_(TestCR_world_(rowsFn), new Date()); };
       const hoursAgo = function (h) { return new Date(Date.now() - h * 3600000); };
-      const withLead = function (when) { return function (header) { return [TestCR_leadRow_(header, { lead_id: 'L-F', client_id: 'C-F', lead_assigned_at: when })]; }; };
+      const withLead = function (when) { return function (header) { return [TestFixture_leadRow_(header, { lead_id: 'L-F', client_id: 'C-F', lead_assigned_at: when })]; }; };
       const g = freshOf(withLead(hoursAgo(1)));
       TestAssertEqual_(g.level + ',' + Math.round(g.ageHours), 'GREEN,1', 'freshness: a lead assigned an hour ago is GREEN');
       TestAssertEqual_(freshOf(withLead(hoursAgo(4))).level, 'AMBER', 'freshness: 4 hours is AMBER');
       TestAssertEqual_(freshOf(withLead(hoursAgo(6))).level, 'RED', 'freshness: 6 hours is RED');
       TestAssertContains_(freshOf(withLead(hoursAgo(6))).text, 'would describe stale data', 'freshness: RED says why it matters');
       const mixed = freshOf(function (header) {
-        return [TestCR_leadRow_(header, { lead_id: 'L-1', client_id: 'C-1', lead_assigned_at: hoursAgo(6) }), TestCR_leadRow_(header, { lead_id: 'L-2', client_id: 'C-2', lead_assigned_at: new Date(Date.now() + 5 * 3600000) })];
+        return [TestFixture_leadRow_(header, { lead_id: 'L-1', client_id: 'C-1', lead_assigned_at: hoursAgo(6) }), TestFixture_leadRow_(header, { lead_id: 'L-2', client_id: 'C-2', lead_assigned_at: new Date(Date.now() + 5 * 3600000) })];
       });
       TestAssertEqual_(mixed.level, 'RED', 'freshness: an assignment time in the future is ignored (bad data cannot make a stale tab look fresh)');
-      const two = freshOf(function (header) { return [TestCR_leadRow_(header, { lead_id: 'L-1', client_id: 'C-1', lead_assigned_at: hoursAgo(30) }), TestCR_leadRow_(header, { lead_id: 'L-2', client_id: 'C-2', lead_assigned_at: hoursAgo(2) })]; });
+      const two = freshOf(function (header) { return [TestFixture_leadRow_(header, { lead_id: 'L-1', client_id: 'C-1', lead_assigned_at: hoursAgo(30) }), TestFixture_leadRow_(header, { lead_id: 'L-2', client_id: 'C-2', lead_assigned_at: hoursAgo(2) })]; });
       TestAssertEqual_(two.level, 'GREEN', 'freshness: the NEWEST lead decides, not the oldest');
       TestAssertContains_(freshOf(withLead(hoursAgo(6))).text, 'older than 5 h', 'freshness: RED names the 5 h line');
       TestAssertContains_(freshOf(withLead(hoursAgo(4))).text, 'older than 3 h', 'freshness: AMBER names the 3 h line');
@@ -274,8 +256,8 @@ function runCycleReportTests_() {
       const readOnce = function () { sharedReads++; return sharedTab; };
       TestAssertEqual_(JSON.stringify(emailRerouteOpenLeadsByNameGs_(ssCol, readOnce)) === JSON.stringify(emailRerouteOpenLeadsByNameGs_(ssCol)) && sharedReads === 1, true, 'P3 re-route review: counts open leads from the read it is handed, same answer as reading itself');
       // end to end: a stale tab shows in the report that goes to Snehil
-      const ssS = TestCR_world_(function (header) { return [TestCR_leadRow_(header, { lead_id: 'L-STALE', client_id: 'C-STALE', lead_assigned_at: hoursAgo(6) })]; });
-      TestCR_bind_(ssS);
+      const ssS = TestCR_world_(function (header) { return [TestFixture_leadRow_(header, { lead_id: 'L-STALE', client_id: 'C-STALE', lead_assigned_at: hoursAgo(6) })]; });
+      TestFixture_bind_(ssS);
       sendAllIssuesEmails();
       const built = sendEmailCycleReport_({ now: new Date(Date.now() + 60000) });
       TestAssert_(built.data.freshness.level === 'RED' && built.data.allClear === false, 'freshness report: a RED Leads tab means the report is not all clear');
@@ -285,7 +267,7 @@ function runCycleReportTests_() {
     // ================= the Daily_Report row =================
     {
       const ssD = TestCR_world_(TestCR_standardLeads_);
-      TestCR_bind_(ssD);
+      TestFixture_bind_(ssD);
       sendAllIssuesEmails();
       const dailyNow = new Date(Date.now() + 60000); // the report time; its IST day is the row's day (a run just before midnight crosses into the next day)
       const day = istDayKeyGs_(dailyNow);
@@ -306,7 +288,7 @@ function runCycleReportTests_() {
       // a broken Daily_Report sheet never stops the report
       const ssB = TestCR_world_(TestCR_standardLeads_);
       ssB._sheets['Daily_Report'] = TestMockSheet_('Daily_Report', [['wrong', 'header']]);
-      TestCR_bind_(ssB);
+      TestFixture_bind_(ssB);
       sendAllIssuesEmails();
       const draftsBefore = TestGmailLog_.drafts.length;
       sendEmailCycleReport_({ now: new Date(Date.now() + 60000) });
@@ -314,7 +296,7 @@ function runCycleReportTests_() {
       TestAssertEqual_(ssB.getSheetByName('Daily_Report').getLastRow(), 1, 'daily row: and nothing is written into the unrecognised sheet');
       // test mode
       const ssT = TestCR_world_(TestCR_standardLeads_);
-      TestCR_bind_(ssT);
+      TestFixture_bind_(ssT);
       TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
       try { sendEmailCycleReport_({ now: new Date(Date.now() + 60000) }); } finally { TEST_MODE_OVERRIDE_EMAIL_ = ''; }
       TestAssert_(!ssT.getSheetByName(CYCLE_REPORT_DAILY_SHEET_), 'daily row: test mode writes nothing');
@@ -323,12 +305,12 @@ function runCycleReportTests_() {
     // ================= the trigger entry points =================
     {
       const ss = TestCR_world_(TestCR_standardLeads_);
-      TestCR_bind_(ss);
+      TestFixture_bind_(ss);
       sendEmailCycleReport();
       TestAssertEqual_(readEmailJobRunGs_(CYCLE_REPORT_JOB_).status, 'completed', 'trigger: the run is recorded (so the watchdog can see it)');
       TestAssertEqual_(TestGmailLog_.drafts.length, 1, 'trigger: one report is sent');
       // a crash alerts at once and is re-thrown
-      TestCR_bind_(ss);
+      TestFixture_bind_(ss);
       const realBuild = buildEmailCycleReportGs_;
       buildEmailCycleReportGs_ = function () { throw new Error('simulated report failure'); };
       try { TestAssertThrows_(function () { sendEmailCycleReport(); }, 'trigger: a crash is re-thrown (Executions shows Failed)'); } finally { buildEmailCycleReportGs_ = realBuild; }
@@ -336,7 +318,7 @@ function runCycleReportTests_() {
       TestAssertEqual_(crash.length, 1, 'trigger: a crash raises one alert');
       TestAssertEqual_(readEmailJobRunGs_(CYCLE_REPORT_JOB_).status, 'failed', 'trigger: …and the run record says failed');
       // the forced re-send
-      TestCR_bind_(ss);
+      TestFixture_bind_(ss);
       sendEmailCycleReport();
       sendEmailCycleReportNow();
       TestAssertEqual_(TestGmailLog_.drafts.length, 2, 'trigger: sendEmailCycleReportNow sends again even though today\'s report went out');
@@ -345,7 +327,7 @@ function runCycleReportTests_() {
       // The report must never take the script-wide job lock: a nearMinute(30) trigger can still be running when the 17:00 job fires (from 16:45), and a lock held
       // then would make the PRIMARY send skip. It also must not be skipped itself because an email job holds the lock.
       const ss = TestCR_world_(TestCR_standardLeads_);
-      TestCR_bind_(ss);
+      TestFixture_bind_(ss);
       LockService = TestMockLockService_({ denyLock: true }); // pretend another job holds the lock
       sendEmailCycleReport();
       TestAssertEqual_(TestGmailLog_.drafts.length, 1, 'no lock: the report is sent even while another job holds the script lock');
@@ -368,7 +350,7 @@ function runCycleReportTests_() {
 
     // ================= the watchdog knows the 16:30 job =================
     {
-      TestCR_bind_(TestMockSpreadsheet_({}));
+      TestFixture_bind_(TestMockSpreadsheet_({}));
       const sched = emailJobScheduleGs_().sendEmailCycleReport;
       TestAssertEqual_(sched ? sched.hour + ':' + sched.minute + ' ' + sched.label : 'missing', '16:30 16:30 cycle report', 'watchdog: the schedule lists the 16:30 report with its minute');
       const at = function (iso) { return emailJobProblemsGs_(new Date(iso)).filter(function (p) { return p.job === 'sendEmailCycleReport'; }); };

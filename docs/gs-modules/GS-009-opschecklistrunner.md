@@ -63,6 +63,7 @@ automatically.
 | FN-229 | `runWeeklyOpsChecklistNow()` `#L290` | — | thin wrapper: `runWeeklyOpsChecklist_(SpreadsheetApp.getActiveSpreadsheet(), new Date())` | Gmail send (via FN-227) | FN-227 | the Monday trigger; Apps Script editor (manual) | specific — the production entry point |
 | FN-230 | `setupWeeklyOpsChecklistTrigger()` `#L301` | — | installs the Monday ~09:00 IST trigger (deleting any prior one for `runWeeklyOpsChecklistNow`) | creates a trigger | `ScriptApp` | Apps Script editor (manual) | specific |
 | FN-322 | `checkStaleComponents_(ss, now)` / `parseFeatureUsageTimestampGs_(cell)` `#L85/#L71` (added 2026-10-03) | spreadsheet + now | `{status, stale, recent}` — every tracked tab bucketed (`neverObserved` dropped 2026-12-11); since 2026-10-15 (OC-3) when an id has several `Feature_Usage` rows the one with the NEWEST timestamp wins (was: whichever row came last, so an older duplicate could make a live tab look stale) | reads `Feature_Usage` (`SHEET-018`) | `withRetry_` (`GS-004`) | FN-228 | reusable — a tab never recorded at all is `stale` with `neverUsed: true`. Until 2026-12-11 it was first held in a separate `neverObserved` bucket while `FEATURE_USAGE_TRACKING_STARTED_GS_` (`CFG-084`, retired) was under `STALE_COMPONENT_DAYS_GS_` (`CFG-083`) days old; that grace ended 2026-11-02 and the bucket was empty from then on |
+| FN-549 | `weeklyCheckFailedLineGs_(label, e)` (added 2026-12-11, cleanup plan U7) | a check's label + the error | the weekly summary's line for a check that threw | none (pure) | - | FN-228 (5 checks) | specific - one copy of a line written out 5 times |
 
 ## Significant config — `CFG-XXX` sub-table
 
@@ -258,6 +259,8 @@ Validation above for the full list). Test-only commit.
 **2026-12-11** (cleanup plan Phase 3, dead code, no behaviour change; `../changes/2026-12-11-phase3-dead-code.md`): the "too early to judge" (`neverObserved`) bucket of `checkStaleComponents_` and its weekly summary line are removed, with `FEATURE_USAGE_TRACKING_STARTED_GS_` and the header ROLLOUT NOTE - the grace ended 2026-11-02 and the bucket was always empty after. `checkStaleComponents_` returns `{status, stale, recent}`; a tab never recorded is `stale` (`neverUsed`). FN-322 and CFG-083 text updated, CFG-084 and EXC-108 struck, Responsibilities updated, `#L` anchors re-grepped. `Tests_OpsChecklistRunner.gs` adjusted.
 
 **2026-12-11** (catalog layout, owner decision, no code change): the 2 struck rows moved out of the live FN/CFG/EXC tables into a new `## Retired sub-table rows` section, unchanged; IDs stay reserved.
+
+**2026-12-11** (cleanup plan Phase 4, U7, output the same; `../changes/2026-12-11-phase4-merge-duplicates.md`): the five "check FAILED" lines of `buildWeeklyOpsChecklistSummary_` (FN-228) come from the new FN-549 (`weeklyCheckFailedLineGs_`).
 
 ## Revalidation trigger
 

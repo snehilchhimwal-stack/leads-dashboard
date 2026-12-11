@@ -688,6 +688,24 @@ const SNAPSHOT_OPTIONAL_PHASE_DEADLINE_SECONDS_ = 840;
 // SNAPSHOT_MAINTENANCE_ALERT_HOURS_ hours - one skip is expected noise that heals itself at the next run.
 const SNAPSHOT_MAINTENANCE_PHASES_ = ['Movement_Log prune', 'Comment_History prune', 'Unmatched_Comments_Log prune', 'Daily_Cohort_History persist'];
 const SNAPSHOT_MAINTENANCE_OWED_PROPERTY_ = 'SNAPSHOT_MAINTENANCE_OWED';
+// The four maintenance steps, by name (SNAPSHOT_MAINTENANCE_PHASES_), for both the snapshot and its catch-up run - written once
+// since 2026-12-11 (cleanup plan U4). `mlRaw`: the snapshot's own Movement_Log read for the prune to plan from (S5; the catch-up has
+// none). `onPruneBusy`: what to do when the Movement_Log prune finds the script lock busy (the snapshot notes it, the catch-up keeps
+// it for its next link).
+function snapshotMaintenanceStepsGs_(ss, dataRows, colIndex, now, mlRaw, onPruneBusy) {
+  return {
+    'Movement_Log prune': function () {
+      if (pruneMovementLog_(ss, _liveDedupKeysGs_(dataRows, colIndex), mlRaw) === MOVEMENT_LOG_PRUNE_LOCK_BUSY_) onPruneBusy();
+    },
+    // Added 2026-09-29 - see each file's own header ("PRUNING" / "AGE-BASED PRUNING") for why these exist: the cell-budget
+    // diagnostic (Core.gs) found both tabs large enough (2026-09-28) for a 30-day retention window for both.
+    'Comment_History prune': function () { pruneCommentHistory_(ss); },
+    'Unmatched_Comments_Log prune': function () { pruneUnmatchedCommentsLog_(ss); },
+    // After Movement_Log's own prune, so it reads Movement_Log's true current (post-prune) retained range rather than a stale
+    // about-to-be-trimmed one. See persistDailyCohortHistoryGs_'s own header comment for why this needs to run unattended at all.
+    'Daily_Cohort_History persist': function () { persistDailyCohortHistoryGs_(ss, dataRows, colIndex, now); },
+  };
+}
 const SNAPSHOT_MAINTENANCE_ALERT_RUNS_ = 2;
 const SNAPSHOT_MAINTENANCE_ALERT_HOURS_ = 12;
 
@@ -775,13 +793,8 @@ function snapshotOpenLeads_(label, opts) {
   const sinceStartS = function () { return Math.round((ctx.nowMs() - ctx.startedMs) / 1000); };
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const tabName = resolveTabName_(ss);
-  const src = ss.getSheetByName(tabName);
-  if (!src) throw new Error('Movement Tracker: tab "' + tabName + '" not found.');
-
-  const lastRow = src.getLastRow();
-  const lastCol = src.getLastColumn();
-  if (lastRow < 3) {
+  const leadsRead = readSnapshotLeadRowsGs_(ss, 'Movement Tracker');
+  if (!leadsRead.dataRows.length) {
     // Nothing but a banner/header row — nothing to snapshot. MT-06 (2026-10-13): still write a Movement_Log_Runs row (0 leads),
     // so that sheet and the snapshotPeriodic run record (which says `completed`) agree that a run happened.
     const emptyNow = new Date();
@@ -796,9 +809,8 @@ function snapshotOpenLeads_(label, opts) {
     return { leadCountSeen: 0, leadsChanged: 0, totalSeconds: sinceStartS(), skipped: [], failed: [], timings: [] };
   }
 
-  const headerRow = src.getRange(2, 1, 1, lastCol).getValues()[0];
-  const colIndex = buildColIndex_(headerRow);
-  const dataRows = src.getRange(3, 1, lastRow - 2, lastCol).getValues();
+  const colIndex = leadsRead.colIndex;
+  const dataRows = leadsRead.dataRows;
   Logger.log('[timing] read ' + dataRows.length + ' leads-tab rows at ' + sinceStartS() + 's');
 
   const now = new Date();
@@ -918,17 +930,10 @@ function snapshotOpenLeads_(label, opts) {
     // liveKeys (MT-01): a lead still in the leads tab keeps its newest row even once it is older than the retention window.
     // A prune skipped because the script lock was busy (MT-03) is noted in phase_s, NOT in skipped_phases: that list means
     // "out of time budget" to the watchdog, and the next run prunes anyway.
-    { name: 'Movement_Log prune', run: function () {
-      if (pruneMovementLog_(ss, _liveDedupKeysGs_(dataRows, colIndex), mlRaw) === MOVEMENT_LOG_PRUNE_LOCK_BUSY_) ctx.timings.push('Movement_Log prune ' + MOVEMENT_LOG_PRUNE_LOCK_BUSY_);
-    }, rethrow: true },
-    // Added 2026-09-29 - see each file's own header ("PRUNING" / "AGE-BASED PRUNING") for why these exist: the cell-budget
-    // diagnostic (Core.gs) found both tabs large enough (2026-09-28) that Snehil confirmed a 30-day retention window for both.
-    { name: 'Comment_History prune', run: function () { pruneCommentHistory_(ss); } },
-    { name: 'Unmatched_Comments_Log prune', run: function () { pruneUnmatchedCommentsLog_(ss); } },
-    // After Movement_Log's own prune, so it reads Movement_Log's true current (post-prune) retained range rather than a stale
-    // about-to-be-trimmed one. See persistDailyCohortHistoryGs_'s own header comment for why this needs to run unattended at all.
-    { name: 'Daily_Cohort_History persist', run: function () { persistDailyCohortHistoryGs_(ss, dataRows, colIndex, now); } },
+    // The steps themselves are shared with the catch-up run: snapshotMaintenanceStepsGs_ (U4, 2026-12-11).
   ];
+  const maintenanceSteps = snapshotMaintenanceStepsGs_(ss, dataRows, colIndex, now, mlRaw, function () { ctx.timings.push('Movement_Log prune ' + MOVEMENT_LOG_PRUNE_LOCK_BUSY_); });
+  SNAPSHOT_MAINTENANCE_PHASES_.forEach(function (name) { maintenancePhases.push({ name: name, run: maintenanceSteps[name], rethrow: name === 'Movement_Log prune' }); });
   if (maintenanceFirst) {
     Logger.log('[timing] maintenance owed from the previous run (' + Object.keys(owedBefore).join(', ') + ') - running it BEFORE the SLA_History / comment steps this time.');
   }
@@ -1798,16 +1803,9 @@ function persistDailyCohortHistoryGs_(ss, dataRows, colIndex, now, opts) {
 // run.
 function persistDailyCohortHistoryNow() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const tabName = resolveTabName_(ss);
-  const src = ss.getSheetByName(tabName);
-  if (!src) throw new Error('Daily Cohort History: tab "' + tabName + '" not found.');
-  const lastRow = src.getLastRow();
-  const lastCol = src.getLastColumn();
-  if (lastRow < 3) { Logger.log('Nothing to read from ' + tabName + '.'); return; }
-  const headerRow = src.getRange(2, 1, 1, lastCol).getValues()[0];
-  const colIndex = buildColIndex_(headerRow);
-  const dataRows = src.getRange(3, 1, lastRow - 2, lastCol).getValues();
-  persistDailyCohortHistoryGs_(ss, dataRows, colIndex, new Date(), { force: true }); // S4: a manual run always evaluates
+  const lead = readSnapshotLeadRowsGs_(ss, 'Daily Cohort History');
+  if (!lead.dataRows.length) { Logger.log('Nothing to read from ' + lead.tabName + '.'); return; }
+  persistDailyCohortHistoryGs_(ss, lead.dataRows, lead.colIndex, new Date(), { force: true }); // S4: a manual run always evaluates
   Logger.log('Daily_Cohort_History persist run complete.');
 }
 
@@ -2025,15 +2023,18 @@ function scheduleSnapshotLeftoversGs_(phases, attemptNo) {
 
 // The leads tab exactly as snapshotOpenLeads_ reads it (every row, banner row 1, header row 2), so each step gets the same input it
 // would have had inside the snapshot.
-function readSnapshotLeadRowsGs_(ss) {
+// The leads tab (row 2 = header, row 3+ = data) in one read, for the snapshot, its catch-up and persistDailyCohortHistoryNow
+// (one reader since 2026-12-11, cleanup plan U4). `who` names the caller in the "tab not found" error. No data rows ->
+// { colIndex: {}, dataRows: [] }.
+function readSnapshotLeadRowsGs_(ss, who) {
   const tabName = resolveTabName_(ss);
   const src = ss.getSheetByName(tabName);
-  if (!src) throw new Error('Snapshot catch-up: tab "' + tabName + '" not found.');
+  if (!src) throw new Error((who || 'Snapshot catch-up') + ': tab "' + tabName + '" not found.');
   const lastRow = src.getLastRow();
   const lastCol = src.getLastColumn();
-  if (lastRow < 3) return { colIndex: {}, dataRows: [] };
+  if (lastRow < 3) return { tabName: tabName, colIndex: {}, dataRows: [] };
   const colIndex = buildColIndex_(src.getRange(2, 1, 1, lastCol).getValues()[0]);
-  return { colIndex: colIndex, dataRows: src.getRange(3, 1, lastRow - 2, lastCol).getValues() };
+  return { tabName: tabName, colIndex: colIndex, dataRows: src.getRange(3, 1, lastRow - 2, lastCol).getValues() };
 }
 
 // Trigger handler for the one-time catch-up (never put on a schedule by hand; safe to run by hand - with nothing pending it does nothing).
@@ -2066,13 +2067,8 @@ function continueSnapshotLeftovers(opts) {
   const now = new Date();
   const stillLeft = [];
   Logger.log('[catch-up] run ' + state.attempts + ' doing: ' + state.phases.join(', ') + ' (' + lead.dataRows.length + ' leads-tab rows)');
-  const steps = {
-    'Movement_Log prune': function () {
-      if (pruneMovementLog_(ss, _liveDedupKeysGs_(lead.dataRows, lead.colIndex)) === MOVEMENT_LOG_PRUNE_LOCK_BUSY_) stillLeft.push('Movement_Log prune');
-    },
-    'Comment_History prune': function () { pruneCommentHistory_(ss); },
-    'Unmatched_Comments_Log prune': function () { pruneUnmatchedCommentsLog_(ss); },
-    'Daily_Cohort_History persist': function () { persistDailyCohortHistoryGs_(ss, lead.dataRows, lead.colIndex, now); },
+  const steps = snapshotMaintenanceStepsGs_(ss, lead.dataRows, lead.colIndex, now, undefined, function () { stillLeft.push('Movement_Log prune'); });
+  Object.assign(steps, {
     'Unmatched_Comments_Log scan': function () {
       const res = {};
       scanUnmatchedCommentsGs_(ss, lead.dataRows, lead.colIndex, now, { nowMs: ctx.nowMs, deadlineMs: ctx.startedMs + COMMENT_HISTORY_FOLLOWUP_BUDGET_S_ * 1000, result: res });
@@ -2084,7 +2080,7 @@ function continueSnapshotLeftovers(opts) {
       // skippedBusy: a log run that started under 31 minutes ago still holds its mark - e.g. the killed snapshot's own, cleared by age.
       if (res.complete === false || res.skippedBusy) stillLeft.push('Comment_History log');
     },
-  };
+  });
   SNAPSHOT_CATCHUP_PHASES_.forEach(function (name) {
     if (state.phases.indexOf(name) !== -1) runSnapshotPhaseGs_(ctx, name, steps[name]);
   });

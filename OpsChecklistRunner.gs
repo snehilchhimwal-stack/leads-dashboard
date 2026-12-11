@@ -125,6 +125,11 @@ function checkStaleComponents_(ss, now) {
   return { status: 'ok', stale: stale, recent: recent };
 }
 
+// The weekly summary's line for a check that threw (one copy since 2026-12-11, cleanup plan U7; was written out 5 times).
+function weeklyCheckFailedLineGs_(label, e) {
+  return label + ' check FAILED (' + (e && e.message ? e.message : e) + ') - the other checks still ran; run this check by hand.';
+}
+
 // Pure(ish) — reads RM_Hierarchy, Manager_Directory, and Movement_Log,
 // writes nothing. Returns { issueCount, lines } so the caller (the real
 // email-sending function below, or a test) can inspect the summary
@@ -147,7 +152,7 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
     }
   } catch (e) {
     issueCount++;
-    lines.push('RM hierarchy check FAILED (' + (e && e.message ? e.message : e) + ') - the other checks still ran; run this check by hand.');
+    lines.push(weeklyCheckFailedLineGs_('RM hierarchy', e));
   }
 
   try {
@@ -165,7 +170,7 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
     }
   } catch (e) {
     issueCount++;
-    lines.push('Manager_Directory check FAILED (' + (e && e.message ? e.message : e) + ') - the other checks still ran; run this check by hand.');
+    lines.push(weeklyCheckFailedLineGs_('Manager_Directory', e));
   }
 
   try {
@@ -181,7 +186,7 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
     }
   } catch (e) {
     issueCount++;
-    lines.push('Movement_Log freshness check FAILED (' + (e && e.message ? e.message : e) + ') - the other checks still ran; run this check by hand.');
+    lines.push(weeklyCheckFailedLineGs_('Movement_Log freshness', e));
   }
 
   try {
@@ -212,7 +217,7 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
     }
   } catch (e) {
     issueCount++;
-    lines.push('Cell budget check FAILED (' + (e && e.message ? e.message : e) + ') - the other checks still ran; run this check by hand.');
+    lines.push(weeklyCheckFailedLineGs_('Cell budget', e));
   }
 
   try {
@@ -235,7 +240,7 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
     }
   } catch (e) {
     issueCount++;
-    lines.push('Feature usage check FAILED (' + (e && e.message ? e.message : e) + ') - the other checks still ran; run this check by hand.');
+    lines.push(weeklyCheckFailedLineGs_('Feature usage', e));
   }
 
   lines.push('');

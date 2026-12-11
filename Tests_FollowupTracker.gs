@@ -239,9 +239,9 @@ function runFollowupTrackerTests_() {
         'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
         'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
       });
-      ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, TestEL_leadRow_(header, { lead_id: 'L-A', client_id: 'C-A', RM: 'Test RM One', lead_assigned_at: new Date(), rm_is_active: false })]);
+      ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, TestFixture_leadRow_(header, { lead_id: 'L-A', client_id: 'C-A', RM: 'Test RM One', lead_assigned_at: new Date(), rm_is_active: false })]);
       TestAssertEqual_(followupTrackerReadLogGs_(ss, TESTFT_DAY_).length, 0, 'reader: no AllIssues_Log tab -> no rows (not an error)');
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       sendAllIssuesEmails();
       const today = istDayKeyGs_(new Date());
       const rows = followupTrackerReadLogGs_(ss, today);
@@ -319,12 +319,12 @@ function runFollowupTrackerTests_() {
         'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
         'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
       });
-      ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, TestEL_leadRow_(header, {
+      ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, TestFixture_leadRow_(header, {
         lead_id: 'L-CYCLE', client_id: 'C-CYCLE', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now0, 40),
         last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now0, 10),
         internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now0, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
       })]);
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       sendAllIssuesEmails();
       ss.getSheetByName('AllIssues_Log').getRange(2, 1, 1, 1).setValues([[TestFixture_daysAgo_(now0, 1)]]);
       sendOvernightMorningEmails();

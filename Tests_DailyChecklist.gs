@@ -204,14 +204,14 @@ function runDailyChecklistTests_() {
         'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
       });
       ss._sheets['leads'] = TestMockSheet_('leads', [banner, header,
-        TestEL_leadRow_(header, {
+        TestFixture_leadRow_(header, {
           lead_id: 'L-CYCLE', client_id: 'C-CYCLE', RM: 'Test RM One', current_stage: 'Suspect', lead_assigned_at: TestFixture_hoursAgo_(now0, 40),
           last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now0, 10),
           internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now0, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
         }),
-        TestEL_leadRow_(header, { lead_id: 'L-NEW', client_id: 'C-NEW', current_stage: 'Won', lead_assigned_at: now0 }),
+        TestFixture_leadRow_(header, { lead_id: 'L-NEW', client_id: 'C-NEW', current_stage: 'Won', lead_assigned_at: now0 }),
       ]);
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       // each silent audit runs when its job is over, exactly as in production (the 17:00 audit before the log row is dated yesterday)
       sendAllIssuesEmails();
       opsAuditRun_(OPS_AUDIT_SPECS_.allIssues, { now: new Date() });

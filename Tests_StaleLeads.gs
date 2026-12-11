@@ -11,7 +11,7 @@
 function TestSL_row_(overrides) {
   const header = TestFixture_leadsHeader_();
   const banner = header.map(function () { return ''; });
-  const row = TestEL_leadRow_(header, Object.assign({ lead_id: 'L-1', client_id: 'C-1', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: new Date('2026-10-05T08:00:00+05:30'), call_attempts: 2 }, overrides || {}));
+  const row = TestFixture_leadRow_(header, Object.assign({ lead_id: 'L-1', client_id: 'C-1', RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: new Date('2026-10-05T08:00:00+05:30'), call_attempts: 2 }, overrides || {}));
   const ss = TestMockSpreadsheet_({ 'leads': TestMockSheet_('leads', [banner, header, row]) });
   const read = readLeadsTab_(ss);
   return { row: read.dataRows[0], colIndex: read.colIndex };
@@ -46,7 +46,7 @@ function TestSL_world_(extra) {
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
   });
-  const row = function (o) { return TestEL_leadRow_(header, Object.assign({ RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: eve }, o)); };
+  const row = function (o) { return TestFixture_leadRow_(header, Object.assign({ RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: eve }, o)); };
   ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, row({ lead_id: 'L-PUNE', client_id: 'C-PUNE', region: 'Pune' }), row({ lead_id: 'L-THANE', client_id: 'C-THANE', region: 'Thane' })]
     .concat((extra || []).map(row)));
   return ss;
@@ -248,7 +248,7 @@ function runStaleLeadsTests_() {
     {
       const ss = TestSL_world_([{ lead_id: 'L-OLD', client_id: 'C-OLD' }, { lead_id: 'L-PFRESH', client_id: 'C-PFRESH' }]);
       TestSL_movementLog_(ss, { 'L-PUNE': 30, 'L-OLD': 50, 'L-THANE': 5 }, new Date()); // Pune and OLD unchanged for over a day; Thane for only 5 h; L-PFRESH has no history
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const got = capture(function () { sendAllIssuesEmails(); });
       TestAssertEqual_(TestGmailLog_.drafts.length, 2, '17:00: two bucket emails (Pune, Thane)');
       const pune = emailWith(got, 'L-PUNE');
@@ -282,7 +282,7 @@ function runStaleLeadsTests_() {
         { lead_id: 'L-D5HYD', client_id: 'C-D5HYD', region: 'Hyderabad', lead_assigned_at: dayAt(4) },          // its region's only lead
       ]);
       TestSL_movementLog_(ss, { 'L-PUNE': 30, 'L-THANE': 5, 'L-D4': 30, 'L-D7': 40, 'L-D8': 40, 'L-D4RECENT': 5, 'L-D4CLOSED': 30, 'L-D4SAMECUST': 30, 'L-D5HYD': 30 }, new Date());
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const got = capture(function () { sendAllIssuesEmails(); });
       const allIds = [].concat.apply([], got.single.map(function (o) { return TestSL_ids_(o.sections); }));
       TestAssertEqual_(TestGmailLog_.drafts.length, 3, 'F8 17:00: three bucket emails - Pune, Thane, and Hyderabad for its one older stale lead');
@@ -337,7 +337,7 @@ function runStaleLeadsTests_() {
       TestSL_movementLog_(ss, { 'L-PUNE': 20, 'L-CHG': 30 }, new Date());
       const callsCol = TestFixture_leadsHeader_().indexOf('call_attempts') + 1;
       ss._sheets['leads'].getRange(5, callsCol, 1, 1).setValues([[7]]); // L-CHG (the third lead row, row 5): its call count went up after its snapshot
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const got = capture(function () { sendAllIssuesEmails(); });
       const pune = emailWith(got, 'L-PUNE');
       TestAssertEqual_(String(staleTail(pune)) + '|' + TestSL_ids_(pune.sections).sort().join(','), 'null|L-CHG,L-NEW,L-PUNE', '17:00: a recent snapshot, a call-count increase since the snapshot and a lead with no history are none of them stale - one ordinary list, no stale block');
@@ -346,7 +346,7 @@ function runStaleLeadsTests_() {
       // every lead stale: both emails still go, each holding only the stale block
       const ss = TestSL_world_();
       TestSL_movementLog_(ss, { 'L-PUNE': 40, 'L-THANE': 41 }, new Date());
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const got = capture(function () { sendAllIssuesEmails(); });
       const tails = got.single.map(staleTail);
       TestAssertEqual_(TestGmailLog_.drafts.length + ',' + tails.every(function (x) { return x && x.fresh.length === 0; }) + ',' + tails.map(function (x) { return TestSL_ids_(x.stale).join('+'); }).sort().join(','), '2,true,L-PUNE,L-THANE', '17:00, every lead stale: both emails are still sent, each holding only the stale block');
@@ -354,7 +354,7 @@ function runStaleLeadsTests_() {
     {
       // no Movement_Log at all: exactly the email as before
       const ss = TestSL_world_();
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const got = capture(function () { sendAllIssuesEmails(); });
       TestAssertEqual_(got.single.every(function (o) { return staleTail(o) === null; }) && TestGmailLog_.drafts.length === 2, true, '17:00, no Movement_Log: no stale block anywhere, the emails are unchanged');
     }
@@ -362,7 +362,7 @@ function runStaleLeadsTests_() {
       // an unreadable Movement_Log must never stop the emails
       const ss = TestSL_world_();
       ss._sheets['Movement_Log'] = TestMockSheet_('Movement_Log', [['not', 'the', 'header']]);
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const got = capture(function () { sendAllIssuesEmails(); });
       TestAssertEqual_(got.single.every(function (o) { return staleTail(o) === null; }) && TestGmailLog_.drafts.length === 2, true, '17:00, a Movement_Log without the expected columns: no stale block, the emails still go');
     }
@@ -370,7 +370,7 @@ function runStaleLeadsTests_() {
       // the CH-level 17:00 report
       const ss = TestSL_world_([{ lead_id: 'L-CH', client_id: 'C-CH', RM: 'Test CH Self', region: 'Pune' }]);
       TestSL_movementLog_(ss, { 'L-CH': 33 }, new Date());
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       const got = capture(function () { sendAllIssuesEmails(); });
       const ch = got.single.filter(function (o) { return /CH-level/.test(o.subtitle || ''); })[0];
       const tail = ch && staleTail(ch);
@@ -381,7 +381,7 @@ function runStaleLeadsTests_() {
     {
       const ss = TestSL_world_([{ lead_id: 'L-CH', client_id: 'C-CH', RM: 'Test CH Self', region: 'Pune' }]);
       TestSL_movementLog_(ss, { 'L-PUNE': 30, 'L-CH': 31 }, new Date()); // Pune's lead and the CH's lead are stale; Thane's is not
-      TestEL_bind_(ss);
+      TestFixture_bind_(ss);
       sendAllIssuesEmails(); // the 17:00 run gives the 10:00 job a Checkpoint 1 to follow up
       ss.getSheetByName('AllIssues_Log').getRange(2, 1, ss.getSheetByName('AllIssues_Log').getLastRow() - 1, 1).setValues(ss.getSheetByName('AllIssues_Log').getRange(2, 1, ss.getSheetByName('AllIssues_Log').getLastRow() - 1, 1).getValues().map(function () { return [TestFixture_daysAgo_(new Date(), 1)]; }));
       TestGmailLog_.drafts.length = 0;

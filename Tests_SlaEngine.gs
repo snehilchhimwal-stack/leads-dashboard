@@ -279,7 +279,7 @@ function runSlaEngineTests_() {
 
     // ---- computeAllIssuesCheckpointGs_ (Step 4/11, two-checkpoint email
     // lifecycle redesign) — one leads-tab mock covering all 7 states.
-    // Uses TestAIE_leadRow_/TestFixture_leadsHeader_ (Tests_AllIssuesEmailer.gs)
+    // Uses TestFixture_leadRow_/TestFixture_leadsHeader_ (Tests_Mocks.gs)
     // since this needs a shared-header sheet mock, not the per-call
     // colIndex TestSla_buildRow_ builds above — same global namespace,
     // reused rather than duplicated. ----
@@ -288,9 +288,9 @@ function runSlaEngineTests_() {
     const ckRows = [
       ckBanner, ckHeader,
       // resolved (closed) — the prior issue no longer matters once closed.
-      TestAIE_leadRow_(ckHeader, { lead_id: 'L-CK-CLOSEDNOW', client_id: 'C-CK-CLOSEDNOW', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 60) }),
+      TestFixture_leadRow_(ckHeader, { lead_id: 'L-CK-CLOSEDNOW', client_id: 'C-CK-CLOSEDNOW', current_stage: 'Won', lead_assigned_at: TestFixture_hoursAgo_(now, 60) }),
       // resolved (issue cleared, still open) — connected, recent comment, plenty of calls.
-      TestAIE_leadRow_(ckHeader, {
+      TestFixture_leadRow_(ckHeader, {
         lead_id: 'L-CK-CLEARED', client_id: 'C-CK-CLEARED', lead_assigned_at: TestFixture_hoursAgo_(now, 10),
         last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5),
         internal_status_comments: 'Test RM One: Ringing - ' + TestSla_isoMinusHours_(now, 0.5), call_attempts: 6,
@@ -298,7 +298,7 @@ function runSlaEngineTests_() {
       // still_open — same underCalledToday issue as the prior entry.
       // last_connect/last_connect_time set (same pattern
       // Tests_AllIssuesEmailer.gs's own L-UNDERCALLED fixture uses).
-      TestAIE_leadRow_(ckHeader, {
+      TestFixture_leadRow_(ckHeader, {
         lead_id: 'L-CK-STILLOPEN', client_id: 'C-CK-STILLOPEN', lead_assigned_at: TestFixture_hoursAgo_(now, 5),
         call_attempts: 2, last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 0.5),
       }),
@@ -306,15 +306,15 @@ function runSlaEngineTests_() {
       // now past 48h so only stageStuck48h (rank 4) can fire; its own 15
       // calls (10 needed past 24h) keep underCalledToday from also firing
       // and confounding which single issue wins.
-      TestAIE_leadRow_(ckHeader, { lead_id: 'L-CK-CATCHANGE', client_id: 'C-CK-CATCHANGE', lead_assigned_at: TestFixture_hoursAgo_(now, 50), call_attempts: 15 }),
+      TestFixture_leadRow_(ckHeader, { lead_id: 'L-CK-CATCHANGE', client_id: 'C-CK-CATCHANGE', lead_assigned_at: TestFixture_hoursAgo_(now, 50), call_attempts: 15 }),
       // escalated — currently flags isNotUpdated (rank 1); prior entry
       // (below) is a synthetic 'Stuck 48h+' (rank 4) to isolate the
       // ranking-comparison logic itself, same reasoning Tests_SlaEngine.gs
       // already uses above for primaryIssueGs_'s own forced-flag checks.
-      TestAIE_leadRow_(ckHeader, { lead_id: 'L-CK-ESCALATE', client_id: 'C-CK-ESCALATE', lead_assigned_at: TestFixture_hoursAgo_(now, 5), current_stage: 'Not Updated' }),
+      TestFixture_leadRow_(ckHeader, { lead_id: 'L-CK-ESCALATE', client_id: 'C-CK-ESCALATE', lead_assigned_at: TestFixture_hoursAgo_(now, 5), current_stage: 'Not Updated' }),
       // Legacy label (2026-10-19): connected 6h ago, last comment 6h ago, 6 calls today -> today's issue is
       // "No follow up in last 4 hours"; its prior entry (below, separate call) carries the OLD stored label "Follow-up Overdue".
-      TestAIE_leadRow_(ckHeader, {
+      TestFixture_leadRow_(ckHeader, {
         lead_id: 'L-CK-LEGACY', client_id: 'C-CK-LEGACY', lead_assigned_at: TestFixture_hoursAgo_(now, 10), call_attempts: 6,
         last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 6),
         internal_status_comments: 'Test RM One: Ringing - ' + TestSla_isoMinusHours_(now, 6),
@@ -323,7 +323,7 @@ function runSlaEngineTests_() {
       // like a checkpoint RESULT with state:'resolved', proving this can
       // only be reached via a checkpoint's own prior output, not a raw
       // 17:00 snapshot entry.
-      TestAIE_leadRow_(ckHeader, { lead_id: 'L-CK-REOPEN', client_id: 'C-CK-REOPEN', lead_assigned_at: TestFixture_hoursAgo_(now, 5), call_attempts: 2 }),
+      TestFixture_leadRow_(ckHeader, { lead_id: 'L-CK-REOPEN', client_id: 'C-CK-REOPEN', lead_assigned_at: TestFixture_hoursAgo_(now, 5), call_attempts: 2 }),
       // L-CK-GONE deliberately has NO row at all — not_found.
     ];
     const ckSs = TestMockSpreadsheet_({});

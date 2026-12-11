@@ -214,19 +214,14 @@ function opsAuditAllIssuesRulesGs_(input) {
 // Only the date column is read for the whole sheet; the wanted columns only for the rows from startDay on.
 function opsAuditReadAllIssuesLogGs_(ss, startDay) {
   const sheet = ss.getSheetByName(ALL_ISSUES_LOG_SHEET_);
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  const last = sheet.getLastRow();
-  const days = sheet.getRange(2, 1, last - 1, 1).getValues();
-  let first = -1;
-  for (let i = 0; i < days.length; i++) { if (emailLedgerDayKeyOfGs_(days[i][0]) >= startDay) { first = i; break; } }
-  if (first === -1) return [];
-  const n = last - first - 1;
-  const main = sheet.getRange(first + 2, 1, n, 9).getValues();     // date .. thread_id
-  const cp1 = sheet.getRange(first + 2, 12, n, 1).getValues();     // checkpoint1_sent_at
+  const span = logSpanFromDayGs_(sheet, 1, startDay);
+  if (!span) return [];
+  const main = sheet.getRange(span.firstRow, 1, span.count, 9).getValues();     // date .. thread_id
+  const cp1 = sheet.getRange(span.firstRow, 12, span.count, 1).getValues();     // checkpoint1_sent_at
   return main.map(function (r, i) {
     const label = String(r[2] || '');
     return {
-      rowNo: first + 2 + i, day: emailLedgerDayKeyOfGs_(r[0]),
+      rowNo: span.firstRow + i, day: emailLedgerDayKeyOfGs_(r[0]),
       region: label === FUTWORK_REGION_KEY_ ? FUTWORK_REGION_KEY_ : String(r[1] || '').trim(), // the same grouping Checkpoint 1 / 2 use for the one Futwork bucket
       label: label, to: String(r[4] || '').trim(), leadCount: r[6], cp1At: cp1[i][0],
     };
@@ -235,15 +230,11 @@ function opsAuditReadAllIssuesLogGs_(ss, startDay) {
 
 function opsAuditReadOvernightLogGs_(ss, startDay) {
   const sheet = ss.getSheetByName(OVERNIGHT_LOG_SHEET_);
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  const last = sheet.getLastRow();
-  const days = sheet.getRange(2, 1, last - 1, 1).getValues();
-  let first = -1;
-  for (let i = 0; i < days.length; i++) { if (emailLedgerDayKeyOfGs_(days[i][0]) >= startDay) { first = i; break; } }
-  if (first === -1) return [];
-  const rows = sheet.getRange(first + 2, 1, last - first - 1, 9).getValues(); // date .. followup_sent_at
+  const span = logSpanFromDayGs_(sheet, 1, startDay);
+  if (!span) return [];
+  const rows = sheet.getRange(span.firstRow, 1, span.count, 9).getValues(); // date .. followup_sent_at
   return rows.map(function (r, i) {
-    return { rowNo: first + 2 + i, day: emailLedgerDayKeyOfGs_(r[0]), region: String(r[1] || '').trim(), to: String(r[5] || '').trim(), followupAt: r[8] };
+    return { rowNo: span.firstRow + i, day: emailLedgerDayKeyOfGs_(r[0]), region: String(r[1] || '').trim(), to: String(r[5] || '').trim(), followupAt: r[8] };
   });
 }
 

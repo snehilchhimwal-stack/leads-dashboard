@@ -5,14 +5,6 @@
 
 // ---- fixtures ----
 
-function TestSW_bind_(ss) {
-  SpreadsheetApp.getActiveSpreadsheet = function () { return ss; };
-  TestGmailLog_reset_();
-  GmailApp = TestMockGmailApp_({});
-  Gmail = TestMockGmailAdvanced_({});
-  PropertiesService = TestMockPropertiesService_();
-}
-
 // A fake Gmail message: { from, date, subject, body }.
 function TestSW_msg_(from, date, subject, body) {
   return {
@@ -110,7 +102,7 @@ function runEmailSweepTests_() {
     const nowSweep = new Date();
     {
       const ss = TestMockSpreadsheet_({});
-      TestSW_bind_(ss);
+      TestFixture_bind_(ss);
       const h = emailLedgerOpenGs_(ss);
       const e1 = TestSW_ledgerRow_(ss, h, { bucket: 'Bounced One', to: 'a@x.test', cc: 'ccA@x.test', subject: 'Subject A', threadId: 'T1' });
       const e2 = TestSW_ledgerRow_(ss, h, { bucket: 'Replied Two', to: 'b@x.test', subject: 'Subject B', threadId: 'T2' });
@@ -162,7 +154,7 @@ function runEmailSweepTests_() {
     // ---- a thread that cannot be read, and a search that fails ----
     {
       const ss = TestMockSpreadsheet_({});
-      TestSW_bind_(ss);
+      TestFixture_bind_(ss);
       const h = emailLedgerOpenGs_(ss);
       const e1 = TestSW_ledgerRow_(ss, h, { bucket: 'Lost Thread', to: 'a@x.test', subject: 'S', threadId: 'GONE' });
       const e2 = TestSW_ledgerRow_(ss, h, { bucket: 'No Thread Id', to: 'b@x.test', subject: 'S2', threadId: '' });
@@ -195,7 +187,7 @@ function runEmailSweepTests_() {
     // ---- audit 2026-10-13: ES-1 / ES-4 a recorded bounce survives a failed or capped search ----
     {
       const ss = TestMockSpreadsheet_({});
-      TestSW_bind_(ss);
+      TestFixture_bind_(ss);
       const h = emailLedgerOpenGs_(ss);
       const e1 = TestSW_ledgerRow_(ss, h, { bucket: 'Kept', to: 'a@x.test', subject: 'S', threadId: 'T1' });
       ss.getSheetByName(EMAIL_LEDGER_SHEET_).getRange(e1.rowNo, emailLedgerCol_('bounce_status'), 1, 1).setValues([['BOUNCED 2026-10-08 17:03']]);
@@ -215,7 +207,7 @@ function runEmailSweepTests_() {
     // ---- audit 2026-10-13: ES-2 the rows moved (a prune) between the read and the write ----
     {
       const ss = TestMockSpreadsheet_({});
-      TestSW_bind_(ss);
+      TestFixture_bind_(ss);
       const h = emailLedgerOpenGs_(ss);
       const e1 = TestSW_ledgerRow_(ss, h, { bucket: 'First', to: 'a@x.test', subject: 'S', threadId: 'T1' });
       const e2 = TestSW_ledgerRow_(ss, h, { bucket: 'Second', to: 'b@x.test', subject: 'S2', threadId: 'T2' });
@@ -233,7 +225,7 @@ function runEmailSweepTests_() {
     // ---- the time budget ----
     {
       const ss = TestMockSpreadsheet_({});
-      TestSW_bind_(ss);
+      TestFixture_bind_(ss);
       const h = emailLedgerOpenGs_(ss);
       const e1 = TestSW_ledgerRow_(ss, h, { bucket: 'A', to: 'a@x.test', subject: 'S', threadId: 'T1' });
       const e2 = TestSW_ledgerRow_(ss, h, { bucket: 'B', to: 'b@x.test', subject: 'S', threadId: 'T2' });
@@ -245,11 +237,11 @@ function runEmailSweepTests_() {
 
     // ---- nothing to do ----
     {
-      TestSW_bind_(TestMockSpreadsheet_({}));
+      TestFixture_bind_(TestMockSpreadsheet_({}));
       const s = sweepEmailBouncesAndReplies_({ now: nowSweep });
       TestAssertEqual_(s.checked + ',' + s.bounced + ',' + s.unswept, '0,0,0', 'no ledger: the sweep does nothing and does not throw');
       const ss = TestMockSpreadsheet_({});
-      TestSW_bind_(ss);
+      TestFixture_bind_(ss);
       const h = emailLedgerOpenGs_(ss);
       TestSW_ledgerRow_(ss, h, { bucket: 'Fresh', to: 'a@x.test', subject: 'S', threadId: 'T1', minutesAgo: 5 });
       TestSW_gmail_([], {});
@@ -259,7 +251,7 @@ function runEmailSweepTests_() {
     // ================= trigger entry points and the watchdog =================
     {
       const ss = TestMockSpreadsheet_({});
-      TestSW_bind_(ss);
+      TestFixture_bind_(ss);
       TestSW_gmail_([], {});
       sweepEmailBouncesAndReplies();
       TestAssertEqual_(readEmailJobRunGs_(EMAIL_SWEEP_JOB_).status, 'completed', 'trigger: the run is recorded');
@@ -270,7 +262,7 @@ function runEmailSweepTests_() {
       TestAssertEqual_(readEmailJobRunGs_(EMAIL_SWEEP_JOB_).status, 'failed', 'trigger: …and the run record says failed');
 
       // the sweep never takes the script-wide job lock either
-      TestSW_bind_(TestMockSpreadsheet_({}));
+      TestFixture_bind_(TestMockSpreadsheet_({}));
       TestSW_gmail_([], {});
       LockService = TestMockLockService_({ denyLock: true });
       sweepEmailBouncesAndReplies();

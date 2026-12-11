@@ -167,10 +167,7 @@ function sendChLevelOvernightReportGs_(chName, chRole, parts, dateLabel, ledger)
     actionParts.push('Add a TL/TM/RH for ' + split.reportingRmNames.join(', ') + ' in RM_Hierarchy, or handle manually.');
   }
   const noteBanner = {
-    html: '<div style="background:#fef3c7; border:2px solid #f59e0b; border-radius:8px; padding:12px 16px; margin-bottom:14px; font-family:Arial,Helvetica,sans-serif;">' +
-      '<div style="font-weight:700; color:#92400e; font-size:13px;">Sent to Ops — not to ' + esc_(chName) + '</div>' +
-      '<div style="color:#78350f; font-size:12.5px; margin-top:4px;">' + esc_(noteParts.join(' ')) + ' ' + esc_(actionParts.join(' ')) + '</div>' +
-      '</div>',
+    html: amberBannerHtmlGs_('Sent to Ops — not to ' + esc_(chName), esc_(noteParts.join(' ')) + ' ' + esc_(actionParts.join(' '))),
     plain: 'NOTE: sent to Ops, not to ' + chName + ' — ' + noteParts.join(' ') + ' ' + actionParts.join(' ') + '\n\n',
   };
   const reportOpts = {
@@ -423,13 +420,7 @@ function sendOneOvernightEmail_(ss, logSheet, region, rec, leads, dateLabel, tod
   // directly in the email itself so a tester can see it without digging
   // through the Executions log (see resolveRecipientEmailsForRegion_'s
   // own comment on originalTo/originalCc).
-  const testModeBanner = rec.originalTo ? {
-    html: '<div style="background:#fef3c7; border:2px solid #f59e0b; border-radius:8px; padding:12px 16px; margin-bottom:14px; font-family:Arial,Helvetica,sans-serif;">' +
-      '<div style="font-weight:700; color:#92400e; font-size:13px;">TEST MODE — real send suppressed</div>' +
-      '<div style="color:#78350f; font-size:12.5px; margin-top:4px;">This would really have gone to: <b>' + esc_(rec.originalTo) + '</b>' + (rec.originalCc ? ' (cc: ' + esc_(rec.originalCc) + ')' : ' (no cc)') + '</div>' +
-      '</div>',
-    plain: 'TEST MODE — real send suppressed. This would really have gone to: ' + rec.originalTo + (rec.originalCc ? ' (cc: ' + rec.originalCc + ')' : ' (no cc)') + '\n\n',
-  } : null;
+  const testModeBanner = rec.originalTo ? testModeBannerGs_(rec.originalTo, rec.originalCc) : null;
 
   const sectionOpts = buildOvernightSectionOptsGs_(region, leads, dateLabel, win);
   const html = (testModeBanner ? testModeBanner.html : '') + renderOvernightReportEmailHTML_(sectionOpts);
@@ -530,12 +521,13 @@ function sendOneOvernightEmail_(ss, logSheet, region, rec, leads, dateLabel, tod
 // renderOvernightReportEmailHTML_ always expects; empty kpis/sections
 // render as nothing, not an error.
 function buildOvernightSectionEmptyStateOptsGs_(region, reasonText) {
-  return { title: 'Overnight Leads', region: region, subtitle: reasonText, kpis: [], action: '', sections: [], footerNote: '' };
+  return buildAllIssuesCheckpointEmptyStateOptsGs_(region, 'Overnight Leads', reasonText);
 }
 
 // Section 2 placeholder for a union bucket that has overnight leads
 // today but nothing pending from yesterday's 17:00 report (the common
 // case -- most days, most buckets).
+// (The one empty-state shape: the two other placeholders only fix the title - U7, 2026-12-11.)
 function buildAllIssuesCheckpointEmptyStateOptsGs_(region, checkpointLabel, reasonText) {
   return { title: checkpointLabel, region: region, subtitle: reasonText, kpis: [], action: '', sections: [], footerNote: '' };
 }
@@ -1882,7 +1874,7 @@ function buildOvernightFollowupSectionOptsGs_(region, unresolvedRows) {
 // nothing still unresolved from this morning's flags -- same shape
 // renderOvernightReportEmailHTML_ always expects.
 function buildOvernightFollowupSectionEmptyStateOptsGs_(region, reasonText) {
-  return { title: '1pm Follow-up', region: region, subtitle: reasonText, kpis: [], action: '', sections: [], footerNote: '' };
+  return buildAllIssuesCheckpointEmptyStateOptsGs_(region, '1pm Follow-up', reasonText);
 }
 
 // The lookup key shared by loadTodaysCheckpoint1PendingGs_ (writer) and sendOvernightFollowupEmails_ (reader) — one place,
@@ -2464,13 +2456,7 @@ function sendOvernightFollowupEmails_(opts) {
     // covers both sections.
     const sendTo = TEST_MODE_OVERRIDE_EMAIL_ || r.to;
     const sendCc = TEST_MODE_OVERRIDE_EMAIL_ ? undefined : (r.cc || undefined);
-    const testModeBanner = TEST_MODE_OVERRIDE_EMAIL_ ? {
-      html: '<div style="background:#fef3c7; border:2px solid #f59e0b; border-radius:8px; padding:12px 16px; margin-bottom:14px; font-family:Arial,Helvetica,sans-serif;">' +
-        '<div style="font-weight:700; color:#92400e; font-size:13px;">TEST MODE — real send suppressed</div>' +
-        '<div style="color:#78350f; font-size:12.5px; margin-top:4px;">This would really have gone to: <b>' + esc_(r.to) + '</b>' + (r.cc ? ' (cc: ' + esc_(r.cc) + ')' : ' (no cc)') + '</div>' +
-        '</div>',
-      plain: 'TEST MODE — real send suppressed. This would really have gone to: ' + r.to + (r.cc ? ' (cc: ' + r.cc + ')' : ' (no cc)') + '\n\n',
-    } : null;
+    const testModeBanner = TEST_MODE_OVERRIDE_EMAIL_ ? testModeBannerGs_(r.to, r.cc) : null;
 
     const subject = 'Re: ' + (r.subject || (r.region + ' Google Overnight Leads'));
     // One bucket throwing (2026-09-25: an oversize checkpoint cell) must not stop every OTHER bucket's follow-up.

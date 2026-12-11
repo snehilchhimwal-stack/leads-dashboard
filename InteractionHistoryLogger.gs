@@ -88,15 +88,21 @@ const COMMENT_HISTORY_COLUMNS_ = ['date', 'lead_id', 'client_id', 'RM', 'region'
 // Same split-steps-with-a-flush pattern as every other ensure*Sheet_ in
 // this project (see EmailInfra.gs's ensureRegionRecipientsSheet_).
 function ensureCommentHistorySheet_(ss) {
-  const existing = withRetry_(function () { return ss.getSheetByName(COMMENT_HISTORY_SHEET_); }, 'check for existing Comment_History');
-  if (existing) return existing;
+  return ensureLogSheetWithHeaderGs_(ss, COMMENT_HISTORY_SHEET_, COMMENT_HISTORY_COLUMNS_);
+}
 
-  const sheet = withRetry_(function () { return ss.insertSheet(COMMENT_HISTORY_SHEET_); }, 'insert Comment_History');
+// The named tab, created with a frozen header row (`columns`) if it does not exist yet; each step retried on its own, with a flush()
+// right after insertSheet. Shared by Comment_History and Unmatched_Comments_Log since 2026-12-11 (cleanup plan U7); the retry labels
+// name the tab as before.
+function ensureLogSheetWithHeaderGs_(ss, name, columns) {
+  const existing = withRetry_(function () { return ss.getSheetByName(name); }, 'check for existing ' + name);
+  if (existing) return existing;
+  const sheet = withRetry_(function () { return ss.insertSheet(name); }, 'insert ' + name);
   SpreadsheetApp.flush();
   withRetry_(function () {
-    sheet.getRange(1, 1, 1, COMMENT_HISTORY_COLUMNS_.length).setValues([COMMENT_HISTORY_COLUMNS_]);
+    sheet.getRange(1, 1, 1, columns.length).setValues([columns]);
     sheet.setFrozenRows(1);
-  }, 'write Comment_History header');
+  }, 'write ' + name + ' header');
   return sheet;
 }
 

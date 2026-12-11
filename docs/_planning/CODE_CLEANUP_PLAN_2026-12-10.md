@@ -131,6 +131,8 @@ The small repeats in U7:
 - 5 copies of the same try/catch in the weekly checklist;
 - 2 identical "ensure tab + headers" functions.
 
+**Status 2026-12-11:** U1, U3, U4 and U5 done (backup tag `backup/pre-phase4-2026-12-11`; `docs/changes/2026-12-11-phase4-merge-duplicates.md`). U7 done except the items whose copies differ, so merging them would change output: the send-failure text, the cell-to-day-key copies, and the Daily_Report upsert (`emailLedgerReplaceDayBlockGs_` handles duplicate rows differently). U6 skipped (owner decision). U2 was done earlier with S6. All 790 emails the test suite builds were compared before and after: identical apart from run-to-run noise.
+
 ## 7. Phase 5 — decisions for Snehil
 
 **Q1 — Retire the nightly `Daily_RM_Issues` census?**

@@ -25,11 +25,7 @@ function TestRR_hierarchy_(extra) {
 }
 
 function TestRR_bind_(ss) {
-  SpreadsheetApp.getActiveSpreadsheet = function () { return ss; };
-  TestGmailLog_reset_();
-  GmailApp = TestMockGmailApp_({});
-  Gmail = TestMockGmailAdvanced_({});
-  PropertiesService = TestMockPropertiesService_();
+  TestFixture_bind_(ss);
   emailRerouteResetCacheGs_();
 }
 

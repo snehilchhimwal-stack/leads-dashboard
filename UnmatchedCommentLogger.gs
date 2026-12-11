@@ -107,16 +107,7 @@ const UNMATCHED_COMMENTS_LOG_COLUMNS_ = ['date', 'lead_id', 'RM', 'region', 'pro
 // after insertSheet — same reasoning as every other ensure*Sheet_ in this
 // project (see EmailInfra.gs's ensureRegionRecipientsSheet_).
 function ensureUnmatchedCommentsLogSheet_(ss) {
-  const existing = withRetry_(function () { return ss.getSheetByName(UNMATCHED_COMMENTS_LOG_SHEET_); }, 'check for existing Unmatched_Comments_Log');
-  if (existing) return existing;
-
-  const sheet = withRetry_(function () { return ss.insertSheet(UNMATCHED_COMMENTS_LOG_SHEET_); }, 'insert Unmatched_Comments_Log');
-  SpreadsheetApp.flush();
-  withRetry_(function () {
-    sheet.getRange(1, 1, 1, UNMATCHED_COMMENTS_LOG_COLUMNS_.length).setValues([UNMATCHED_COMMENTS_LOG_COLUMNS_]);
-    sheet.setFrozenRows(1);
-  }, 'write Unmatched_Comments_Log header');
-  return sheet;
+  return ensureLogSheetWithHeaderGs_(ss, UNMATCHED_COMMENTS_LOG_SHEET_, UNMATCHED_COMMENTS_LOG_COLUMNS_); // InteractionHistoryLogger.gs (U7)
 }
 
 // The de-dup key is InteractionHistoryLogger.gs's commentHistoryDedupKeyGs_: lead_id + the comment's own timestamp (a NEW

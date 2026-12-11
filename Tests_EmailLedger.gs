@@ -9,16 +9,6 @@
 
 // ---- helpers ----
 
-function TestEL_leadRow_(header, overrides) {
-  const defaults = {
-    lead_id: 'L-X', client_id: 'C-X', RM: 'Test RM One', TL: 'Test A1 One', project: 'P', region: 'Pune',
-    client: 'Client', lead_assigned_at: new Date(), group_source: 'google', source_bucket: 'Non-UTM',
-    current_stage: 'Suspect', rm_is_active: true, call_attempts: 1,
-  };
-  const merged = Object.assign({}, defaults, overrides || {});
-  return header.map(function (k) { return merged[k] !== undefined ? merged[k] : ''; });
-}
-
 // A sheet's rows as objects keyed by the header names.
 function TestEL_objects_(sheet, headers) {
   const last = sheet.getLastRow();
@@ -48,20 +38,10 @@ function TestEL_world_(leadRowsFn) {
 // The three leads every end-to-end scenario starts from: all in ONE bucket (Test A1 One), each flagged by a time-independent rule.
 function TestEL_standardLeads_(header, now, midWindow) {
   return [
-    TestEL_leadRow_(header, { lead_id: 'L-INACTIVE', client_id: 'C-INACTIVE', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
-    TestEL_leadRow_(header, { lead_id: 'L-NOTUPDATED', client_id: 'C-NOTUPDATED', RM: 'Test RM Two', lead_assigned_at: midWindow, current_stage: 'Not Updated' }), // 2026-10-19: stage text is now the only Not Updated test
-    TestEL_leadRow_(header, { lead_id: 'L-MULTI', client_id: 'C-MULTI', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false, call_attempts: 0 }),
+    TestFixture_leadRow_(header, { lead_id: 'L-INACTIVE', client_id: 'C-INACTIVE', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
+    TestFixture_leadRow_(header, { lead_id: 'L-NOTUPDATED', client_id: 'C-NOTUPDATED', RM: 'Test RM Two', lead_assigned_at: midWindow, current_stage: 'Not Updated' }), // 2026-10-19: stage text is now the only Not Updated test
+    TestFixture_leadRow_(header, { lead_id: 'L-MULTI', client_id: 'C-MULTI', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false, call_attempts: 0 }),
   ];
-}
-
-// Points the fakes at a fresh workbook and clears the Gmail log, properties and Gmail fake. (Not TestEnv_setUp_ again: that would
-// reset the tally and save the already-mocked globals as the "real" ones.)
-function TestEL_bind_(ss) {
-  SpreadsheetApp.getActiveSpreadsheet = function () { return ss; };
-  TestGmailLog_reset_();
-  GmailApp = TestMockGmailApp_({});
-  Gmail = TestMockGmailAdvanced_({}); // a scenario may have swapped in a failing Advanced Gmail Service
-  PropertiesService = TestMockPropertiesService_();
 }
 
 function runEmailLedgerTests_() {
@@ -268,7 +248,7 @@ function runEmailLedgerTests_() {
     // ---- (1) a normal run: one bucket, ACCEPTED, with message + thread id ----
     {
       const ss1 = TestEL_world_(TestEL_standardLeads_);
-      TestEL_bind_(ss1);
+      TestFixture_bind_(ss1);
       sendAllIssuesEmails();
       const led = TestEL_objects_(ss1.getSheetByName(EMAIL_LEDGER_SHEET_), L);
       TestAssertEqual_(led.length, 1, '17:00 normal run: exactly one bucket email is in the ledger');
@@ -303,7 +283,7 @@ function runEmailLedgerTests_() {
     // ---- (4) Gmail refuses the send: FAILED, nothing delivered, recorded with the reason ----
     {
       const ss4 = TestEL_world_(TestEL_standardLeads_);
-      TestEL_bind_(ss4);
+      TestFixture_bind_(ss4);
       GmailApp.createDraft = function () { return { send: function () { throw new Error('Gmail operation not allowed for this user'); } }; };
       sendAllIssuesEmails();
       const led = TestEL_objects_(ss4.getSheetByName(EMAIL_LEDGER_SHEET_), L);
@@ -317,7 +297,7 @@ function runEmailLedgerTests_() {
     // ---- (5) a timeout: UNCONFIRMED (it may have been delivered), never FAILED ----
     {
       const ss5 = TestEL_world_(TestEL_standardLeads_);
-      TestEL_bind_(ss5);
+      TestFixture_bind_(ss5);
       GmailApp.createDraft = function () { return { send: function () { throw new Error('Service timed out: Gmail'); } }; };
       sendAllIssuesEmails();
       const led = TestEL_objects_(ss5.getSheetByName(EMAIL_LEDGER_SHEET_), L);
@@ -327,7 +307,7 @@ function runEmailLedgerTests_() {
     // ---- (6) the gate objects to ONE lead: only that lead is dropped, the rest of the bucket goes (decision D3) ----
     {
       const ss6 = TestEL_world_(TestEL_standardLeads_);
-      TestEL_bind_(ss6);
+      TestFixture_bind_(ss6);
       renderOvernightReportEmailHTML_ = function (opts) { return realRender(opts).split('L-NOTUPDATED').join('L-REDACTED'); }; // the html loses one lead id
       try { sendAllIssuesEmails(); } finally { renderOvernightReportEmailHTML_ = realRender; }
       TestAssertEqual_(TestGmailLog_.drafts.length, 1, 'one bad lead: the bucket email still goes out - once');
@@ -349,7 +329,7 @@ function runEmailLedgerTests_() {
     // ---- (6b) one lead dropped by the gate AND Gmail then refuses the resend: the dropped lead is listed once, not twice ----
     {
       const ss6b = TestEL_world_(TestEL_standardLeads_);
-      TestEL_bind_(ss6b);
+      TestFixture_bind_(ss6b);
       GmailApp.createDraft = function () { return { send: function () { throw new Error('Gmail operation not allowed for this user'); } }; };
       renderOvernightReportEmailHTML_ = function (opts) { return realRender(opts).split('L-NOTUPDATED').join('L-REDACTED'); };
       try { sendAllIssuesEmails(); } finally { renderOvernightReportEmailHTML_ = realRender; }
@@ -364,7 +344,7 @@ function runEmailLedgerTests_() {
     // ---- (7) the gate objects to EVERY lead: a bucket-level BLOCKED, nothing sent ----
     {
       const ss7 = TestEL_world_(TestEL_standardLeads_);
-      TestEL_bind_(ss7);
+      TestFixture_bind_(ss7);
       renderOvernightReportEmailHTML_ = function (opts) { return realRender(opts).split('L-').join('X-'); };
       try { sendAllIssuesEmails(); } finally { renderOvernightReportEmailHTML_ = realRender; }
       TestAssertEqual_(TestGmailLog_.drafts.length, 0, 'every lead refused: nothing is sent');
@@ -378,10 +358,10 @@ function runEmailLedgerTests_() {
     {
       const ss8 = TestEL_world_(function (header, now, midWindow) {
         return TestEL_standardLeads_(header, now, midWindow).concat([
-          TestEL_leadRow_(header, { lead_id: 'L-INACTIVE', client_id: 'C-INACTIVE-COPY', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
+          TestFixture_leadRow_(header, { lead_id: 'L-INACTIVE', client_id: 'C-INACTIVE-COPY', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
         ]);
       });
-      TestEL_bind_(ss8);
+      TestFixture_bind_(ss8);
       sendAllIssuesEmails();
       const led = TestEL_objects_(ss8.getSheetByName(EMAIL_LEDGER_SHEET_), L);
       TestAssertEqual_(led[0].status + ',' + led[0].leads_planned + ',' + led[0].leads_sent, 'ACCEPTED,3,3', 'duplicate id: the email carries the lead once');
@@ -396,10 +376,10 @@ function runEmailLedgerTests_() {
     {
       const ss9 = TestEL_world_(function (header, now, midWindow) {
         return TestEL_standardLeads_(header, now, midWindow).concat([
-          TestEL_leadRow_(header, { lead_id: 'L-TWO', client_id: 'C-TWO', RM: 'Test RM Three', lead_assigned_at: now, rm_is_active: false }),
+          TestFixture_leadRow_(header, { lead_id: 'L-TWO', client_id: 'C-TWO', RM: 'Test RM Three', lead_assigned_at: now, rm_is_active: false }),
         ]);
       });
-      TestEL_bind_(ss9);
+      TestFixture_bind_(ss9);
       const realResolve = resolveRecipientEmailsForRegion_;
       resolveRecipientEmailsForRegion_ = function (ssArg, region, rmNames, recipients, opts) {
         const res = realResolve(ssArg, region, rmNames, recipients, opts);
@@ -422,7 +402,7 @@ function runEmailLedgerTests_() {
     {
       const ss10 = TestEL_world_(TestEL_standardLeads_);
       ss10._sheets['Email_Ledger'] = TestMockSheet_('Email_Ledger', [['wrong', 'header']]);
-      TestEL_bind_(ss10);
+      TestFixture_bind_(ss10);
       sendAllIssuesEmails();
       TestAssertEqual_(TestGmailLog_.drafts.length, 1, 'broken ledger: the email is still sent');
       TestAssertEqual_(ss10.getSheetByName('AllIssues_Log').getLastRow(), 2, 'broken ledger: AllIssues_Log is still written');
@@ -440,7 +420,7 @@ function runEmailLedgerTests_() {
         'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
         'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
       });
-      ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, TestEL_leadRow_(header, Object.assign({
+      ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, TestFixture_leadRow_(header, Object.assign({
         lead_id: 'L-CYCLE', client_id: 'C-CYCLE', RM: 'Test RM One', current_stage: 'Suspect',
         lead_assigned_at: TestFixture_hoursAgo_(now, 40), last_connect: 'Connected', last_connect_time: TestFixture_hoursAgo_(now, 10),
         internal_status_comments: 'Test RM One: Ringing - ' + Utilities.formatDate(TestFixture_hoursAgo_(now, 10), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm'),
@@ -454,7 +434,7 @@ function runEmailLedgerTests_() {
     // ---- (12) a whole cycle: 17:00 -> 10:00 -> 13:00, every email in the ledger with its Gmail ids ----
     {
       const w = cycleWorld();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       ageAllIssues(w);
       sendOvernightMorningEmails();
@@ -482,7 +462,7 @@ function runEmailLedgerTests_() {
     // ---- (13) the lead is resolved before 10:00: no email is needed, and the ledger says SKIPPED (not "nothing") ----
     {
       const w = cycleWorld();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       ageAllIssues(w);
       closeLead(w);
@@ -496,7 +476,7 @@ function runEmailLedgerTests_() {
     // ---- (14) resolved between 10:00 and 13:00: the reply is SKIPPED by the send function itself ----
     {
       const w = cycleWorld();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       ageAllIssues(w);
       sendOvernightMorningEmails();
@@ -511,7 +491,7 @@ function runEmailLedgerTests_() {
     // ---- (15) nothing for 13:00 to send at all: planned directly as SKIPPED in the same write ----
     {
       const w = cycleWorld();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       ageAllIssues(w);
       sendOvernightMorningEmails();
@@ -524,7 +504,7 @@ function runEmailLedgerTests_() {
     // ---- (16) the threaded reply fails definitely and the plain fallback goes out: ACCEPTED, with the fallback's own ids ----
     {
       const w = cycleWorld();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       ageAllIssues(w);
       sendOvernightMorningEmails();
@@ -541,7 +521,7 @@ function runEmailLedgerTests_() {
     // ---- (17) a threaded reply that ends ambiguously: UNCONFIRMED, and no second copy is sent ----
     {
       const w = cycleWorld();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       ageAllIssues(w);
       sendOvernightMorningEmails();
@@ -557,7 +537,7 @@ function runEmailLedgerTests_() {
     // ---- (18) the CH-level report (a CH personally holding a flagged lead) is in the ledger too ----
     {
       const w = cycleWorld({ lead_id: 'L-CH', client_id: 'C-CH', RM: 'Test CH Self', lead_assigned_at: new Date(), rm_is_active: false, last_connect: '', last_connect_time: '', internal_status_comments: '' });
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       const ch = ledgerRows(w, 'chLevel17');
       TestAssertEqual_(ch.length, 1, 'CH-level report: one ledger row');
@@ -578,10 +558,10 @@ function runEmailLedgerTests_() {
         'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
       });
       ssO._sheets['leads'] = TestMockSheet_('leads', [banner, header,
-        TestEL_leadRow_(header, { lead_id: 'L-A', client_id: 'C-A', RM: 'Test RM One', lead_assigned_at: omid }),
-        TestEL_leadRow_(header, { lead_id: 'L-CH', client_id: 'C-CH', RM: 'Test CH Self', lead_assigned_at: omid }),
+        TestFixture_leadRow_(header, { lead_id: 'L-A', client_id: 'C-A', RM: 'Test RM One', lead_assigned_at: omid }),
+        TestFixture_leadRow_(header, { lead_id: 'L-CH', client_id: 'C-CH', RM: 'Test CH Self', lead_assigned_at: omid }),
       ]);
-      TestEL_bind_(ssO);
+      TestFixture_bind_(ssO);
       sendOvernightMorningEmails();
       const wO = { ss: ssO };
       const m10 = ledgerRows(wO, 'morning10'), c10 = ledgerRows(wO, 'chLevel10');
@@ -598,7 +578,7 @@ function runEmailLedgerTests_() {
     // ---- (20) a 10:00 bucket that throws unexpectedly: its row is closed as FAILED, never left PLANNED/ATTEMPTING ----
     {
       const w = cycleWorld();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       ageAllIssues(w);
       const realCombined = sendCombinedMorningEmail_;
@@ -612,7 +592,7 @@ function runEmailLedgerTests_() {
     // ---- (21) a broken ledger at 10:00 and at 13:00: the emails still go and ONE ops note names the job ----
     {
       const w = cycleWorld();
-      TestEL_bind_(w.ss);
+      TestFixture_bind_(w.ss);
       sendAllIssuesEmails();
       ageAllIssues(w);
       w.ss.getSheetByName(EMAIL_LEDGER_SHEET_).getRange(1, 1, 1, 1).setValues([['broken']]);
@@ -640,8 +620,8 @@ function runEmailLedgerTests_() {
     const twoRegionWorld = function () {
       return TestEL_world_(function (header, now) {
         return [
-          TestEL_leadRow_(header, { lead_id: 'L-PUNE', client_id: 'C-PUNE', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
-          TestEL_leadRow_(header, { lead_id: 'L-THANE', client_id: 'C-THANE', RM: 'Test RM One', region: 'Thane', lead_assigned_at: now, rm_is_active: false }),
+          TestFixture_leadRow_(header, { lead_id: 'L-PUNE', client_id: 'C-PUNE', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
+          TestFixture_leadRow_(header, { lead_id: 'L-THANE', client_id: 'C-THANE', RM: 'Test RM One', region: 'Thane', lead_assigned_at: now, rm_is_active: false }),
         ];
       });
     };
@@ -655,7 +635,7 @@ function runEmailLedgerTests_() {
     // ---- (22) an alert raised OUTSIDE an email job is sent at once and recorded ----
     {
       const ssI = TestMockSpreadsheet_({});
-      TestEL_bind_(ssI);
+      TestFixture_bind_(ssI);
       const ok = notifyOpsAlertGs_('Something FAILED', ['line one', 'line two']);
       TestAssertEqual_(ok, true, 'alert outside a job: reported as sent');
       TestAssertEqual_(TestGmailLog_.sent.length + ',' + TestGmailLog_.sent[0].subject, '1,[Overnight Emailer] Something FAILED', 'alert outside a job: sent at once with its original subject');
@@ -670,7 +650,7 @@ function runEmailLedgerTests_() {
     // ---- (23) one bucket fails, the other is fine: ONE alert, sent AFTER the job, saying 1 of 2 went out ----
     {
       const w23 = { ss: twoRegionWorld() };
-      TestEL_bind_(w23.ss);
+      TestFixture_bind_(w23.ss);
       failingGmailFor('L-PUNE');
       sendAllIssuesEmails();
       const alerts = TestGmailLog_.sent.filter(function (e) { return /All-issues email FAILED/.test(e.subject); });
@@ -692,7 +672,7 @@ function runEmailLedgerTests_() {
     // ---- (24) several alerts in one run: ONE message ----
     {
       const w24 = { ss: twoRegionWorld() };
-      TestEL_bind_(w24.ss);
+      TestFixture_bind_(w24.ss);
       failingGmailFor(null);
       sendAllIssuesEmails();
       const combined = TestGmailLog_.sent.filter(function (e) { return /alerts from this run/.test(e.subject); });
@@ -708,7 +688,7 @@ function runEmailLedgerTests_() {
     // ---- (25) a whole-job crash is sent AT ONCE (nothing left to confirm), and recorded CRITICAL ----
     {
       const w25 = { ss: TestEL_world_(TestEL_standardLeads_) };
-      TestEL_bind_(w25.ss);
+      TestFixture_bind_(w25.ss);
       const realRead = readLeadsTab_;
       readLeadsTab_ = function () { throw new Error('simulated total failure'); };
       try { TestAssertThrows_(function () { sendAllIssuesEmails(); }, 'crash: the error is still re-thrown (Executions shows Failed)'); } finally { readLeadsTab_ = realRead; }
@@ -725,7 +705,7 @@ function runEmailLedgerTests_() {
     // ---- (26) a job killed before it could send its held alerts: the watchdog releases them ----
     {
       const ssK = TestMockSpreadsheet_({});
-      TestEL_bind_(ssK);
+      TestFixture_bind_(ssK);
       emailAlertHoldStartGs_('sendAllIssuesEmails');
       notifyOpsAlertGs_('All-issues email FAILED - Pune (A1/Bucket)', ['the failure text']);
       TestAssertEqual_(TestGmailLog_.sent.length, 0, 'killed job: the alert is held, not sent');
@@ -749,7 +729,7 @@ function runEmailLedgerTests_() {
     {
       // EL-1: the same id twice in one plan batch is ONE row, and it does not stay PLANNED
       const ss1 = TestMockSpreadsheet_({});
-      TestEL_bind_(ss1);
+      TestFixture_bind_(ss1);
       const h1 = emailLedgerOpenGs_(ss1);
       const p = function (id, extra) { return Object.assign({ emailId: id, job: 'j', dayKey: dayKey, region: 'Pune', bucketLabel: 'B', primaryRole: 'A1', to: TEST_EMAIL_PRIMARY_, leadIds: ['1'] }, extra || {}); };
       emailLedgerPlanGs_(h1, [p('DUP'), p('DUP'), p('OTHER')]);
@@ -776,7 +756,7 @@ function runEmailLedgerTests_() {
       DriveApp = TestMockDriveApp_();
       const oldDay = istDayKeyGs_(new Date(Date.now() - (EMAIL_LEDGER_RETENTION_DAYS_ + 5) * 86400000));
       const ss5 = TestMockSpreadsheet_({});
-      TestEL_bind_(ss5);
+      TestFixture_bind_(ss5);
       const h5 = emailLedgerOpenGs_(ss5);
       emailLedgerPlanGs_(h5, [p('BLANK', { dayKey: '' }), p('OLD1', { dayKey: oldDay }), p('NEW1')]);
       pruneEmailLedgerGs_(h5, new Date());
@@ -793,7 +773,7 @@ function runEmailLedgerTests_() {
 
       // EL-6: retention for the other Email Ops tabs
       const ss6 = TestMockSpreadsheet_({});
-      TestEL_bind_(ss6);
+      TestFixture_bind_(ss6);
       const inc = emailIncidentSheetGs_(true);
       inc.getRange(2, 1, 2, EMAIL_INCIDENT_HEADERS_.length).setValues([
         ['INC-OLD', oldDay, new Date(Date.now() - 100 * 86400000), 'j', 'LOW', 'item', 's', 'd', 'no', 'Snehil', 'SENT', '', '', '', ''],
@@ -812,7 +792,7 @@ function runEmailLedgerTests_() {
 
       // EL-10: two executions in the same second no longer mint the same incident id
       const ss10 = TestMockSpreadsheet_({});
-      TestEL_bind_(ss10);
+      TestFixture_bind_(ss10);
       EMAIL_INCIDENT_SEQ_ = 0; EMAIL_INCIDENT_RUN_TOKEN_ = '1111';
       const idA = incidentRecordGs_({ subject: 'A', bodyLines: [] });
       EMAIL_INCIDENT_SEQ_ = 0; EMAIL_INCIDENT_RUN_TOKEN_ = '2222';
@@ -823,7 +803,7 @@ function runEmailLedgerTests_() {
 
       // EL-3: an alert whose send failed is sent again by the watchdog, a limited number of times
       const ss3 = TestMockSpreadsheet_({});
-      TestEL_bind_(ss3);
+      TestFixture_bind_(ss3);
       const id3 = incidentRecordGs_({ subject: 'Lost alert FAILED', bodyLines: ['lost text'] });
       incidentNotifiedGs_([id3], 'SEND-FAILED');
       const realSend = sendOpsAlertNowGs_;
@@ -859,7 +839,7 @@ function runEmailLedgerTests_() {
     // ---- (27) test mode: alerts go at once, nothing is recorded ----
     {
       const ssT = TestMockSpreadsheet_({});
-      TestEL_bind_(ssT);
+      TestFixture_bind_(ssT);
       TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
       try { notifyOpsAlertGs_('Test mode alert', ['x']); } finally { TEST_MODE_OVERRIDE_EMAIL_ = ''; }
       TestAssertEqual_(TestGmailLog_.sent.length, 1, 'test mode: the alert is sent');
@@ -869,7 +849,7 @@ function runEmailLedgerTests_() {
     // ---- (28) a broken Incident_Log never stops an alert ----
     {
       const ssB = TestMockSpreadsheet_({ 'Incident_Log': TestMockSheet_('Incident_Log', [['not', 'the', 'header']]) });
-      TestEL_bind_(ssB);
+      TestFixture_bind_(ssB);
       const ok = notifyOpsAlertGs_('Another FAILED', ['x']);
       TestAssertEqual_(ok + ',' + TestGmailLog_.sent.length, 'true,1', 'broken incident sheet: the alert is still sent');
       TestAssertEqual_(ssB.getSheetByName('Incident_Log').getLastRow(), 1, 'broken incident sheet: nothing is written into the unrecognised sheet');
@@ -879,7 +859,7 @@ function runEmailLedgerTests_() {
     {
       const ssN = TestEL_world_(TestEL_standardLeads_);
       ssN._sheets['Email_Ledger'] = TestMockSheet_('Email_Ledger', [['wrong', 'header']]);
-      TestEL_bind_(ssN);
+      TestFixture_bind_(ssN);
       sendAllIssuesEmails();
       const note = TestGmailLog_.sent.filter(function (e) { return /Email ledger:/.test(e.subject); });
       TestAssertEqual_(note.length, 1, 'no ledger: the ledger note is still sent once');
@@ -890,7 +870,7 @@ function runEmailLedgerTests_() {
     // ---- (30) a job that never opened a ledger must not borrow the PREVIOUS run's counts ----
     {
       const w30 = { ss: TestEL_world_(TestEL_standardLeads_) };
-      TestEL_bind_(w30.ss);
+      TestFixture_bind_(w30.ss);
       sendAllIssuesEmails(); // leaves a live ledger handle with real counts behind
       TestGmailLog_.sent.length = 0;
       withEmailJobLockGs_('sendOvernightFollowupEmails', function () { notifyOpsAlertGs_('Something FAILED early', ['it stopped before opening the ledger']); });
@@ -902,7 +882,7 @@ function runEmailLedgerTests_() {
     // ---- (31) the 10:00 and 13:00 whole-job crashes are sent AT ONCE too ----
     {
       const w31 = cycleWorld();
-      TestEL_bind_(w31.ss);
+      TestFixture_bind_(w31.ss);
       sendAllIssuesEmails();
       ageAllIssues(w31);
       const realRead = readLeadsTab_;
@@ -932,7 +912,7 @@ function runEmailLedgerTests_() {
       const byRegion = function (ssX, region) { return ledgerOf(ssX).filter(function (r) { return r.region === region; })[0]; };
       const mkFailedPune = function () {
         const w = twoRegionWorld();
-        TestEL_bind_(w);
+        TestFixture_bind_(w);
         failingGmailFor('L-PUNE');
         sendAllIssuesEmails();
         GmailApp = TestMockGmailApp_({}); // Gmail works again
@@ -977,10 +957,10 @@ function runEmailLedgerTests_() {
         ALL_ISSUES_CONSOLIDATED_CC_EMAIL_ = TEST_EMAIL_SECONDARY_;
         try {
           const w = TestEL_world_(function (header, now) {
-            const row = function (id, region) { return TestEL_leadRow_(header, { lead_id: id, client_id: 'C-' + id, RM: 'Test RM One', region: region, lead_assigned_at: now, rm_is_active: false }); };
+            const row = function (id, region) { return TestFixture_leadRow_(header, { lead_id: id, client_id: 'C-' + id, RM: 'Test RM One', region: region, lead_assigned_at: now, rm_is_active: false }); };
             return [row('L-CONS-PUNE', 'Pune'), row('L-CONS-THANE', 'Thane'), row('L-CONS-WEST', 'Western')];
           });
-          TestEL_bind_(w);
+          TestFixture_bind_(w);
           failingGmailFor('L-CONS-PUNE');
           sendAllIssuesEmails();
           GmailApp = TestMockGmailApp_({});
@@ -1010,10 +990,10 @@ function runEmailLedgerTests_() {
       // ---- (32c) an exclusion recorded by the original run is not recorded a second time by the recovery ----
       {
         const w = TestEL_world_(function (header, now) {
-          const row = function (id, client) { return TestEL_leadRow_(header, { lead_id: id, client_id: client, RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }); };
+          const row = function (id, client) { return TestFixture_leadRow_(header, { lead_id: id, client_id: client, RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }); };
           return [row('L-PUNE', 'C-1'), row('L-PUNE', 'C-2')]; // a duplicate lead id: the second copy is left out
         });
-        TestEL_bind_(w);
+        TestFixture_bind_(w);
         failingGmailFor('L-PUNE');
         sendAllIssuesEmails();
         GmailApp = TestMockGmailApp_({});
@@ -1028,11 +1008,11 @@ function runEmailLedgerTests_() {
       {
         const w = TestEL_world_(function (header, now) {
           return [
-            TestEL_leadRow_(header, { lead_id: 'L-PUNE', client_id: 'C-PUNE', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
-            TestEL_leadRow_(header, { lead_id: 'L-CHX', client_id: 'C-CHX', RM: 'Test CH Self', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
+            TestFixture_leadRow_(header, { lead_id: 'L-PUNE', client_id: 'C-PUNE', RM: 'Test RM One', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
+            TestFixture_leadRow_(header, { lead_id: 'L-CHX', client_id: 'C-CHX', RM: 'Test CH Self', region: 'Pune', lead_assigned_at: now, rm_is_active: false }),
           ];
         });
-        TestEL_bind_(w);
+        TestFixture_bind_(w);
         failingGmailFor('L-PUNE');
         sendAllIssuesEmails();
         GmailApp = TestMockGmailApp_({});
@@ -1047,7 +1027,7 @@ function runEmailLedgerTests_() {
       // ---- (33) nothing failed at all ----
       {
         const w = TestEL_world_(TestEL_standardLeads_);
-        TestEL_bind_(w);
+        TestFixture_bind_(w);
         sendAllIssuesEmails();
         const draftsBefore = TestGmailLog_.drafts.length;
         const res = recoverFailedAllIssuesBuckets_({ now: noonToday });
@@ -1059,7 +1039,7 @@ function runEmailLedgerTests_() {
       // ---- (33b) only 17:00 bucket rows are targets: a failed CH-level or 10:00 row is not ----
       {
         const ssC = TestMockSpreadsheet_({});
-        TestEL_bind_(ssC);
+        TestFixture_bind_(ssC);
         const hC = emailLedgerOpenGs_(ssC);
         const dayC = istDayKeyGs_(new Date());
         ['chLevel17', 'morning10', 'followup13'].forEach(function (job) {
@@ -1123,7 +1103,7 @@ function runEmailLedgerTests_() {
       // ---- (37) UNCONFIRMED is never re-sent automatically (it may have been delivered) ----
       {
         const w = twoRegionWorld();
-        TestEL_bind_(w);
+        TestFixture_bind_(w);
         const realCD = GmailApp.createDraft;
         GmailApp.createDraft = function (to, subject, body, options) {
           if (String((options && options.htmlBody) || '').indexOf('L-PUNE') !== -1) return { send: function () { throw new Error('Service timed out: Gmail'); } };
@@ -1140,7 +1120,7 @@ function runEmailLedgerTests_() {
       // ---- (38) a BLOCKED bucket is recovered once the cause is fixed ----
       {
         const w = twoRegionWorld();
-        TestEL_bind_(w);
+        TestFixture_bind_(w);
         renderOvernightReportEmailHTML_ = function (opts) { return realRender(opts).split('L-PUNE').join('L-REDACTED'); }; // the gate cannot find the lead in the html
         try { sendAllIssuesEmails(); } finally { renderOvernightReportEmailHTML_ = realRender; }
         TestAssertEqual_(byRegion(w, 'Pune').status, 'BLOCKED', 'blocked: set up - the Pune email was BLOCKED by the gate');
@@ -1155,7 +1135,7 @@ function runEmailLedgerTests_() {
     {
       const noon = new Date(istDayKeyGs_(new Date()) + 'T12:00:00+05:30');
       const w = twoRegionWorld();
-      TestEL_bind_(w);
+      TestFixture_bind_(w);
       failingGmailFor(null); // every send is refused
       sendAllIssuesEmails();
       const led = TestEL_objects_(w.getSheetByName(EMAIL_LEDGER_SHEET_), L);
@@ -1180,11 +1160,11 @@ function runEmailLedgerTests_() {
     {
       const w = TestEL_world_(function (header, now) {
         return [
-          TestEL_leadRow_(header, { lead_id: 'L-EXCL', client_id: 'C-EXCL', RM: 'Test RM Excl', lead_assigned_at: now, rm_is_active: false }),
-          TestEL_leadRow_(header, { lead_id: 'L-OK', client_id: 'C-OK', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
+          TestFixture_leadRow_(header, { lead_id: 'L-EXCL', client_id: 'C-EXCL', RM: 'Test RM Excl', lead_assigned_at: now, rm_is_active: false }),
+          TestFixture_leadRow_(header, { lead_id: 'L-OK', client_id: 'C-OK', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
         ];
       });
-      TestEL_bind_(w);
+      TestFixture_bind_(w);
       sendAllIssuesEmails();
       const toChain = TestGmailLog_.drafts.filter(function (d) { return d.to === TEST_EMAIL_PRIMARY_ && d.htmlBody.indexOf('L-EXCL') !== -1; });
       TestAssertEqual_(toChain.length, 0, 'excluded RM: their lead is NOT in any email to the manager chain');
@@ -1225,14 +1205,14 @@ function runEmailLedgerTests_() {
           'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
           'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
         });
-        const row = function (o) { return TestEL_leadRow_(header, Object.assign({ RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: eve }, o)); };
+        const row = function (o) { return TestFixture_leadRow_(header, Object.assign({ RM: 'Test RM One', current_stage: 'Not Updated', lead_assigned_at: eve }, o)); };
         ss._sheets['leads'] = TestMockSheet_('leads', [banner, header, row({ lead_id: 'L-PUNE', client_id: 'C-PUNE', region: 'Pune' }), row({ lead_id: 'L-THANE', client_id: 'C-THANE', region: 'Thane' })]
           .concat((extra || []).map(row)));
         return ss;
       };
       const failedPuneMorning = function (extra) {
         const ss = morningWorld(extra);
-        TestEL_bind_(ss);
+        TestFixture_bind_(ss);
         failingGmailFor('L-PUNE');
         sendOvernightMorningEmails();
         GmailApp = TestMockGmailApp_({}); // Gmail works again
@@ -1243,7 +1223,7 @@ function runEmailLedgerTests_() {
       // ---- the shared helpers ----
       {
         const ssC = TestMockSpreadsheet_({});
-        TestEL_bind_(ssC);
+        TestFixture_bind_(ssC);
         const hC = emailLedgerOpenGs_(ssC);
         const mk = function (job, label, status) {
           const idC = emailLedgerIdGs_(job, dayToday, 'Pune', 'A1', label);
@@ -1295,7 +1275,7 @@ function runEmailLedgerTests_() {
         ALL_ISSUES_CONSOLIDATED_CC_EMAIL_ = TEST_EMAIL_SECONDARY_;
         try {
           const ss = morningWorld([{ lead_id: 'L-WEST', client_id: 'C-WEST', region: 'Western' }]);
-          TestEL_bind_(ss);
+          TestFixture_bind_(ss);
           failingGmailFor('L-PUNE');
           sendOvernightMorningEmails();
           GmailApp = TestMockGmailApp_({});
@@ -1360,7 +1340,7 @@ function runEmailLedgerTests_() {
       // ---- 10:00: an RM the original run could not route is not recorded or reported a second time by the recovery ----
       {
         const ss = morningWorld([{ lead_id: 'L-TWO', client_id: 'C-TWO', RM: 'Test RM Three', region: 'Pune' }]);
-        TestEL_bind_(ss);
+        TestFixture_bind_(ss);
         const realResolve = resolveRecipientEmailsForRegion_;
         resolveRecipientEmailsForRegion_ = function (ssArg, region, rmNames, recipients, opts) {
           const res = realResolve(ssArg, region, rmNames, recipients, opts);
@@ -1418,7 +1398,7 @@ function runEmailLedgerTests_() {
       // ---- 13:00: the reply failed entirely - the recovery re-sends just that reply, threaded ----
       const failedFollowup = function () {
         const w = cycleWorld();
-        TestEL_bind_(w.ss);
+        TestFixture_bind_(w.ss);
         sendAllIssuesEmails();
         ageAllIssues(w);
         sendOvernightMorningEmails();
@@ -1461,7 +1441,7 @@ function runEmailLedgerTests_() {
       // ---- 13:00: an UNCONFIRMED reply is never re-sent ----
       {
         const w = cycleWorld();
-        TestEL_bind_(w.ss);
+        TestFixture_bind_(w.ss);
         sendAllIssuesEmails();
         ageAllIssues(w);
         sendOvernightMorningEmails();
@@ -1487,7 +1467,7 @@ function runEmailLedgerTests_() {
       // ---- 13:00: two replies, only the failed one is re-sent ----
       {
         const ss = morningWorld();
-        TestEL_bind_(ss);
+        TestFixture_bind_(ss);
         sendOvernightMorningEmails(); // both regions' 10:00 emails go out
         // The Pune reply is refused (the threaded send AND the plain fallback); the Thane reply is fine.
         const logVals = ss.getSheetByName('Overnight_Log').getRange(2, 1, 2, 3).getValues();
@@ -1511,7 +1491,7 @@ function runEmailLedgerTests_() {
       {
         const ss = morningWorld([{ lead_id: 'L-SIB', client_id: 'C-SIB', RM: 'Test RM Four', region: 'Pune' }]);
         addSecondA1(ss);
-        TestEL_bind_(ss);
+        TestFixture_bind_(ss);
         failingGmailFor('L-PUNE');
         sendOvernightMorningEmails();
         GmailApp = TestMockGmailApp_({});
@@ -1528,12 +1508,12 @@ function runEmailLedgerTests_() {
       {
         const ss = TestEL_world_(function (header, now) {
           return [
-            TestEL_leadRow_(header, { lead_id: 'L-A', client_id: 'C-A', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
-            TestEL_leadRow_(header, { lead_id: 'L-B', client_id: 'C-B', RM: 'Test RM Four', lead_assigned_at: now, rm_is_active: false }),
+            TestFixture_leadRow_(header, { lead_id: 'L-A', client_id: 'C-A', RM: 'Test RM One', lead_assigned_at: now, rm_is_active: false }),
+            TestFixture_leadRow_(header, { lead_id: 'L-B', client_id: 'C-B', RM: 'Test RM Four', lead_assigned_at: now, rm_is_active: false }),
           ];
         });
         addSecondA1(ss);
-        TestEL_bind_(ss);
+        TestFixture_bind_(ss);
         const realOne = sendOneAllIssuesEmail_;
         sendOneAllIssuesEmail_ = function () { throw new Error('simulated: the run was killed here'); };
         try { TestAssertThrows_(function () { sendAllIssuesEmails(); }, 'killed run: the error still surfaces'); } finally { sendOneAllIssuesEmail_ = realOne; }
@@ -1550,7 +1530,7 @@ function runEmailLedgerTests_() {
       // ---- 13:00: one reply failed, one bucket's reply was SKIPPED (nothing unresolved) - only the failed one is touched ----
       const twoReplyWorld = function () {
         const ss = morningWorld();
-        TestEL_bind_(ss);
+        TestFixture_bind_(ss);
         sendOvernightMorningEmails(); // both regions' 10:00 emails go out
         const logVals = ss.getSheetByName('Overnight_Log').getRange(2, 1, 2, 3).getValues();
         const puneThread = String(logVals.filter(function (r) { return r[1] === 'Pune'; })[0][2]);

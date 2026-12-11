@@ -629,6 +629,29 @@ function TestFixture_leadsHeader_() {
   ];
 }
 
+// One Leads-tab row in `header` order: these defaults, overridden by `overrides`; any header with no value is blank.
+// (Was copied in 5 test files as TestAIE_/TestCR_/TestEL_/TestEFC_/TestOE_leadRow_ until 2026-12-11, cleanup plan U1.)
+function TestFixture_leadRow_(header, overrides) {
+  const defaults = {
+    lead_id: 'L-X', client_id: 'C-X', RM: 'Test RM One', TL: 'Test A1 One', project: 'P', region: 'Pune',
+    client: 'Client', lead_assigned_at: new Date(), group_source: 'google', source_bucket: 'Non-UTM',
+    current_stage: 'Suspect', rm_is_active: true, call_attempts: 1,
+  };
+  const merged = Object.assign({}, defaults, overrides || {});
+  return header.map(function (k) { return merged[k] !== undefined ? merged[k] : ''; });
+}
+
+// Points the script at `ss` with fresh Gmail, Advanced Gmail and Script Properties mocks and an empty send log. (Not
+// TestEnv_setUp_ again: that would reset the tally and save the already-mocked globals as the "real" ones.)
+// (Was copied in 4 test files as TestCR_/TestEL_/TestSW_/TestRR_bind_ until 2026-12-11, cleanup plan U1.)
+function TestFixture_bind_(ss) {
+  SpreadsheetApp.getActiveSpreadsheet = function () { return ss; };
+  TestGmailLog_reset_();
+  GmailApp = TestMockGmailApp_({});
+  Gmail = TestMockGmailAdvanced_({}); // a scenario may have swapped in a failing Advanced Gmail Service
+  PropertiesService = TestMockPropertiesService_();
+}
+
 function TestFixture_hoursAgo_(now, h) { return new Date(now.getTime() - h * 3600000); }
 function TestFixture_daysAgo_(now, d) { return new Date(now.getTime() - d * 86400000); }
 

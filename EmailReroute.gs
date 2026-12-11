@@ -75,17 +75,20 @@ function emailRerouteDateGs_(v) {
 
 // Is this table row in force at atMs? ACTIVE, already created, not yet expired.
 function emailRerouteIsActiveGs_(e, atMs) {
-  if (!e || String(e.status || '').trim() !== 'ACTIVE') return false;
-  const created = emailRerouteDateGs_(e.created_at), expires = emailRerouteDateGs_(e.expires_at);
-  if (!created || !expires) return false;
-  return created.getTime() <= atMs && expires.getTime() > atMs;
+  return emailRerouteInWindowGs_(e, atMs, /^ACTIVE$/);
 }
 
 // Was this row in force at a PAST moment atMs? ER-6 (audit 2026-10-13): a row ended by hand was in force before it was ended, and the bounce matcher must still see whom
 // an email sent then really went to. ENDED rows count, up to their expires_at (endAllEmailReroutesNow sets it to the moment it ended them). Only for history, never for
 // a live redirect.
 function emailRerouteWasInForceGs_(e, atMs) {
-  if (!e || !/^(ACTIVE|ENDED)$/.test(String(e.status || '').trim())) return false;
+  return emailRerouteInWindowGs_(e, atMs, /^(ACTIVE|ENDED)$/);
+}
+
+// The shared part of the two checks above (one copy since 2026-12-11, cleanup plan U7): the row's status matches `statusRe` and atMs is
+// inside [created_at, expires_at).
+function emailRerouteInWindowGs_(e, atMs, statusRe) {
+  if (!e || !statusRe.test(String(e.status || '').trim())) return false;
   const created = emailRerouteDateGs_(e.created_at), expires = emailRerouteDateGs_(e.expires_at);
   if (!created || !expires) return false;
   return created.getTime() <= atMs && expires.getTime() > atMs;
@@ -162,9 +165,7 @@ function emailRerouteBannerGs_(toChanges) {
   });
   const text = parts.join(' ') + ' (Ops: fix the address in Manager_Directory; until then everything for it comes to you.)';
   return {
-    html: '<div style="background:#fef3c7; border:2px solid #f59e0b; border-radius:8px; padding:12px 16px; margin-bottom:14px; font-family:Arial,Helvetica,sans-serif;">' +
-      '<div style="font-weight:700; color:#92400e; font-size:13px;">Re-routed to you</div>' +
-      '<div style="color:#78350f; font-size:12.5px; margin-top:4px;">' + esc_(text) + '</div></div>',
+    html: amberBannerHtmlGs_('Re-routed to you', esc_(text)),
     plain: 'RE-ROUTED TO YOU: ' + text + '\n\n',
   };
 }
