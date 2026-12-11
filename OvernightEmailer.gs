@@ -1453,7 +1453,10 @@ function pushUnresolvedToLeadFollowups_(ss, entries, opts) {
         // preserved untouched — same as the original's column-skipping
         // writes — that column is filled by a human or the dashboard's
         // own Generate flow, never by this automated push.
-        existingValues[idx] = [e.lead_id, e.region, e.RM, e.issue, e.comments, existingValues[idx][5], updatedAt, e.comments];
+        // B1 (2026-12-11): a row that already holds a typed suggestion keeps its own updated_at, so the 13:00 caption ("typed 2d ago")
+        // says when it was really typed - stamping it "now" made a days-old suggestion read as "typed <1h ago".
+        const keepTime = String(existingValues[idx][5] || '').trim() !== '';
+        existingValues[idx] = [e.lead_id, e.region, e.RM, e.issue, e.comments, existingValues[idx][5], keepTime ? existingValues[idx][6] : updatedAt, e.comments];
         existingChanged = true;
       } else {
         newRowIndexByLeadId[e.lead_id] = newRows.length;
@@ -1470,6 +1473,13 @@ function pushUnresolvedToLeadFollowups_(ss, entries, opts) {
     if (newRows.length) sheet.getRange(sheet.getLastRow() + 1, 1, newRows.length, 8).setValues(newRows);
     return true;
   }, 'pushUnresolvedToLeadFollowups_');
+}
+
+// The 13:00 step that adds only the leads missing from Lead_Followups (P1). B2 (2026-12-11): TEST MODE writes nothing there, like the 10:00
+// push (pushMorningLeadsToFollowupsGs_). A failure is logged, never thrown - the 13:00 job then reads what is on the sheet. Returns true if it wrote.
+function addMissingLeadFollowupsGs_(ss, entries) {
+  if (TEST_MODE_OVERRIDE_EMAIL_) { Logger.log('TEST MODE - skipped production write: add missing leads to Lead_Followups'); return false; }
+  try { return pushUnresolvedToLeadFollowups_(ss, entries, { onlyMissing: true }); } catch (pushErr) { Logger.log('Lead_Followups: could not add the missing leads - reading what is there: ' + pushErr); return false; }
 }
 
 // Bounded version of the dashboard's own waitForAllFollowups
@@ -2198,7 +2208,7 @@ function sendOvernightFollowupEmails_(opts) {
     // now to type a suggestion. Here only a lead missing from the sheet is added (the 10:00 push failed, or a dashboard Generate cleared the tab), and
     // the sheet is read ONCE - no waiting. The reply goes out either way; a lead with nothing typed gets the automatic suggestion, as before, and is
     // listed in one ops email after the replies (followupSuggestionsPendingLinesGs_).
-    try { pushUnresolvedToLeadFollowups_(ss, pushEntries, { onlyMissing: true }); } catch (pushErr) { Logger.log('Lead_Followups: could not add the missing leads - reading what is there: ' + pushErr); }
+    addMissingLeadFollowupsGs_(ss, pushEntries);
     lap('add missing leads to Lead_Followups', allUnresolved.length + ' lead(s)');
     suggestionByLeadId = waitForFollowupSuggestions_(ss, allUnresolved.map(function (r) { return r.lead_id; }), 1);
     lap('read typed suggestions once (waitForFollowupSuggestions_)', Object.keys(suggestionByLeadId).length + ' suggestion(s) found');

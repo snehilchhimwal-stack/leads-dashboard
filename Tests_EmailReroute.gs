@@ -913,6 +913,24 @@ function runEmailRerouteTests_() {
       TestAssertContains_(body, '2 open lead(s) under this name', 'report: an in-force re-route says how many leads keep it going');
       TestAssertContains_(body, 'Re-routes ended today (1)', 'report: ended re-routes are listed in their own section');
       TestAssertContains_(body, 'Gone Gus gone@x.test', 'report: …naming the person');
+      TestAssertContains_(body, 'Checked at this report', 'report: when every end is from this report, the subheading is unchanged');
+
+      // B3 (2026-12-11): a row ended earlier today (a hand run of the review, or endAllEmailReroutesNow) is listed too.
+      const b3Now = new Date('2026-10-14T11:00:00.000Z');
+      const ownEnd = TestRR_entry_({ rowNo: 2, dead_name: 'Gone Gus', dead_email: 'gone@x.test', status: 'ENDED', expires_at: b3Now });
+      const handReview = TestRR_entry_({ rowNo: 3, dead_name: 'Hand Hal', dead_email: 'hand@x.test', status: 'ENDED', expires_at: new Date('2026-10-14T06:00:00.000Z'),
+        note: 'bounced | ' + Utilities.formatDate(b3Now, 'Asia/Kolkata', 'd MMM') + ': no open lead under this name and nobody reports to them' });
+      const handAll = TestRR_entry_({ rowNo: 4, dead_name: 'All Al', dead_email: 'all@x.test', status: 'ENDED', expires_at: new Date('2026-10-14T05:00:00.000Z'), note: 'bounced' });
+      const yesterday = TestRR_entry_({ rowNo: 5, dead_email: 'old@x.test', status: 'ENDED', expires_at: new Date('2026-10-13T05:00:00.000Z') });
+      const active = TestRR_entry_({ rowNo: 6, dead_email: 'live@x.test', status: 'ACTIVE', expires_at: new Date('2026-10-20T05:00:00.000Z') });
+      const b3 = cycleReportReroutesEndedTodayGs_([{ entry: ownEnd, action: 'end', reason: 'own reason' }, { entry: active, action: 'keep', reason: 'k' }], [ownEnd, handReview, handAll, yesterday, active], b3Now);
+      TestAssertEqual_(b3.map(function (p) { return p.entry.dead_email + ':' + p.reason + (p.earlier ? ':earlier' : ''); }),
+        ['gone@x.test:own reason', 'hand@x.test:no open lead under this name and nobody reports to them:earlier', 'all@x.test:ended by hand:earlier'],
+        'B3: this report\'s own end once (with its reason), then every row ENDED earlier today - never yesterday\'s, never an active one');
+      rep.reroutesEndedToday = b3;
+      const b3Body = cycleReportRenderGs_(rep, win.end).plainBody;
+      TestAssertContains_(b3Body, 'Re-routes ended today (3)', 'B3: the report lists all three');
+      TestAssertContains_(b3Body, 'earlier by hand', 'B3: …and its subheading says some were ended before the report');
     }
 
     TestAssertOnlyTestEmails_();

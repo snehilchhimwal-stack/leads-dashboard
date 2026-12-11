@@ -28,7 +28,7 @@ email that proved it), `source_job`, `status` (`ACTIVE` or `ENDED`), `note` (`cc
 ## Destination / consumers
 
 Every outgoing report email (through `sendGuardedEmailGs_` and `sendThreadedGmailReply_`), the bounce sweep (to match a bounce to the address an email really went to), and the 16:30 report
-("Re-routed addresses in force").
+("Re-routed addresses in force", and "Re-routes ended today": since 2026-12-11 every row ENDED that IST day, not only those the 16:30 review ended).
 
 ## Columns / fields
 
@@ -40,13 +40,14 @@ See "Data stored"; exact list: `EmailReroute.gs` `EMAIL_REROUTE_HEADERS_`. Addre
 |---|---|---|
 | `GS-022` | `emailRerouteRecordGs_` (FN-429) | append one row |
 | a person | the `status` cell, or `endAllEmailReroutesNow()` | mark `ENDED` |
+| `GS-022` | `emailRerouteDailyReviewGs_` (FN-558), daily before the 16:30 report or by hand with `reviewEmailReroutesNow()` | renew (`expires_at`) or end (`status` ENDED, `expires_at` = now) a row in force; appends `d MMM: <reason>` to `note` |
 
 ## Readers
 
 | Reader | `FN-XXX` | Notes |
 |---|---|---|
 | `GS-022` | `emailRerouteEntriesCachedGs_` (FN-429) | at most once per two minutes of a run |
-| `GS-016` | `cycleReportRerouteRowsGs_` | for the 16:30 report |
+| `GS-016` | `cycleReportRerouteRowsGs_`, `cycleReportReroutesEndedTodayGs_` (FN-557) | for the 16:30 report: rows in force, and (since 2026-12-11, B3) every row ENDED today |
 
 ## Automation / triggers touching it
 
@@ -54,7 +55,7 @@ The bounce checks (10:30, 13:30, 15:30, 17:30; `GS-017`) write it; every send re
 
 ## Apps Script functions touching it
 
-`GS-022`: `emailRerouteReadEntriesGs_`, `emailRerouteRecordGs_`, `endAllEmailReroutesNow`, `showEmailReroutesNow`; `GS-016`: `cycleReportRerouteRowsGs_`.
+`GS-022`: `emailRerouteReadEntriesGs_`, `emailRerouteRecordGs_`, `endAllEmailReroutesNow`, `showEmailReroutesNow`, `emailRerouteDailyReviewGs_` / `reviewEmailReroutesNow`; `GS-016`: `cycleReportRerouteRowsGs_`, `cycleReportReroutesEndedTodayGs_`.
 
 ## Data Lifecycle
 
@@ -112,6 +113,8 @@ The live tab; header authored in `EmailReroute.gs` (`EMAIL_REROUTE_HEADERS_`).
 **2026-10-10** (`ec19415`): tab created. **Not live until pasted.**
 
 **2026-10-15** (`7ef68d3`, audit 2026-10-13 EL-6): the tab now has 90-day retention - `pruneEmailOpsTabsGs_` (`GS-015`), called by the 16:30 cycle report after its email, archives rows older than `EMAIL_LEDGER_RETENTION_DAYS_` to Drive and removes them; fail-open per tab. Also in `7ef68d3` (ER-2/ER-6): `endAllEmailReroutesNow` now writes `expires_at` (the moment it ended the row), ENDED rows count as history up to that time, and the sweep does not recreate a re-route when a row for that address (ENDED included) is newer than the bounce. **Not live until pasted.**
+
+**2026-12-11** (cleanup plan Phase 6, B3 + B4; `../changes/2026-12-11-phase6-bugs.md`): the daily review (`GS-022` FN-558, added 2026-12-09; manual `reviewEmailReroutesNow()`) is now listed as a writer. The 16:30 report's "Re-routes ended today" section lists every row whose `status` is ENDED and `expires_at` is today (IST), including rows ended earlier that day by hand (`GS-016` FN-557); the reason shown is the note's last entry when it is dated today, else "ended by hand". No change to the tab's columns.
 
 ## Revalidation trigger
 

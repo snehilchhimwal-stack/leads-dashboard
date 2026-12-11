@@ -341,6 +341,25 @@ Script/browser console with no button in the UI (confirmed intentional,
 not an oversight) — `debugDailyCohortEvidence()` (`js/tab-tracking.js`).
 (`OvernightEmailer.gs`'s `downloadNoIssueLeadsNow()` / `debugFollowupStatusNow()`
 were removed on 2026-12-11, cleanup plan Phase 5 Q2.)
+
+**Manual run functions** (Apps Script function dropdown, no trigger of their
+own; listed 2026-12-11, cleanup plan Phase 6 B4):
+- `reviewEmailReroutesNow()` (`EmailReroute.gs`, `GS-022` FN-558) - runs the
+  daily re-route review now: renews each `Email_Reroutes` row whose person
+  still has open leads or still manages someone in `RM_Hierarchy`, ends the
+  rest, and logs what it did. The 16:30 cycle report runs the same review
+  just before it builds the report; rows a hand run ended earlier the same
+  day are still listed in that report's "Re-routes ended today" section.
+  TEST MODE writes nothing.
+- `runSnapshotCatchupNow()` (`MovementTracker.gs`, `GS-008` FN-559) - queues
+  every snapshot catch-up step (the prunes, the cohort history, the comment
+  logs) and runs the catch-up at once, e.g. after a killed or skipped
+  snapshot. Safe at any time (every step is idempotent; it stands down while
+  a snapshot is running). Read its Executions log.
+- `sendProjectReportsNow()` (`AllIssuesEmailer.gs`, `GS-001` FN-560) - sends
+  only the per-project 17:00 "Leads With Issue" emails, now, under the email
+  job lock. A project already sent today is skipped, and one sent by this is
+  skipped by the next scheduled 17:00 run.
 `clearSlaHistory()` / `backfillSlaHistoryFromMovementLog()`
 (`js/core-filters.js` / `js/sheets-writeback.js`) and the equivalent pair
 for `Daily_Cohort_History` (`js/sheets-writeback.js`) are no longer
@@ -861,7 +880,9 @@ Gmail, ...` (taken from the ledger; "accepted" is not "delivered"). A single hel
 confirm. If a job is killed before it can send what it holds, the hourly watchdog finds `HELD` incidents older than 45 minutes and sends them as
 "Held alert(s) released" (`releaseHeldIncidentsGs_`). Alerts outside an email job (the watchdog, the nightly sync, the snapshot jobs) are sent at
 once as before, and are also recorded in `Incident_Log`. Severity is a guess from the subject (CRITICAL = a whole job crashed / did not run).
-`Incident_Log` is created on the first alert after the paste; read it directly.
+`Incident_Log` is created on the first alert after the paste; read it directly. It is pruned: after its email the 16:30 cycle report archives
+rows older than 90 days (`EMAIL_LEDGER_RETENTION_DAYS_`) to Drive and removes them (`pruneEmailOpsTabsGs_`, `EmailLedger.gs`; since `7ef68d3`), the
+same for `Email_Reroutes`, `Daily_Report`, `Daily_Checklist` and `Followup_Tracker`; TEST MODE prunes nothing.
 
 **The 16:30 cycle report (EO-8, `CycleReport.gs`, `GS-016`).** One email a day to the ops address (Snehil only) near 16:30 IST, covering the
 cycle that began at the previous day's 16:30 (so yesterday's 17:00 send, today's 10:00 and 13:00 emails and the CH-level reports): a table of
@@ -1016,6 +1037,7 @@ The ONE place that states the rules the emails and the dashboard apply today (co
 
 - **10:00:** after the morning emails go out, every issue lead in them is added to `Lead_Followups` (comments from the RM's own `leads` row; column F `suggested_followup` left blank for a person to type; rows already there are kept). Skipped in TEST MODE. A failure here is logged and never stops the emails.
 - **13:00:** adds any lead still missing, reads the tab **once** (no waiting) and always sends. Leads with no typed suggestion go out without one.
+- **Fixes (2026-12-11, cleanup plan Phase 6):** B1 - when the 10:00 push updates a row that already has a typed suggestion in column F, it keeps that row's `updated_at` (column G), so the 13:00 caption "(typed Xh ago)" no longer shows an older suggestion as "typed <1h ago" (owner-approved; the caption is the only email text that changes). B2 - the 13:00 "add missing leads" step (`addMissingLeadFollowupsGs_`) writes nothing in TEST MODE, like the 10:00 push.
 - **Pending email:** after the 13:00 replies, one email to `OPS_ALERT_EMAIL_` lists those leads by region ("13:00 follow-up: N lead(s) went out without a typed suggestion"). Not sent when every lead had a suggestion, nor by a recovery run.
 - Owner-approved email change (2026-12-11). Code: `OvernightEmailer.gs` (`pushMorningLeadsToFollowupsGs_`, `followupSuggestionsPendingLinesGs_`); see `GS-010`.
 

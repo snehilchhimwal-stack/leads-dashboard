@@ -274,7 +274,7 @@ Record ids `SHEET-001…025`. "R" = retention.
 | `Opp_Monitor_Period`, `Opp_Monitor_Month` | **external process (no writer in this repo)** | Opp Monitor tab | — |
 | `Feature_Usage` | dashboard (`recordComponentUsage`) | weekly stale-tab check | none |
 | `Email_Ledger`, `Email_Ledger_Exclusions` | Email Ops | evidence | 90 days, archived |
-| `Incident_Log`, `Daily_Report`, `Daily_Checklist`, `Followup_Tracker`, `Email_Reroutes` | Email Ops | evidence/reports/escalation | none (hand-delete if they grow) |
+| `Incident_Log`, `Daily_Report`, `Daily_Checklist`, `Followup_Tracker`, `Email_Reroutes` | Email Ops | evidence/reports/escalation | 90 days, archived to Drive (`pruneEmailOpsTabsGs_`, run by the 16:30 report; since `7ef68d3`) |
 
 **Date columns silently become `Date` objects when Sheets writes a "yyyy-MM-dd HH:mm"-shaped string** — a recurring source of bugs (Unmatched_Comments dedup, `Overnight_Log` comparison, `Daily_RM_Issues` blank dates). Compare as dates or reformat on read; write plain-text columns explicitly (`emailLedgerEnsureSheetGs_` keeps a text-column list).
 
@@ -443,6 +443,7 @@ Google Sheets caps a **workbook at 10,000,000 cells of declared grid size**, sum
 - **Prune before you write** where an after-write prune could never self-heal (`pruneDailyRmIssueLog_` ran before the nightly write and `captureDailyRmIssues_` also pruned `Movement_Log` up front, in a try/catch - both retired 2026-12-11).
 - **Archive-then-verify-then-delete** to the Drive folder **"Leads Dashboard Archive"** (a subfolder per table, a manifest `archive_log.csv`), in 5,000-row chunks (a single CSV for 110k rows hit Drive's file-size ceiling on 2026-09-28). Archives are idempotent (P18: an identical file is reused; files are trashed if the proof fails).
 - **`pruneMovementLog_`** reads only the `snapshot_at` column and, when the expired rows are a contiguous prefix, archives them and removes them with ONE `deleteRows`; otherwise it falls back to a full rewrite. Its first version was unsafe against interruption and caused the catastrophic 2026-09-12 data loss.
+- **Email Ops tabs:** `Email_Ledger` and `Email_Ledger_Exclusions` are pruned at the end of each 17:00 run (`pruneEmailLedgerGs_`); `Incident_Log`, `Email_Reroutes`, `Daily_Report`, `Daily_Checklist` and `Followup_Tracker` by the 16:30 cycle report after its email (`pruneEmailOpsTabsGs_`, `EmailLedger.gs`, since `7ef68d3`, audit EL-6). Both keep 90 days (`EMAIL_LEDGER_RETENTION_DAYS_`), archive the older leading rows to Drive first, and prune nothing in TEST MODE; a tab with an unrecognised header is left alone. (Corrected 2026-12-11, cleanup plan Phase 6 B4: this file used to say these five tabs were never pruned.)
 - **Weekly cell-budget report** (`reportWorkbookCellUsageNow`; WARN at 70%, CRITICAL at 85%) in the Monday ops-checklist email.
 - **Not solved:** nothing caps the workbook's steady-state size. A separate log spreadsheet would be the durable fix and has **not** been built.
 
@@ -647,7 +648,7 @@ Convention until 2026-12-11: leave finished one-offs as safe, guarded, idempoten
 
 ### 18.6 Console and debug utilities (intentional, no UI)
 
-`debugDailyCohortEvidence` (browser console), `listExcludedRmsNow` / `clearAllRmHierarchyExclusionsNow`, `auditUnresolvedRmsNow`, `auditManagerDirectoryEmailGapsNow`, `reportWorkbookCellUsageNow`, `reportRmPerformanceNow`, `checkMovementLogFreshnessNow`, `snapshotNow`, `persistDailyCohortHistoryNow`, all `show…Now` previews of the Email Ops system, and the `…ForceNow` recovery variants. `sendOpsAlertNowGs_` is a sender used by tests/ops. Each is named in `HANDOVER.md` §4.3/§9.3. (`downloadNoIssueLeadsNow` / `debugFollowupStatusNow`, `OvernightEmailer.gs`, were removed 2026-12-11 in cleanup plan Phase 5 Q2; the second no longer matched what the 13:00 job does.)
+`debugDailyCohortEvidence` (browser console), `listExcludedRmsNow` / `clearAllRmHierarchyExclusionsNow`, `auditUnresolvedRmsNow`, `auditManagerDirectoryEmailGapsNow`, `reportWorkbookCellUsageNow`, `reportRmPerformanceNow`, `checkMovementLogFreshnessNow`, `snapshotNow`, `persistDailyCohortHistoryNow`, all `show…Now` previews of the Email Ops system, and the `…ForceNow` recovery variants. `sendOpsAlertNowGs_` is a sender used by tests/ops. Manual run functions (listed 2026-12-11, cleanup plan Phase 6 B4): `reviewEmailReroutesNow` (the daily re-route review, now; `GS-022` FN-558), `runSnapshotCatchupNow` (every snapshot catch-up step, now; `GS-008` FN-559) and `sendProjectReportsNow` (only the per-project 17:00 emails; `GS-001` FN-560). Each is named in `HANDOVER.md` §4.3/§9.3. (`downloadNoIssueLeadsNow` / `debugFollowupStatusNow`, `OvernightEmailer.gs`, were removed 2026-12-11 in cleanup plan Phase 5 Q2; the second no longer matched what the 13:00 job does.)
 
 ### 18.7 Switches that exist but are off or empty
 

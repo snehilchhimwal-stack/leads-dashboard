@@ -202,11 +202,13 @@ function cycleReportRenderGs_(data, now) {
         }),
       });
     }
-    const endedToday = (data.rerouteReview || []).filter(function (p) { return p.action === 'end'; });
+    const endedToday = data.reroutesEndedToday || (data.rerouteReview || []).filter(function (p) { return p.action === 'end'; });
     if (endedToday.length) {
+      const allFromThisReview = endedToday.every(function (p) { return !p.earlier; });
       sections.push({
         heading: 'Re-routes ended today (' + endedToday.length + ')',
-        subheading: 'Checked at this report: no open lead is left under the person\u2019s name and nobody reports to them, so nothing is addressed to them any more.',
+        subheading: allFromThisReview ? 'Checked at this report: no open lead is left under the person\u2019s name and nobody reports to them, so nothing is addressed to them any more.'
+          : 'Ended today, at this report or earlier by hand. The daily review ends one when no open lead is left under the person\u2019s name and nobody reports to them.',
         columns: ['Bounced address', 'Went to', 'Since (IST)', 'Why ended'],
         rows: endedToday.slice(0, CYCLE_REPORT_MAX_ROWS_).map(function (p) {
           const e = p.entry;
@@ -321,6 +323,23 @@ function cycleReportRecordDailyGs_(ss, data, now) {
 }
 
 // The Email_Reroutes rows (EmailReroute.gs), [] when that file is not installed or the tab cannot be read - the report then simply lists no re-routes.
+// B3 (2026-12-11): every re-route ENDED today (IST), not only the ones this report's own review ended - a hand run of reviewEmailReroutesNow before
+// 16:30, or endAllEmailReroutesNow, ends rows the 16:30 review then never sees. This review's own ends come first, with their reason; a row ended
+// earlier today is marked `earlier` and takes its reason from its note's last entry when that entry is today's, else "ended by hand". Pure.
+function cycleReportReroutesEndedTodayGs_(review, rows, now) {
+  const out = (review || []).filter(function (p) { return p.action === 'end'; }).map(function (p) { return { entry: p.entry, reason: p.reason }; });
+  const seen = {};
+  out.forEach(function (p) { seen[p.entry.rowNo] = true; });
+  const today = istDayKeyGs_(now);
+  const stamp = Utilities.formatDate(now, 'Asia/Kolkata', 'd MMM') + ': ';
+  (rows || []).forEach(function (e) {
+    if (seen[e.rowNo] || String(e.status || '').trim().toUpperCase() !== 'ENDED' || !(e.expires_at instanceof Date) || istDayKeyGs_(e.expires_at) !== today) return;
+    const last = String(e.note || '').split(' | ').pop();
+    out.push({ entry: e, reason: last.indexOf(stamp) === 0 ? last.slice(stamp.length) : 'ended by hand', earlier: true });
+  });
+  return out;
+}
+
 function cycleReportRerouteRowsGs_(ss) {
   try { return typeof emailRerouteReadEntriesGs_ === 'function' ? emailRerouteReadEntriesGs_(ss) : []; } catch (e) { return []; }
 }
@@ -345,6 +364,7 @@ function buildEmailCycleReportGs_(ss, now, opts) {
   const win = cycleReportWindowGs_(now);
   if (opts && opts.scheduled && win.end.getTime() > win.boundary.getTime()) win.end = win.boundary;
   const startKey = istDayKeyGs_(win.start);
+  const rerouteRows = cycleReportRerouteRowsGs_(ss);
   const data = cycleReportDataGs_({
     window: win,
     ledgerRows: emailLedgerReadRowsGs_(ss.getSheetByName(EMAIL_LEDGER_SHEET_), EMAIL_LEDGER_HEADERS_, startKey),
@@ -355,9 +375,10 @@ function buildEmailCycleReportGs_(ss, now, opts) {
     jobProblems: cycleReportJobProblemsGs_(now),
     audits: cycleReportAuditsGs_(),
     followupLog: typeof followupTrackerReadLogGs_ === 'function' ? followupTrackerReadLogGs_(ss, startKey) : undefined,
-    reroutes: cycleReportRerouteRowsGs_(ss),
+    reroutes: rerouteRows,
   });
   data.rerouteReview = (opts && opts.rerouteReview) || []; // the daily re-route review that ran just before (EmailReroute.gs) - renewed / kept / ended
+  data.reroutesEndedToday = cycleReportReroutesEndedTodayGs_(data.rerouteReview, rerouteRows, now);
   const rendered = cycleReportRenderGs_(data, now);
   rendered.data = data;
   return rendered;

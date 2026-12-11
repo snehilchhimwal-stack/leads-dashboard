@@ -55,7 +55,7 @@ its amber/red conditional formatting.
 | D | `issue` | text | the SLA issue key | |
 | E | `collated_comments` | text | merged family comment history | script-written |
 | F | `suggested_followup` | text | **the human's next-action** | **never written by any script** — left blank on push |
-| G | `updated_at` | datetime | last script write to this row | drives staleness (amber 12h / red 24h — `GS-007`) |
+| G | `updated_at` | datetime | last script write to this row; since 2026-12-11 (B1) the overnight push (`GS-010` FN-235) leaves it as it is on a row that already holds a suggestion in F | drives staleness (amber 12h / red 24h — `GS-007`) and the 13:00 reply's "(typed Xh ago)" caption (`GS-010` FN-237) |
 | H | `own` (own-comments) | text | the RM's own comment text | script-written |
 
 Ranges: `js/sheets-writeback.js` writes `A:E`, `G:G`, `H:H` and reads
@@ -67,7 +67,7 @@ Ranges: `js/sheets-writeback.js` writes `A:E`, `G:G`, `H:H` and reads
 |---|---|---|
 | `JS-018` | `pushLeadsToFollowups` (FN-124) | upsert cols A–E, G, H |
 | `JS-018` | `clearLeadFollowupsTab` (FN-125) | clear data rows (start of each cycle) |
-| `GS-010` | `pushUnresolvedToLeadFollowups_` (FN-235) | upsert (overnight cycle) |
+| `GS-010` | `pushUnresolvedToLeadFollowups_` (FN-235) | upsert (overnight cycle: the 10:00 push, and at 13:00 only missing leads via `addMissingLeadFollowupsGs_`, FN-556; neither writes in TEST MODE) |
 | *(a human)* | — | column F only |
 
 ## Readers
@@ -86,7 +86,7 @@ its own.
 
 ## Apps Script functions touching it
 
-`pushUnresolvedToLeadFollowups_`, `waitForFollowupSuggestions_`,
+`pushUnresolvedToLeadFollowups_`, `addMissingLeadFollowupsGs_`, `waitForFollowupSuggestions_`,
 `formatFollowupAgeGs_` (`GS-010`); `buildLeadFollowupsStalenessRuleSpecs_`,
 `setupLeadFollowupsStalenessFormatting` (`GS-007`).
 
@@ -183,6 +183,8 @@ collated_comments, F suggested_followup, G updated_at`).
 Verified at `c82ec67`; record created by `DOC-032`.
 
 **2026-10-05** (`6acea29`, email audit P7 — `docs/_planning/EMAIL_AUDIT.md` F17): the backend push (`GS-010` FN-235) no longer appends two rows when one `lead_id` appears twice in the same push; the later entry wins. Rows the sheet already holds twice (from before this change) are not cleaned up, and the upsert still keys on the LAST such row.
+
+**2026-12-11** (cleanup plan Phase 6, B1 + B2, owner-approved; `../changes/2026-12-11-phase6-bugs.md`): B1 - when the overnight push (`GS-010` FN-235) updates an existing row that already holds a typed suggestion (column F not blank), it keeps that row's `updated_at` (column G) instead of stamping the push time, so the 13:00 reply's "(typed Xh ago)" caption no longer shows an older suggestion as "typed <1h ago". A row with no suggestion is stamped as before. Side effect: such a row's G is no longer refreshed by each push, so the staleness colouring (`GS-007`, 12 h / 24 h on G) can mark it amber or red. B2 - the 13:00 "add only missing leads" step (`addMissingLeadFollowupsGs_`, FN-556) writes nothing in TEST MODE.
 
 ## Revalidation trigger
 

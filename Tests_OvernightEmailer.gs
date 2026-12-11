@@ -726,6 +726,11 @@ function runOvernightEmailerTests_() {
       try {
         TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
         TestAssertEqual_(pushMorningLeadsToFollowupsGs_(ss10, leads10, rows10, ci) + '|' + ss10.getSheetByName('Lead_Followups').getLastRow(), '0|1', 'P1 10:00 push: nothing is written in TEST MODE');
+        const b2Entry = [{ lead_id: 'L-B2', region: 'Pune', RM: 'Test RM One', issue: 'Follow-up Overdue', comments: 'x' }];
+        TestAssertEqual_(addMissingLeadFollowupsGs_(ss10, b2Entry) + '|' + ss10.getSheetByName('Lead_Followups').getLastRow(), 'false|1', 'B2: the 13:00 "add missing leads" step writes nothing in TEST MODE');
+        TEST_MODE_OVERRIDE_EMAIL_ = '';
+        const ssB2 = TestMockSpreadsheet_({ 'Lead_Followups': TestMockSheet_('Lead_Followups', [lfHeader]) });
+        TestAssertEqual_(addMissingLeadFollowupsGs_(ssB2, b2Entry) + '|' + ssB2.getSheetByName('Lead_Followups').getLastRow(), 'true|2', 'B2: …and still adds a missing lead in a real run');
         TEST_MODE_OVERRIDE_EMAIL_ = '';
         TestAssertEqual_(pushMorningLeadsToFollowupsGs_(ss10, leads10, rows10, ci), 1, 'P1 10:00 push: writes the email\'s leads');
         const w = ss10.getSheetByName('Lead_Followups').getRange(2, 1, 1, 8).getValues()[0];
@@ -1287,6 +1292,10 @@ function runOvernightEmailerTests_() {
       const existRow = lfRows.filter(function (r) { return r[0] === 'L-LF-EXIST'; })[0];
       TestAssertEqual_(existRow[4], 'fresher', 'pushUnresolvedToLeadFollowups_: the existing row takes the later entry too');
       TestAssertEqual_(existRow[5], 'typed by a human', 'pushUnresolvedToLeadFollowups_: column F (the human-typed suggestion) is still preserved');
+      TestAssertEqual_(existRow[6], '2026-10-01 09:00:00', 'B1: a row that already holds a suggestion keeps its own updated_at, so the 13:00 caption says when it was really typed');
+      const bareSheet = TestMockSheet_('Lead_Followups', [lfHeader, ['L-LF-BARE', 'Pune', 'RM A', 'x', 'old', '', '2026-10-01 09:00:00', 'old']]);
+      pushUnresolvedToLeadFollowups_(TestMockSpreadsheet_({ 'Lead_Followups': bareSheet }), [{ lead_id: 'L-LF-BARE', region: 'Pune', RM: 'RM A', issue: 'x', comments: 'new' }]);
+      TestAssert_(String(bareSheet.getRange(2, 7, 1, 1).getValues()[0][0]) !== '2026-10-01 09:00:00', 'B1: a row with no suggestion is stamped with the push time, as before');
     }
 
     // ---- email audit P8 (F8): ONE leads-tab read per 10:00 / 13:00 job, shared by every bucket ----
