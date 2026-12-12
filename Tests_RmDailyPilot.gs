@@ -98,7 +98,7 @@ function runRmDailyPilotTests_() {
     const opts = rmPilotReportOptsGs_('Test RM One', built);
     TestAssertEqual_(opts.sections.map(function (s) { return s.heading; }).join(' | '),
       'Google | Meta | Agency | SMS | Databank | Other', 'email: one section per source in order, no visits list');
-    TestAssertEqual_(opts.kpis.map(function (k) { return k.value; }).join(','), '9,3,2,0', 'email: tiles = to action, opportunities, visits+revisits, HPOP+VC');
+    TestAssertEqual_(opts.kpis.map(function (k) { return k.label + ' ' + k.value; }).join(', '), 'Leads To Action 9, Opportunities Waiting 3', 'email: tiles = to action, opportunities (no visit tiles)');
     TestAssertEqual_(opts.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Suggested Follow-up', 'email: columns');
     const html = renderOvernightReportEmailHTML_(opts), plain = plainTextReportGs_(opts);
     built.due.forEach(function (l) { TestAssertContains_(plain, l.lead_id, 'email: plain lists ' + l.lead_id); TestAssertContains_(html, l.lead_id, 'email: html lists ' + l.lead_id); });

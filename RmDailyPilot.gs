@@ -216,8 +216,6 @@ function rmPilotReportOptsGs_(rmName, built, follow) {
   const bySource = {}, sources = [];
   due.forEach(function (l) { if (!bySource[l.source]) { bySource[l.source] = []; sources.push(l.source); } bySource[l.source].push(l); });
   const opps = due.filter(function (l) { return isOppOrAbove_(l.stage); }).length;
-  const visits = (built.counts['Visit Done'] || 0) + (built.counts['Revisit Done'] || 0);
-  const virtual = (built.counts['HPOP Done'] || 0) + (built.counts['VC Done'] || 0);
   const sections = sources.map(function (src) {
     const ls = bySource[src];
     return {
@@ -243,16 +241,14 @@ function rmPilotReportOptsGs_(rmName, built, follow) {
       (clearedText ? ' · ' + clearedText : ''),
     kpis: kpis.concat([
       { value: opps, label: 'Opportunities Waiting', bg: '#e0e7ff', fg: '#4338ca' },
-      { value: visits, label: 'Visits + Revisits (30 days)', bg: '#dcfce7', fg: '#15803d' },
-      { value: virtual, label: 'HPOP + VC (30 days)', bg: '#fef3c7', fg: '#b45309' },
-    ]),
+    ]), // visit tiles removed at the owner's request, 2026-12-12
     action: due.length ? 'Work down the list from the top: each source starts with your highest-stage leads. Follow the suggested next step and log the outcome on the lead.'
       : 'Nothing needs action right now - every open lead passes the SLA checks and every opportunity was updated in the last 24 hours.',
     sections: sections,
     footerNote: 'Sent only to ' + rmName + ' (pilot), at 5 PM, 10 AM and 1 PM. Covers your leads given or claimed in the last 7 days - the same data as the Google lead emails. ' +
       'Below Opportunity a lead is listed when it fails one of the Operations SLA checks; Opportunity and above when nothing was logged on it for ' +
       RM_PILOT_NO_UPDATE_HOURS_ + ' hours. Sources in the order Google, Meta, Agency, Magnet, Homesfy, SMS, WebEngage, Portal, Referral, Telecalling, ' +
-      'Databank; within each, the highest stage first. Visits are read from the comments logged on your leads, by whoever logged them.',
+      'Databank; within each, the highest stage first; Opportunity and above in yellow.',
   };
 }
 function rmPilotSubjectGs_(rmName, dateLabel, preview, slot) {

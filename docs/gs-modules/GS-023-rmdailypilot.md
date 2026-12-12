@@ -13,8 +13,8 @@
 
 Owner request 2026-12-12: a daily report sent **directly to an RM**, starting with one Pre Sales RM. It lists the RM's open leads that
 need action, every lead source, in the owner's source order (Google, Meta, Agency, Magnet, Homesfy, SMS, WebEngage, Portal, Referral,
-Telecalling, Databank, then anything else), the highest stage first inside each source, plus the Visit / Revisit / HPOP / VC done of the
-last 30 days.
+Telecalling, Databank, then anything else), the highest stage first inside each source (Opportunity and above in
+yellow). The visit list and tiles asked for at first were later taken out of the email by the owner.
 
 Owner decision: **only the data the existing emails use** - the `leads` tab via `readLeadsTab_`. No new import. So the report covers the
 RM's leads in that tab: those given to them or claimed in the last 7 days.
@@ -29,7 +29,7 @@ RM's leads in that tab: those given to them or claimed in the last 7 days.
 - Build one RM's list (`rmPilotBuildGs_`): each lead once (newest copy), closed leads (stage or closing reason) left out, sorted source
   -> stage (highest first) -> reason -> lead id, each with the shared Suggested Follow-up (`overnightFollowupHintGs_`).
 - Visits (`rmPilotActivitiesOfRowGs_`): the tab has no visit field, so dated comment entries that say a visit / revisit / HPOP / VC was
-  done, last 30 days, once per lead + kind + day. Used for the two count tiles only; the list itself was taken out of the email
+  done, last 30 days, once per lead + kind + day. Not shown any more: the list and the count tiles were taken out of the email
   (owner, 2026-12-12). Opportunity-and-above rows are yellow (`rowBg`, an optional renderer field only the pilot uses).
 - Render through the shared `renderOvernightReportEmailHTML_` / `plainTextReportGs_` and send (`rmPilotSendOneGs_`) through
   `sendGuardedEmailGs_` and the ledger (job `rmPilot`), once a day (`wasChReportSentTodayGs_`, kind `rmpilot`).
