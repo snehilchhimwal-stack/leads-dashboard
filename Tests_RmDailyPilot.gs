@@ -88,6 +88,11 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(built.due[0].source, 'Google', 'build: one section per main source - Google Search sits with the other Google leads');
     TestAssert_(String(built.due[0].followup || '').length > 0, 'build: each lead has the emails\' Suggested Follow-up');
 
+    const bd = rmPilotBreakdownGs_(built);
+    TestAssertEqual_(bd[0], 'Leads to action: 9 of 10 open', 'breakdown: total');
+    TestAssertEqual_(bd[1], "By issue: Behind on Today's Calls 5, No update 24h+ (Opportunity and above) 3, Not Updated 1", 'breakdown: by issue');
+    TestAssert_(bd.join('\n').indexOf('G-SUS') === -1, 'breakdown: counts only, no lead ids');
+
     // ================= email content =================
     const opts = rmPilotReportOptsGs_('Test RM One', built);
     TestAssertEqual_(opts.sections.map(function (s) { return s.heading; }).join(' | '),

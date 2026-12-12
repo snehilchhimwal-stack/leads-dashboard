@@ -166,6 +166,8 @@ function rmPilotBuildGs_(rmName, data, now) {
       lead_id: id, groupSource: gs, source: source, stage: overnightStatusLabelGs_(stage), stageRank: rmPilotStageRankGs_(stage),
       project: String(getVal_(row, colIndex, 'project') || '').trim(), reason: reason.label, reasonRank: reason.rank,
       followup: overnightFollowupHintGs_(row, colIndex, now, undefined),
+      ageHours: byLead[id].at ? (now.getTime() - byLead[id].at.getTime()) / 36e5 : null,
+      calls: Math.max((SLA_CALL_GROUP_BY_ROW_.get(row) || { total: 0 }).total, Number(getVal_(row, colIndex, 'call_attempts')) || 0),
     });
   });
   due.sort(function (a, b) {
@@ -280,6 +282,36 @@ function sendRmDailyPilot() {
   });
 }
 function sendRmDailyPilotNow() { sendRmDailyPilot(); }
+
+// Counts only - no lead ids, names or numbers. Why the list is as long as it is: by issue, issue x stage, lead age, calls and
+// source. Pure (returns log lines).
+function rmPilotBreakdownGs_(built) {
+  const count = function (keyFn) {
+    const m = {};
+    built.due.forEach(function (l) { const k = keyFn(l); m[k] = (m[k] || 0) + 1; });
+    return Object.keys(m).sort(function (a, b) { return m[b] - m[a] || a.localeCompare(b); }).map(function (k) { return k + ' ' + m[k]; }).join(', ');
+  };
+  const issue = function (l) { return /^No update for /.test(l.reason) ? 'No update 24h+ (Opportunity and above)' : l.reason; };
+  const age = function (l) { return l.ageHours == null ? 'age unknown' : l.ageHours < 24 ? 'under 24h' : l.ageHours < 48 ? '24-48h' : l.ageHours < 96 ? '2-4 days' : '4-7 days'; };
+  const calls = function (l) { return l.calls <= 0 ? '0 calls' : l.calls === 1 ? '1 call' : l.calls <= 3 ? '2-3 calls' : l.calls <= 9 ? '4-9 calls' : '10+ calls'; };
+  return [
+    'Leads to action: ' + built.due.length + ' of ' + built.openCount + ' open',
+    'By issue: ' + count(issue),
+    'By issue and stage: ' + count(function (l) { return issue(l) + ' / ' + l.stage; }),
+    'By lead age: ' + count(age),
+    'By issue and age: ' + count(function (l) { return issue(l) + ' / ' + age(l); }),
+    'By customer calls: ' + count(calls),
+    'By source: ' + count(function (l) { return l.source; }),
+  ];
+}
+// Run by hand from the editor: logs the breakdown for each pilot RM. Sends nothing, writes nothing.
+function rmPilotBreakdownNow() {
+  const now = new Date();
+  const data = readLeadsTab_(SpreadsheetApp.getActiveSpreadsheet());
+  rmPilotPeopleGs_().forEach(function (personName, i) {
+    Logger.log('RM pilot breakdown, person ' + (i + 1) + ':\n' + rmPilotBreakdownGs_(rmPilotBuildGs_(personName, data, now)).join('\n'));
+  });
+}
 
 // One-time setup - one daily trigger near 09:30 IST. Safe to re-run: deletes its own earlier trigger first.
 function setupRmDailyPilotTrigger() {
