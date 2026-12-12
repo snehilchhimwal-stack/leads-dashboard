@@ -59,6 +59,16 @@ function runInteractionHistoryLoggerTests_() {
       TestAssert_(loggedIds.indexOf(id) === -1, 'logInteractionHistoryGs_: ' + id + ' is correctly NOT logged');
     });
 
+    // 2026-12-12 (user request: never read only the latest comment): two comments added between runs are BOTH logged.
+    {
+      const ss2 = TestMockSpreadsheet_({});
+      ss2._sheets['leads'] = TestMockSheet_('leads', [banner, header,
+        TestIHL_row_(header, { lead_id: 'L-TWO', client_id: 'C-TWO', internal_status_comments: 'Test RM One: Ringing - 2026-08-16 10:00 | Test RM One: Client interested in 2bhk - 2026-08-16 18:00' })]);
+      const t2 = readLeadsTab_(ss2);
+      TestAssertEqual_(logInteractionHistoryGs_(ss2, t2.dataRows, t2.colIndex, now), 2, 'logInteractionHistoryGs_: every new comment on a lead is logged, not just the newest');
+      TestAssertEqual_(logInteractionHistoryGs_(ss2, t2.dataRows, t2.colIndex, now), 0, 'logInteractionHistoryGs_: a re-run logs neither again');
+    }
+
     const matchedRow = loggedRows[loggedIds.indexOf('L-MATCHED')];
     TestAssertEqual_(matchedRow[2], 'C-MATCHED', 'logInteractionHistoryGs_: client_id is carried through');
     TestAssertEqual_(matchedRow[6], 'Not interested anymore', 'logInteractionHistoryGs_: logs the real comment text verbatim');

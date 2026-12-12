@@ -1451,32 +1451,35 @@ function pushMorningLeadsToFollowupsGs_(ss, leads, dataRows, colIndex) {
   }
 }
 
-// P1 (2026-12-11, user request): the ops email after the 13:00 replies - every lead a reply followed up that had NO typed suggestion in Lead_Followups,
-// so it went out with the automatic one. { subject, lines }, or null when every lead had one. buckets = the 13:00 buckets that were sent
-// ({ region, to, unresolvedRows: [{ lead_id, RM, issue }] }); suggestions = { lead_id: { suggestion } }. Pure.
-function followupSuggestionsPendingLinesGs_(buckets, suggestions) {
+// 2026-12-12 (user request; replaces the 2026-12-11 "no typed suggestion" email, which listed EVERY lead because column F is never
+// typed): the ops email after the 13:00 replies lists only the leads whose AUTOMATIC suggestion was generic - the engine read every
+// comment but could not base the advice on anything specific - with the reason and the text that went out. A typed suggestion is
+// never listed. { subject, lines }, or null when every suggestion was specific. buckets = the 13:00 buckets that were sent
+// ({ region, unresolvedRows: [{ lead_id, RM, issue, region, suggestion, genericReason }] }). Pure.
+function followupGenericSuggestionLinesGs_(buckets) {
   const byRegion = {};
   const seen = {};
   let n = 0;
   (buckets || []).forEach(function (b) {
     (b.unresolvedRows || []).forEach(function (u) {
       const id = String(u.lead_id);
-      if ((suggestions || {})[id] || seen[id]) return;
+      if (!u.genericReason || seen[id]) return;
       seen[id] = true;
       n++;
       const region = String(u.region || b.region || '').trim() || '(no region)';
-      (byRegion[region] = byRegion[region] || []).push('  ' + id + ' - ' + (u.RM || '(no RM)') + ' - ' + (u.issue || ''));
+      (byRegion[region] = byRegion[region] || []).push('  ' + id + ' - ' + (u.RM || '(no RM)') + ' - ' + (u.issue || '') +
+        '\n    why generic: ' + u.genericReason + '\n    sent: ' + String(u.suggestion || '').trim());
     });
   });
   if (!n) return null;
-  const lines = [n + ' lead(s) in today\'s 13:00 follow-up emails had no typed suggestion in Lead_Followups (column F), so they went out with the automatic one.', ''];
+  const lines = [n + ' lead(s) in today\'s 13:00 follow-up emails got only a GENERIC automatic suggestion: every comment was read, but nothing specific could be based on it.', ''];
   Object.keys(byRegion).sort().forEach(function (region) {
     lines.push(region + ' (' + byRegion[region].length + ')');
     lines.push.apply(lines, byRegion[region].sort());
     lines.push('');
   });
-  lines.push('The 10:00 email puts its leads on Lead_Followups right after it is sent; a suggestion typed in column F before 13:00 goes into the 13:00 reply.');
-  return { subject: '13:00 follow-up: ' + n + ' lead(s) went out without a typed suggestion', lines: lines };
+  lines.push('A suggestion typed in Lead_Followups column F before 13:00 replaces the automatic one.');
+  return { subject: '13:00 follow-up: ' + n + ' lead(s) got a generic automatic suggestion', lines: lines };
 }
 const FOLLOWUP_WAIT_POLL_MS_ = 20000;
 const FOLLOWUP_WAIT_MAX_ATTEMPTS_ = 6; // ~2 minutes total, see waitForFollowupSuggestions_
@@ -2414,9 +2417,13 @@ function sendOvernightFollowupEmails_(opts) {
     // never needs (or gets) an age caption of its own.
     r.unresolvedRows.forEach(function (row) {
       const human = suggestionByLeadId[row.lead_id];
-      row.suggestion = human
-        ? human.suggestion + formatFollowupAgeGs_(human.updatedAt, now)
-        : overnightFollowupHintGs_(row.sourceRow, colIndex, now, row.baselineEntry);
+      if (human) {
+        row.suggestion = human.suggestion + formatFollowupAgeGs_(human.updatedAt, now);
+        row.genericReason = '';
+      } else {
+        row.suggestion = overnightFollowupHintGs_(row.sourceRow, colIndex, now, row.baselineEntry);
+        row.genericReason = FOLLOWUP_LAST_GENERIC_GS_; // 2026-12-12: '' when the advice was specific to the lead
+      }
     });
 
     // TEST_MODE_OVERRIDE_EMAIL_ redirects the morning send, but r.to/r.cc
@@ -2451,12 +2458,13 @@ function sendOvernightFollowupEmails_(opts) {
     notifyOpsAlertGs_('1pm follow-up: ' + followupBucketFailures.length + ' bucket(s) failed — every other bucket was still sent', followupBucketFailures);
   }
   if (!recoverIds) alertUnconsumedCheckpoint2Gs_(ss, checkpoint1PendingByEmail, section2Consumed, now, baselineMap, leadsData); // OE-02
-  // P1 (2026-12-11, user request): one email to ops listing the leads whose 13:00 reply went out with no typed suggestion. Not on a recovery run.
+  // 2026-12-12: one email to ops listing the leads whose 13:00 automatic suggestion was generic (replaces the 2026-12-11 "no typed
+  // suggestion" email). Not on a recovery run.
   if (!recoverIds) {
     try {
-      const pendingLines = followupSuggestionsPendingLinesGs_(perRegion.filter(function (r) { return r.to && threwBuckets.indexOf(r) === -1; }), suggestionByLeadId);
-      if (pendingLines) sendOpsAlertNowGs_(pendingLines.subject, pendingLines.lines);
-    } catch (pendErr) { Logger.log('Follow-up suggestions pending email not sent: ' + pendErr); }
+      const genericLines = followupGenericSuggestionLinesGs_(perRegion.filter(function (r) { return r.to && threwBuckets.indexOf(r) === -1; }));
+      if (genericLines) sendOpsAlertNowGs_(genericLines.subject, genericLines.lines);
+    } catch (pendErr) { Logger.log('Generic-suggestion email not sent: ' + pendErr); }
   }
   lap('failure alert + unconsumed checkpoint 2 alert');
   if (recoverIds) {

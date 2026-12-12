@@ -756,10 +756,12 @@ function overnightFollowupHintGs_(row, colIndex, now, baselineEntry) {
   // through to the single-comment reader below, which quoted the stage name "Suspect" as the RM's latest note. Now the
   // single-comment reader runs ONLY for old-format data with no dates at all (legacySingleCommentFollowUpGs_); otherwise
   // the answer is the no-comment advice. test/check-followup-single-path.py fails the build if this order ever changes.
+  FOLLOWUP_LAST_GENERIC_GS_ = '';
   const fromHistory = historyFollowUpGs_(row, colIndex, now);
   if (fromHistory) return fromHistory;
   const legacy = legacySingleCommentFollowUpGs_(row, colIndex);
-  if (legacy) return legacy;
+  if (legacy) { FOLLOWUP_LAST_GENERIC_GS_ = FOLLOWUP_LAST_GENERIC_GS_ || 'the comments carry no dates'; return legacy; }
+  FOLLOWUP_LAST_GENERIC_GS_ = 'no comment logged on the lead yet';
   return noCommentFollowUpGs_(row, colIndex, now, baselineEntry);
 }
 
@@ -774,12 +776,34 @@ function hasDatedCommentEntriesGs_(row, colIndex) {
 // the newest-looking comment is all that can be read, and the text says so. Returns null for dated data.
 function legacySingleCommentFollowUpGs_(row, colIndex) {
   if (hasDatedCommentEntriesGs_(row, colIndex)) return null;
-  const latest = latestOutcomeGs_(row, colIndex);
-  if (!latest || !latest.comment) return null;
-  const base = FOLLOWUP_SUGGESTIONS_GS_[latest.outcome] || unmatchedFollowUpGs_(latest.comment, latest.loggedBy);
-  const modifierClauses = detectFollowupModifiersGs_(latest.comment, latest.outcome);
-  return (modifierClauses.length ? base + ' ' + modifierClauses.join(' ') : base) +
-    ' History: comments are not dated, so only the last one could be read.';
+  // 2026-12-12 (user request: "never read only the latest comment"): undated data has no order but the order listed, so EVERY
+  // comment is read in that order and classified; the newest STOP after the last conversation wins, else the last conversation,
+  // else the last not-reached note. Preference clauses come from every comment.
+  const combined = combinedCommentsTextGs_(row, colIndex);
+  let entries = (combined === '(no comments logged)' ? '' : combined).split('|').map(function (s) { return s.trim(); }).filter(Boolean)
+    .map(function (s) { const m = s.match(/^([^:]{1,60}):\s*(.*)$/); return m ? { loggedBy: m[1].trim(), comment: m[2].trim() } : { loggedBy: '', comment: s }; })
+    .filter(function (e) { return e.comment && !/^[\s\-_./]+$/.test(e.comment); });
+  if (!entries.length) {
+    const lastComment = String(getVal_(row, colIndex, 'last_comment') || '').trim();
+    if (!lastComment) return null;
+    entries = [{ loggedBy: '', comment: lastComment }];
+  }
+  let lastConv = -1, lastStop = -1;
+  entries.forEach(function (e, i) {
+    e.outcome = inferOutcomeGs_(e.comment);
+    if (HISTORY_STOP_GS_[e.outcome]) lastStop = i;
+    else if (!HISTORY_NOREACH_GS_[e.outcome] && e.outcome !== 'No Real Update') lastConv = i;
+  });
+  const pick = entries[lastStop > lastConv ? lastStop : (lastConv >= 0 ? lastConv : entries.length - 1)];
+  const known = FOLLOWUP_SUGGESTIONS_GS_[pick.outcome];
+  if (!known) FOLLOWUP_LAST_GENERIC_GS_ = 'no comment matched a known outcome (comments not dated)';
+  const base = known || unmatchedFollowUpGs_(pick.comment, pick.loggedBy);
+  const seen = {}, mods = [];
+  for (let k = entries.length - 1; k >= 0; k--) {
+    detectFollowupModifiersGs_(entries[k].comment, pick.outcome).forEach(function (c) { const key = c.slice(0, 25); if (!seen[key]) { seen[key] = true; mods.push(c); } });
+  }
+  return (mods.length ? base + ' ' + mods.join(' ') : base) +
+    ' History: the comments are not dated, so all ' + entries.length + ' were read in the order listed.';
 }
 
 // ===== FULL-HISTORY FOLLOW-UP (2026-11-20, user request: "read all the comments and then decide on next action") =====
@@ -987,6 +1011,9 @@ function historyRetryActionGs_(outcome, now) {
 function historyCapGs_(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 // How many comments the last historyDecideGs_ call read (test/check-twin-behaviour.py checks it read them all).
 let HISTORY_LAST_READ_COUNT_GS_ = 0;
+// 2026-12-12 (user request): why the LAST overnightFollowupHintGs_ answer was generic ('' = it was specific to the lead).
+// Read by the 13:00 follow-up right after each call, for the ops email listing leads that got only generic advice.
+let FOLLOWUP_LAST_GENERIC_GS_ = '';
 // Pure: entries (oldest first, from historyEntriesGs_) + the lead's own RM -> the follow-up text, or null for no entries.
 // dials / connectedCalls / talkSeconds / createdAt / stage / now (all optional): the call_attempts, call_count, duration,
 // lead_created_at and current_stage columns, and the time the advice is for.
@@ -1073,6 +1100,7 @@ function historyDecideGs_(entries, ownerName, dials, connectedCalls, talkSeconds
     // Rule 1 - the newest meaningful thing the customer said was a STOP.
     const stopE = entries[lastStop];
     action = HISTORY_STOP_ACTION_GS_[stopE.outcome] || 'Confirm the reason, then close it';
+    if (!HISTORY_STOP_ACTION_GS_[stopE.outcome]) FOLLOWUP_LAST_GENERIC_GS_ = 'the reason to stop is not one the engine knows';
     why.push('Logged ' + whenWho(stopE) + ': ' + (HISTORY_STOP_PHRASE_GS_[stopE.outcome] || 'a reason to stop') + '.');
     const earlier = [];
     entries.slice(0, lastStop).forEach(function (e) {
@@ -1126,6 +1154,8 @@ function historyDecideGs_(entries, ownerName, dials, connectedCalls, talkSeconds
     const conv = entries[lastConv];
     const convPhrase = HISTORY_CONV_PHRASE_GS_[conv.outcome];
     action = HISTORY_CONV_ACTION_GS_[conv.outcome] || 'Call, confirm the next step and log it';
+    if (!HISTORY_CONV_ACTION_GS_[conv.outcome]) FOLLOWUP_LAST_GENERIC_GS_ = 'the latest conversation note does not say what was agreed';
+    else if (conv.outcome === 'Requirement Noted (No Status)') FOLLOWUP_LAST_GENERIC_GS_ = 'the latest conversation note gives no status';
     why.push(spokeVia(conv) + whenWho(conv) + (convPhrase ? ' (' + convPhrase + ')' : '') + '.' +
       (HISTORY_CONV_ACTION_GS_[conv.outcome] ? '' : ' The note does not say what was agreed.'));
     if (facts.text) why.push('Wants ' + facts.text + '.');
@@ -1134,6 +1164,12 @@ function historyDecideGs_(entries, ownerName, dials, connectedCalls, talkSeconds
       why.push('Earlier logged ' + whenWho(entries[lastStop]) + ': ' + (HISTORY_STOP_PHRASE_GS_[entries[lastStop].outcome] || 'a reason to stop') +
         ', but the talk continued after that.');
     }
+  }
+  // 2026-12-12 (lead 2292257: 10 dials, 1 logged): calls dialled but never logged in the CRM - the comments cannot tell what
+  // happened on them. Not repeated when the try count above already used the dial total.
+  const loggedCalls = entries.filter(function (e) { return e.statusKey; }).length;
+  if (!useDials && (Number(dials) || 0) - loggedCalls >= 2) {
+    why.push(Number(dials) + ' calls dialled but only ' + loggedCalls + ' logged in the CRM - log the outcome of every call.');
   }
   const parts = [historyCapGs_(action) + '.'].concat(why.filter(Boolean));
   // Preference clauses from ANY comment, newest first, each kind once (the same modifiers the single-comment path used).
@@ -1173,7 +1209,11 @@ function historyFollowUpGs_(row, colIndex, now) {
 // recently yet.
 function noCommentFollowUpGs_(row, colIndex, now, baselineEntry) {
   if (!baselineEntry || (now.getTime() - baselineEntry.atMs) < 4 * 3600000) {
-    return 'Call now and log what happened. No comment added yet.'; // 2026-11-25: action first (see historyDecideGs_)
+    // 2026-12-12: say whether anyone has dialled at all (lead 2294147: no call; 2294105: dialled, nothing logged).
+    const dialled = Number(getVal_(row, colIndex, 'call_attempts')) || 0;
+    return 'Call now and log what happened. ' + (dialled
+      ? dialled + ' call' + (dialled === 1 ? '' : 's') + ' dialled but nothing logged in the CRM yet.'
+      : 'No call made yet. No comment added yet.'); // 2026-11-25: action first (see historyDecideGs_)
   }
   const currentAttempts = Number(getVal_(row, colIndex, 'call_attempts')) || 0;
   if (currentAttempts <= baselineEntry.call_attempts) {
@@ -1206,6 +1246,29 @@ function noCommentFollowUpGs_(row, colIndex, now, baselineEntry) {
 // back to this row's own last_comment field only once there's not a
 // single owner-attributed structured entry. Returns null when this row
 // has neither — the caller's cue to fall back to the flags-based hint.
+// 2026-12-12 (user request: never read only the latest comment): EVERY comment on this row by its own RM (or unattributed), oldest
+// first, as {loggedBy, comment, ts} - with text, or the row's last_comment when there is no structured entry. Not classified (the
+// caller classifies only what it needs). Same parsing and owner filter as latestOutcomeGs_ below.
+function ownerCommentEntriesGs_(row, colIndex) {
+  const ownerName = String(getVal_(row, colIndex, 'RM') || '').trim().toLowerCase();
+  const combined = combinedCommentsTextGs_(row, colIndex);
+  const text = combined === '(no comments logged)' ? '' : combined;
+  const out = [];
+  if (text) {
+    text.split('|').map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (entry, i) {
+      const m = entry.match(/^(.*?):\s*(.*?)\s*-\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s*$/);
+      const e = m ? { loggedBy: m[1].trim(), comment: m[2].trim(), ts: m[3].trim(), order: i } : { loggedBy: '', comment: entry, ts: null, order: i };
+      const logger = String(e.loggedBy || '').trim().toLowerCase();
+      if (e.comment && (!ownerName || !logger || logger === ownerName)) out.push(e);
+    });
+  }
+  if (!out.length) {
+    const lastComment = String(getVal_(row, colIndex, 'last_comment') || '').trim();
+    if (lastComment) out.push({ loggedBy: '', comment: lastComment, ts: null, order: 0 });
+  }
+  out.sort(function (a, b) { return (a.ts || '') < (b.ts || '') ? -1 : (a.ts || '') > (b.ts || '') ? 1 : a.order - b.order; });
+  return out;
+}
 function latestOutcomeGs_(row, colIndex) {
   const ownerName = String(getVal_(row, colIndex, 'RM') || '').trim().toLowerCase();
   const combined = combinedCommentsTextGs_(row, colIndex);

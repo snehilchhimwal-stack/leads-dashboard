@@ -1241,6 +1241,11 @@ function historyDecide(entries, ownerName, dials, connectedCalls, talkSeconds, c
         ', but the talk continued after that.');
     }
   }
+  // 2026-12-12: twin of FollowupEngine.gs - calls dialled but never logged in the CRM.
+  const loggedCalls = entries.filter(e => e.statusKey).length;
+  if (!useDials && (Number(dials) || 0) - loggedCalls >= 2) {
+    why.push(`${Number(dials)} calls dialled but only ${loggedCalls} logged in the CRM - log the outcome of every call.`);
+  }
   const parts = [historyCap(action) + '.'].concat(why.filter(Boolean));
   // (The emails also append preference clauses here - detectFollowupModifiers; the dashboard never had them.)
   return parts.join(' ');
@@ -1258,10 +1263,26 @@ function hasDatedCommentEntries(l){
 // Twin of FollowupEngine.gs legacySingleCommentFollowUpGs_: undated, old-format data only.
 function legacySingleCommentFollowUp(l){
   if (hasDatedCommentEntries(l)) return null;
-  const latest = latestFamilyOutcome(l);
-  if (!latest || !latest.comment) return null;
-  return (FOLLOWUP_SUGGESTIONS[latest.outcome] || unmatchedFollowUp(latest.comment, latest.loggedBy, latest.ts)) +
-    ' History: comments are not dated, so only the last one could be read.';
+  // 2026-12-12 (user request: never read only the latest comment): twin of FollowupEngine.gs legacySingleCommentFollowUpGs_ -
+  // every undated comment is read in the order listed (the dashboard has no preference clauses).
+  let entries = [l.internal_status_comments, l.stage_comments].map(v => String(v || '').trim()).filter(Boolean).join(' | ')
+    .split('|').map(s => s.trim()).filter(Boolean)
+    .map(s => { const m = s.match(/^([^:]{1,60}):\s*(.*)$/); return m ? { loggedBy: m[1].trim(), comment: m[2].trim() } : { loggedBy: '', comment: s }; })
+    .filter(e => e.comment && !/^[\s\-_./]+$/.test(e.comment));
+  if (!entries.length) {
+    const lastComment = String(l.last_comment || '').trim();
+    if (!lastComment) return null;
+    entries = [{ loggedBy: '', comment: lastComment }];
+  }
+  let lastConv = -1, lastStop = -1;
+  entries.forEach((e, i) => {
+    e.outcome = inferOutcome(e.comment);
+    if (HISTORY_STOP[e.outcome]) lastStop = i;
+    else if (!HISTORY_NOREACH[e.outcome] && e.outcome !== 'No Real Update') lastConv = i;
+  });
+  const pick = entries[lastStop > lastConv ? lastStop : (lastConv >= 0 ? lastConv : entries.length - 1)];
+  return (FOLLOWUP_SUGGESTIONS[pick.outcome] || unmatchedFollowUp(pick.comment, pick.loggedBy, null)) +
+    ` History: the comments are not dated, so all ${entries.length} were read in the order listed.`;
 }
 
 function suggestedFollowUp(l){
@@ -1306,7 +1327,10 @@ function suggestedFollowUp(l){
 function noCommentFollowUp(l){
   const baseline = lastSnapshotForLead(l); // per LEAD (email audit F18) - see core-lead-model.js
   if (!baseline || (_renderNow.getTime() - baseline.atMs) < 4 * 3600000) {
-    return 'Call now and log what happened. No comment added yet.';
+    const dialled = Number(l.call_attempts) || 0; // 2026-12-12: twin of noCommentFollowUpGs_
+    return 'Call now and log what happened. ' + (dialled
+      ? `${dialled} call${dialled === 1 ? '' : 's'} dialled but nothing logged in the CRM yet.`
+      : 'No call made yet. No comment added yet.');
   }
   const currentAttempts = Number(l.call_attempts) || 0;
   if (currentAttempts <= baseline.call_attempts) {

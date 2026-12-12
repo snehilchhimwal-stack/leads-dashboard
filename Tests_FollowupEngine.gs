@@ -314,7 +314,33 @@ function runFollowupEngineTests_() {
     TestAssert_(h.indexOf('"Suspect"') === -1 && h.indexOf('"Not Updated"') === -1, 'single-path: a stage name is never quoted as a comment (got: ' + h + ')');
     TestAssertContains_(h, 'No comment added', 'single-path: blank check-ins + stage changes only -> the no-comment advice');
     f = buildRow({ internal_status_comments: '', stage_comments: '', last_comment: 'Client asked about pricing' });
-    TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'only the last one could be read', 'single-path: undated old-format data says it could only read one comment');
+    TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'the comments are not dated, so all', 'single-path: undated old-format data says it could only read one comment');
+
+    // ---- 2026-12-12 (user request): better automatic advice, a generic flag, and every comment read ----
+    // Calls dialled but not logged: 10 dials, 1 logged call status, after a conversation (lead 2292257's shape).
+    f = buildRow({ internal_status_comments: 'Test RM One: [Call Connected] client interested, wants visit - 2026-11-10 12:00 | Test RM One: [Ringing] - 2026-11-12 11:00', call_attempts: 10 });
+    h = overnightFollowupHintGs_(f.row, f.colIndex, now, null);
+    TestAssertContains_(h, '10 calls dialled but only 2 logged in the CRM', 'dial gap: calls dialled but not logged are called out');
+    f = buildRow({ internal_status_comments: 'Test RM One: [Call Connected] client interested, wants visit - 2026-11-10 12:00', call_attempts: 2 });
+    TestAssert_(overnightFollowupHintGs_(f.row, f.colIndex, now, null).indexOf('calls dialled but only') === -1, 'dial gap: not shown when the gap is under 2 calls');
+    // Generic flag: specific advice -> '', no comment -> a reason, a conversation note the engine cannot read -> a reason.
+    f = buildRow({ internal_status_comments: 'Test RM One: client interested, wants pricing - 2026-11-12 11:00' });
+    overnightFollowupHintGs_(f.row, f.colIndex, now, null);
+    TestAssertEqual_(FOLLOWUP_LAST_GENERIC_GS_, '', 'generic flag: specific advice is not generic');
+    f = buildRow({ internal_status_comments: '', stage_comments: 'admin homesfy: Not Updated - 2026-11-15 10:35', last_comment: '', call_attempts: 0 });
+    h = overnightFollowupHintGs_(f.row, f.colIndex, now, null);
+    TestAssertEqual_(FOLLOWUP_LAST_GENERIC_GS_, 'no comment logged on the lead yet', 'generic flag: no comment -> generic, with the reason');
+    TestAssertContains_(h, 'No call made yet.', 'no-comment advice: says nobody has called (lead 2294147)');
+    f = buildRow({ internal_status_comments: '', stage_comments: 'admin homesfy: Not Updated - 2026-11-15 10:35', last_comment: '', call_attempts: 1 });
+    TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), '1 call dialled but nothing logged in the CRM yet.', 'no-comment advice: dialled but not logged (lead 2294105)');
+    // Undated data: EVERY comment is read - an earlier STOP in the list wins over a later no-reach note.
+    f = buildRow({ internal_status_comments: 'Test RM One: not interested, bought elsewhere | Test RM One: ringing', stage_comments: '', last_comment: '' });
+    h = overnightFollowupHintGs_(f.row, f.colIndex, now, null);
+    TestAssertContains_(h, 'all 2 were read', 'undated data: every comment is read, not just the last');
+    TestAssert_(h.toLowerCase().indexOf('ring') === -1 || h.indexOf('History:') !== -1, 'undated data: the advice is not built from the last "ringing" note alone');
+    // ownerCommentEntriesGs_: every owner comment, oldest first, others' excluded.
+    f = buildRow({ internal_status_comments: 'Test RM One: first - 2026-11-10 12:00 | Other Caller: theirs - 2026-11-11 12:00 | Test RM One: second - 2026-11-12 12:00' });
+    TestAssertEqual_(ownerCommentEntriesGs_(f.row, f.colIndex).map(function (e) { return e.comment; }), ['first', 'second'], 'ownerCommentEntriesGs_: every owner comment, oldest first');
 
     // Real case: lead 2279579 - "Not available on wtsapp" is a no-reach, not a conversation.
     f = buildRow({ RM: 'Mamtaben S 1 Account', internal_status_comments: 'Mamtaben Sosa:  - 2026-11-19 10:11 | Mamtaben Sosa: Not available on wtsapp - 2026-11-19 17:31' });

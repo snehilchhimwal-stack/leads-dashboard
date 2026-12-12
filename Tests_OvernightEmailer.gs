@@ -743,11 +743,14 @@ function runOvernightEmailerTests_() {
         { region: 'Pune', to: 'x', unresolvedRows: [{ lead_id: 'L-1', RM: 'Test RM One', issue: 'Follow-up Overdue', region: 'Pune' }, { lead_id: 'L-2', RM: 'Test RM One', issue: 'Not Updated', region: 'Pune' }] },
         { region: 'Thane', to: 'y', unresolvedRows: [{ lead_id: 'L-3', RM: 'Test RM Two', issue: 'Stuck 48h+', region: 'Thane' }, { lead_id: 'L-1', RM: 'Test RM One', issue: 'Follow-up Overdue', region: 'Pune' }] },
       ];
-      TestAssertEqual_(followupSuggestionsPendingLinesGs_(buckets, { 'L-1': {}, 'L-2': {}, 'L-3': {} }), null, 'P1 pending email: nothing to send when every lead had a typed suggestion');
-      const pend = followupSuggestionsPendingLinesGs_(buckets, { 'L-2': { suggestion: 'typed' } });
-      TestAssertEqual_(pend.subject, '13:00 follow-up: 2 lead(s) went out without a typed suggestion', 'P1 pending email: subject counts each lead once');
+      TestAssertEqual_(followupGenericSuggestionLinesGs_(buckets), null, 'generic email: nothing to send when no lead got generic advice');
+      buckets[0].unresolvedRows[0].genericReason = 'no comment logged on the lead yet'; buckets[0].unresolvedRows[0].suggestion = 'Call now and log what happened.';
+      buckets[1].unresolvedRows[1].genericReason = 'no comment logged on the lead yet'; // the same lead again, in a second bucket
+      const pend = followupGenericSuggestionLinesGs_(buckets);
+      TestAssertEqual_(pend.subject, '13:00 follow-up: 1 lead(s) got a generic automatic suggestion', 'generic email: subject counts each lead once');
       const body = pend.lines.join('\n');
-      TestAssert_(body.indexOf('Pune (1)') !== -1 && body.indexOf('L-1 - Test RM One - Follow-up Overdue') !== -1 && body.indexOf('Thane (1)') !== -1 && body.indexOf('L-3 - Test RM Two') !== -1 && body.indexOf('L-2') === -1, 'P1 pending email: lists each lead without a suggestion by region, with RM and issue, and leaves out the typed one');
+      TestAssert_(body.indexOf('Pune (1)') !== -1 && body.indexOf('L-1 - Test RM One - Follow-up Overdue') !== -1 && body.indexOf('why generic: no comment logged on the lead yet') !== -1 &&
+        body.indexOf('sent: Call now and log what happened.') !== -1 && body.indexOf('L-2') === -1 && body.indexOf('L-3') === -1, 'generic email: lists only the generic leads, with the reason and the text sent');
     }
 
     // lfSs's Lead_Followups still has L-NEW's own real suggestion from

@@ -241,26 +241,26 @@ function scanUnmatchedCommentsGs_(ss, dataRows, colIndex, now, opts) {
     const leadClosingReason = getVal_(row, colIndex, 'lead_closing_reason');
     if (!isOpenLead_(stage, closingReason, leadClosingReason)) return; // closed leads don't need active follow-up review
 
-    const latest = latestOutcomeGs_(row, colIndex);
-    if (!latest || !latest.comment) return; // no owner-logged comment at all — nothing to classify
-    if (latest.outcome !== 'Update') return; // matched a real rule (or is the punctuation-only "No Real Update") — nothing to review
-
-    // Older than the retention window: its row has been (or is about to be) pruned, so it is not new (UC-01).
-    if (commentBeyondRetentionGs_(latest.ts, now, UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_)) return;
-
-    const key = commentHistoryDedupKeyGs_(leadId, latest);
-    if (alreadyLogged[key]) return; // already logged this exact comment before — see this file's own volume-control note
-    alreadyLogged[key] = true; // guard against the SAME lead appearing twice within this one run too (shouldn't normally happen, but stay defensive)
-
-    const newRow = [
-      todayKey, leadId,
-      String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned',
-      String(getVal_(row, colIndex, 'region') || '').trim(),
-      String(getVal_(row, colIndex, 'project') || '').trim(),
-      latest.comment, commentTsNormaliseGs_(latest.ts), loggedAtValue, false, '',
-    ];
-    if (keyCol) newRow.push(key); // dedup_key: the exact key checked above
-    newRows.push(newRow);
+    // 2026-12-12 (user request: never read only the latest comment): EVERY comment on the lead is checked, not just the newest.
+    // Only comments from the last UNMATCHED_COMMENTS_SCAN_DAYS_ days are classified (older ones were seen by earlier runs), so a
+    // run does not re-classify every lead's whole history (the P-5 cost noted in FollowupEngine.gs latestOutcomeGs_).
+    ownerCommentEntriesGs_(row, colIndex).forEach(function (entry) {
+      if (commentBeyondRetentionGs_(entry.ts, now, UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_)) return; // pruned / about to be (UC-01)
+      if (entry.ts && commentBeyondRetentionGs_(entry.ts, now, UNMATCHED_COMMENTS_SCAN_DAYS_)) return;
+      const key = commentHistoryDedupKeyGs_(leadId, entry);
+      if (alreadyLogged[key]) return; // already logged this exact comment before — see this file's own volume-control note
+      if (inferOutcomeGs_(entry.comment) !== 'Update') return; // matched a real rule (or "No Real Update") — nothing to review
+      alreadyLogged[key] = true;
+      const newRow = [
+        todayKey, leadId,
+        String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned',
+        String(getVal_(row, colIndex, 'region') || '').trim(),
+        String(getVal_(row, colIndex, 'project') || '').trim(),
+        entry.comment, commentTsNormaliseGs_(entry.ts), loggedAtValue, false, '',
+      ];
+      if (keyCol) newRow.push(key); // dedup_key: the exact key checked above
+      newRows.push(newRow);
+    });
   });
 
   if (newRows.length) {
@@ -400,6 +400,8 @@ function dedupeUnmatchedCommentsNow() {
 // "nobody CHECKED it in time". Same headroom/chunk reasoning as
 // COMMENT_HISTORY_ROW_HEADROOM_/COMMENT_HISTORY_ARCHIVE_CHUNK_
 // (InteractionHistoryLogger.gs).
+// 2026-12-12: how far back each run classifies comments (every comment in this window, not only the newest).
+const UNMATCHED_COMMENTS_SCAN_DAYS_ = 3;
 const UNMATCHED_COMMENTS_LOG_RETENTION_DAYS_ = 30;
 const UNMATCHED_COMMENTS_LOG_ROW_HEADROOM_ = 2000;
 const UNMATCHED_COMMENTS_LOG_ARCHIVE_CHUNK_ = 5000;

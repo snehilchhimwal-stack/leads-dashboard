@@ -387,29 +387,30 @@ function logInteractionHistoryGs_(ss, dataRows, colIndex, now, opts) {
       if (!isOpenLead_(stage, closingReason, leadClosingReason)) continue; // closed leads add no more real interaction history
 
       const tLead = Date.now();
-      const latest = latestOutcomeGs_(row, colIndex);
+      // 2026-12-12 (user request: never read only the latest comment): EVERY comment on the lead is checked, so two comments
+      // added between runs are both recorded - before, only the newest was, and the earlier one was never logged.
+      const entries = ownerCommentEntriesGs_(row, colIndex);
       const leadMs = Date.now() - tLead;
       if (leadMs > slowest.ms) { slowest.ms = leadMs; slowest.leadId = leadId; } // one pathological comment blob would show here
-      if (!latest || !latest.comment) continue; // no owner-logged comment at all — nothing to record
+      if (!entries.length) continue; // no owner-logged comment at all — nothing to record
       openWithComment++;
-
-      // Older than the retention window: its row has been (or is about to be) pruned, so it is not new (IH-01).
-      if (commentBeyondRetentionGs_(latest.ts, now, COMMENT_HISTORY_RETENTION_DAYS_)) continue;
-
-      const key = commentHistoryDedupKeyGs_(leadId, latest);
-      if (alreadyLogged[key]) continue; // already logged this exact comment before — see this file's own volume-control note
-      alreadyLogged[key] = true; // guard against the SAME lead appearing twice within this one run too (shouldn't normally happen, but stay defensive)
-
-      const newRow = [
-        todayKey, leadId,
-        String(getVal_(row, colIndex, 'client_id') || '').trim(),
-        String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned',
-        String(getVal_(row, colIndex, 'region') || '').trim(),
-        String(getVal_(row, colIndex, 'project') || '').trim(),
-        latest.comment, commentTsNormaliseGs_(latest.ts), loggedAtValue,
-      ];
-      if (keyCol) newRow.push(key); // dedup_key: the exact key checked above
-      newRows.push(newRow);
+      entries.forEach(function (entry) {
+        // Older than the retention window: its row has been (or is about to be) pruned, so it is not new (IH-01).
+        if (commentBeyondRetentionGs_(entry.ts, now, COMMENT_HISTORY_RETENTION_DAYS_)) return;
+        const key = commentHistoryDedupKeyGs_(leadId, entry);
+        if (alreadyLogged[key]) return; // already logged this exact comment before — see this file's own volume-control note
+        alreadyLogged[key] = true;
+        const newRow = [
+          todayKey, leadId,
+          String(getVal_(row, colIndex, 'client_id') || '').trim(),
+          String(getVal_(row, colIndex, 'RM') || '').trim() || 'Unassigned',
+          String(getVal_(row, colIndex, 'region') || '').trim(),
+          String(getVal_(row, colIndex, 'project') || '').trim(),
+          entry.comment, commentTsNormaliseGs_(entry.ts), loggedAtValue,
+        ];
+        if (keyCol) newRow.push(key); // dedup_key: the exact key checked above
+        newRows.push(newRow);
+      });
     }
 
     Logger.log('[timing] Comment_History: parsed ' + scanned + ' of ' + dataRows.length + ' leads (' + openWithComment + ' open with a comment, ' + newRows.length + ' new) in ' + secs(tLoop) + 's; slowest lead ' + (slowest.leadId || '-') + ' took ' + slowest.ms + 'ms');
