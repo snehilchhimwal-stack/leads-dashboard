@@ -747,10 +747,18 @@ function runOvernightEmailerTests_() {
       buckets[0].unresolvedRows[0].genericReason = 'no comment logged on the lead yet'; buckets[0].unresolvedRows[0].suggestion = 'Call now and log what happened.';
       buckets[1].unresolvedRows[1].genericReason = 'no comment logged on the lead yet'; // the same lead again, in a second bucket
       const pend = followupGenericSuggestionLinesGs_(buckets);
-      TestAssertEqual_(pend.subject, '13:00 follow-up: 1 lead(s) got a generic automatic suggestion', 'generic email: subject counts each lead once');
+      TestAssertEqual_(pend.subject, '13:00 follow-up: 1 other generic - review needed', 'generic email: subject counts each lead once');
       const body = pend.lines.join('\n');
       TestAssert_(body.indexOf('Pune (1)') !== -1 && body.indexOf('L-1 - Test RM One - Follow-up Overdue') !== -1 && body.indexOf('why generic: no comment logged on the lead yet') !== -1 &&
         body.indexOf('sent: Call now and log what happened.') !== -1 && body.indexOf('L-2') === -1 && body.indexOf('L-3') === -1, 'generic email: lists only the generic leads, with the reason and the text sent');
+      buckets[1].unresolvedRows[0].genericReason = 'NO KEYWORD MATCH in the latest conversation note: "client asked about xyz"';
+      buckets[1].unresolvedRows[0].genericComments = 'Test RM Two: client asked about xyz call 9876543210 - 2026-11-12 11:00';
+      const kw = followupGenericSuggestionLinesGs_(buckets);
+      const kwBody = kw.lines.join('\n');
+      TestAssertEqual_(kw.subject, '13:00 follow-up: 1 lead(s) with NO KEYWORD MATCH, 1 other generic - review needed', 'generic email: keyword misses are counted separately in the subject');
+      TestAssert_(kwBody.indexOf('>>> NO KEYWORD MATCH') !== -1 && kwBody.indexOf('>>> NO KEYWORD MATCH') < kwBody.indexOf('Other generic advice') && kwBody.indexOf('L-3 - Test RM Two') < kwBody.indexOf('L-1 - Test RM One'),
+        'generic email: NO KEYWORD MATCH leads are highlighted first');
+      TestAssert_(kwBody.indexOf('all comments: Test RM Two: client asked about xyz call [phone]') !== -1, 'generic email: every comment of a keyword-miss lead is included, phone numbers masked');
     }
 
     // lfSs's Lead_Followups still has L-NEW's own real suggestion from

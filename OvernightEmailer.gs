@@ -1457,29 +1457,43 @@ function pushMorningLeadsToFollowupsGs_(ss, leads, dataRows, colIndex) {
 // never listed. { subject, lines }, or null when every suggestion was specific. buckets = the 13:00 buckets that were sent
 // ({ region, unresolvedRows: [{ lead_id, RM, issue, region, suggestion, genericReason }] }). Pure.
 function followupGenericSuggestionLinesGs_(buckets) {
-  const byRegion = {};
+  // 2026-12-12 (user request): leads whose comments matched NO keyword are highlighted first, with every comment on the lead,
+  // so a targeted suggestion can be typed for them (and a missing keyword spotted); other generic advice follows.
+  const mask = function (t) { return String(t || '').replace(/(\+?91[\s-]?)?\b\d{5}[\s-]?\d{5}\b/g, '[phone]'); };
+  const groups = { kw: {}, other: {} };
   const seen = {};
-  let n = 0;
+  let nKw = 0, nOther = 0;
   (buckets || []).forEach(function (b) {
     (b.unresolvedRows || []).forEach(function (u) {
       const id = String(u.lead_id);
       if (!u.genericReason || seen[id]) return;
       seen[id] = true;
-      n++;
+      const isKw = /^NO KEYWORD MATCH/.test(u.genericReason);
+      if (isKw) nKw++; else nOther++;
+      const g = isKw ? groups.kw : groups.other;
       const region = String(u.region || b.region || '').trim() || '(no region)';
-      (byRegion[region] = byRegion[region] || []).push('  ' + id + ' - ' + (u.RM || '(no RM)') + ' - ' + (u.issue || '') +
-        '\n    why generic: ' + u.genericReason + '\n    sent: ' + String(u.suggestion || '').trim());
+      let item = '  ' + id + ' - ' + (u.RM || '(no RM)') + ' - ' + (u.issue || '') +
+        '\n    why generic: ' + mask(u.genericReason) + '\n    sent: ' + String(u.suggestion || '').trim();
+      if (u.genericComments) item += '\n    all comments: ' + mask(u.genericComments).slice(0, 900);
+      (g[region] = g[region] || []).push(item);
     });
   });
+  const n = nKw + nOther;
   if (!n) return null;
-  const lines = [n + ' lead(s) in today\'s 13:00 follow-up emails got only a GENERIC automatic suggestion: every comment was read, but nothing specific could be based on it.', ''];
-  Object.keys(byRegion).sort().forEach(function (region) {
-    lines.push(region + ' (' + byRegion[region].length + ')');
-    lines.push.apply(lines, byRegion[region].sort());
+  const lines = [n + ' lead(s) in today\'s 13:00 follow-up emails got only a GENERIC automatic suggestion (every comment was read).', ''];
+  const section = function (title, g) {
+    lines.push(title);
+    Object.keys(g).sort().forEach(function (region) {
+      lines.push(region + ' (' + g[region].length + ')');
+      lines.push.apply(lines, g[region].sort());
+    });
     lines.push('');
-  });
-  lines.push('A suggestion typed in Lead_Followups column F before 13:00 replaces the automatic one.');
-  return { subject: '13:00 follow-up: ' + n + ' lead(s) got a generic automatic suggestion', lines: lines };
+  };
+  if (nKw) section('>>> NO KEYWORD MATCH - ' + nKw + ' lead(s): the comments matched no known outcome, so the advice could not be targeted. Please review these first.', groups.kw);
+  if (nOther) section('Other generic advice - ' + nOther + ' lead(s):', groups.other);
+  lines.push('Type a targeted suggestion in Lead_Followups column F - it replaces the automatic one in the next follow-up. A recurring phrase in the NO KEYWORD MATCH comments is a candidate new keyword.');
+  return { subject: '13:00 follow-up: ' + (nKw ? nKw + ' lead(s) with NO KEYWORD MATCH' + (nOther ? ', ' : '') : '') +
+    (nOther ? nOther + ' other generic' : '') + ' - review needed', lines: lines };
 }
 const FOLLOWUP_WAIT_POLL_MS_ = 20000;
 const FOLLOWUP_WAIT_MAX_ATTEMPTS_ = 6; // ~2 minutes total, see waitForFollowupSuggestions_
@@ -2423,6 +2437,8 @@ function sendOvernightFollowupEmails_(opts) {
       } else {
         row.suggestion = overnightFollowupHintGs_(row.sourceRow, colIndex, now, row.baselineEntry);
         row.genericReason = FOLLOWUP_LAST_GENERIC_GS_; // 2026-12-12: '' when the advice was specific to the lead
+        // Every comment on the lead, for the ops email, so a targeted suggestion can be typed for it.
+        row.genericComments = row.genericReason ? combinedCommentsTextGs_(row.sourceRow, colIndex) : '';
       }
     });
 

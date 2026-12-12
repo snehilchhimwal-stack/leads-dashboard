@@ -796,7 +796,7 @@ function legacySingleCommentFollowUpGs_(row, colIndex) {
   });
   const pick = entries[lastStop > lastConv ? lastStop : (lastConv >= 0 ? lastConv : entries.length - 1)];
   const known = FOLLOWUP_SUGGESTIONS_GS_[pick.outcome];
-  if (!known) FOLLOWUP_LAST_GENERIC_GS_ = 'no comment matched a known outcome (comments not dated)';
+  if (!known) FOLLOWUP_LAST_GENERIC_GS_ = 'NO KEYWORD MATCH in any comment (comments not dated): "' + String(pick.comment || '').slice(0, 160) + '"';
   const base = known || unmatchedFollowUpGs_(pick.comment, pick.loggedBy);
   const seen = {}, mods = [];
   for (let k = entries.length - 1; k >= 0; k--) {
@@ -1154,7 +1154,8 @@ function historyDecideGs_(entries, ownerName, dials, connectedCalls, talkSeconds
     const conv = entries[lastConv];
     const convPhrase = HISTORY_CONV_PHRASE_GS_[conv.outcome];
     action = HISTORY_CONV_ACTION_GS_[conv.outcome] || 'Call, confirm the next step and log it';
-    if (!HISTORY_CONV_ACTION_GS_[conv.outcome]) FOLLOWUP_LAST_GENERIC_GS_ = 'the latest conversation note does not say what was agreed';
+    if (conv.outcome === 'Update') FOLLOWUP_LAST_GENERIC_GS_ = 'NO KEYWORD MATCH in the latest conversation note: "' + String(conv.comment || '').slice(0, 160) + '"';
+    else if (!HISTORY_CONV_ACTION_GS_[conv.outcome]) FOLLOWUP_LAST_GENERIC_GS_ = 'the latest conversation note does not say what was agreed';
     else if (conv.outcome === 'Requirement Noted (No Status)') FOLLOWUP_LAST_GENERIC_GS_ = 'the latest conversation note gives no status';
     why.push(spokeVia(conv) + whenWho(conv) + (convPhrase ? ' (' + convPhrase + ')' : '') + '.' +
       (HISTORY_CONV_ACTION_GS_[conv.outcome] ? '' : ' The note does not say what was agreed.'));

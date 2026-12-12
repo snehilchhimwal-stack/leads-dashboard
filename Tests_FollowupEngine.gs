@@ -338,6 +338,10 @@ function runFollowupEngineTests_() {
     h = overnightFollowupHintGs_(f.row, f.colIndex, now, null);
     TestAssertContains_(h, 'all 2 were read', 'undated data: every comment is read, not just the last');
     TestAssert_(h.toLowerCase().indexOf('ring') === -1 || h.indexOf('History:') !== -1, 'undated data: the advice is not built from the last "ringing" note alone');
+    // A conversation note with no keyword at all -> NO KEYWORD MATCH, quoting the note.
+    f = buildRow({ internal_status_comments: 'Test RM One: [Call Connected] spoke about the xyz arrangement - 2026-11-12 11:00' });
+    overnightFollowupHintGs_(f.row, f.colIndex, now, null);
+    TestAssertContains_(FOLLOWUP_LAST_GENERIC_GS_, 'NO KEYWORD MATCH', 'generic flag: a note no keyword matched is flagged as a keyword miss (got: ' + FOLLOWUP_LAST_GENERIC_GS_ + ')');
     // ownerCommentEntriesGs_: every owner comment, oldest first, others' excluded.
     f = buildRow({ internal_status_comments: 'Test RM One: first - 2026-11-10 12:00 | Other Caller: theirs - 2026-11-11 12:00 | Test RM One: second - 2026-11-12 12:00' });
     TestAssertEqual_(ownerCommentEntriesGs_(f.row, f.colIndex).map(function (e) { return e.comment; }), ['first', 'second'], 'ownerCommentEntriesGs_: every owner comment, oldest first');
