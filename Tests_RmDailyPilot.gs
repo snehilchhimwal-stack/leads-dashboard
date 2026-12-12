@@ -34,7 +34,8 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(reason(q({ current_stage: 'Suspect', lead_assigned_at: ago(23), call_attempts: 1 })), "Behind on Today's Calls", 'pilot SLA: under 2 calls within 24h');
     TestAssertEqual_(reason(q({ current_stage: 'Suspect', lead_assigned_at: ago(30), call_attempts: 3 })), "Behind on Today's Calls", 'pilot SLA: under 4 calls after 24h');
     TestAssertEqual_(reason(q({ current_stage: 'Suspect', lead_assigned_at: ago(30), call_attempts: 4 })), null, 'pilot SLA: 4 calls after 24h is enough (the emails want 10)');
-    TestAssertEqual_(reason(q({ current_stage: 'Suspect', lead_assigned_at: ago(100), call_attempts: 3 })), "Behind on Today's Calls", 'pilot SLA: still behind past 48h');
+    TestAssertEqual_(reason(q({ current_stage: 'Suspect', lead_assigned_at: ago(49), call_attempts: 3 })), null, 'pilot SLA: the calls check stops after 48h');
+    TestAssertEqual_(reason(q({ current_stage: 'Suspect', lead_assigned_at: ago(47), call_attempts: 3 })), "Behind on Today's Calls", 'pilot SLA: the calls check still applies at 47h');
     TestAssertEqual_(primaryIssueGs_(computeSlaFlags_(row(q({ current_stage: 'Suspect', lead_assigned_at: ago(72), call_attempts: 12 })), colIndex, now, null)).label, 'Stuck 48h+',
       'pilot SLA: the shared rules the other emails use are unchanged');
     TestAssertEqual_(reason({ current_stage: 'Not Updated', lead_assigned_at: ago(10), call_attempts: 12 }), 'Not Updated', 'due: SLA priority - Not Updated');
@@ -60,14 +61,14 @@ function runRmDailyPilotTests_() {
 
     // ================= one RM's list =================
     const rows = [
-      row({ lead_id: 'G-SUS', group_source: 'google', current_stage: 'Suspect', lead_assigned_at: ago(72), call_attempts: 3 }),
+      row({ lead_id: 'G-SUS', group_source: 'google', current_stage: 'Suspect', lead_assigned_at: ago(40), call_attempts: 3 }),
       row({ lead_id: 'G-OPP', group_source: 'google', source_bucket: 'Search', current_stage: 'Opportunity', lead_assigned_at: ago(72) }),
       row({ lead_id: 'G-NU', group_source: 'google', current_stage: 'Not Updated', lead_assigned_at: ago(10), call_attempts: 12 }),
-      row({ lead_id: 'M-SUS', group_source: 'meta', current_stage: 'Suspect', lead_assigned_at: ago(72), call_attempts: 3 }),
+      row({ lead_id: 'M-SUS', group_source: 'meta', current_stage: 'Suspect', lead_assigned_at: ago(40), call_attempts: 3 }),
       row({ lead_id: 'A-OPP', group_source: 'Agency', current_stage: 'Opportunity', lead_assigned_at: ago(72) }),
-      row({ lead_id: 'S-SUS', group_source: 'sms', current_stage: 'Suspect', lead_assigned_at: ago(72), call_attempts: 3 }),
-      row({ lead_id: 'D-SUS', group_source: 'databank', current_stage: 'Suspect', lead_assigned_at: ago(72), call_attempts: 3 }),
-      row({ lead_id: 'O-SUS', group_source: 'other', current_stage: 'Suspect', lead_assigned_at: ago(72), call_attempts: 3 }),
+      row({ lead_id: 'S-SUS', group_source: 'sms', current_stage: 'Suspect', lead_assigned_at: ago(40), call_attempts: 3 }),
+      row({ lead_id: 'D-SUS', group_source: 'databank', current_stage: 'Suspect', lead_assigned_at: ago(40), call_attempts: 3 }),
+      row({ lead_id: 'O-SUS', group_source: 'other', current_stage: 'Suspect', lead_assigned_at: ago(40), call_attempts: 3 }),
       row({ lead_id: 'OK', group_source: 'google', current_stage: 'Suspect', lead_assigned_at: ago(1) }),
       row({ lead_id: 'CLOSED', group_source: 'google', current_stage: 'Closed', lead_assigned_at: ago(72) }),
       row({ lead_id: 'REASON', group_source: 'google', current_stage: 'Suspect', lead_assigned_at: ago(72), lead_closing_reason: 'Not interested' }),

@@ -59,6 +59,7 @@ function rmPilotAgeTextGs_(hours) {
 // The pilot's OWN SLA (owner decision 2026-12-12) - it changes nothing in the shared SlaEngine rules the other emails use:
 //  - "Behind on Today's Calls": the same customer call total as the emails (every RM's calls on the customer, current open leads
 //    only), but against 2 calls from 3h to 24h after the customer's first assignment and 4 after that (emails: 5 / 10).
+//    Only for leads given or claimed in the last 48 hours (LEAD_LIFECYCLE_HOURS_); an older lead is never "behind on calls".
 //  - "Stuck 48h+" is never reported.
 //  - Inactive-RM Lead Added, Not Updated and No follow up in last 4 hours are the shared checks, unchanged.
 const RM_PILOT_MIN_CALLS_24H_ = 2;
@@ -70,7 +71,8 @@ function rmPilotSlaFlagsGs_(row, colIndex, now) {
   if (!flags.isOpenLead) return flags;
   const created = parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at'));
   if (!created) return flags;
-  if ((now.getTime() - created.getTime()) / 36e5 < LEAD_GRACE_HOURS_) return flags;
+  const leadAgeHours = (now.getTime() - created.getTime()) / 36e5;
+  if (leadAgeHours < LEAD_GRACE_HOURS_ || leadAgeHours > LEAD_LIFECYCLE_HOURS_) return flags;
   const own = Number(getVal_(row, colIndex, 'call_attempts')) || 0;
   const grp = SLA_CALL_GROUP_BY_ROW_.get(row) || { total: own, firstAssigned: created };
   const customerAgeHours = (now.getTime() - (grp.firstAssigned || created).getTime()) / 36e5;

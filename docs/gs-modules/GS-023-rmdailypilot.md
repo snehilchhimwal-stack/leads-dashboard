@@ -23,7 +23,7 @@ RM's leads in that tab: those given to them or claimed in the last 7 days.
 
 - Decide why a lead is due (`rmPilotDueReasonGs_`). Below Opportunity: the pilot's OWN SLA (`rmPilotSlaFlagsGs_`, owner decision
   2026-12-12) - the shared checks with two changes: "Behind on Today's Calls" needs 2 calls from 3h to 24h after the customer's
-  first assignment and 4 after that (customer call total as in the emails; emails need 5 / 10), and "Stuck 48h+" is never reported.
+  first assignment and 4 after that, only on leads up to 48h old (customer call total as in the emails; emails need 5 / 10), and "Stuck 48h+" is never reported.
   Inactive-RM, Not Updated and No follow up in last 4 hours are unchanged. The shared `SlaEngine.gs` rules are not touched.
   Opportunity and above (never flagged by those checks): nothing logged - comment or call - for 24 hours.
 - Build one RM's list (`rmPilotBuildGs_`): each lead once (newest copy), closed leads (stage or closing reason) left out, sorted source

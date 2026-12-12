@@ -17,7 +17,7 @@ Decided with the owner the same day:
 
 - `RmDailyPilot.gs` (new, `GS-023`) + `Tests_RmDailyPilot.gs`, registered in `Tests_RunAll.gs` and `test/run-gs-tests.js`.
 - Action due: below Opportunity, the pilot's own SLA (owner decision, same day): "Behind on Today's Calls" needs 2 calls in the
-  first 24h and 4 after (emails: 5 / 10); "Stuck 48h+" left out; the other shared checks unchanged. Opportunity and above, nothing
+  first 24h and 4 after, only on leads up to 48h old (emails: 5 / 10, any age); "Stuck 48h+" left out; the other shared checks unchanged. Opportunity and above, nothing
   logged for 24 hours. The other emails' SLA is unchanged.
   Each row carries the shared Suggested Follow-up.
 - Visits: read from the dated comments (the tab has no visit field).
