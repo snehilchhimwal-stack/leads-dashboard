@@ -147,9 +147,17 @@ function rmPilotActivitiesOfRowGs_(row, colIndex, from) {
 
 // One RM's report content from the leads tab. Returns { due, activities, openCount, counts }: due leads sorted by source (owner's
 // order), then stage (highest first), then reason, then lead id; activities newest first, one per lead + kind + day.
+// data.colIndex plus `call_transcripts` (leads import v5), found in data.headers - it is not a shared alias because only the
+// pilot reads it (the dashboard would flag an alias it never reads). Pure.
+function rmPilotColIndexGs_(data) {
+  const ci = Object.assign({}, data.colIndex);
+  const i = (data.headers || []).map(function (h) { return String(h || '').trim().toLowerCase(); }).indexOf('call_transcripts');
+  if (i !== -1) ci.call_transcripts = i;
+  return ci;
+}
 function rmPilotBuildGs_(rmName, data, now) {
   const me = String(rmName || '').trim().toLowerCase();
-  const colIndex = data.colIndex;
+  const colIndex = rmPilotColIndexGs_(data);
   const actFrom = new Date(now.getTime() - RM_PILOT_ACTIVITY_DAYS_ * 864e5);
   const byLead = {};
   (data.dataRows || []).forEach(function (row) {
@@ -184,6 +192,7 @@ function rmPilotBuildGs_(rmName, data, now) {
       followup: overnightFollowupHintGs_(row, colIndex, now, undefined),
       ageHours: byLead[id].at ? (now.getTime() - byLead[id].at.getTime()) / 36e5 : null,
       calls: Math.max((SLA_CALL_GROUP_BY_ROW_.get(row) || { total: 0 }).total, Number(getVal_(row, colIndex, 'call_attempts')) || 0),
+      quality: rmPilotCallQualityGs_(row, colIndex),
     });
   });
   due.sort(function (a, b) {
@@ -195,6 +204,26 @@ function rmPilotBuildGs_(rmName, data, now) {
   RM_PILOT_ACTIVITY_ORDER_.forEach(function (n) { counts[n] = 0; });
   acts.forEach(function (a) { counts[a.activity] = (counts[a.activity] || 0) + 1; });
   return { due: due, activities: acts, openCount: openCount, counts: counts };
+}
+
+// Call quality of THIS row's RM's own calls on the lead (owner, 2026-12-12: "every call, newest first", only her calls), read
+// from the leads import v5 `call_transcripts` column: entries "YYYY-MM-DD HH:MM Phone|Dialer Name [quality 2.6/5]: text",
+// newest first, joined by " || ". Calls by anyone else, and calls not scored, are left out. Pure.
+const RM_PILOT_QUALITY_SHOWN_ = 8; // calls listed in the cell; the average covers all of them
+function rmPilotCallQualityGs_(row, colIndex) {
+  const me = normPersonName_(getVal_(row, colIndex, 'RM'));
+  const raw = String(getVal_(row, colIndex, 'call_transcripts') || '');
+  const scores = [];
+  if (me && raw) raw.split(' || ').forEach(function (e) {
+    const m = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} (?:Phone|Dialer) (.+?) \[quality (\d+(?:\.\d+)?)\/5\]: /.exec(e);
+    if (m && normPersonName_(m[1]) === me) scores.push(Number(m[2]));
+  });
+  if (!scores.length) return { scores: [], text: 'Not scored yet' };
+  const fmt = function (n) { return (Math.round(n * 10) / 10).toFixed(1); };
+  const avg = scores.reduce(function (a, b) { return a + b; }, 0) / scores.length;
+  const shown = scores.slice(0, RM_PILOT_QUALITY_SHOWN_).map(fmt).join(' → ') +
+    (scores.length > RM_PILOT_QUALITY_SHOWN_ ? ' → +' + (scores.length - RM_PILOT_QUALITY_SHOWN_) + ' earlier' : '');
+  return { scores: scores, text: scores.length > 1 ? shown + ' (avg ' + fmt(avg) + ')' : shown + ' / 5' };
 }
 
 // Email options (renderOvernightReportEmailHTML_ / plainTextReportGs_). Pure.
@@ -220,9 +249,10 @@ function rmPilotReportOptsGs_(rmName, built, follow) {
     const ls = bySource[src];
     return {
       heading: src, subheading: ls.length + (ls.length === 1 ? ' lead' : ' leads'),
-      columns: earlier.length ? ['Lead ID', 'Stage', 'Project', 'Issue', 'Since', 'Suggested Follow-up'] : ['Lead ID', 'Stage', 'Project', 'Issue', 'Suggested Follow-up'],
+      columns: ['Lead ID', 'Stage', 'Project', 'Issue', 'Your Call Quality'].concat(earlier.length ? ['Since'] : [], ['Suggested Follow-up']),
       rows: ls.map(function (l) {
-        return earlier.length ? [l.lead_id, l.stage, l.project, l.reason, sinceOf(String(l.lead_id)), l.followup] : [l.lead_id, l.stage, l.project, l.reason, l.followup];
+        const q = (l.quality && l.quality.text) || 'Not scored yet';
+        return [l.lead_id, l.stage, l.project, l.reason, q].concat(earlier.length ? [sinceOf(String(l.lead_id))] : [], [l.followup]);
       }),
       // Opportunity and above highlighted in yellow (owner, 2026-12-12).
       rowBg: ls.map(function (l) { return isOppOrAbove_(l.stage) ? RM_PILOT_OPP_ROW_BG_ : ''; }),

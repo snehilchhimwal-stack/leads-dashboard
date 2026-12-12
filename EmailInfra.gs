@@ -1768,12 +1768,13 @@ function readLeadsTab_(ss) {
   return withRetry_(function () {
     const lastRow = src.getLastRow();
     const lastCol = src.getLastColumn();
-    if (lastRow < 3) return { colIndex: {}, dataRows: [] };
+    if (lastRow < 3) return { colIndex: {}, dataRows: [], headers: [] };
     const headerRow = src.getRange(2, 1, 1, lastCol).getValues()[0];
     const colIndex = buildColIndex_(headerRow);
     const dataRows = dropTransferredLeadRowsGs_(src.getRange(3, 1, lastRow - 2, lastCol).getValues(), colIndex);
     indexCustomerCallTotalsGs_(dataRows, colIndex); // SlaEngine.gs: the cumulative call rule reads it
-    return { colIndex: colIndex, dataRows: dataRows };
+    // headers (2026-12-12): the raw header row, so a reader can find a column no shared alias lists (the RM pilot's call_transcripts).
+    return { colIndex: colIndex, dataRows: dataRows, headers: headerRow };
   }, 'readLeadsTab_');
 }
 

@@ -22,6 +22,8 @@ Decided with the owner the same day:
   Each row carries the shared Suggested Follow-up.
 - Visits: read from the dated comments (the tab has no visit field). The visit list and the visit count tiles were taken out of the
   email (owner, same day); nothing visit-related is shown.
+- "Your Call Quality" column (owner, same day): the RM's own scored calls on the lead, newest first, with the average, read
+  from the leads import v5 `call_transcripts` column. `readLeadsTab_` now also returns the raw header row (additive).
 - Opportunity-and-above rows are highlighted in yellow (owner, same day), via an optional per-row colour (`rowBg`) in the shared
   renderer that no other email uses.
 - No change to any existing email, trigger or file behaviour.

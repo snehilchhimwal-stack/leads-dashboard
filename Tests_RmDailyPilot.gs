@@ -99,7 +99,7 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(opts.sections.map(function (s) { return s.heading; }).join(' | '),
       'Google | Meta | Agency | SMS | Databank | Other', 'email: one section per source in order, no visits list');
     TestAssertEqual_(opts.kpis.map(function (k) { return k.label + ' ' + k.value; }).join(', '), 'Leads To Action 9, Opportunities Waiting 3', 'email: tiles = to action, opportunities (no visit tiles)');
-    TestAssertEqual_(opts.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Suggested Follow-up', 'email: columns');
+    TestAssertEqual_(opts.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Your Call Quality|Suggested Follow-up', 'email: columns');
     const html = renderOvernightReportEmailHTML_(opts), plain = plainTextReportGs_(opts);
     built.due.forEach(function (l) { TestAssertContains_(plain, l.lead_id, 'email: plain lists ' + l.lead_id); TestAssertContains_(html, l.lead_id, 'email: html lists ' + l.lead_id); });
     const empty = rmPilotReportOptsGs_('Test RM One', { due: [], activities: [], openCount: 2, counts: {} });
@@ -133,8 +133,25 @@ function runRmDailyPilotTests_() {
       { lead_id: 'E', source: 'Google', stage: 'Suspect', project: 'P', reason: 'X', followup: 'F' }], activities: [], openCount: 5, counts: {} },
       { slot: '13', earlier: rmPilotEarlierListsGs_(lists, 'rm|test rm one', '13', n13) });
     TestAssertEqual_(fu.title, '1 PM Follow-up', 'follow-up: title');
-    TestAssertEqual_(fu.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Since|Suggested Follow-up', 'follow-up: a Since column');
-    TestAssertEqual_(fu.sections[0].rows.map(function (r) { return r[0] + '=' + r[4]; }).join(', '), 'A=On 5 PM list, E=New since 10 AM', 'follow-up: since which list a lead is waiting');
+    TestAssertEqual_(fu.sections[0].rows[0][4], 'Not scored yet', 'quality: a lead with no scored call says so');
+
+    // ================= call quality: only this RM's own scored calls, newest first =================
+    const qci = { RM: 0, call_transcripts: 1 };
+    const qtx = ['2026-12-11 14:05 Phone Test RM One [quality 3.12/5]: hello', '2026-12-10 18:00 Dialer Other Person [quality 4.9/5]: x',
+      '2026-12-10 11:00 Phone Test RM One: not scored', '2026-12-09 10:00 Dialer test rm one  [quality 2.4/5]: y',
+      '2026-12-08 09:00 Phone Test RM One [quality 2/5]: z'].join(' || ');
+    TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', qtx], qci).text, '3.1 → 2.4 → 2.0 (avg 2.5)', 'quality: her calls only, newest first, with the average');
+    TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', '2026-12-11 14:05 Phone Test RM One [quality 3/5]: hi'], qci).text, '3.0 / 5', 'quality: a single call');
+    TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', '2026-12-10 18:00 Dialer Other Person [quality 4.9/5]: x'], qci).text, 'Not scored yet', 'quality: other people\'s calls never count');
+    TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', ''], qci).text, 'Not scored yet', 'quality: no transcripts');
+    TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a', 'RM', ' Call_Transcripts '] }).call_transcripts, 2, 'quality: the transcripts column is found by its header');
+    TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a'] }).call_transcripts, undefined, 'quality: an old-format tab (no transcripts column) still works');
+    TestFixture_bind_(TestRP_world_(rows));
+    TestAssertEqual_(readLeadsTab_(SpreadsheetApp.getActiveSpreadsheet()).headers.length > 20, true, 'quality: readLeadsTab_ returns the header row');
+    const many = []; for (let i = 0; i < 10; i++) many.push('2026-12-0' + (9 - (i % 9)) + ' 10:00 Phone Test RM One [quality ' + (1 + i % 5) + '/5]: t');
+    TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', many.join(' || ')], qci).text, '1.0 → 2.0 → 3.0 → 4.0 → 5.0 → 1.0 → 2.0 → 3.0 → +2 earlier (avg 3.0)', 'quality: long lists are cut, the average covers every call');
+    TestAssertEqual_(fu.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Your Call Quality|Since|Suggested Follow-up', 'follow-up: a Since column');
+    TestAssertEqual_(fu.sections[0].rows.map(function (r) { return r[0] + '=' + r[5]; }).join(', '), 'A=On 5 PM list, E=New since 10 AM', 'follow-up: since which list a lead is waiting');
     TestAssertEqual_(fu.kpis.slice(0, 3).map(function (k) { return k.label + ' ' + k.value; }).join(', '),
       'Leads To Action 2, Cleared From 5 PM List 2 / 3, Cleared From 10 AM List 1 / 2', 'follow-up: how many of each earlier list were cleared');
     TestAssertContains_(fu.subtitle, 'from the 5 PM list 2 of 3 cleared · from the 10 AM list 1 of 2 cleared', 'follow-up: cleared counts in the subtitle');

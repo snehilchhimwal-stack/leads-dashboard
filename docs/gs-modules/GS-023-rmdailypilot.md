@@ -30,7 +30,9 @@ RM's leads in that tab: those given to them or claimed in the last 7 days.
   -> stage (highest first) -> reason -> lead id, each with the shared Suggested Follow-up (`overnightFollowupHintGs_`).
 - Visits (`rmPilotActivitiesOfRowGs_`): the tab has no visit field, so dated comment entries that say a visit / revisit / HPOP / VC was
   done, last 30 days, once per lead + kind + day. Not shown any more: the list and the count tiles were taken out of the email
-  (owner, 2026-12-12). Opportunity-and-above rows are yellow (`rowBg`, an optional renderer field only the pilot uses).
+  (owner, 2026-12-12). A "Your Call Quality" column lists the RM's OWN scored calls on the lead, newest first, with the
+  average (`rmPilotCallQualityGs_`, from the leads import v5 `call_transcripts` column, found by header via `rmPilotColIndexGs_`).
+  Opportunity-and-above rows are yellow (`rowBg`, an optional renderer field only the pilot uses).
 - Render through the shared `renderOvernightReportEmailHTML_` / `plainTextReportGs_` and send (`rmPilotSendOneGs_`) through
   `sendGuardedEmailGs_` and the ledger (job `rmPilot`), once a day (`wasChReportSentTodayGs_`, kind `rmpilot`).
 
