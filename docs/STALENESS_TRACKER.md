@@ -92,7 +92,7 @@ snippet text itself is the same every time — only the embedded payload changes
 
 | File | Confirmed-live sha | Confirmed on | Basis |
 |---|---|---|---|
-| `AllIssuesEmailer.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
+| `AllIssuesEmailer.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
 | `Core.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `CycleReport.gs` | `687fb00` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `DailyChecklist.gs` | `7dbe93c` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
@@ -101,20 +101,20 @@ snippet text itself is the same every time — only the embedded payload changes
 | `EmailLedger.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `EmailReroute.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `EmailSweep.gs` | `79ef725` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `FollowupEngine.gs` | `7dbe93c` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
+| `FollowupEngine.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
 | `FollowupTracker.gs` | `7ef68d3` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `InteractionHistoryLogger.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
+| `InteractionHistoryLogger.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
 | `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
 | `MovementTracker.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `OpsAudit.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `OpsChecklistRunner.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `OvernightEmailer.gs` | `2ff5fae` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
+| `OvernightEmailer.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
 | `RmDailyPilot.gs` | `dc1ddf7` | 2026-12-12 | applied in the live editor and hash-matched after reload (2026-12-12) |
 | `RmHierarchy.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `RmHierarchySync.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `SlaEngine.gs` | `7dbe93c` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `UnmatchedCommentLogger.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
+| `UnmatchedCommentLogger.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
 
 ### Known live-vs-repo differences
 
