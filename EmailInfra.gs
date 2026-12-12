@@ -1894,7 +1894,9 @@ function renderOvernightReportEmailHTML_(opts) {
       return '<td style="padding:7px 10px; color:' + accentFg + '; font-size:10px; text-transform:uppercase; letter-spacing:.04em; font-weight:700; ' + FONT + '">' + esc_(c) + '</td>';
     }).join('') + '</tr>';
     const bodyRows = sec.rows.map(function (row, i) {
-      return '<tr style="' + (i > 0 ? 'border-top:1px solid #f0f0f0;' : '') + '">' +
+      // sec.rowBg (optional, one colour or '' per row) highlights single rows; used only by the RM pilot.
+      const rowBg = sec.rowBg && sec.rowBg[i] ? 'background:' + sec.rowBg[i] + ';' : '';
+      return '<tr style="' + (i > 0 ? 'border-top:1px solid #f0f0f0;' : '') + rowBg + '">' +
         // esc_ already maps null/undefined to '' — String(cell) first turned a missing cell into the literal text "undefined".
         row.map(function (cell, ci) {
           const html = sec.columns && sec.columns[ci] === 'Suggested Follow-up' ? followupCellHtmlGs_(cell) : esc_(cell);

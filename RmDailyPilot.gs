@@ -199,6 +199,7 @@ function rmPilotBuildGs_(rmName, data, now) {
 
 // Email options (renderOvernightReportEmailHTML_ / plainTextReportGs_). Pure.
 // follow (optional, 10:00 / 13:00): { slot, earlier: [{ label, ids }] } - adds a "Since" column and the cleared counts.
+const RM_PILOT_OPP_ROW_BG_ = '#fef08a'; // yellow
 function rmPilotReportOptsGs_(rmName, built, follow) {
   const due = built.due;
   const slot = (follow && follow.slot) || '17';
@@ -225,16 +226,11 @@ function rmPilotReportOptsGs_(rmName, built, follow) {
       rows: ls.map(function (l) {
         return earlier.length ? [l.lead_id, l.stage, l.project, l.reason, sinceOf(String(l.lead_id)), l.followup] : [l.lead_id, l.stage, l.project, l.reason, l.followup];
       }),
+      // Opportunity and above highlighted in yellow (owner, 2026-12-12).
+      rowBg: ls.map(function (l) { return isOppOrAbove_(l.stage) ? RM_PILOT_OPP_ROW_BG_ : ''; }),
     };
   });
-  sections.push({
-    heading: 'Visits, Revisits, HPOP and VC Done - last ' + RM_PILOT_ACTIVITY_DAYS_ + ' days',
-    subheading: RM_PILOT_ACTIVITY_ORDER_.map(function (n) { return n + ' ' + (built.counts[n] || 0); }).join(' · '),
-    accent: { fg: '#15803d', headerBg: '#dcfce7', bg: '#f0fdf4' },
-    columns: ['Lead ID', 'Done', 'Date', 'Source', 'Stage Now', 'Logged By'],
-    rows: built.activities.length ? built.activities.map(function (a) { return [a.lead_id, a.activity, Utilities.formatDate(a.at, 'Asia/Kolkata', 'd MMM'), a.source, a.stage, a.by]; })
-      : [['-', 'None logged in the last ' + RM_PILOT_ACTIVITY_DAYS_ + ' days', '', '', '', '']],
-  });
+  // (The "Visits, Revisits, HPOP and VC Done" list was removed from the email at the owner's request, 2026-12-12.)
   const clearedText = cleared.map(function (c) { return 'from the ' + c.label + ' list ' + c.done + ' of ' + c.total + ' cleared'; }).join(' · ');
   const kpis = [
     { value: due.length, label: due.length === 1 ? 'Lead To Action' : 'Leads To Action', bg: '#dbeafe', fg: '#2563eb' },

@@ -97,14 +97,20 @@ function runRmDailyPilotTests_() {
     // ================= email content =================
     const opts = rmPilotReportOptsGs_('Test RM One', built);
     TestAssertEqual_(opts.sections.map(function (s) { return s.heading; }).join(' | '),
-      'Google | Meta | Agency | SMS | Databank | Other | Visits, Revisits, HPOP and VC Done - last 30 days', 'email: one section per source in order, visits last');
+      'Google | Meta | Agency | SMS | Databank | Other', 'email: one section per source in order, no visits list');
     TestAssertEqual_(opts.kpis.map(function (k) { return k.value; }).join(','), '9,3,2,0', 'email: tiles = to action, opportunities, visits+revisits, HPOP+VC');
     TestAssertEqual_(opts.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Suggested Follow-up', 'email: columns');
     const html = renderOvernightReportEmailHTML_(opts), plain = plainTextReportGs_(opts);
     built.due.forEach(function (l) { TestAssertContains_(plain, l.lead_id, 'email: plain lists ' + l.lead_id); TestAssertContains_(html, l.lead_id, 'email: html lists ' + l.lead_id); });
     const empty = rmPilotReportOptsGs_('Test RM One', { due: [], activities: [], openCount: 2, counts: {} });
     TestAssertContains_(empty.action, 'Nothing needs action', 'email: an empty day says so');
-    TestAssertContains_(empty.sections[0].rows[0][1], 'None logged', 'email: no visits says so');
+    TestAssertEqual_(empty.sections.length, 0, 'email: an empty day has no sections');
+    const hl = [];
+    opts.sections.forEach(function (sec) { sec.rows.forEach(function (r, i) { if (sec.rowBg[i]) hl.push(r[1]); }); });
+    TestAssert_(hl.length > 0 && hl.every(function (st) { return isOppOrAbove_(st); }), 'email: only Opportunity-and-above rows are highlighted');
+    TestAssertEqual_(hl.length, built.due.filter(function (l) { return isOppOrAbove_(l.stage); }).length, 'email: every Opportunity-and-above row is highlighted');
+    TestAssertContains_(html, 'background:#fef08a;">', 'email: highlighted rows are yellow');
+    TestAssert_(renderOvernightReportEmailHTML_({ title: 'T', kpis: [], sections: [{ heading: 'H', columns: ['A'], rows: [['x']] }] }).indexOf('#fef08a') === -1, 'email: no row colour when a section gives none (other emails unchanged)');
     TestAssertEqual_(rmPilotSubjectGs_('Test RM One', '12 Dec 2026', true, '17'), '[PREVIEW] (Test RM One) Leads To Action - 5 PM - 12 Dec 2026', 'subject: preview, 5 PM');
     TestAssertEqual_(rmPilotSubjectGs_('Test RM One', '12 Dec 2026', false, '10'), '(Test RM One) Morning: Overnight + Follow-up - 10 AM - 12 Dec 2026', 'subject: 10 AM');
     TestAssertEqual_(rmPilotSubjectGs_('Test RM One', '12 Dec 2026', false, '13'), '(Test RM One) 1 PM Follow-up - 12 Dec 2026', 'subject: 1 PM');

@@ -20,7 +20,10 @@ Decided with the owner the same day:
   first 24h and 4 after, only on leads up to 48h old (emails: 5 / 10, any age); "Stuck 48h+" left out; the other shared checks unchanged. Opportunity and above, nothing
   logged for 24 hours. The other emails' SLA is unchanged.
   Each row carries the shared Suggested Follow-up.
-- Visits: read from the dated comments (the tab has no visit field).
+- Visits: read from the dated comments (the tab has no visit field). Only the two count tiles stay; the visit list was taken out of
+  the email (owner, same day).
+- Opportunity-and-above rows are highlighted in yellow (owner, same day), via an optional per-row colour (`rowBg`) in the shared
+  renderer that no other email uses.
 - No change to any existing email, trigger or file behaviour.
 
 ## Limits (from using the leads tab only)
