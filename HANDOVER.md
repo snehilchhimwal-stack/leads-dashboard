@@ -1098,7 +1098,7 @@ from RM_Hierarchy is skipped (logged); a send failure alerts ops.
 `RmDailyPilot.gs` (`GS-023`) emails each RM named in script property `RM_PILOT_PEOPLE` their own list of open leads that need action,
 every source, in the owner's source order, highest stage first, with the shared Suggested Follow-up; plus Visit / Revisit / HPOP / VC
 Done of the last 30 days, read from dated comments. Data: ONLY the `leads` tab (owner decision) - so the RM's leads of the last 7 days.
-Due = below Opportunity: the emails' own SLA issue; Opportunity+: nothing logged for 24 h. Own trigger `sendRmDailyPilot` near 09:30
+Due = below Opportunity: the pilot's OWN SLA (`rmPilotSlaFlagsGs_`: calls 2 in 24h / 4 after, no Stuck 48h+, other shared checks as is); Opportunity+: nothing logged for 24 h. Own trigger `sendRmDailyPilot` near 09:30
 (`setupRmDailyPilotTrigger`). Goes to the ops address as `[PREVIEW]` until script property `RM_PILOT_SEND_TO_RM` = `yes`. Ledger job
 `rmPilot`; once a day (kind `rmpilot`). Stop: `removeRmDailyPilotTrigger()`.
 

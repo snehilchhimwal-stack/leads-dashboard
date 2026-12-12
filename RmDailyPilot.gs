@@ -56,13 +56,36 @@ function rmPilotAgeTextGs_(hours) {
   return Math.floor(h / 24) + ' days';
 }
 
-// Why this open lead needs action today, or null. Below Opportunity: the email system's own SLA issue (same checks and priority as
-// the Google emails). Opportunity and above (never flagged by those checks): nothing logged - no comment, no call - for 24 hours,
-// counted from the newest comment, the last call, or else when the lead was given. Returns { rank, label }. Pure.
+// The pilot's OWN SLA (owner decision 2026-12-12) - it changes nothing in the shared SlaEngine rules the other emails use:
+//  - "Behind on Today's Calls": the same customer call total as the emails (every RM's calls on the customer, current open leads
+//    only), but against 2 calls from 3h to 24h after the customer's first assignment and 4 after that (emails: 5 / 10).
+//  - "Stuck 48h+" is never reported.
+//  - Inactive-RM Lead Added, Not Updated and No follow up in last 4 hours are the shared checks, unchanged.
+const RM_PILOT_MIN_CALLS_24H_ = 2;
+const RM_PILOT_MIN_CALLS_AFTER_ = 4;
+function rmPilotSlaFlagsGs_(row, colIndex, now) {
+  const flags = computeSlaFlags_(row, colIndex, now, null);
+  flags.stageStuck48h = false;
+  flags.underCalledToday = false;
+  if (!flags.isOpenLead) return flags;
+  const created = parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at'));
+  if (!created) return flags;
+  if ((now.getTime() - created.getTime()) / 36e5 < LEAD_GRACE_HOURS_) return flags;
+  const own = Number(getVal_(row, colIndex, 'call_attempts')) || 0;
+  const grp = SLA_CALL_GROUP_BY_ROW_.get(row) || { total: own, firstAssigned: created };
+  const customerAgeHours = (now.getTime() - (grp.firstAssigned || created).getTime()) / 36e5;
+  const target = customerAgeHours <= 24 ? RM_PILOT_MIN_CALLS_24H_ : RM_PILOT_MIN_CALLS_AFTER_;
+  flags.underCalledToday = Math.max(grp.total, own) < target;
+  return flags;
+}
+
+// Why this open lead needs action today, or null. Below Opportunity: the pilot's own SLA above (shared priority order).
+// Opportunity and above (never flagged by those checks): nothing logged - no comment, no call - for 24 hours, counted from the
+// newest comment, the last call, or else when the lead was given. Returns { rank, label }. Pure.
 function rmPilotDueReasonGs_(row, colIndex, now) {
   const stage = getVal_(row, colIndex, 'current_stage');
   if (!isOppOrAbove_(stage, getVal_(row, colIndex, 'closing_reason'), getVal_(row, colIndex, 'lead_closing_reason'))) {
-    const issue = primaryIssueGs_(computeSlaFlags_(row, colIndex, now, null));
+    const issue = primaryIssueGs_(rmPilotSlaFlagsGs_(row, colIndex, now));
     if (!issue) return null;
     return { rank: ISSUE_PRIORITY_GS_.indexOf(issue), label: issue.label };
   }

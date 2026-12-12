@@ -21,9 +21,11 @@ RM's leads in that tab: those given to them or claimed in the last 7 days.
 
 ## Responsibilities
 
-- Decide why a lead is due (`rmPilotDueReasonGs_`): below Opportunity, the email system's own SLA issue (`computeSlaFlags_` /
-  `primaryIssueGs_`, same checks and priority as the Google emails); Opportunity and above (never flagged by those checks), nothing
-  logged - comment or call - for 24 hours.
+- Decide why a lead is due (`rmPilotDueReasonGs_`). Below Opportunity: the pilot's OWN SLA (`rmPilotSlaFlagsGs_`, owner decision
+  2026-12-12) - the shared checks with two changes: "Behind on Today's Calls" needs 2 calls from 3h to 24h after the customer's
+  first assignment and 4 after that (customer call total as in the emails; emails need 5 / 10), and "Stuck 48h+" is never reported.
+  Inactive-RM, Not Updated and No follow up in last 4 hours are unchanged. The shared `SlaEngine.gs` rules are not touched.
+  Opportunity and above (never flagged by those checks): nothing logged - comment or call - for 24 hours.
 - Build one RM's list (`rmPilotBuildGs_`): each lead once (newest copy), closed leads (stage or closing reason) left out, sorted source
   -> stage (highest first) -> reason -> lead id, each with the shared Suggested Follow-up (`overnightFollowupHintGs_`).
 - Visits (`rmPilotActivitiesOfRowGs_`): the tab has no visit field, so dated comment entries that say a visit / revisit / HPOP / VC was
@@ -46,7 +48,7 @@ RM_Hierarchy address only (no Cc); an RM without an address is an error that ale
 
 | ID | Function | Inputs | Outputs | Side effects | Calls | Called by | Reusable or feature-specific |
 |---|---|---|---|---|---|---|---|
-| FN-562 | `rmPilotDueReasonGs_(row, colIndex, now)` | a leads row | `{ rank, label }` or null | none | `computeSlaFlags_`, `primaryIssueGs_` (`GS-012`), `isOppOrAbove_` (`GS-002`) | FN-563 | specific |
+| FN-562 | `rmPilotDueReasonGs_(row, colIndex, now)` / `rmPilotSlaFlagsGs_` | a leads row | `{ rank, label }` or null | none | `computeSlaFlags_`, `primaryIssueGs_` (`GS-012`), `isOppOrAbove_` (`GS-002`) | FN-563 | specific |
 | FN-563 | `rmPilotBuildGs_(rmName, data, now)` | RM name, `readLeadsTab_` data | `{ due, activities, openCount, counts }` | none | FN-562, `overnightFollowupHintGs_` (`GS-005`) | FN-565 | specific |
 | FN-564 | `rmPilotReportOptsGs_(rmName, built)` | FN-563's result | email options | none | - | FN-565 | specific |
 | FN-565 | `rmPilotSendOneGs_(personName, ctx)` / `sendRmDailyPilot()` | name, data, hierarchy, ledger | outcome text | one email, ledger row, once-a-day mark; ops alert on failure | `sendGuardedEmailGs_` (`GS-004`), `emailLedgerTrackSendGs_` (`GS-015`), `lookupRmChain_` (`GS-011`) | trigger | specific |
