@@ -7,32 +7,28 @@ Homesfy, SMS, WebEngage, Portal, Referral, Telecalling, Databank; higher stages 
 eye on Visit Done, Revisit Done, HPOP Done and VC Done.
 
 Decided with the owner the same day:
-- Build route: a second Coefficient import + a new script file in this project (reuses the guarded sender, ledger and tests).
-- Which leads: only action-due leads, not every open lead.
-- Visit section: the last 30 days.
-- Data source: the CRM schema already documented in this repo and the existing sheet; no Metabase queries.
+- A new script file in this project, reusing the guarded sender, ledger and tests.
+- Only action-due leads.
+- Visit section: last 30 days.
+- **Only the data the existing emails use** (the `leads` tab). A first version with its own CRM import (`342b574`) was dropped: the
+  account cannot create Coefficient imports, and the owner chose not to add a data source.
 
 ## What changed
 
-- `sql/rm_daily_pilot_import_v1.sql` (new): one import, two row kinds - the RM's open leads (every source, any age) and the visit / VC
-  events of the last 30 days on any lead they have worked. No phone numbers, customer names or comment text.
-- `RmDailyPilot.gs` (new, `GS-023`) + `Tests_RmDailyPilot.gs` (new), registered in `Tests_RunAll.gs` and `test/run-gs-tests.js`.
+- `RmDailyPilot.gs` (new, `GS-023`) + `Tests_RmDailyPilot.gs`, registered in `Tests_RunAll.gs` and `test/run-gs-tests.js`.
+- Action due: below Opportunity, the same SLA issue the Google emails report; Opportunity and above, nothing logged for 24 hours.
+  Each row carries the shared Suggested Follow-up.
+- Visits: read from the dated comments (the tab has no visit field).
 - No change to any existing email, trigger or file behaviour.
+
+## Limits (from using the leads tab only)
+
+- Only leads given to or claimed by the RM in the last 7 days.
+- No CRM follow-up date column, so "follow-up overdue" uses the SLA checks, not the date the RM booked.
+- A visit counts only when someone wrote it in a comment ("site visit done", "revisit done", "HPOP done", "VC done").
 
 ## Safety
 
-- Preview first: until script property `RM_PILOT_SEND_TO_RM` = `yes`, the report goes to the ops address only, subject `[PREVIEW] ...`.
-- To the RM only, no Cc. Once a day. Through the same send gate and ledger as every other report.
-- Stop: `removeRmDailyPilotTrigger()`.
-
-## Verification
-
-- Local suite 4947 passed / 0 failed in four clock variants (normal, UTC, 00:00:20, 23:58).
-- Five mutations, each caught: no source order, no stage order, send-to-RM by default, no overdue rule, no-contact rule ignoring a booked follow-up.
-- Static checks clean (registration, name lookups, follow-up single path, runtime parity, catalog).
-
-## Still to do (owner)
-
-1. Create the Coefficient import into a new tab `rm_pilot` with the SQL, scheduled daily before 09:30.
-2. Set script property `RM_PILOT_PEOPLE` to the RM's RM_Hierarchy name. Paste the files live, run `sendRmDailyPilotNow()` once for a preview, approve it.
-3. Set `RM_PILOT_SEND_TO_RM` = `yes` and run `setupRmDailyPilotTrigger()`.
+- Recipients from script property `RM_PILOT_PEOPLE` (no names in this public repo).
+- Preview first: until `RM_PILOT_SEND_TO_RM` = `yes`, the report goes to the ops address only, subject `[PREVIEW] ...`.
+- To the RM only, no Cc. Once a day. Same send gate and ledger as every other report. Stop: `removeRmDailyPilotTrigger()`.
