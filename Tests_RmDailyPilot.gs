@@ -105,21 +105,52 @@ function runRmDailyPilotTests_() {
     const empty = rmPilotReportOptsGs_('Test RM One', { due: [], activities: [], openCount: 2, counts: {} });
     TestAssertContains_(empty.action, 'Nothing needs action', 'email: an empty day says so');
     TestAssertContains_(empty.sections[0].rows[0][1], 'None logged', 'email: no visits says so');
-    TestAssertEqual_(rmPilotSubjectGs_('Test RM One', '12 Dec 2026', true), '[PREVIEW] (Test RM One) Daily Leads To Action - 12 Dec 2026', 'subject: preview');
+    TestAssertEqual_(rmPilotSubjectGs_('Test RM One', '12 Dec 2026', true, '17'), '[PREVIEW] (Test RM One) Leads To Action - 5 PM - 12 Dec 2026', 'subject: preview, 5 PM');
+    TestAssertEqual_(rmPilotSubjectGs_('Test RM One', '12 Dec 2026', false, '10'), '(Test RM One) Morning: Overnight + Follow-up - 10 AM - 12 Dec 2026', 'subject: 10 AM');
+    TestAssertEqual_(rmPilotSubjectGs_('Test RM One', '12 Dec 2026', false, '13'), '(Test RM One) 1 PM Follow-up - 12 Dec 2026', 'subject: 1 PM');
+
+    // ================= the three sends: 5 PM, then 10 AM and 1 PM follow-ups =================
+    const at = function (iso) { return new Date(iso + '+05:30'); };
+    TestAssertEqual_(['2026-12-12T16:45:00', '2026-12-12T17:10:00', '2026-12-12T09:50:00', '2026-12-12T10:14:00', '2026-12-12T12:55:00', '2026-12-12T13:14:00']
+      .map(function (x) { return rmPilotSlotOfGs_(at(x)); }).join(','), '17,17,10,10,13,13', 'slot: a run near 17:00 / 10:00 / 13:00 is that slot');
+    const n13 = at('2026-12-12T13:05:00');
+    const lists = { 'rm|test rm one': {
+      '17': { at: at('2026-12-11T17:02:00').getTime(), ids: ['A', 'B', 'C'] },
+      '10': { at: at('2026-12-12T10:03:00').getTime(), ids: ['A', 'D'] } } };
+    TestAssertEqual_(rmPilotEarlierListsGs_(lists, 'rm|test rm one', '13', n13).map(function (e) { return e.label + ':' + e.ids.join(''); }).join(' '), '5 PM:ABC 10 AM:AD',
+      '1 PM follows up on last evening\'s 5 PM list and this morning\'s 10 AM list');
+    TestAssertEqual_(rmPilotEarlierListsGs_(lists, 'rm|test rm one', '10', at('2026-12-12T10:01:00')).map(function (e) { return e.label; }).join(' '), '5 PM', '10 AM follows up on the 5 PM list');
+    TestAssertEqual_(rmPilotEarlierListsGs_(lists, 'rm|test rm one', '17', at('2026-12-12T17:01:00')).length, 0, '5 PM is a fresh list');
+    TestAssertEqual_(rmPilotEarlierListsGs_(lists, 'rm|test rm one', '13', at('2026-12-13T13:05:00')).length, 0, 'lists older than a day (or another day\'s 10 AM) are not used');
+    TestAssertEqual_(rmPilotEarlierListsGs_(lists, 'preview|test rm one', '13', n13).length, 0, 'preview and live lists are kept apart');
+    const fu = rmPilotReportOptsGs_('Test RM One', { due: [{ lead_id: 'A', source: 'Google', stage: 'Suspect', project: 'P', reason: 'X', followup: 'F' },
+      { lead_id: 'E', source: 'Google', stage: 'Suspect', project: 'P', reason: 'X', followup: 'F' }], activities: [], openCount: 5, counts: {} },
+      { slot: '13', earlier: rmPilotEarlierListsGs_(lists, 'rm|test rm one', '13', n13) });
+    TestAssertEqual_(fu.title, '1 PM Follow-up', 'follow-up: title');
+    TestAssertEqual_(fu.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Since|Suggested Follow-up', 'follow-up: a Since column');
+    TestAssertEqual_(fu.sections[0].rows.map(function (r) { return r[0] + '=' + r[4]; }).join(', '), 'A=On 5 PM list, E=New since 10 AM', 'follow-up: since which list a lead is waiting');
+    TestAssertEqual_(fu.kpis.slice(0, 3).map(function (k) { return k.label + ' ' + k.value; }).join(', '),
+      'Leads To Action 2, Cleared From 5 PM List 2 / 3, Cleared From 10 AM List 1 / 2', 'follow-up: how many of each earlier list were cleared');
+    TestAssertContains_(fu.subtitle, 'from the 5 PM list 2 of 3 cleared · from the 10 AM list 1 of 2 cleared', 'follow-up: cleared counts in the subtitle');
 
     // ================= sending =================
     const ss = TestRP_world_(rows);
     TestFixture_bind_(ss);
     const hier = loadRmHierarchyAndEmails_(ss);
     const data = readLeadsTab_(ss);
-    let ctx = { data: data, now: now, hierarchyData: hier, ledger: null };
+    let ctx = { data: data, now: now, hierarchyData: hier, ledger: null };  // 09:30 -> the 10 AM slot
     TestAssertContains_(rmPilotSendOneGs_('Test RM Three', ctx), 'nothing sent', 'send: an RM with no leads gets nothing');
     TestAssertEqual_(TestGmailLog_.drafts.length, 0, 'send: no email');
-    TestAssertContains_(rmPilotSendOneGs_('Test RM One', ctx), 'preview sent: 9 lead(s)', 'send: preview by default');
+    TestAssertContains_(rmPilotSendOneGs_('Test RM One', ctx), 'preview sent (10 AM): 9 lead(s)', 'send: preview by default');
     TestAssertEqual_(TestGmailLog_.drafts.length, 1, 'send: one email');
     TestAssertEqual_(TestGmailLog_.drafts[0].to, TEST_EMAIL_PRIMARY_, 'send: the preview goes to the ops address');
     TestAssertContains_(TestGmailLog_.drafts[0].subject, '[PREVIEW] (Test RM One)', 'send: preview subject');
-    TestAssertEqual_(rmPilotSendOneGs_('Test RM One', ctx), 'already sent today', 'send: once a day');
+    TestAssertEqual_(rmPilotSendOneGs_('Test RM One', ctx), 'already sent today (10 AM)', 'send: once a day per slot');
+    TestAssertContains_(rmPilotSendOneGs_('Test RM One', { data: data, now: now, hierarchyData: hier, ledger: null, slot: '13' }), 'preview sent (1 PM)', 'send: the 1 PM slot is its own send');
+    TestAssertContains_(TestGmailLog_.drafts[1].subject, '1 PM Follow-up', 'send: 1 PM subject');
+    TestAssertContains_(TestGmailLog_.drafts[1].body, 'On 10 AM list', 'send: the 1 PM email shows leads still waiting from the 10 AM list');
+    TestAssertContains_(TestGmailLog_.drafts[1].body, 'Cleared From 10 AM List', 'send: the 1 PM email shows how many were cleared');
+    TestGmailLog_.drafts.splice(1, 1);
 
     PropertiesService.getScriptProperties().setProperty(RM_PILOT_SEND_TO_RM_PROP_, 'yes');
     const chRows = rows.map(function (r) { const c = r.slice(); if (c[H.indexOf('RM')] === 'Test RM One') c[H.indexOf('RM')] = 'Test CH Self'; return c; });
@@ -152,11 +183,12 @@ function runRmDailyPilotTests_() {
     // ================= trigger =================
     ScriptApp = TestMockScriptApp_(['sendRmDailyPilot', 'sendAllIssuesEmails']);
     setupRmDailyPilotTrigger();
-    TestAssertEqual_(ScriptApp._state.deleted.join(','), 'sendRmDailyPilot', 'trigger: re-running setup removes only its own old trigger');
-    const t = ScriptApp._state.created[0];
-    TestAssertEqual_([ScriptApp._state.created.length, t.fnName, t.hour, t.minute, t.days, t.tz].join('|'), '1|sendRmDailyPilot|9|30|1|Asia/Kolkata', 'trigger: one, daily near 09:30 IST');
+    TestAssertEqual_(ScriptApp._state.deleted.join(','), 'sendRmDailyPilot', 'trigger: setup removes the old single pilot trigger and nothing else');
+    TestAssertEqual_(ScriptApp._state.created.map(function (t) { return [t.fnName, t.hour, t.minute, t.days, t.tz].join('|'); }).join(', '),
+      'sendRmPilot17|17|0|1|Asia/Kolkata, sendRmPilot10|10|0|1|Asia/Kolkata, sendRmPilot13|13|0|1|Asia/Kolkata', 'trigger: three, daily near 17:00, 10:00 and 13:00 IST');
+    ScriptApp = TestMockScriptApp_(['sendRmPilot17', 'sendOvernightMorningEmails', 'sendRmPilot10', 'sendRmPilot13', 'sendOvernightFollowupEmails']);
     removeRmDailyPilotTrigger();
-    TestAssertEqual_(ScriptApp._state.deleted.join(','), 'sendRmDailyPilot,sendRmDailyPilot', 'trigger: remove touches only the pilot trigger');
+    TestAssertEqual_(ScriptApp._state.deleted.join(','), 'sendRmPilot17,sendRmPilot10,sendRmPilot13', 'trigger: remove touches only the pilot triggers');
 
     TestAssertOnlyTestEmails_();
   } finally {

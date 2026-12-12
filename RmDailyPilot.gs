@@ -13,6 +13,10 @@
 // Who gets it: script property RM_PILOT_PEOPLE (RM_Hierarchy names, comma-separated - kept out of this public repo).
 // SAFETY: until script property RM_PILOT_SEND_TO_RM is 'yes', every report goes to the ops address as a PREVIEW (subject starts
 // "[PREVIEW]") - the RM gets nothing.
+// SCHEDULE (owner, 2026-12-12): the same cycle as the main emails - 17:00 (the day's list), next day 10:00 (overnight + follow-up of
+// the 17:00 list) and 13:00 (follow-up of both). Every send recomputes the list from the leads tab; the 10:00 and 13:00 sends also
+// say which leads were already on the earlier list(s) and how many of those were cleared since. The lead ids of each sent list are
+// kept in script property RM_PILOT_LISTS (not in this repo) for that comparison.
 const RM_PILOT_PEOPLE_PROP_ = 'RM_PILOT_PEOPLE';
 const RM_PILOT_SEND_TO_RM_PROP_ = 'RM_PILOT_SEND_TO_RM';
 const RM_PILOT_SOURCE_ORDER_ = ['google', 'meta', 'agency', 'magnet', 'homesfy', 'sms', 'webengage', 'portal', 'referral', 'telecalling', 'databank'];
@@ -20,9 +24,16 @@ const RM_PILOT_ACTIVITY_ORDER_ = ['Visit Done', 'Revisit Done', 'HPOP Done', 'VC
 const RM_PILOT_NO_UPDATE_HOURS_ = 24;
 const RM_PILOT_ACTIVITY_DAYS_ = 30;
 const EMAIL_LEDGER_JOB_RM_PILOT_ = 'rmPilot';
-const RM_PILOT_KIND_ = 'rmpilot'; // once-a-day guard key (wasChReportSentTodayGs_)
-const RM_PILOT_HOUR_ = 9;
-const RM_PILOT_MINUTE_ = 30;
+const RM_PILOT_KIND_ = 'rmpilot'; // once-a-day guard key per slot (wasChReportSentTodayGs_): rmpilot17 / rmpilot10 / rmpilot13
+const RM_PILOT_LISTS_PROP_ = 'RM_PILOT_LISTS';
+// Slot -> trigger handler, hour (IST, near minute 0 like the main emails), and how the slot is named in the email.
+const RM_PILOT_SLOTS_ = {
+  '17': { fn: 'sendRmPilot17', hour: 17, label: '5 PM', subject: 'Leads To Action - 5 PM', title: 'Your Leads To Action Today' },
+  '10': { fn: 'sendRmPilot10', hour: 10, label: '10 AM', subject: 'Morning: Overnight + Follow-up - 10 AM', title: 'Morning: Overnight + Follow-up' },
+  '13': { fn: 'sendRmPilot13', hour: 13, label: '1 PM', subject: '1 PM Follow-up', title: '1 PM Follow-up' },
+};
+// The earlier lists each slot follows up on, oldest first.
+const RM_PILOT_FOLLOWS_ = { '17': [], '10': ['17'], '13': ['17', '10'] };
 
 function rmPilotPeopleGs_() {
   try {
@@ -184,8 +195,20 @@ function rmPilotBuildGs_(rmName, data, now) {
 }
 
 // Email options (renderOvernightReportEmailHTML_ / plainTextReportGs_). Pure.
-function rmPilotReportOptsGs_(rmName, built) {
+// follow (optional, 10:00 / 13:00): { slot, earlier: [{ label, ids }] } - adds a "Since" column and the cleared counts.
+function rmPilotReportOptsGs_(rmName, built, follow) {
   const due = built.due;
+  const slot = (follow && follow.slot) || '17';
+  const earlier = (follow && follow.earlier) || [];
+  const sinceOf = function (id) {
+    for (let i = 0; i < earlier.length; i++) if (earlier[i].ids.indexOf(id) !== -1) return 'On ' + earlier[i].label + ' list';
+    return earlier.length ? 'New since ' + earlier[earlier.length - 1].label : '';
+  };
+  const dueIds = due.map(function (l) { return String(l.lead_id); });
+  const cleared = earlier.map(function (e) {
+    const done = e.ids.filter(function (id) { return dueIds.indexOf(id) === -1; }).length;
+    return { label: e.label, done: done, total: e.ids.length };
+  });
   const bySource = {}, sources = [];
   due.forEach(function (l) { if (!bySource[l.source]) { bySource[l.source] = []; sources.push(l.source); } bySource[l.source].push(l); });
   const opps = due.filter(function (l) { return isOppOrAbove_(l.stage); }).length;
@@ -195,8 +218,10 @@ function rmPilotReportOptsGs_(rmName, built) {
     const ls = bySource[src];
     return {
       heading: src, subheading: ls.length + (ls.length === 1 ? ' lead' : ' leads'),
-      columns: ['Lead ID', 'Stage', 'Project', 'Issue', 'Suggested Follow-up'],
-      rows: ls.map(function (l) { return [l.lead_id, l.stage, l.project, l.reason, l.followup]; }),
+      columns: earlier.length ? ['Lead ID', 'Stage', 'Project', 'Issue', 'Since', 'Suggested Follow-up'] : ['Lead ID', 'Stage', 'Project', 'Issue', 'Suggested Follow-up'],
+      rows: ls.map(function (l) {
+        return earlier.length ? [l.lead_id, l.stage, l.project, l.reason, sinceOf(String(l.lead_id)), l.followup] : [l.lead_id, l.stage, l.project, l.reason, l.followup];
+      }),
     };
   });
   sections.push({
@@ -207,62 +232,102 @@ function rmPilotReportOptsGs_(rmName, built) {
     rows: built.activities.length ? built.activities.map(function (a) { return [a.lead_id, a.activity, Utilities.formatDate(a.at, 'Asia/Kolkata', 'd MMM'), a.source, a.stage, a.by]; })
       : [['-', 'None logged in the last ' + RM_PILOT_ACTIVITY_DAYS_ + ' days', '', '', '', '']],
   });
+  const clearedText = cleared.map(function (c) { return 'from the ' + c.label + ' list ' + c.done + ' of ' + c.total + ' cleared'; }).join(' · ');
+  const kpis = [
+    { value: due.length, label: due.length === 1 ? 'Lead To Action' : 'Leads To Action', bg: '#dbeafe', fg: '#2563eb' },
+  ];
+  cleared.forEach(function (c) { kpis.push({ value: c.done + ' / ' + c.total, label: 'Cleared From ' + c.label + ' List', bg: '#dcfce7', fg: '#15803d' }); });
   return {
-    title: 'Your Leads To Action Today',
+    title: RM_PILOT_SLOTS_[slot].title,
     region: rmName,
-    subtitle: 'Every lead source · ' + built.openCount + ' open lead' + (built.openCount === 1 ? '' : 's') + ' from the last 7 days, ' + due.length + ' need action',
-    kpis: [
-      { value: due.length, label: due.length === 1 ? 'Lead To Action' : 'Leads To Action', bg: '#dbeafe', fg: '#2563eb' },
+    subtitle: 'Every lead source · ' + built.openCount + ' open lead' + (built.openCount === 1 ? '' : 's') + ' from the last 7 days, ' + due.length + ' need action' +
+      (clearedText ? ' · ' + clearedText : ''),
+    kpis: kpis.concat([
       { value: opps, label: 'Opportunities Waiting', bg: '#e0e7ff', fg: '#4338ca' },
       { value: visits, label: 'Visits + Revisits (30 days)', bg: '#dcfce7', fg: '#15803d' },
       { value: virtual, label: 'HPOP + VC (30 days)', bg: '#fef3c7', fg: '#b45309' },
-    ],
+    ]),
     action: due.length ? 'Work down the list from the top: each source starts with your highest-stage leads. Follow the suggested next step and log the outcome on the lead.'
       : 'Nothing needs action right now - every open lead passes the SLA checks and every opportunity was updated in the last 24 hours.',
     sections: sections,
-    footerNote: 'Sent only to ' + rmName + ' (pilot). Covers your leads given or claimed in the last 7 days - the same data as the Google lead emails. ' +
+    footerNote: 'Sent only to ' + rmName + ' (pilot), at 5 PM, 10 AM and 1 PM. Covers your leads given or claimed in the last 7 days - the same data as the Google lead emails. ' +
       'Below Opportunity a lead is listed when it fails one of the Operations SLA checks; Opportunity and above when nothing was logged on it for ' +
       RM_PILOT_NO_UPDATE_HOURS_ + ' hours. Sources in the order Google, Meta, Agency, Magnet, Homesfy, SMS, WebEngage, Portal, Referral, Telecalling, ' +
       'Databank; within each, the highest stage first. Visits are read from the comments logged on your leads, by whoever logged them.',
   };
 }
-function rmPilotSubjectGs_(rmName, dateLabel, preview) {
-  return (preview ? '[PREVIEW] ' : '') + '(' + rmName + ') Daily Leads To Action - ' + dateLabel;
+function rmPilotSubjectGs_(rmName, dateLabel, preview, slot) {
+  return (preview ? '[PREVIEW] ' : '') + '(' + rmName + ') ' + RM_PILOT_SLOTS_[slot || '17'].subject + ' - ' + dateLabel;
+}
+// Which slot a run at `now` is: from 15:00 the 5 PM list, before 12:00 the 10 AM one, else 1 PM (IST). Pure.
+function rmPilotSlotOfGs_(now) {
+  const h = Math.floor(((now.getTime() / 36e5 + 5.5) % 24 + 24) % 24); // IST hour (IST has no daylight saving)
+  return h >= 15 ? '17' : h < 12 ? '10' : '13';
+}
+// The saved lists: { '<region>|<name lower>': { '17': { at, ids }, '10': { at, ids }, ... } }. Unreadable = {}.
+function rmPilotReadListsGs_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(RM_PILOT_LISTS_PROP_) || '{}') || {}; } catch (e) { return {}; }
+}
+// The earlier lists this slot follows up on: the 5 PM list of the last 24 hours, and (for 13:00) today's 10 AM list. Pure.
+function rmPilotEarlierListsGs_(lists, key, slot, now) {
+  const mine = (lists && lists[key]) || {};
+  const today = istDayKeyGs_(now);
+  return RM_PILOT_FOLLOWS_[slot].map(function (s) {
+    const l = mine[s];
+    if (!l || !Array.isArray(l.ids) || !(l.at > 0) || l.at > now.getTime()) return null;
+    const fresh = s === '17' ? now.getTime() - l.at <= 24 * 36e5 : istDayKeyGs_(new Date(l.at)) === today;
+    return fresh ? { slot: s, label: RM_PILOT_SLOTS_[s].label, ids: l.ids.map(String) } : null;
+  }).filter(Boolean);
+}
+// Records the list just sent. Never throws (a lost record only means the next send shows no "Since").
+function rmPilotSaveListGs_(key, slot, now, ids) {
+  try {
+    const lists = rmPilotReadListsGs_();
+    lists[key] = lists[key] || {};
+    lists[key][slot] = { at: now.getTime(), ids: ids };
+    PropertiesService.getScriptProperties().setProperty(RM_PILOT_LISTS_PROP_, JSON.stringify(lists));
+  } catch (e) { Logger.log('RM pilot: could not save the ' + slot + ' list (' + e + ').'); }
 }
 
-// Sends one RM's report. ctx: { data, now, hierarchyData, ledger }. Returns a short outcome. Throws on a send failure.
+// Sends one RM's report for one slot. ctx: { data, now, hierarchyData, ledger, slot }. Returns a short outcome. Throws on a send failure.
 function rmPilotSendOneGs_(personName, ctx) {
+  const slot = ctx.slot || rmPilotSlotOfGs_(ctx.now);
   const toRm = rmPilotSendsToRmGs_();
   const guardRegion = toRm ? 'rm' : 'preview';
-  if (wasChReportSentTodayGs_(RM_PILOT_KIND_, guardRegion, personName)) return 'already sent today';
+  if (wasChReportSentTodayGs_(RM_PILOT_KIND_ + slot, guardRegion, personName)) return 'already sent today (' + RM_PILOT_SLOTS_[slot].label + ')';
   const me = lookupRmChain_((ctx.hierarchyData && ctx.hierarchyData.byRmNameLower) || {}, personName);
   const realTo = me && String(me.email || '').trim();
   if (toRm && !realTo) throw new Error(personName + ' has no RM_Hierarchy row with an email');
   const built = rmPilotBuildGs_(personName, ctx.data, ctx.now);
   if (!built.openCount && !built.activities.length) return 'no leads for ' + personName + ' in the leads tab - nothing sent';
-  const opts = rmPilotReportOptsGs_(personName, built);
+  const listKey = guardRegion + '|' + String(personName).trim().toLowerCase();
+  const earlier = rmPilotEarlierListsGs_(rmPilotReadListsGs_(), listKey, slot, ctx.now);
+  const opts = rmPilotReportOptsGs_(personName, built, { slot: slot, earlier: earlier });
   const dateLabel = Utilities.formatDate(ctx.now, 'Asia/Kolkata', 'd MMM yyyy');
   const preview = !toRm || !!TEST_MODE_OVERRIDE_EMAIL_;
-  const subject = rmPilotSubjectGs_(personName, dateLabel, preview);
+  const subject = rmPilotSubjectGs_(personName, dateLabel, preview, slot);
   const to = TEST_MODE_OVERRIDE_EMAIL_ || (toRm ? realTo : opsAlertEmailGs_());
   const day = istDayKeyGs_(ctx.now);
   const leadIds = built.due.map(function (l) { return String(l.lead_id); });
   emailLedgerTrackSendGs_(ctx.ledger, {
-    emailId: emailLedgerIdGs_(EMAIL_LEDGER_JOB_RM_PILOT_, day, guardRegion, 'RM', personName, to), job: EMAIL_LEDGER_JOB_RM_PILOT_, dayKey: day,
-    region: guardRegion, bucketLabel: personName, primaryRole: 'RM', to: to, cc: '', subject: subject, leadIds: leadIds,
+    emailId: emailLedgerIdGs_(EMAIL_LEDGER_JOB_RM_PILOT_, day, guardRegion, 'RM', personName + ' ' + slot, to), job: EMAIL_LEDGER_JOB_RM_PILOT_, dayKey: day,
+    region: guardRegion, bucketLabel: personName + ' ' + RM_PILOT_SLOTS_[slot].label, primaryRole: 'RM', to: to, cc: '', subject: subject, leadIds: leadIds,
   }, function () {
     return sendGuardedEmailGs_({ to: to, subject: subject, plainBody: plainTextReportGs_(opts), htmlBody: renderOvernightReportEmailHTML_(opts), leadIds: leadIds },
       'send RM pilot report (' + personName + ')');
   });
-  markChReportSentGs_(RM_PILOT_KIND_, guardRegion, personName);
-  return (preview ? 'preview sent' : 'sent to the RM') + ': ' + built.due.length + ' lead(s) to action, ' + built.activities.length + ' visit/VC entr(ies)';
+  markChReportSentGs_(RM_PILOT_KIND_ + slot, guardRegion, personName);
+  if (!TEST_MODE_OVERRIDE_EMAIL_ || ctx.saveList) rmPilotSaveListGs_(listKey, slot, ctx.now, leadIds);
+  return (preview ? 'preview sent' : 'sent to the RM') + ' (' + RM_PILOT_SLOTS_[slot].label + '): ' + built.due.length + ' lead(s) to action, ' + built.activities.length + ' visit/VC entr(ies)';
 }
 
-// Trigger entry point (daily near 09:30 IST) and manual run. Never throws: a failure is logged and ops are alerted.
-function sendRmDailyPilot() {
+// Sends every pilot RM's report for `slot` ('17' / '10' / '13'; anything else = the slot of the current time). Never throws: a
+// failure is logged and ops are alerted. Trigger handlers below pass the slot (a trigger passes an event object, not a slot).
+function sendRmDailyPilot(slotArg) {
   const people = rmPilotPeopleGs_();
   if (!people.length) { Logger.log('RM pilot: script property ' + RM_PILOT_PEOPLE_PROP_ + ' is empty - nobody to send to.'); return; }
   const now = new Date();
+  const slot = RM_PILOT_SLOTS_[slotArg] ? slotArg : rmPilotSlotOfGs_(now);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let data, hierarchyData, ledger = null;
   try {
@@ -276,7 +341,7 @@ function sendRmDailyPilot() {
   }
   people.forEach(function (personName) {
     try {
-      Logger.log('RM pilot (' + personName + '): ' + rmPilotSendOneGs_(personName, { data: data, now: now, hierarchyData: hierarchyData, ledger: ledger }));
+      Logger.log('RM pilot (' + personName + '): ' + rmPilotSendOneGs_(personName, { data: data, now: now, hierarchyData: hierarchyData, ledger: ledger, slot: slot }));
     } catch (e) {
       Logger.log('RM pilot report for ' + personName + ' failed: ' + e);
       notifyOpsAlertGs_('RM pilot report ' + (e && e.blockedByGuard ? 'BLOCKED' : 'FAILED') + ' - ' + personName, [String((e && e.message) || e)]);
@@ -284,6 +349,9 @@ function sendRmDailyPilot() {
   });
 }
 function sendRmDailyPilotNow() { sendRmDailyPilot(); }
+function sendRmPilot17() { sendRmDailyPilot('17'); }
+function sendRmPilot10() { sendRmDailyPilot('10'); }
+function sendRmPilot13() { sendRmDailyPilot('13'); }
 
 // Counts only - no lead ids, names or numbers. Why the list is as long as it is: by issue, issue x stage, lead age, calls and
 // source. Pure (returns log lines).
@@ -315,15 +383,24 @@ function rmPilotBreakdownNow() {
   });
 }
 
-// One-time setup - one daily trigger near 09:30 IST. Safe to re-run: deletes its own earlier trigger first.
-function setupRmDailyPilotTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendRmDailyPilot') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('sendRmDailyPilot').timeBased().atHour(RM_PILOT_HOUR_).nearMinute(RM_PILOT_MINUTE_).everyDays(1).inTimezone('Asia/Kolkata').create();
-  Logger.log('RM pilot trigger installed: sendRmDailyPilot runs daily near ' + RM_PILOT_HOUR_ + ':' + pad2Gs_(RM_PILOT_MINUTE_) + ' IST.');
+// The pilot's own trigger handlers (and the old single-trigger handler, removed on setup).
+function rmPilotTriggerFnsGs_() {
+  return ['sendRmDailyPilot'].concat(Object.keys(RM_PILOT_SLOTS_).map(function (s) { return RM_PILOT_SLOTS_[s].fn; }));
 }
-// Stops the pilot: removes its trigger. Nothing else to undo.
+// One-time setup - three daily triggers near 17:00, 10:00 and 13:00 IST, the main emails' times. Safe to re-run: deletes its own
+// earlier triggers first.
+function setupRmDailyPilotTrigger() {
+  const mine = rmPilotTriggerFnsGs_();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (mine.indexOf(t.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(t); });
+  ['17', '10', '13'].forEach(function (s) {
+    ScriptApp.newTrigger(RM_PILOT_SLOTS_[s].fn).timeBased().atHour(RM_PILOT_SLOTS_[s].hour).nearMinute(0).everyDays(1).inTimezone('Asia/Kolkata').create();
+  });
+  Logger.log('RM pilot triggers installed: daily near 17:00, 10:00 and 13:00 IST.');
+}
+// Stops the pilot: removes its triggers. Nothing else to undo.
 function removeRmDailyPilotTrigger() {
+  const mine = rmPilotTriggerFnsGs_();
   let n = 0;
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendRmDailyPilot') { ScriptApp.deleteTrigger(t); n++; } });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (mine.indexOf(t.getHandlerFunction()) !== -1) { ScriptApp.deleteTrigger(t); n++; } });
   Logger.log('RM pilot: removed ' + n + ' trigger(s).');
 }

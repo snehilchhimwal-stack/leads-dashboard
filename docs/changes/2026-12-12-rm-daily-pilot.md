@@ -33,4 +33,6 @@ Decided with the owner the same day:
 
 - Recipients from script property `RM_PILOT_PEOPLE` (no names in this public repo).
 - Preview first: until `RM_PILOT_SEND_TO_RM` = `yes`, the report goes to the ops address only, subject `[PREVIEW] ...`.
-- To the RM only, no Cc. Once a day. Same send gate and ledger as every other report. Stop: `removeRmDailyPilotTrigger()`.
+- To the RM only, no Cc. Same send gate and ledger as every other report. Stop: `removeRmDailyPilotTrigger()`.
+- Schedule (owner, same day): the main emails' cycle - 17:00, next day 10:00 (overnight + follow-up) and 13:00 (follow-up of both),
+  once per slot. The follow-ups mark each lead as on the 5 PM / 10 AM list or new, and count how many of each earlier list were cleared.

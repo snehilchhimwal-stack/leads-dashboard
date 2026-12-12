@@ -41,8 +41,12 @@ RM_Hierarchy address only (no Cc); an RM without an address is an error that ale
 
 ## Trigger schedule
 
-`sendRmDailyPilot` daily near 09:30 IST (`setupRmDailyPilotTrigger()`; stop with `removeRmDailyPilotTrigger()`). Not part of the
-17:00 / 10:00 / 13:00 jobs, not watched by the watchdog, no script lock.
+Same cycle as the main emails (owner, 2026-12-12): `sendRmPilot17` near 17:00 (the day's list), `sendRmPilot10` near 10:00
+(overnight + follow-up of the 17:00 list) and `sendRmPilot13` near 13:00 (follow-up of both), all IST, near minute 0
+(`setupRmDailyPilotTrigger()`; stop with `removeRmDailyPilotTrigger()`). Each send recomputes the list; the 10:00 and 13:00 sends
+add a "Since" column (on the 5 PM / 10 AM list, or new) and "cleared from each earlier list" counts, using the lead ids of the sent
+lists kept in script property `RM_PILOT_LISTS` (preview and live kept apart). Once per slot per day (kinds `rmpilot17` /
+`rmpilot10` / `rmpilot13`). Separate triggers from the main jobs: not watched by the watchdog, no script lock.
 
 ## Significant functions - `FN-XXX` sub-table
 
@@ -50,8 +54,8 @@ RM_Hierarchy address only (no Cc); an RM without an address is an error that ale
 |---|---|---|---|---|---|---|---|
 | FN-562 | `rmPilotDueReasonGs_(row, colIndex, now)` / `rmPilotSlaFlagsGs_` | a leads row | `{ rank, label }` or null | none | `computeSlaFlags_`, `primaryIssueGs_` (`GS-012`), `isOppOrAbove_` (`GS-002`) | FN-563 | specific |
 | FN-563 | `rmPilotBuildGs_(rmName, data, now)` | RM name, `readLeadsTab_` data | `{ due, activities, openCount, counts }` | none | FN-562, `overnightFollowupHintGs_` (`GS-005`) | FN-565 | specific |
-| FN-564 | `rmPilotReportOptsGs_(rmName, built)` | FN-563's result | email options | none | - | FN-565 | specific |
-| FN-565 | `rmPilotSendOneGs_(personName, ctx)` / `sendRmDailyPilot()` | name, data, hierarchy, ledger | outcome text | one email, ledger row, once-a-day mark; ops alert on failure | `sendGuardedEmailGs_` (`GS-004`), `emailLedgerTrackSendGs_` (`GS-015`), `lookupRmChain_` (`GS-011`) | trigger | specific |
+| FN-564 | `rmPilotReportOptsGs_(rmName, built, follow)` | FN-563's result, earlier lists | email options | none | - | FN-565 | specific |
+| FN-565 | `rmPilotSendOneGs_(personName, ctx)` / `sendRmDailyPilot(slot)` | name, data, hierarchy, ledger, slot | outcome text | one email, ledger row, once-per-slot mark, saved list; ops alert on failure | `sendGuardedEmailGs_` (`GS-004`), `emailLedgerTrackSendGs_` (`GS-015`), `lookupRmChain_` (`GS-011`) | trigger | specific |
 
 ## Failure / error behaviour
 
