@@ -758,12 +758,72 @@ function overnightFollowupHintGs_(row, colIndex, now, baselineEntry) {
   // the answer is the no-comment advice. test/check-followup-single-path.py fails the build if this order ever changes.
   FOLLOWUP_LAST_GENERIC_GS_ = '';
   const fromHistory = historyFollowUpGs_(row, colIndex, now);
-  if (fromHistory) return fromHistory;
+  if (fromHistory) return followupGenericNoteGs_(row, colIndex, fromHistory);
   const legacy = legacySingleCommentFollowUpGs_(row, colIndex);
-  if (legacy) { FOLLOWUP_LAST_GENERIC_GS_ = FOLLOWUP_LAST_GENERIC_GS_ || 'the comments carry no dates'; return legacy; }
+  if (legacy) { FOLLOWUP_LAST_GENERIC_GS_ = FOLLOWUP_LAST_GENERIC_GS_ || 'the comments carry no dates'; return followupGenericNoteGs_(row, colIndex, legacy); }
   FOLLOWUP_LAST_GENERIC_GS_ = 'no comment logged on the lead yet';
-  return noCommentFollowUpGs_(row, colIndex, now, baselineEntry);
+  return followupGenericNoteGs_(row, colIndex, noCommentFollowUpGs_(row, colIndex, now, baselineEntry));
 }
+// 2026-12-12 (user request): one alert email to ops after EACH run (10:00, 13:00, 17:00), company-wide, listing every lead in that
+// run whose AUTOMATIC suggestion was generic (FOLLOWUP_LAST_GENERIC_GS_), with the reason, the text sent and every comment on the
+// lead. A run collects while withGenericSuggestionAlertGs_ is active; each lead + RM is listed once. Typed suggestions never are.
+let FOLLOWUP_GENERIC_COLLECTOR_GS_ = null;
+function followupGenericNoteGs_(row, colIndex, text) {
+  const c = FOLLOWUP_GENERIC_COLLECTOR_GS_;
+  if (FOLLOWUP_LAST_GENERIC_GS_ && c) {
+    const id = String(getVal_(row, colIndex, 'lead_id') || '').trim();
+    const rm = String(getVal_(row, colIndex, 'RM') || '').trim();
+    const key = id + '|' + rm.toLowerCase();
+    if (id && !c.seen[key]) {
+      c.seen[key] = true;
+      c.items.push({ lead_id: id, RM: rm, region: String(getVal_(row, colIndex, 'region') || '').trim(),
+        stage: String(getVal_(row, colIndex, 'current_stage') || '').trim(), reason: FOLLOWUP_LAST_GENERIC_GS_, suggestion: text,
+        comments: combinedCommentsTextGs_(row, colIndex) });
+    }
+  }
+  return text;
+}
+// Runs fn (a whole email job), then sends the alert for what it collected - only when the job finished without throwing.
+function withGenericSuggestionAlertGs_(label, fn) {
+  FOLLOWUP_GENERIC_COLLECTOR_GS_ = { seen: {}, items: [] };
+  let ok = false;
+  try {
+    const out = fn();
+    ok = true;
+    return out;
+  } finally {
+    const items = FOLLOWUP_GENERIC_COLLECTOR_GS_ ? FOLLOWUP_GENERIC_COLLECTOR_GS_.items : [];
+    FOLLOWUP_GENERIC_COLLECTOR_GS_ = null;
+    if (ok) {
+      try {
+        const mail = followupGenericAlertLinesGs_(label, items);
+        if (mail) sendOpsAlertNowGs_(mail.subject, mail.lines);
+      } catch (e) { Logger.log('Generic-suggestion alert (' + label + ') not sent: ' + e); }
+    }
+  }
+}
+// Pure: { subject, lines } for one run, or null when every automatic suggestion was specific. One flat list, by region then lead.
+function followupGenericAlertLinesGs_(label, items) {
+  if (!items || !items.length) return null;
+  const mask = function (t) { return String(t || '').replace(/(\+?91[\s-]?)?\b\d{5}[\s-]?\d{5}\b/g, '[phone]'); };
+  const nKw = items.filter(function (it) { return /^NO KEYWORD MATCH/.test(it.reason); }).length;
+  const nOther = items.length - nKw;
+  const sorted = items.slice().sort(function (a, b) {
+    const ra = a.region || '~', rb = b.region || '~';
+    return ra < rb ? -1 : ra > rb ? 1 : (a.lead_id < b.lead_id ? -1 : a.lead_id > b.lead_id ? 1 : 0);
+  });
+  const lines = [items.length + ' lead(s) in today\'s ' + label + ' emails got a generic automatic suggestion (' + nKw + ' with NO KEYWORD MATCH). Every comment was read.', ''];
+  sorted.forEach(function (it) {
+    lines.push('  ' + it.lead_id + ' - ' + (it.RM || '(no RM)') + ' - ' + (it.region || '(no region)') + (it.stage ? ' - ' + it.stage : ''));
+    lines.push('    why generic: ' + mask(it.reason));
+    lines.push('    sent: ' + String(it.suggestion || '').trim());
+    if (it.comments) lines.push('    all comments: ' + mask(it.comments).slice(0, 900));
+    lines.push('');
+  });
+  lines.push('Type a targeted suggestion in Lead_Followups column F - it replaces the automatic one in the next follow-up. A phrase that keeps showing under NO KEYWORD MATCH is a candidate new keyword.');
+  return { subject: label + ': ' + (nKw ? nKw + ' lead(s) with NO KEYWORD MATCH' + (nOther ? ', ' : '') : '') + (nOther ? nOther + ' other generic' : '') + ' - review needed', lines: lines };
+}
+
 
 // True when the lead's comment columns are in the dated "Name: text - YYYY-MM-DD HH:MM" format (Coefficient query v2).
 // Then historyFollowUpGs_ has already read every comment, and finding nothing worded means there IS no comment.

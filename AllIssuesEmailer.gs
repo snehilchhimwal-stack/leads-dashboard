@@ -268,7 +268,7 @@ function sendAllIssuesEmails() {
   // AllIssues_Log rows that are only written after each send, so an overlapping run would send every bucket twice.
   withEmailJobLockGs_('sendAllIssuesEmails', function () {
     try {
-      sendAllIssuesEmails_();
+      withGenericSuggestionAlertGs_('17:00 all-issues', function () { sendAllIssuesEmails_(); }); // 2026-12-12: generic-advice alert
     } catch (e) {
       notifyOpsAlertGs_('sendAllIssuesEmails crashed — NO All-Issues emails were sent this run', [
         'sendAllIssuesEmails threw before completing, so nothing was sent for ANY region this run — not even the usual per-lead "not sent" report, which only runs if the function reaches its own end.',

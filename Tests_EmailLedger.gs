@@ -261,7 +261,8 @@ function runEmailLedgerTests_() {
       TestAssertEqual_(led[0].message_id, 'msg_' + led[0].thread_id, '17:00 normal run: the Gmail message id is recorded as the evidence of acceptance');
       TestAssertEqual_(TestEL_objects_(ss1.getSheetByName(EMAIL_LEDGER_EXCLUSIONS_SHEET_), X).length, 0, '17:00 normal run: nothing was left out, so no exclusion rows');
       TestAssertEqual_(TestGmailLog_.drafts.length, 1, '17:00 normal run: one email sent (the ledger changed nothing about sending)');
-      TestAssertEqual_(TestGmailLog_.sent.length, 0, '17:00 normal run: no ops alert');
+      // 2026-12-12: the per-run generic-advice alert ("... - review needed") is expected here (these test leads have no comments); no OTHER ops alert.
+      TestAssertEqual_(TestGmailLog_.sent.filter(function (m) { return !/ - review needed$/.test(m.subject); }).length, 0, '17:00 normal run: no ops alert');
 
       // ---- (2) a same-day re-run: no second email, no second ledger row, the skip is recorded ----
       sendAllIssuesEmails();

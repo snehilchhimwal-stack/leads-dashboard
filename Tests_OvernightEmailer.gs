@@ -743,22 +743,30 @@ function runOvernightEmailerTests_() {
         { region: 'Pune', to: 'x', unresolvedRows: [{ lead_id: 'L-1', RM: 'Test RM One', issue: 'Follow-up Overdue', region: 'Pune' }, { lead_id: 'L-2', RM: 'Test RM One', issue: 'Not Updated', region: 'Pune' }] },
         { region: 'Thane', to: 'y', unresolvedRows: [{ lead_id: 'L-3', RM: 'Test RM Two', issue: 'Stuck 48h+', region: 'Thane' }, { lead_id: 'L-1', RM: 'Test RM One', issue: 'Follow-up Overdue', region: 'Pune' }] },
       ];
-      TestAssertEqual_(followupGenericSuggestionLinesGs_(buckets), null, 'generic email: nothing to send when no lead got generic advice');
-      buckets[0].unresolvedRows[0].genericReason = 'no comment logged on the lead yet'; buckets[0].unresolvedRows[0].suggestion = 'Call now and log what happened.';
-      buckets[1].unresolvedRows[1].genericReason = 'no comment logged on the lead yet'; // the same lead again, in a second bucket
-      const pend = followupGenericSuggestionLinesGs_(buckets);
-      TestAssertEqual_(pend.subject, '13:00 follow-up: 1 other generic - review needed', 'generic email: subject counts each lead once');
-      const body = pend.lines.join('\n');
-      TestAssert_(body.indexOf('Pune (1)') !== -1 && body.indexOf('L-1 - Test RM One - Follow-up Overdue') !== -1 && body.indexOf('why generic: no comment logged on the lead yet') !== -1 &&
-        body.indexOf('sent: Call now and log what happened.') !== -1 && body.indexOf('L-2') === -1 && body.indexOf('L-3') === -1, 'generic email: lists only the generic leads, with the reason and the text sent');
-      buckets[1].unresolvedRows[0].genericReason = 'NO KEYWORD MATCH in the latest conversation note: "client asked about xyz"';
-      buckets[1].unresolvedRows[0].genericComments = 'Test RM Two: client asked about xyz call 9876543210 - 2026-11-12 11:00';
-      const kw = followupGenericSuggestionLinesGs_(buckets);
-      const kwBody = kw.lines.join('\n');
-      TestAssertEqual_(kw.subject, '13:00 follow-up: 1 lead(s) with NO KEYWORD MATCH, 1 other generic - review needed', 'generic email: keyword misses are counted separately in the subject');
-      TestAssert_(kwBody.indexOf('>>> NO KEYWORD MATCH') !== -1 && kwBody.indexOf('>>> NO KEYWORD MATCH') < kwBody.indexOf('Other generic advice') && kwBody.indexOf('L-3 - Test RM Two') < kwBody.indexOf('L-1 - Test RM One'),
-        'generic email: NO KEYWORD MATCH leads are highlighted first');
-      TestAssert_(kwBody.indexOf('all comments: Test RM Two: client asked about xyz call [phone]') !== -1, 'generic email: every comment of a keyword-miss lead is included, phone numbers masked');
+      // 2026-12-12: the per-run generic-advice alert (FollowupEngine.gs followupGenericAlertLinesGs_ / withGenericSuggestionAlertGs_).
+      TestAssertEqual_(followupGenericAlertLinesGs_('13:00 follow-up', []), null, 'generic alert: nothing to send when every suggestion was specific');
+      const items = [
+        { lead_id: 'L-9', RM: 'Test RM Two', region: 'Thane', stage: 'Suspect', reason: 'no comment logged on the lead yet', suggestion: 'Call now and log what happened.', comments: '' },
+        { lead_id: 'L-1', RM: 'Test RM One', region: 'Pune', stage: 'Suspect', reason: 'NO KEYWORD MATCH in the latest conversation note: "client asked about xyz"', suggestion: 'Call, confirm the next step and log it.', comments: 'Test RM One: client asked about xyz call 9876543210 - 2026-11-12 11:00' },
+      ];
+      const al = followupGenericAlertLinesGs_('13:00 follow-up', items);
+      TestAssertEqual_(al.subject, '13:00 follow-up: 1 lead(s) with NO KEYWORD MATCH, 1 other generic - review needed', 'generic alert: subject keeps the agreed wording, with the run name');
+      const alBody = al.lines.join('\n');
+      TestAssert_(alBody.indexOf('>>>') === -1 && alBody.indexOf('L-1 - Test RM One - Pune') < alBody.indexOf('L-9 - Test RM Two - Thane'), 'generic alert: one flat list by region, no highlighted section');
+      TestAssert_(alBody.indexOf('all comments: Test RM One: client asked about xyz call [phone]') !== -1 && alBody.indexOf('sent: Call now and log what happened.') !== -1, 'generic alert: reason, text sent and every comment (phones masked)');
+      // The collector: only while a run is active, once per lead + RM, and only after the run finished.
+      const fe = buildRowForGenericTestGs_();
+      TestAssertEqual_(FOLLOWUP_GENERIC_COLLECTOR_GS_, null, 'generic alert: nothing is collected outside a run');
+      const sentBefore = TestGmailLog_.sent.length;
+      withGenericSuggestionAlertGs_('10:00 overnight', function () {
+        overnightFollowupHintGs_(fe.row, fe.colIndex, new Date('2026-11-12T12:00:00+05:30'), null);
+        overnightFollowupHintGs_(fe.row, fe.colIndex, new Date('2026-11-12T12:00:00+05:30'), null);
+      });
+      TestAssertEqual_(FOLLOWUP_GENERIC_COLLECTOR_GS_, null, 'generic alert: the collector is cleared after the run');
+      TestAssertEqual_(TestGmailLog_.sent.length, sentBefore + 1, 'generic alert: one alert email after the run');
+      TestAssertContains_(TestGmailLog_.sent[sentBefore].subject, '10:00 overnight: 1 other generic - review needed', 'generic alert: the lead is listed once, under the run name');
+      TestAssertThrows_(function () { withGenericSuggestionAlertGs_('17:00 all-issues', function () { overnightFollowupHintGs_(fe.row, fe.colIndex, new Date(), null); throw new Error('boom'); }); }, 'generic alert: a crash still propagates');
+      TestAssertEqual_(TestGmailLog_.sent.length, sentBefore + 1, 'generic alert: no alert when the run crashed');
     }
 
     // lfSs's Lead_Followups still has L-NEW's own real suggestion from
@@ -2095,3 +2103,13 @@ function runOvernightEmailerTests_() {
 }
 
 function runOvernightEmailerTestsNow() { runOvernightEmailerTests_(); }
+
+// A leads row with no comment at all (the generic "no comment logged" advice), for the generic-alert tests.
+function buildRowForGenericTestGs_() {
+  const header = TestFixture_leadsHeader_();
+  const colIndex = {};
+  header.forEach(function (h, i) { colIndex[h] = i; });
+  const ci = buildColIndex_(header);
+  const row = header.map(function (h) { return { lead_id: 'L-GEN', RM: 'Test RM One', region: 'Pune', current_stage: 'Suspect' }[h] || ''; });
+  return { row: row, colIndex: ci };
+}
