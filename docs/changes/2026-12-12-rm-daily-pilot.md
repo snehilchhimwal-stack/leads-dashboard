@@ -24,6 +24,9 @@ Decided with the owner the same day:
   email (owner, same day); nothing visit-related is shown.
 - "Your Call Quality" column (owner, same day): the RM's own scored calls on the lead, newest first, with the average, read
   from the leads import v5 `call_transcripts` column. `readLeadsTab_` now also returns the raw header row (additive).
+- The pilot's Suggested Follow-up reads every comment AND call transcript (owner, same day; keyword rules, chosen over an AI
+  reader): transcripts are added to a copy of the row as dated entries by the caller. Speakers are not labelled RM / customer
+  in the transcripts, so the RM's own words are read too. Other emails unchanged.
 - Opportunity-and-above rows are highlighted in yellow (owner, same day), via an optional per-row colour (`rowBg`) in the shared
   renderer that no other email uses.
 - No change to any existing email, trigger or file behaviour.

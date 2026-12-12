@@ -144,6 +144,26 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', '2026-12-11 14:05 Phone Test RM One [quality 3/5]: hi'], qci).text, '3.0 / 5', 'quality: a single call');
     TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', '2026-12-10 18:00 Dialer Other Person [quality 4.9/5]: x'], qci).text, 'Not scored yet', 'quality: other people\'s calls never count');
     TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', ''], qci).text, 'Not scored yet', 'quality: no transcripts');
+
+    // ================= transcripts feed the suggested follow-up (pilot only) =================
+    const tci = { RM: 0, internal_status_comments: 1, call_transcripts: 2 };
+    const longTalk = 'Speaker-: Hello. Speaker-1: Calling from Homesfy about the project. Speaker-: Yes I am interested, looking for 2 BHK, ' +
+      'budget 90 lakh, can we do a site visit on Sunday? '.repeat(4);
+    const txRow = ['Test RM One', 'Test RM One: [Ringing] - 2026-12-10 10:00',
+      ['2026-12-11 14:05 Phone Test RM One [quality 3/5]: ' + longTalk, '2026-12-11 09:00 Phone Test RM One: Speaker-: Your call has been forwarded.',
+       '2026-12-10 11:00 Dialer Other Person: ' + 'x'.repeat(400)].join(' || ')];
+    const withTx = rmPilotRowWithTranscriptsGs_(txRow, tci);
+    TestAssert_(withTx !== txRow && txRow[1] === 'Test RM One: [Ringing] - 2026-12-10 10:00', 'transcripts: a copy is made, the sheet row is untouched');
+    const ents = historyEntriesGs_(withTx[1], '');
+    TestAssertEqual_(ents.map(function (e) { return e.loggedBy + '@' + e.ts; }).join(', '), 'Test RM One@2026-12-10 10:00, Other Person@2026-12-10 11:00, Test RM One@2026-12-11 14:05',
+      'transcripts: each scored or long transcript becomes a dated entry by its caller; a short unscored one (network message) is left out');
+    TestAssertContains_(ents[2].comment, 'Call transcript: Speaker-: Hello.', 'transcripts: the entry carries the transcript text');
+    TestAssert_(ents[2].comment.length <= 'Call transcript: '.length + 3000, 'transcripts: each transcript is cut to 3,000 chars');
+    TestAssertEqual_(rmPilotRowWithTranscriptsGs_(['Test RM One', 'c - 2026-12-10 10:00', ''], tci)[1], 'c - 2026-12-10 10:00', 'transcripts: none -> the row as is');
+    const rowNoTx = ['Test RM One', 'Test RM One: [Ringing] - 2026-12-10 10:00', ''];
+    const hintOf = function (r) { return historyDecideGs_(historyEntriesGs_(r[1], ''), 'Test RM One', 3, 1, 60, '2026-12-09 10:00', 'Suspect', new Date('2026-12-12T09:00:00+05:30')); };
+    TestAssert_(hintOf(withTx) !== hintOf(rowNoTx), 'transcripts: the suggested follow-up changes once a real conversation is on record');
+    TestAssertContains_(hintOf(withTx), '2 BHK', 'transcripts: facts the customer gave on the call (BHK) reach the suggestion');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a', 'RM', ' Call_Transcripts '] }).call_transcripts, 2, 'quality: the transcripts column is found by its header');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a'] }).call_transcripts, undefined, 'quality: an old-format tab (no transcripts column) still works');
     TestFixture_bind_(TestRP_world_(rows));

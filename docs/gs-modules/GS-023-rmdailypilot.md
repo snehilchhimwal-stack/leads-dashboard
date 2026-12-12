@@ -32,6 +32,9 @@ RM's leads in that tab: those given to them or claimed in the last 7 days.
   done, last 30 days, once per lead + kind + day. Not shown any more: the list and the count tiles were taken out of the email
   (owner, 2026-12-12). A "Your Call Quality" column lists the RM's OWN scored calls on the lead, newest first, with the
   average (`rmPilotCallQualityGs_`, from the leads import v5 `call_transcripts` column, found by header via `rmPilotColIndexGs_`).
+  The pilot's Suggested Follow-up also reads the call transcripts (owner, 2026-12-12, keyword rules): `rmPilotRowWithTranscriptsGs_`
+  hands the shared engine a COPY of the row with each transcript added as a dated entry by its caller (unscored ones under 300
+  chars left out, each cut to 3,000 chars). The shared engine and other emails are unchanged.
   Opportunity-and-above rows are yellow (`rowBg`, an optional renderer field only the pilot uses).
 - Render through the shared `renderOvernightReportEmailHTML_` / `plainTextReportGs_` and send (`rmPilotSendOneGs_`) through
   `sendGuardedEmailGs_` and the ledger (job `rmPilot`), once a day (`wasChReportSentTodayGs_`, kind `rmpilot`).

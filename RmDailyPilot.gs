@@ -189,7 +189,7 @@ function rmPilotBuildGs_(rmName, data, now) {
     due.push({
       lead_id: id, groupSource: gs, source: source, stage: overnightStatusLabelGs_(stage), stageRank: rmPilotStageRankGs_(stage),
       project: String(getVal_(row, colIndex, 'project') || '').trim(), reason: reason.label, reasonRank: reason.rank,
-      followup: overnightFollowupHintGs_(row, colIndex, now, undefined),
+      followup: overnightFollowupHintGs_(rmPilotRowWithTranscriptsGs_(row, colIndex), colIndex, now, undefined),
       ageHours: byLead[id].at ? (now.getTime() - byLead[id].at.getTime()) / 36e5 : null,
       calls: Math.max((SLA_CALL_GROUP_BY_ROW_.get(row) || { total: 0 }).total, Number(getVal_(row, colIndex, 'call_attempts')) || 0),
       quality: rmPilotCallQualityGs_(row, colIndex),
@@ -224,6 +224,33 @@ function rmPilotCallQualityGs_(row, colIndex) {
   const shown = scores.slice(0, RM_PILOT_QUALITY_SHOWN_).map(fmt).join(' → ') +
     (scores.length > RM_PILOT_QUALITY_SHOWN_ ? ' → +' + (scores.length - RM_PILOT_QUALITY_SHOWN_) + ' earlier' : '');
   return { scores: scores, text: scores.length > 1 ? shown + ' (avg ' + fmt(avg) + ')' : shown + ' / 5' };
+}
+
+// Owner, 2026-12-12: the pilot's Suggested Follow-up reads the call transcripts too, with the same keyword rules as the
+// comments. Returns a COPY of the row whose internal_status_comments also carry each transcript as a dated entry by the caller
+// ("Name: Call transcript: text - YYYY-MM-DD HH:MM"), so the shared history engine reads them like comments (outcome, BHK,
+// budget, area...). The shared engine and every other email are unchanged. Left out: an unscored transcript under 300 chars
+// (mostly network messages, "your call has been forwarded", which would read as a conversation). Each transcript is cut to
+// 3,000 chars to keep the keyword matching quick. The transcript speakers are not labelled RM / customer, so the RM's own
+// words are read too. Pure.
+const RM_PILOT_TX_MIN_CHARS_ = 300, RM_PILOT_TX_MAX_CHARS_ = 3000;
+function rmPilotRowWithTranscriptsGs_(row, colIndex) {
+  const raw = String(getVal_(row, colIndex, 'call_transcripts') || '');
+  const ci = colIndex.internal_status_comments;
+  if (!raw || ci == null || ci === -1) return row;
+  const added = [];
+  raw.split(' || ').forEach(function (e) {
+    const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?:Phone|Dialer) (.+?)( \[quality \d+(?:\.\d+)?\/5\])?: ([\s\S]*)$/.exec(e);
+    if (!m) return;
+    const text = m[4].replace(/\s+/g, ' ').trim();
+    if (!m[3] && text.length < RM_PILOT_TX_MIN_CHARS_) return;
+    added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') + ' - ' + m[1]);
+  });
+  if (!added.length) return row;
+  const copy = row.slice();
+  const own = String(row[ci] == null ? '' : row[ci]).trim();
+  copy[ci] = (own ? own + ' | ' : '') + added.join(' | ');
+  return copy;
 }
 
 // Email options (renderOvernightReportEmailHTML_ / plainTextReportGs_). Pure.
@@ -278,7 +305,8 @@ function rmPilotReportOptsGs_(rmName, built, follow) {
     footerNote: 'Sent only to ' + rmName + ' (pilot), at 5 PM, 10 AM and 1 PM. Covers your leads given or claimed in the last 7 days - the same data as the Google lead emails. ' +
       'Below Opportunity a lead is listed when it fails one of the Operations SLA checks; Opportunity and above when nothing was logged on it for ' +
       RM_PILOT_NO_UPDATE_HOURS_ + ' hours. Sources in the order Google, Meta, Agency, Magnet, Homesfy, SMS, WebEngage, Portal, Referral, Telecalling, ' +
-      'Databank; within each, the highest stage first; Opportunity and above in yellow.',
+      'Databank; within each, the highest stage first; Opportunity and above in yellow. Your Call Quality = your own scored calls ' +
+      'on the lead, newest first. The suggested follow-up reads every comment and call transcript on the lead.',
   };
 }
 function rmPilotSubjectGs_(rmName, dateLabel, preview, slot) {
