@@ -61,6 +61,7 @@ const PRODUCTION_FILES = [
   'DailyChecklist.gs',
   'StaleLeads.gs',
   'FollowupTracker.gs',
+  'RmDailyPilot.gs',
 ];
 
 const TEST_FILES = [
@@ -89,6 +90,7 @@ const TEST_FILES = [
   'Tests_StaleLeads.gs',
   'Tests_EmailLifecycleFullCycle.gs',
   'Tests_EmailLifecycleMatrix.gs',
+  'Tests_RmDailyPilot.gs',
   'Tests_RunAll.gs',
 ];
 

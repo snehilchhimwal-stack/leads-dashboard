@@ -1090,6 +1090,15 @@ each lead's row fingerprint (`teamOtherRowHashGs_`) in script property `TEAM_OTH
 reached Opportunity+ counts as handled. All handled -> no reply. Ledger job `teamOther13`. No other email changes. Not run by recovery runs. A person missing
 from RM_Hierarchy is skipped (logged); a send failure alerts ops.
 
+### RM daily report - pilot, one Pre Sales RM (2026-12-12)
+
+`RmDailyPilot.gs` (`GS-023`) emails each RM named in script property `RM_PILOT_PEOPLE` their own list of open leads that need action
+today (follow-up overdue / today, never called, or no contact for 7+ days with nothing booked), every source, in the owner's source
+order, highest stage first; plus Visit / Revisit / HPOP / VC Done of the last 30 days. Data: its own Coefficient import
+(`sql/rm_daily_pilot_import_v1.sql`) into tab `rm_pilot` - the `leads` tab only holds 7 days of one team. Own trigger
+`sendRmDailyPilot` near 09:30 (`setupRmDailyPilotTrigger`). Goes to the ops address as `[PREVIEW]` until script property
+`RM_PILOT_SEND_TO_RM` = `yes`. Ledger job `rmPilot`; once a day (kind `rmpilot`). Stop: `removeRmDailyPilotTrigger()`.
+
 ### Project reports - Danube Dubai Event, Vir Codename Opportunity (2026-11-26)
 
 `PROJECT_REPORTS_GS_` (end of AllIssuesEmailer.gs) lists projects with their own To/Cc. For each: 10:00 overnight leads

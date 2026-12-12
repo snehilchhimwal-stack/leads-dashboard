@@ -43,6 +43,7 @@ function runAllTests() {
     runStaleLeadsTests_,
     runEmailLifecycleFullCycleTests_,
     runEmailLifecycleMatrixTests_,
+    runRmDailyPilotTests_,
   ];
 
   Logger.log('=========================================');
