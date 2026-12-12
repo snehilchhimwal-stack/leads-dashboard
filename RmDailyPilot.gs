@@ -26,12 +26,15 @@ const RM_PILOT_ACTIVITY_DAYS_ = 30;
 const EMAIL_LEDGER_JOB_RM_PILOT_ = 'rmPilot';
 const RM_PILOT_KIND_ = 'rmpilot'; // once-a-day guard key per slot (wasChReportSentTodayGs_): rmpilot17 / rmpilot10 / rmpilot13
 const RM_PILOT_LISTS_PROP_ = 'RM_PILOT_LISTS';
-// Slot -> trigger handler, hour (IST, near minute 0 like the main emails), and how the slot is named in the email.
+// Slot -> hour (IST, the main emails' times) and how the slot is named in the email.
 const RM_PILOT_SLOTS_ = {
-  '17': { fn: 'sendRmPilot17', hour: 17, label: '5 PM', subject: 'Leads To Action - 5 PM', title: 'Your Leads To Action Today' },
-  '10': { fn: 'sendRmPilot10', hour: 10, label: '10 AM', subject: 'Morning: Overnight + Follow-up - 10 AM', title: 'Morning: Overnight + Follow-up' },
-  '13': { fn: 'sendRmPilot13', hour: 13, label: '1 PM', subject: '1 PM Follow-up', title: '1 PM Follow-up' },
+  '17': { hour: 17, label: '5 PM', subject: 'Leads To Action - 5 PM', title: 'Your Leads To Action Today' },
+  '10': { hour: 10, label: '10 AM', subject: 'Morning: Overnight + Follow-up - 10 AM', title: 'Morning: Overnight + Follow-up' },
+  '13': { hour: 13, label: '1 PM', subject: '1 PM Follow-up', title: '1 PM Follow-up' },
 };
+// ONE trigger at a time (the project already has 18 of Apps Script's 20): a one-time trigger for the next slot. Each run books the
+// next slot FIRST, then sends, so a failed send never breaks the chain.
+const RM_PILOT_TRIGGER_FN_ = 'sendRmPilotScheduled';
 // The earlier lists each slot follows up on, oldest first.
 const RM_PILOT_FOLLOWS_ = { '17': [], '10': ['17'], '13': ['17', '10'] };
 
@@ -349,9 +352,36 @@ function sendRmDailyPilot(slotArg) {
   });
 }
 function sendRmDailyPilotNow() { sendRmDailyPilot(); }
-function sendRmPilot17() { sendRmDailyPilot('17'); }
-function sendRmPilot10() { sendRmDailyPilot('10'); }
-function sendRmPilot13() { sendRmDailyPilot('13'); }
+
+// The next slot strictly after `now` + 5 minutes: { slot, at } at 10:00, 13:00 or 17:00 IST, today or tomorrow. Pure.
+function rmPilotNextSlotGs_(now) {
+  const day = 864e5, ist = 5.5 * 36e5;
+  const midnight = Math.floor((now.getTime() + ist) / day) * day - ist; // today's IST midnight
+  const from = now.getTime() + 5 * 6e4;
+  const cands = [];
+  [0, 1].forEach(function (d) { ['10', '13', '17'].forEach(function (s) { cands.push({ slot: s, at: new Date(midnight + d * day + RM_PILOT_SLOTS_[s].hour * 36e5) }); }); });
+  return cands.filter(function (c) { return c.at.getTime() > from; })[0];
+}
+// Replaces the pilot's trigger(s) with one one-time trigger for the next slot. Returns that slot.
+function rmPilotBookNextGs_(now) {
+  const mine = rmPilotTriggerFnsGs_();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (mine.indexOf(t.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(t); });
+  const next = rmPilotNextSlotGs_(now);
+  ScriptApp.newTrigger(RM_PILOT_TRIGGER_FN_).timeBased().after(Math.max(6e4, next.at.getTime() - now.getTime())).create();
+  return next;
+}
+// Trigger handler: book the next slot, then send this one (the slot of the time it runs). Never throws.
+function sendRmPilotScheduled() {
+  const now = new Date();
+  try {
+    const next = rmPilotBookNextGs_(now);
+    Logger.log('RM pilot: next send booked for ' + Utilities.formatDate(next.at, 'Asia/Kolkata', 'd MMM HH:mm') + ' IST.');
+  } catch (e) {
+    Logger.log('RM pilot: could not book the next send: ' + e);
+    notifyOpsAlertGs_('RM pilot - could not book the next send', [String((e && e.message) || e), 'Run setupRmDailyPilotTrigger() to restart the schedule.']);
+  }
+  sendRmDailyPilot(rmPilotSlotOfGs_(now));
+}
 
 // Counts only - no lead ids, names or numbers. Why the list is as long as it is: by issue, issue x stage, lead age, calls and
 // source. Pure (returns log lines).
@@ -383,19 +413,14 @@ function rmPilotBreakdownNow() {
   });
 }
 
-// The pilot's own trigger handlers (and the old single-trigger handler, removed on setup).
+// The pilot's own trigger handlers, current and earlier designs (all removed on setup / remove).
 function rmPilotTriggerFnsGs_() {
-  return ['sendRmDailyPilot'].concat(Object.keys(RM_PILOT_SLOTS_).map(function (s) { return RM_PILOT_SLOTS_[s].fn; }));
+  return [RM_PILOT_TRIGGER_FN_, 'sendRmDailyPilot', 'sendRmPilot17', 'sendRmPilot10', 'sendRmPilot13'];
 }
-// One-time setup - three daily triggers near 17:00, 10:00 and 13:00 IST, the main emails' times. Safe to re-run: deletes its own
-// earlier triggers first.
+// Starts (or restarts) the schedule: one one-time trigger for the next of 10:00 / 13:00 / 17:00 IST; each run books the next.
 function setupRmDailyPilotTrigger() {
-  const mine = rmPilotTriggerFnsGs_();
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (mine.indexOf(t.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(t); });
-  ['17', '10', '13'].forEach(function (s) {
-    ScriptApp.newTrigger(RM_PILOT_SLOTS_[s].fn).timeBased().atHour(RM_PILOT_SLOTS_[s].hour).nearMinute(0).everyDays(1).inTimezone('Asia/Kolkata').create();
-  });
-  Logger.log('RM pilot triggers installed: daily near 17:00, 10:00 and 13:00 IST.');
+  const next = rmPilotBookNextGs_(new Date());
+  Logger.log('RM pilot schedule started: next send ' + RM_PILOT_SLOTS_[next.slot].label + ', ' + Utilities.formatDate(next.at, 'Asia/Kolkata', 'd MMM HH:mm') + ' IST.');
 }
 // Stops the pilot: removes its triggers. Nothing else to undo.
 function removeRmDailyPilotTrigger() {

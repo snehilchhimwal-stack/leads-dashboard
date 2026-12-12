@@ -180,15 +180,31 @@ function runRmDailyPilotTests_() {
     TestAssert_(!threw, 'entry: an unreadable leads tab does not throw');
     TestAssert_(TestGmailLog_.sent.some(function (m) { return /RM pilot report FAILED/.test(m.subject); }), 'entry: ops are alerted');
 
-    // ================= trigger =================
-    ScriptApp = TestMockScriptApp_(['sendRmDailyPilot', 'sendAllIssuesEmails']);
+    // ================= trigger: one one-time trigger, each run books the next slot =================
+    const nx = function (iso) { const n = rmPilotNextSlotGs_(at(iso)); return n.slot + '@' + Utilities.formatDate(n.at, 'Asia/Kolkata', 'd HH:mm'); };
+    TestAssertEqual_([nx('2026-12-12T08:00:00'), nx('2026-12-12T09:58:00'), nx('2026-12-12T10:02:00'), nx('2026-12-12T16:02:00'), nx('2026-12-12T17:03:00'), nx('2026-12-12T23:59:00')].join(', '),
+      '10@12 10:00, 13@12 13:00, 13@12 13:00, 17@12 17:00, 10@13 10:00, 10@13 10:00', 'trigger: the next slot after now (10:00, 13:00, 17:00 IST)');
+    ScriptApp = TestMockScriptApp_(['sendRmDailyPilot', 'sendRmPilot17', 'sendAllIssuesEmails', 'sendRmPilotScheduled']);
     setupRmDailyPilotTrigger();
-    TestAssertEqual_(ScriptApp._state.deleted.join(','), 'sendRmDailyPilot', 'trigger: setup removes the old single pilot trigger and nothing else');
-    TestAssertEqual_(ScriptApp._state.created.map(function (t) { return [t.fnName, t.hour, t.minute, t.days, t.tz].join('|'); }).join(', '),
-      'sendRmPilot17|17|0|1|Asia/Kolkata, sendRmPilot10|10|0|1|Asia/Kolkata, sendRmPilot13|13|0|1|Asia/Kolkata', 'trigger: three, daily near 17:00, 10:00 and 13:00 IST');
-    ScriptApp = TestMockScriptApp_(['sendRmPilot17', 'sendOvernightMorningEmails', 'sendRmPilot10', 'sendRmPilot13', 'sendOvernightFollowupEmails']);
+    TestAssertEqual_(ScriptApp._state.deleted.join(','), 'sendRmDailyPilot,sendRmPilot17,sendRmPilotScheduled', 'trigger: setup removes only the pilot\'s own triggers');
+    TestAssertEqual_(ScriptApp._state.created.length + '|' + ScriptApp._state.created[0].fnName + '|' + (ScriptApp._state.created[0].afterMs > 0),
+      '1|sendRmPilotScheduled|true', 'trigger: exactly one, a one-time trigger');
+    ScriptApp = TestMockScriptApp_(['sendRmPilotScheduled', 'sendOvernightMorningEmails']);
     removeRmDailyPilotTrigger();
-    TestAssertEqual_(ScriptApp._state.deleted.join(','), 'sendRmPilot17,sendRmPilot10,sendRmPilot13', 'trigger: remove touches only the pilot triggers');
+    TestAssertEqual_(ScriptApp._state.deleted.join(','), 'sendRmPilotScheduled', 'trigger: remove touches only the pilot trigger');
+    ScriptApp = TestMockScriptApp_(['sendRmPilotScheduled']);
+    TestFixture_bind_(TestRP_world_(rows));
+    PropertiesService.getScriptProperties().setProperty(RM_PILOT_PEOPLE_PROP_, 'Test RM One');
+    const before = TestGmailLog_.drafts.length;
+    sendRmPilotScheduled();
+    TestAssertEqual_(ScriptApp._state.created.length + '|' + ScriptApp._state.deleted.join(','), '1|sendRmPilotScheduled', 'scheduled run: books the next slot');
+    TestAssertEqual_(TestGmailLog_.drafts.length, before + 1, 'scheduled run: and sends this slot');
+    ScriptApp = { getProjectTriggers: function () { throw new Error('trigger service down'); } };
+    TestFixture_bind_(TestRP_world_(rows));
+    PropertiesService.getScriptProperties().setProperty(RM_PILOT_PEOPLE_PROP_, 'Test RM One');
+    sendRmPilotScheduled();
+    TestAssert_(TestGmailLog_.sent.some(function (m) { return /could not book the next send/.test(m.subject); }), 'scheduled run: a booking failure alerts ops');
+    TestAssertEqual_(TestGmailLog_.drafts.length, 1, 'scheduled run: and still sends this slot');
 
     TestAssertOnlyTestEmails_();
   } finally {

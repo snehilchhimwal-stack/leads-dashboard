@@ -41,12 +41,13 @@ RM_Hierarchy address only (no Cc); an RM without an address is an error that ale
 
 ## Trigger schedule
 
-Same cycle as the main emails (owner, 2026-12-12): `sendRmPilot17` near 17:00 (the day's list), `sendRmPilot10` near 10:00
-(overnight + follow-up of the 17:00 list) and `sendRmPilot13` near 13:00 (follow-up of both), all IST, near minute 0
-(`setupRmDailyPilotTrigger()`; stop with `removeRmDailyPilotTrigger()`). Each send recomputes the list; the 10:00 and 13:00 sends
+Same cycle as the main emails (owner, 2026-12-12): 17:00 (the day's list), next day 10:00 (overnight + follow-up of the 17:00
+list) and 13:00 (follow-up of both), IST. The project already has 18 of Apps Script's 20 triggers, so the pilot holds ONE one-time
+trigger (`sendRmPilotScheduled`): each run books the next slot first, then sends (a booking failure alerts ops and still sends).
+Start or restart with `setupRmDailyPilotTrigger()`; stop with `removeRmDailyPilotTrigger()`. Each send recomputes the list; the 10:00 and 13:00 sends
 add a "Since" column (on the 5 PM / 10 AM list, or new) and "cleared from each earlier list" counts, using the lead ids of the sent
 lists kept in script property `RM_PILOT_LISTS` (preview and live kept apart). Once per slot per day (kinds `rmpilot17` /
-`rmpilot10` / `rmpilot13`). Separate triggers from the main jobs: not watched by the watchdog, no script lock.
+`rmpilot10` / `rmpilot13`). Not watched by the watchdog, no script lock.
 
 ## Significant functions - `FN-XXX` sub-table
 
