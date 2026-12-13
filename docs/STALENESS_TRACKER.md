@@ -92,29 +92,29 @@ snippet text itself is the same every time — only the embedded payload changes
 
 | File | Confirmed-live sha | Confirmed on | Basis |
 |---|---|---|---|
-| `AllIssuesEmailer.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
-| `Core.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `CycleReport.gs` | `687fb00` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `DailyChecklist.gs` | `7dbe93c` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `DailyRmIssueLog.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `EmailInfra.gs` | `ef214fe` | 2026-12-12 | applied in the live editor and hash-matched after reload (2026-12-12) |
-| `EmailLedger.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `EmailReroute.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `EmailSweep.gs` | `79ef725` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `FollowupEngine.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
-| `FollowupTracker.gs` | `7ef68d3` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `InteractionHistoryLogger.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
-| `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `MovementTracker.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `OpsAudit.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `OpsChecklistRunner.gs` | `39eabc2` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `OvernightEmailer.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
-| `RmDailyPilot.gs` | `bb5887b` | 2026-12-12 | applied in the live editor and hash-matched after reload (2026-12-12); live runAllTests 4963/0 on c25dba3; sending to the RM on, schedule started (next 17:00) |
-| `RmHierarchy.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `RmHierarchySync.gs` | `0652fc8` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `SlaEngine.gs` | `7dbe93c` | 2026-12-11 | applied in the live editor and hash-matched after reload (2026-12-11) |
-| `StaleLeads.gs` | `e6bdcb0` | 2026-12-05 | read directly from the live editor by hash-match (2026-12-05) |
-| `UnmatchedCommentLogger.gs` | `37f5934` | 2026-12-12 | verified by checksum in editor 2026-12-12 (reloaded after the save): every comment read (Comment_History / Unmatched log every new comment, undated fallback reads all), dial-gap and no-call advice, per-run generic-advice alert to ops after 10:00 / 13:00 / 17:00 (935d5c2, d1194b0, 37f5934); saved, runAllTests 4955/0 (25 files); recorded by hand, not by `match-live-gs.py --apply` |
+| `AllIssuesEmailer.gs` | `37f5934` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `Core.gs` | `0652fc8` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `CycleReport.gs` | `687fb00` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `DailyChecklist.gs` | `7dbe93c` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `DailyRmIssueLog.gs` | `0652fc8` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `EmailInfra.gs` | `ef214fe` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `EmailLedger.gs` | `39eabc2` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `EmailReroute.gs` | `39eabc2` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `EmailSweep.gs` | `79ef725` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `FollowupEngine.gs` | `c830783` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `FollowupTracker.gs` | `7ef68d3` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `InteractionHistoryLogger.gs` | `935d5c2` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `MovementTracker.gs` | `0652fc8` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `OpsAudit.gs` | `39eabc2` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `OpsChecklistRunner.gs` | `39eabc2` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `OvernightEmailer.gs` | `37f5934` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `RmDailyPilot.gs` | `bb5887b` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `RmHierarchy.gs` | `0652fc8` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `RmHierarchySync.gs` | `0652fc8` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `SlaEngine.gs` | `7dbe93c` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `StaleLeads.gs` | `e6bdcb0` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
+| `UnmatchedCommentLogger.gs` | `935d5c2` | 2026-12-13 | read directly from the live editor by hash-match (2026-12-13) |
 
 ### Known live-vs-repo differences
 
@@ -130,6 +130,8 @@ None open. (Resolved 2026-09-25: the raw NUL hash separator in `MovementTracker.
   a deploy-register row (alongside the three registrations CLAUDE.md lists).
 
 ## Sweep log
+
+- 2026-12-13 — **12 Dec follow-up batch found NOT live and restored.** The register said `37f5934` was live (verified 12 Dec ~14:04), but the live editor held the 11 Dec copies of 9 files (FollowupEngine, OvernightEmailer, AllIssuesEmailer, InteractionHistoryLogger, UnmatchedCommentLogger + 4 Tests_*). Most likely cause: a later RM-pilot save that day from an editor tab loaded before that deploy (Save writes the whole project). Owner approved restoring all 9 to HEAD `c830783` (includes the 13 Dec "called but not logged" wording). Pre-check aborted on any other drift; after save + reload all 51 repo files matched live; live runAllTests 5013/0; register refreshed with `match-live-gs.py --apply`. **Rule:** reload the editor right before a paste and hash EVERY file, not just the target.
 
 One line per sweep: date — what was found — what was fixed / left open.
 
