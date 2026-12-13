@@ -2466,6 +2466,15 @@
   // The same phrases Tests_FollowupEngine.gs asserts against inferOutcomeGs_; the two runtimes must agree.
   if (typeof inferOutcome === 'function') {
     const fe = s => inferOutcome(s);
+    assert('inferOutcome 2026-12-13 keyword: ' + 'Cal back', fe('Cal back') === 'DNP', fe('Cal back'));
+    assert('inferOutcome 2026-12-13 keyword: ' + 'Wednesday cal back', fe('Wednesday cal back') === 'DNP', fe('Wednesday cal back'));
+    assert('inferOutcome 2026-12-13 keyword: ' + 'Next week cal back', fe('Next week cal back') === 'DNP', fe('Next week cal back'));
+    assert('inferOutcome 2026-12-13 keyword: ' + 'Looking for ready to move in specifically', fe('Looking for ready to move in specifically') === 'Requirement Noted (No Status)', fe('Looking for ready to move in specifically'));
+    assert('inferOutcome 2026-12-13 keyword: ' + 'cx said looking in 6 mothn peossession ask for mauli deatils', fe('cx said looking in 6 mothn peossession ask for mauli deatils') === 'Requirement Noted (No Status)', fe('cx said looking in 6 mothn peossession ask for mauli deatils'));
+    assert('inferOutcome 2026-12-13 keyword: ' + 'cx already visit vir looking for rtmi', fe('cx already visit vir looking for rtmi') === 'Already Visited (Other Project)', fe('cx already visit vir looking for rtmi'));
+    assert('inferOutcome 2026-12-13 keyword: ' + 'He said he\'s already having word with someone', fe('He said he\'s already having word with someone') === 'Already With Another RM/CP', fe('He said he\'s already having word with someone'));
+    assert('inferOutcome 2026-12-13 keyword: ' + 'CLOSE. CS is not able to come today.', fe('CLOSE. CS is not able to come today.') === 'Not Interested', fe('CLOSE. CS is not able to come today.'));
+    assert('inferOutcome 2026-12-13 keyword: ' + 'close to station, wants 2bhk', fe('close to station, wants 2bhk') === 'Requirement Noted (No Status)', fe('close to station, wants 2bhk'));
     assert('inferOutcome (FE-1): "Client still deciding" is NOT Call Declined', fe('Client still deciding') !== 'Call Declined', fe('Client still deciding'));
     assert('inferOutcome (FE-1): "declining" / "declined" / "call declined" are still Call Declined',
       fe('declining') === 'Call Declined' && fe('declined') === 'Call Declined' && fe('call declined') === 'Call Declined');

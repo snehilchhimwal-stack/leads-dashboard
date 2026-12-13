@@ -160,7 +160,7 @@ const SPELLING_FIXES_GS_ = {
   ringinh: 'ringing', ringinv: 'ringing', ringin: 'ringing', runging: 'ringing', ringjng: 'ringing',
   ringinjg: 'ringing', ringig: 'ringing', rignign: 'ringing', riniging: 'ringing', bussy: 'busy', buay: 'busy',
   bsuy: 'busy', busyv: 'busy', nusy: 'busy', busyu: 'busy', busyt: 'busy', swkicth: 'switch', swcth: 'switch',
-  calll: 'call', ccall: 'call', xall: 'call', ansswerv: 'answer', hanged: 'hung', msgg: 'message', mssg: 'message',
+  cal: 'call', calll: 'call', ccall: 'call', xall: 'call', ansswerv: 'answer', hanged: 'hung', msgg: 'message', mssg: 'message',
   masage: 'message', meesages: 'message', msged: 'texted', messeged: 'texted', messageed: 'texted', semt: 'sent',
   sebt: 'sent', deop: 'drop', dropm: 'drop', dpped: 'dropped', tommorow: 'tomorrow', tommarow: 'tomorrow',
   tomarow: 'tomorrow', tmrw: 'tomorrow', tmrow: 'tomorrow', evining: 'evening', dissus: 'discuss',
@@ -318,6 +318,8 @@ const OUTCOME_RULES_GS_ = [
       'already in touch', 'already touch', 'in touch with someone', 'already discussed with',
       'already spoke to', 'already talked with', 'in contact with', 'has conversation with',
       'to other rm', 'touch with another', 'contact with another',
+      // 2026-12-13: "already having word with someone" (17:00 generic-advice alert).
+      'having word with', 'word with someone', 'already talking', 'already speaking',
     ] },
   // NEW outcome, added 2026-09-03 — same audit as above: the lead itself
   // is a channel partner/broker calling on a client's behalf, not the end
@@ -408,7 +410,10 @@ const OUTCOME_RULES_GS_ = [
   { outcome: 'Not Interested', signals: [
       'not interested', 'no interest', 'no longer interested', 'not looking',
       'no requirement', 'not requirement', 'not enquired', 'dropped the plan', 'dropped the idea', 'ni',
-    ] },
+    ],
+    // 2026-12-13: the RM's own "CLOSE." / "CLOSE -" at the start of a note (17:00 generic-advice alert). Needs the
+    // punctuation so "close to station" never reads as a close request.
+    test: function (c) { return /^closed?\s*[.:,!\/-]/.test(c); } },
   { outcome: 'Considering', signals: [
       'consider', 'think about', 'will think', 'will get back', 'need some time', 'need time', 'will discuss',
       // 'will update'/'will let you know'/'will let know'/'will check'/
@@ -446,7 +451,7 @@ const OUTCOME_RULES_GS_ = [
   // compare regardless of which case it actually is, rather than trying
   // (and risking getting wrong) to diagnose which one it is.
   { outcome: 'Already Visited (Other Project)', signals: [
-      'already visited', 'has already visited', 'has visited', 'visited already',
+      'already visited', 'has already visited', 'has visited', 'visited already', 'already visit',
     ] },
   // NEW outcome, deliberately LAST — only reached once nothing more
   // specific matched anywhere above. RM logged what the customer WANTS
@@ -484,6 +489,8 @@ const OUTCOME_RULES_GS_ = [
         'cr', 'crore', 'lac', 'lacs', 'lakh', 'lakhs', 'sqft', 'carpet',
         'plot', 'shop', 'commercial', 'office', 'flat', 'penthouse',
         'villa', 'rowhouse', 'property',
+        // 2026-12-13: a possession timeline or ready-to-move ask is a requirement too (17:00 generic-advice alert).
+        'possession', 'ready to move', 'rtmi', 'rtm',
       ]);
     } },
 ];

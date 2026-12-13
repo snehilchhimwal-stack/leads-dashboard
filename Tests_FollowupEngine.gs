@@ -15,6 +15,15 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('Not interested in the project'), 'Not Interested', 'inferOutcomeGs_: "not interested" signal match');
     TestAssertEqual_(inferOutcomeGs_('Budget is too high for them'), 'Budget Concern', 'inferOutcomeGs_: "too high" budget signal match');
     TestAssertEqual_(inferOutcomeGs_('Client wants callback tomorrow'), 'DNP', 'inferOutcomeGs_: "callback" signal match');
+    TestAssertEqual_(inferOutcomeGs_('Cal back'), 'DNP', 'inferOutcomeGs_ 2026-12-13 keyword: Cal back');
+    TestAssertEqual_(inferOutcomeGs_('Wednesday cal back'), 'DNP', 'inferOutcomeGs_ 2026-12-13 keyword: Wednesday cal back');
+    TestAssertEqual_(inferOutcomeGs_('Next week cal back'), 'DNP', 'inferOutcomeGs_ 2026-12-13 keyword: Next week cal back');
+    TestAssertEqual_(inferOutcomeGs_('Looking for ready to move in specifically'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-13 keyword: Looking for ready to move in specifically');
+    TestAssertEqual_(inferOutcomeGs_('cx said looking in 6 mothn peossession ask for mauli deatils'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-13 keyword: cx said looking in 6 mothn peossession ask for mauli deatils');
+    TestAssertEqual_(inferOutcomeGs_('cx already visit vir looking for rtmi'), 'Already Visited (Other Project)', 'inferOutcomeGs_ 2026-12-13 keyword: cx already visit vir looking for rtmi');
+    TestAssertEqual_(inferOutcomeGs_('He said he\'s already having word with someone'), 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-13 keyword: He said he\'s already having word with someone');
+    TestAssertEqual_(inferOutcomeGs_('CLOSE. CS is not able to come today.'), 'Not Interested', 'inferOutcomeGs_ 2026-12-13 keyword: CLOSE. CS is not able to come today.');
+    TestAssertEqual_(inferOutcomeGs_('close to station, wants 2bhk'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-13 keyword: close to station, wants 2bhk');
     TestAssertEqual_(inferOutcomeGs_('Do not call this number again'), 'Do Not Disturb', 'inferOutcomeGs_: DND takes priority over other signals in the same comment');
     TestAssertEqual_(inferOutcomeGs_('---'), 'No Real Update', 'inferOutcomeGs_: punctuation-only comment resolves to No Real Update');
     TestAssertEqual_(inferOutcomeGs_('Client seemed happy with the pricing overall'), 'Update', 'inferOutcomeGs_: real text matching no known signal falls through to generic "Update"');
