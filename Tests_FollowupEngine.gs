@@ -208,6 +208,31 @@ function runFollowupEngineTests_() {
     const followupText = noCommentFollowUpGs_(f.row, f.colIndex, now, staleBaseline);
     TestAssertContains_(followupText, '3 more call attempt', 'noCommentFollowUpGs_: baseline is stale AND attempts increased -> reports the real delta');
 
+    // 2026-12-13 (owner; leads 2294797 / 2294744): calls made but not logged are named after the 4-hour baseline too.
+    const base1 = { atMs: TestFixture_hoursAgo_(now, 6).getTime(), call_attempts: 1 };
+    f = buildRow({ call_attempts: 1, call_count: 1, duration: 45 });
+    TestAssertEqual_(noCommentFollowUpGs_(f.row, f.colIndex, now, base1),
+      'Log what the customer said, then call back. 1 call dialled and connected, but nothing logged in the CRM. No new calls in over 4 hours.',
+      'no-comment, stale baseline: a connected call with nothing logged says so (lead 2294797)');
+    f = buildRow({ call_attempts: 1, call_count: 0, duration: 0 });
+    TestAssertEqual_(noCommentFollowUpGs_(f.row, f.colIndex, now, base1),
+      'Call again and log what happened. 1 call dialled but nothing logged in the CRM. No new calls in over 4 hours.',
+      'no-comment, stale baseline: a dial with nothing logged says so (lead 2294744)');
+    f = buildRow({ call_attempts: 1, call_count: 1, duration: 3 });
+    TestAssertContains_(noCommentFollowUpGs_(f.row, f.colIndex, now, base1), 'Call again and log what happened. 1 call dialled but nothing',
+      'no-comment: a 3-second connect (pickup-and-drop / IVR) is not called a connected call');
+    f = buildRow({ call_attempts: 0 });
+    TestAssertEqual_(noCommentFollowUpGs_(f.row, f.colIndex, now, { atMs: base1.atMs, call_attempts: 0 }), 'Call now. No new calls in over 4 hours. No comment added yet.',
+      'no-comment, stale baseline, never dialled: wording unchanged');
+    f = buildRow({ call_attempts: 4, call_count: 2, duration: 120 });
+    TestAssertEqual_(noCommentFollowUpGs_(f.row, f.colIndex, now, base1),
+      'Log what the customer said, keep calling + send WhatsApp. 3 more call attempts since the last check. 4 calls dialled, 2 connected, but nothing logged in the CRM.',
+      'no-comment, more attempts since the baseline: total dialled / connected named');
+    f = buildRow({ call_attempts: 2, call_count: 2, duration: 60 });
+    TestAssertEqual_(noCommentFollowUpGs_(f.row, f.colIndex, now, null),
+      'Log what the customer said, then call back. 2 calls dialled, all connected, but nothing logged in the CRM yet.',
+      'no-comment, no baseline: connected calls lead with "log what the customer said"');
+
     const freshBaseline = { atMs: TestFixture_hoursAgo_(now, 1).getTime(), call_attempts: 3 };
     f = buildRow({ call_attempts: 3 });
     TestAssertContains_(noCommentFollowUpGs_(f.row, f.colIndex, now, freshBaseline), 'Call now and log what happened', 'noCommentFollowUpGs_: baseline is under 4h old -> generic line regardless of attempts (too soon to compare)');

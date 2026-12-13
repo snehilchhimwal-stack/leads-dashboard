@@ -1324,20 +1324,32 @@ function suggestedFollowUp(l){
 // (e.g. Overnight Leads' blanket "Connect ASAP") — this is strictly more
 // specific than any fixed wording could be, so every caller now gets the
 // same real signal instead of a guess.
+// 2026-12-13: twin of noCommentCallsGs_ / noCommentFollowUpGs_ (FollowupEngine.gs) - see the comment there. KEEP IN SYNC.
+function noCommentCalls(dialled, connected, talkSeconds){
+  const conn = (connected > 0 && (talkSeconds == null || talkSeconds === '' || Number(talkSeconds) >= 10)) ? connected : 0;
+  const note = !dialled ? '' : conn
+    ? dialled + ' call' + (dialled === 1 ? '' : 's') + ' dialled' + (conn === dialled ? (dialled === 1 ? ' and connected' : ', all connected') : ', ' + conn + ' connected') + ', but nothing logged in the CRM'
+    : dialled + ' call' + (dialled === 1 ? '' : 's') + ' dialled but nothing logged in the CRM';
+  return { connected: conn, note: note };
+}
 function noCommentFollowUp(l){
   const baseline = lastSnapshotForLead(l); // per LEAD (email audit F18) - see core-lead-model.js
+  const dialled = Number(l.call_attempts) || 0;
+  const calls = noCommentCalls(dialled, Number(l.call_count) || 0, l.duration);
+  const logFirst = calls.connected ? 'Log what the customer said, then call back. ' : '';
   if (!baseline || (_renderNow.getTime() - baseline.atMs) < 4 * 3600000) {
-    const dialled = Number(l.call_attempts) || 0; // 2026-12-12: twin of noCommentFollowUpGs_
-    return 'Call now and log what happened. ' + (dialled
-      ? `${dialled} call${dialled === 1 ? '' : 's'} dialled but nothing logged in the CRM yet.`
+    return (logFirst || 'Call now and log what happened. ') + (dialled
+      ? calls.note + ' yet.'
       : 'No call made yet. No comment added yet.');
   }
-  const currentAttempts = Number(l.call_attempts) || 0;
-  if (currentAttempts <= baseline.call_attempts) {
-    return 'Call now. No new calls in over 4 hours. No comment added yet.';
+  if (dialled <= baseline.call_attempts) {
+    return dialled
+      ? (logFirst || 'Call again and log what happened. ') + calls.note + '. No new calls in over 4 hours.'
+      : 'Call now. No new calls in over 4 hours. No comment added yet.';
   }
-  const newAttempts = currentAttempts - baseline.call_attempts;
-  return `Keep calling + send WhatsApp. ${newAttempts} more call attempt${newAttempts === 1 ? '' : 's'} since the last check. No comment added yet.`;
+  const newAttempts = dialled - baseline.call_attempts;
+  return (logFirst ? 'Log what the customer said, keep calling + send WhatsApp. ' : 'Keep calling + send WhatsApp. ') +
+    `${newAttempts} more call attempt${newAttempts === 1 ? '' : 's'} since the last check. ` + calls.note + '.';
 }
 
 // Inner markup only — no wrapper div, so it can be injected into the

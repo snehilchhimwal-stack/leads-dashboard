@@ -1572,6 +1572,14 @@
       let txt = noCommentFollowUp({ lead_id: 'L-B', client_id: 'C-SAME', call_attempts: 9 });
       assert('F18 noCommentFollowUp: compares against the lead\'s OWN snapshot (9 - 4 = 5 more attempts), not a sibling\'s',
         /5 more call attempts/.test(txt), txt);
+      // 2026-12-13: twin of the GS dialled / connected-but-not-logged wording (leads 2294797 / 2294744).
+      assert('2026-12-13 noCommentFollowUp: connected call not logged, stale snapshot',
+        noCommentFollowUp({ lead_id: 'L-B', client_id: 'C-SAME', call_attempts: 4, call_count: 1, duration: 45 }) ===
+        'Log what the customer said, then call back. 4 calls dialled, 1 connected, but nothing logged in the CRM. No new calls in over 4 hours.',
+        noCommentFollowUp({ lead_id: 'L-B', client_id: 'C-SAME', call_attempts: 4, call_count: 1, duration: 45 }));
+      assert('2026-12-13 noCommentFollowUp: a 3-second connect is not a connected call',
+        /^Call again and log what happened\. 4 calls dialled but nothing logged in the CRM\. No new calls in over 4 hours\.$/.test(noCommentFollowUp({ lead_id: 'L-B', client_id: 'C-SAME', call_attempts: 4, call_count: 1, duration: 3 })),
+        noCommentFollowUp({ lead_id: 'L-B', client_id: 'C-SAME', call_attempts: 4, call_count: 1, duration: 3 }));
       txt = noCommentFollowUp({ lead_id: 'L-B', client_id: 'C-SAME', call_attempts: 4 });
       assert('F18 noCommentFollowUp: unchanged since its own snapshot -> "no new call attempts" (the sibling\'s higher counter must not change that)',
         /No new calls in over 4 hours/.test(txt), txt);

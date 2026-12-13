@@ -1268,21 +1268,35 @@ function historyFollowUpGs_(row, colIndex, now) {
 // hours old; a snapshot from 20 minutes ago reading "unchanged" doesn't
 // mean much on its own, the RM may simply not have re-attempted that
 // recently yet.
+// 2026-12-13 (owner; leads 2294797: 1 connected call, 2294744: 1 dial - both read "No new calls in over 4 hours. No comment
+// added yet." as if nobody had called): the dialled / connected calls with nothing logged are named in EVERY branch, not only
+// before the 4-hour baseline. A connected call counts only with at least 10 s of talk in total (or unknown talk time) - a
+// 1-second connect is a pickup-and-drop or an IVR. KEEP IN SYNC with noCommentFollowUp (js/core-outcome-engine.js).
+function noCommentCallsGs_(dialled, connected, talkSeconds) {
+  const conn = (connected > 0 && (talkSeconds == null || talkSeconds === '' || Number(talkSeconds) >= 10)) ? connected : 0;
+  const note = !dialled ? '' : conn
+    ? dialled + ' call' + (dialled === 1 ? '' : 's') + ' dialled' + (conn === dialled ? (dialled === 1 ? ' and connected' : ', all connected') : ', ' + conn + ' connected') + ', but nothing logged in the CRM'
+    : dialled + ' call' + (dialled === 1 ? '' : 's') + ' dialled but nothing logged in the CRM';
+  return { connected: conn, note: note };
+}
 function noCommentFollowUpGs_(row, colIndex, now, baselineEntry) {
+  const dialled = Number(getVal_(row, colIndex, 'call_attempts')) || 0;
+  const calls = noCommentCallsGs_(dialled, Number(getVal_(row, colIndex, 'call_count')) || 0, getVal_(row, colIndex, 'duration'));
+  const logFirst = calls.connected ? 'Log what the customer said, then call back. ' : '';
   if (!baselineEntry || (now.getTime() - baselineEntry.atMs) < 4 * 3600000) {
     // 2026-12-12: say whether anyone has dialled at all (lead 2294147: no call; 2294105: dialled, nothing logged).
-    const dialled = Number(getVal_(row, colIndex, 'call_attempts')) || 0;
-    return 'Call now and log what happened. ' + (dialled
-      ? dialled + ' call' + (dialled === 1 ? '' : 's') + ' dialled but nothing logged in the CRM yet.'
+    return (logFirst || 'Call now and log what happened. ') + (dialled
+      ? calls.note + ' yet.'
       : 'No call made yet. No comment added yet.'); // 2026-11-25: action first (see historyDecideGs_)
   }
-  const currentAttempts = Number(getVal_(row, colIndex, 'call_attempts')) || 0;
-  if (currentAttempts <= baselineEntry.call_attempts) {
-    return 'Call now. No new calls in over 4 hours. No comment added yet.';
+  if (dialled <= baselineEntry.call_attempts) {
+    return dialled
+      ? (logFirst || 'Call again and log what happened. ') + calls.note + '. No new calls in over 4 hours.'
+      : 'Call now. No new calls in over 4 hours. No comment added yet.';
   }
-  const newAttempts = currentAttempts - baselineEntry.call_attempts;
-  return 'Keep calling + send WhatsApp. ' + newAttempts + ' more call attempt' + (newAttempts === 1 ? '' : 's') +
-    ' since the last check. No comment added yet.';
+  const newAttempts = dialled - baselineEntry.call_attempts;
+  return (logFirst ? 'Log what the customer said, keep calling + send WhatsApp. ' : 'Keep calling + send WhatsApp. ') +
+    newAttempts + ' more call attempt' + (newAttempts === 1 ? '' : 's') + ' since the last check. ' + calls.note + '.';
 }
 
 // Single-copy, owner-filtered port of js/core-outcome-engine.js's latestFamilyOutcome —
