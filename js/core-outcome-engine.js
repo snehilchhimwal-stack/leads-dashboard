@@ -611,6 +611,14 @@ const OUTCOME_RULES = [
   { outcome: 'Already Visited (Other Project)', signals: [
       'already visited', 'has already visited', 'has visited', 'visited already', 'already visit',
     ] },
+  // 2026-12-14 (10:00 generic-advice alert, a Pune plot lead): the RM has nothing that matches and/or has already
+  // suggested alternatives ("not any option, already suggested 2 options"). The next step is to ask whether a
+  // suggested option works, else close - not a fresh requirement call. Before Requirement Noted, which would
+  // otherwise take the "looking plot in ..." half of such a note.
+  { outcome: 'No Matching Option', test: (c) => {
+      if (/\b(no|not any|dont have any|do not have any|not having any|no other)\s+(matching\s+|suitable\s+|such\s+)?(option|options|inventory)\b(?!\s+but\b)/.test(c)) return true; // not "no option but to wait"
+      return /\b(suggested|pitched|gave|given)\s+(\d+\s*)?(other\s+|alternate\s+|alternative\s+)?options?\b/.test(c);
+    } },
   // NEW outcome, deliberately LAST — only reached once nothing more
   // specific matched anywhere above. RM logged what the customer WANTS
   // (budget/BHK/location — "Looking for 2bhk in 1.5cr", "1bhk in 50L")
@@ -734,6 +742,7 @@ const FOLLOWUP_SUGGESTIONS = {
   'Interested': 'Client showed interest — move quickly to the next step (site visit, documents, or pricing).',
   'DNP': 'Client asked to be called back later — schedule the follow-up call.',
   'Follow-up Missed': 'A scheduled follow-up was missed — reach out right away to catch up before it goes any staler.',
+  'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
   'Requirement Noted (No Status)': "RM logged the customer's stated requirement (budget/BHK/location) but no call outcome — call and pin down where this actually stands, then log a real status, not just the requirement.",
   'No Real Update': "RM logged a placeholder with no real content — there's nothing here to act on from the comment alone. Call and get an actual status update, then log what was actually said.",
@@ -1041,6 +1050,7 @@ const HISTORY_STOP_PHRASE = { 'Do Not Disturb': 'asked not to be called', 'Wrong
 const HISTORY_CONV_PHRASE = { 'Interested': 'showed interest', 'Visit Arranged': 'visit arranged', 'Visit Completed': 'site visit done',
   'Considering': 'still deciding', 'DNP': 'asked for a callback', 'Budget Concern': 'raised a budget concern',
   'Details Shared': 'details shared', 'Loan In Process': 'loan in process', 'Out of Station': 'out of station',
+  'No Matching Option': 'nothing matching, alternatives suggested',
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
   'BPCL Not Shared': 'requirement not shared yet', 'Requirement Noted (No Status)': 'shared the requirement' };
 // Twin of FollowupEngine.gs historyDecideGs_ - KEEP IN SYNC. 2026-11-25 (user request: "make it more readable to sales team ... add whatsapp"): the follow-up reads ACTION FIRST, with a
@@ -1068,6 +1078,7 @@ const HISTORY_CONV_ACTION = { 'Interested': 'Fix a site visit or the next step',
   'DNP': 'Call back at the time they asked', 'Budget Concern': 'Offer a better-fit option or payment plan',
   'Details Shared': 'Call to check what they thought of the details', 'Loan In Process': 'Check the loan status and keep in touch',
   'Out of Station': 'Call when they are back', 'Already Visited (Other Project)': 'Share 2 different project options',
+  'No Matching Option': 'Ask if a suggested option works, else close it (nothing matches)',
   'Needs Cross-Team Routing': 'Confirm the hand-off to the other team happened',
   'BPCL Not Shared': 'Get budget, possession, size and location', 'Requirement Noted (No Status)': 'Call and log where this stands' };
 // The current hour in IST as a decimal (10.5 = 10:30), or -1 without a usable clock.

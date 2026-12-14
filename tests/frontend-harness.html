@@ -2466,6 +2466,11 @@
   // The same phrases Tests_FollowupEngine.gs asserts against inferOutcomeGs_; the two runtimes must agree.
   if (typeof inferOutcome === 'function') {
     const fe = s => inferOutcome(s);
+    assert('inferOutcome 2026-12-14 no-match: ' + 'looking plot in yerwada viman nagar side only not any option alredy suggested 2options', fe('looking plot in yerwada viman nagar side only not any option alredy suggested 2options') === 'No Matching Option', fe('looking plot in yerwada viman nagar side only not any option alredy suggested 2options'));
+    assert('inferOutcome 2026-12-14 no-match: ' + 'no matching option in that area', fe('no matching option in that area') === 'No Matching Option', fe('no matching option in that area'));
+    assert('inferOutcome 2026-12-14 no-match: ' + 'already suggested 2 options to him', fe('already suggested 2 options to him') === 'No Matching Option', fe('already suggested 2 options to him'));
+    assert('inferOutcome 2026-12-14 no-match: ' + 'looking plot in yerwada viman nagar side only', fe('looking plot in yerwada viman nagar side only') === 'Requirement Noted (No Status)', fe('looking plot in yerwada viman nagar side only'));
+    assert('inferOutcome 2026-12-14 no-match: ' + 'he has no option but to wait for possession, looking 2bhk', fe('he has no option but to wait for possession, looking 2bhk') === 'Requirement Noted (No Status)', fe('he has no option but to wait for possession, looking 2bhk'));
     assert('inferOutcome 2026-12-13 keyword: ' + 'Cal back', fe('Cal back') === 'DNP', fe('Cal back'));
     assert('inferOutcome 2026-12-13 keyword: ' + 'Wednesday cal back', fe('Wednesday cal back') === 'DNP', fe('Wednesday cal back'));
     assert('inferOutcome 2026-12-13 keyword: ' + 'Next week cal back', fe('Next week cal back') === 'DNP', fe('Next week cal back'));

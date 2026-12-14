@@ -15,6 +15,12 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('Not interested in the project'), 'Not Interested', 'inferOutcomeGs_: "not interested" signal match');
     TestAssertEqual_(inferOutcomeGs_('Budget is too high for them'), 'Budget Concern', 'inferOutcomeGs_: "too high" budget signal match');
     TestAssertEqual_(inferOutcomeGs_('Client wants callback tomorrow'), 'DNP', 'inferOutcomeGs_: "callback" signal match');
+    TestAssertEqual_(inferOutcomeGs_('looking plot in yerwada viman nagar side only not any option alredy suggested 2options'), 'No Matching Option', 'inferOutcomeGs_ 2026-12-14 no-match: looking plot in yerwada viman nagar side only not any option alredy suggested 2options');
+    TestAssertEqual_(inferOutcomeGs_('no matching option in that area'), 'No Matching Option', 'inferOutcomeGs_ 2026-12-14 no-match: no matching option in that area');
+    TestAssertEqual_(inferOutcomeGs_('already suggested 2 options to him'), 'No Matching Option', 'inferOutcomeGs_ 2026-12-14 no-match: already suggested 2 options to him');
+    TestAssertEqual_(inferOutcomeGs_('looking plot in yerwada viman nagar side only'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-14 no-match: looking plot in yerwada viman nagar side only');
+    TestAssertEqual_(inferOutcomeGs_('he has no option but to wait for possession, looking 2bhk'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-14 no-match: he has no option but to wait for possession, looking 2bhk');
+    TestAssertContains_(HISTORY_CONV_ACTION_GS_['No Matching Option'], 'suggested option works', 'No Matching Option: the next step is to ask about the suggested options');
     TestAssertEqual_(inferOutcomeGs_('Cal back'), 'DNP', 'inferOutcomeGs_ 2026-12-13 keyword: Cal back');
     TestAssertEqual_(inferOutcomeGs_('Wednesday cal back'), 'DNP', 'inferOutcomeGs_ 2026-12-13 keyword: Wednesday cal back');
     TestAssertEqual_(inferOutcomeGs_('Next week cal back'), 'DNP', 'inferOutcomeGs_ 2026-12-13 keyword: Next week cal back');
