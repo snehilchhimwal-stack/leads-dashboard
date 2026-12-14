@@ -110,7 +110,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `OpsChecklistRunner.gs` | `39eabc2` | 2026-12-14 | read directly from the live editor by hash-match (2026-12-14) |
 | `OvernightEmailer.gs` | `37f5934` | 2026-12-14 | read directly from the live editor by hash-match (2026-12-14) |
 | `RmDailyPilot.gs` | `bb5887b` | 2026-12-14 | read directly from the live editor by hash-match (2026-12-14) |
-| `RmHierarchy.gs` | `0652fc8` | 2026-12-14 | read directly from the live editor by hash-match (2026-12-14) |
+| `RmHierarchy.gs` | `ba85bf5` | 2026-12-14 | read directly from the live editor by hash-match (2026-12-14) |
 | `RmHierarchySync.gs` | `d2f9e2d` | 2026-12-14 | read directly from the live editor by hash-match (2026-12-14) |
 | `SlaEngine.gs` | `7dbe93c` | 2026-12-14 | read directly from the live editor by hash-match (2026-12-14) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-14 | read directly from the live editor by hash-match (2026-12-14) |
