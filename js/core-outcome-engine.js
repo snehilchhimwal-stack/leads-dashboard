@@ -1079,15 +1079,41 @@ const HISTORY_STOP_ACTION = { 'Do Not Disturb': 'Confirm it is a real do-not-cal
   'Not Interested': 'Confirm it is final, then close it as Not Interested',
   'Resale / Rental (Out of Scope)': 'Close it as Resale / Rental - we do not handle that',
   'Channel Partner / Broker Lead': 'Route it through the channel-partner process',
-  'Already With Another RM/CP': 'Find out who owns this customer and remove the duplicate' };
-const HISTORY_CONV_ACTION = { 'Interested': 'Fix a site visit or the next step', 'Visit Arranged': 'Confirm the visit a day before',
-  'Visit Completed': 'Call for visit feedback today', 'Considering': 'Call again in 2-3 days',
-  'DNP': 'Call back at the time they asked', 'Budget Concern': 'Offer a better-fit option or payment plan',
-  'Details Shared': 'Call to check what they thought of the details', 'Loan In Process': 'Check the loan status and keep in touch',
-  'Out of Station': 'Call when they are back', 'Already Visited (Other Project)': 'Share 2 different project options',
+  'Already With Another RM/CP': 'Confirm with your TL who owns this customer: if another RM/CP has them, close it; if not, keep following up' };
+// 2026-12-14 (user: "Yes, apply all"): each action says HOW to follow up (time agreed, WhatsApp, visit date), not just what happened.
+const HISTORY_CONV_ACTION = { 'Interested': 'Share details on WhatsApp and fix a site-visit date in the same call', 'Visit Arranged': 'Confirm the visit a day before and again 2 hours before; send the location pin on WhatsApp',
+  'Visit Completed': "Call for feedback today: if positive, discuss unit, price and booking; if not, ask what didn't fit", 'Considering': 'Call again in 2-3 days and ask what is holding the decision (family, budget, location)',
+  'DNP': 'Call back at the time agreed with the client; if no time was fixed, call before 12 pm tomorrow and agree one', 'Budget Concern': 'Confirm their real budget, then offer a better-fit option or payment plan',
+  'Details Shared': 'Call within 24 hours for feedback on the details and propose a site visit', 'Loan In Process': 'Check the loan status every 3-4 days until it is sanctioned',
+  'Out of Station': 'Ask their return date and call back that day; meanwhile share details on WhatsApp', 'Already Visited (Other Project)': 'Share 2 different project options',
   'No Matching Option': 'Ask if a suggested option works, else close it (nothing matches)',
   'Needs Cross-Team Routing': 'Confirm the hand-off to the other team happened',
-  'BPCL Not Shared': 'Get budget, possession, size and location', 'Requirement Noted (No Status)': 'Call and log where this stands' };
+  'BPCL Not Shared': 'Get budget, possession, size and location', 'Requirement Noted (No Status)': 'Share 2-3 matching options on WhatsApp and fix a site visit' };
+
+// 2026-12-14 (user: "call back later at time discussed with client"): the callback day/time the note names ("call me tomorrow at 4 pm",
+// "after 6", "Monday evening"), or '' when it names none. Twin of FollowupEngine.gs historyCallbackWhenGs_ - KEEP IN SYNC.
+function historyCallbackWhen(text) {
+  const c = String(text || '').toLowerCase();
+  const dm = c.match(/\b(day after tomorrow|tomorrow|tmrw|tomorow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next week)\b/);
+  const day = dm ? ({ tmrw: 'tomorrow', tomorow: 'tomorrow' }[dm[1]] || dm[1]) : '';
+  let clock = '';
+  let m = c.match(/\b(after|by|around|at|before)?\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) clock = (m[1] || 'at') + ' ' + m[2] + (m[3] ? ':' + m[3] : '') + ' ' + m[4];
+  if (!clock) {
+    m = c.match(/\b(after|by|around|at|before)\s+(\d{1,2})(?:[:.](\d{2}))?\b(?!\s*(?:days?|weeks?|months?|mins?|minutes?|hours?|hrs?|bhk|lakhs?|lacs?|cr|crores?|%|-|\/))/);
+    if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) clock = m[1] + ' ' + m[2] + (m[3] ? ':' + m[3] : '');
+  }
+  const pm = c.match(/\b(morning|afternoon|evening|night)\b/);
+  const part = pm ? pm[1] : '';
+  if (clock) return (day ? day + ' ' : '') + clock;
+  if (day && part) return day + ' ' + part;
+  if (part) return 'in the ' + part;
+  return day;
+}
+function historyDnpAction(text) {
+  const when = historyCallbackWhen(text);
+  return when ? 'Call back ' + when + ', the time agreed with the client' : HISTORY_CONV_ACTION['DNP'];
+}
 // The current hour in IST as a decimal (10.5 = 10:30), or -1 without a usable clock.
 function historyIstHour(now) {
   if (!now || typeof now.getTime !== 'function' || isNaN(now.getTime())) return -1;
@@ -1256,7 +1282,7 @@ function historyDecide(entries, ownerName, dials, connectedCalls, talkSeconds, c
     // Rule 4 - the newest meaningful comment is a real conversation.
     const conv = entries[lastConv];
     const convPhrase = HISTORY_CONV_PHRASE[conv.outcome];
-    action = HISTORY_CONV_ACTION[conv.outcome] || 'Call, confirm the next step and log it';
+    action = conv.outcome === 'DNP' ? historyDnpAction(conv.comment) : (HISTORY_CONV_ACTION[conv.outcome] || 'Call, confirm the next step and log it');
     why.push(spokeVia(conv) + whenWho(conv) + (convPhrase ? ' (' + convPhrase + ')' : '') + '.' +
       (HISTORY_CONV_ACTION[conv.outcome] ? '' : ' The note does not say what was agreed.'));
     if (facts.text) why.push('Wants ' + facts.text + '.');

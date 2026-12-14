@@ -265,7 +265,7 @@ function runFollowupEngineTests_() {
     // ---- overnightFollowupHintGs_ end-to-end (primary + modifier stacking) ----
     f = buildRow({ internal_status_comments: 'Test RM One: Budget too high, call after 6pm - 2026-08-15 10:00' });
     const hint = overnightFollowupHintGs_(f.row, f.colIndex, now, null);
-    TestAssertContains_(hint, 'Offer a better-fit option or payment plan.', 'overnightFollowupHintGs_: primary Budget Concern suggestion text is present');
+    TestAssertContains_(hint, 'Confirm their real budget, then offer a better-fit option or payment plan.', 'overnightFollowupHintGs_: primary Budget Concern suggestion text is present');
     TestAssertContains_(hint, 'after 6pm', 'overnightFollowupHintGs_: preferredTime modifier clause is appended after the primary suggestion');
 
     f = buildRow({ internal_status_comments: '', stage_comments: '', last_comment: '' });
@@ -328,7 +328,7 @@ function runFollowupEngineTests_() {
     // A later conversation overrides an old STOP (rule 4 + note).
     f = buildRow({ internal_status_comments: 'Test RM One: not interested - 2026-11-10 12:00 | Test RM One: site visit scheduled sunday - 2026-11-12 11:00' });
     h = overnightFollowupHintGs_(f.row, f.colIndex, now, null);
-    TestAssertContains_(h, 'Confirm the visit a day before.', 'history rule 4: a later conversation overrides an old STOP');
+    TestAssertContains_(h, 'Confirm the visit a day before and again 2 hours before; send the location pin on WhatsApp.', 'history rule 4: a later conversation overrides an old STOP');
     TestAssertContains_(h, 'but the talk continued', 'history rule 4: the old STOP is still mentioned as a note');
 
     // Rule 3: never reached, 6 tries over 3 days -> switch slot + WhatsApp + close as Not Contactable.
@@ -342,8 +342,21 @@ function runFollowupEngineTests_() {
     // Rule 4: requirement from an EARLIER comment is carried; preference clause from an earlier comment too.
     f = buildRow({ internal_status_comments: 'Test RM One: looking for 2bhk under 90 lakh, call after 6pm - 2026-11-10 12:00 | Test RM One: client interested, wants pricing - 2026-11-12 11:00' });
     h = overnightFollowupHintGs_(f.row, f.colIndex, now, null);
-    TestAssertContains_(h, 'Fix a site visit or the next step.', 'history rule 4: advice for the latest conversation');
+    TestAssertContains_(h, 'Share details on WhatsApp and fix a site-visit date in the same call.', 'history rule 4: advice for the latest conversation');
     TestAssertContains_(h, 'Wants 2 BHK, budget ₹90 L.', 'history rule 4: requirement facts from an earlier comment are carried, not the comment');
+    // 2026-12-14: the callback action uses the day/time the note names, and the new how-to-follow-up wording.
+    TestAssertEqual_(historyCallbackWhenGs_('call me tomorrow at 4 pm'), 'tomorrow at 4 pm', 'historyCallbackWhenGs_: call me tomorrow at 4 pm');
+    TestAssertEqual_(historyCallbackWhenGs_('asked to call after 6'), 'after 6', 'historyCallbackWhenGs_: asked to call after 6');
+    TestAssertEqual_(historyCallbackWhenGs_('call back on monday evening'), 'monday evening', 'historyCallbackWhenGs_: call back on monday evening');
+    TestAssertEqual_(historyCallbackWhenGs_('cb 5:30pm'), 'at 5:30 pm', 'historyCallbackWhenGs_: cb 5:30pm');
+    TestAssertEqual_(historyCallbackWhenGs_('call back tomorrow'), 'tomorrow', 'historyCallbackWhenGs_: call back tomorrow');
+    TestAssertEqual_(historyCallbackWhenGs_('call back after 2 days'), '', 'historyCallbackWhenGs_: call back after 2 days');
+    { const f2 = buildRow({ internal_status_comments: 'Test RM One: client said call me tomorrow at 4 pm - 2026-11-12 11:00' });
+      TestAssertContains_(overnightFollowupHintGs_(f2.row, f2.colIndex, now, null), 'Call back tomorrow at 4 pm, the time agreed with the client.', 'history rule 4: callback at the time agreed in the note'); }
+    { const f2 = buildRow({ internal_status_comments: 'Test RM One: client asked for callback - 2026-11-12 11:00' });
+      TestAssertContains_(overnightFollowupHintGs_(f2.row, f2.colIndex, now, null), 'Call back at the time agreed with the client; if no time was fixed, call before 12 pm tomorrow and agree one.', 'history rule 4: callback with no time in the note'); }
+    { const f2 = buildRow({ internal_status_comments: 'Test RM One: she is in touch other rm - 2026-11-12 11:00' });
+      TestAssertContains_(overnightFollowupHintGs_(f2.row, f2.colIndex, now, null), 'Confirm with your TL who owns this customer: if another RM/CP has them, close it; if not, keep following up.', 'history: already with another RM - confirm with TL'); }
     TestAssertContains_(h, 'after 6pm', 'history rule 4: preference clause from an earlier comment is carried');
 
     // Someone other than the RM: shown with attribution, not dropped.

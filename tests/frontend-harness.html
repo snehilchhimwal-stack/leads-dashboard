@@ -2480,6 +2480,14 @@
     assert('inferOutcome 2026-12-13 keyword: ' + 'He said he\'s already having word with someone', fe('He said he\'s already having word with someone') === 'Already With Another RM/CP', fe('He said he\'s already having word with someone'));
     assert('inferOutcome 2026-12-13 keyword: ' + 'CLOSE. CS is not able to come today.', fe('CLOSE. CS is not able to come today.') === 'Not Interested', fe('CLOSE. CS is not able to come today.'));
     assert('inferOutcome 2026-12-13 keyword: ' + 'close to station, wants 2bhk', fe('close to station, wants 2bhk') === 'Requirement Noted (No Status)', fe('close to station, wants 2bhk'));
+    assert('historyCallbackWhen: call me tomorrow at 4 pm', historyCallbackWhen('call me tomorrow at 4 pm') === 'tomorrow at 4 pm', historyCallbackWhen('call me tomorrow at 4 pm'));
+    assert('historyCallbackWhen: asked to call after 6', historyCallbackWhen('asked to call after 6') === 'after 6', historyCallbackWhen('asked to call after 6'));
+    assert('historyCallbackWhen: call back on monday evening', historyCallbackWhen('call back on monday evening') === 'monday evening', historyCallbackWhen('call back on monday evening'));
+    assert('historyCallbackWhen: cb 5:30pm', historyCallbackWhen('cb 5:30pm') === 'at 5:30 pm', historyCallbackWhen('cb 5:30pm'));
+    assert('historyCallbackWhen: call back tomorrow', historyCallbackWhen('call back tomorrow') === 'tomorrow', historyCallbackWhen('call back tomorrow'));
+    assert('historyCallbackWhen: call back after 2 days', historyCallbackWhen('call back after 2 days') === '', historyCallbackWhen('call back after 2 days'));
+    assert('historyDnpAction: time from note', historyDnpAction('call me tomorrow at 4 pm') === 'Call back tomorrow at 4 pm, the time agreed with the client', historyDnpAction('call me tomorrow at 4 pm'));
+    assert('HISTORY_STOP_ACTION: already with RM - confirm with TL', /^Confirm with your TL who owns this customer/.test(HISTORY_STOP_ACTION['Already With Another RM/CP']), HISTORY_STOP_ACTION['Already With Another RM/CP']);
     assert('inferOutcome 2026-12-14 keyword: ' + 'she is in touch other rm', fe('she is in touch other rm') === 'Already With Another RM/CP', fe('she is in touch other rm'));
     assert('inferOutcome 2026-12-14 keyword: ' + 'Said already had discussion with some from our team name not disclosed', fe('Said already had discussion with some from our team name not disclosed') === 'Already With Another RM/CP', fe('Said already had discussion with some from our team name not disclosed'));
     assert('inferOutcome 2026-12-14 keyword: ' + 'Not right time to discuss anything', fe('Not right time to discuss anything') === 'DNP', fe('Not right time to discuss anything'));
