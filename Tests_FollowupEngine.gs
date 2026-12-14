@@ -30,6 +30,16 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('He said he\'s already having word with someone'), 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-13 keyword: He said he\'s already having word with someone');
     TestAssertEqual_(inferOutcomeGs_('CLOSE. CS is not able to come today.'), 'Not Interested', 'inferOutcomeGs_ 2026-12-13 keyword: CLOSE. CS is not able to come today.');
     TestAssertEqual_(inferOutcomeGs_('close to station, wants 2bhk'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-13 keyword: close to station, wants 2bhk');
+    TestAssertEqual_(inferOutcomeGs_('she is in touch other rm'), 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-14 keyword: '+'she is in touch other rm');
+    TestAssertEqual_(inferOutcomeGs_('Said already had discussion with some from our team name not disclosed'), 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-14 keyword: '+'Said already had discussion with some from our team name not disclosed');
+    TestAssertEqual_(inferOutcomeGs_('Not right time to discuss anything'), 'DNP', 'inferOutcomeGs_ 2026-12-14 keyword: '+'Not right time to discuss anything');
+    TestAssertEqual_(inferOutcomeGs_('Client said present he is in office, he said he will only get back'), 'Busy', 'inferOutcomeGs_ 2026-12-14 keyword: '+'Client said present he is in office, he said he will only get back');
+    TestAssertEqual_(inferOutcomeGs_('gave call again she is outside'), 'Busy', 'inferOutcomeGs_ 2026-12-14 keyword: '+'gave call again she is outside');
+    TestAssertEqual_(inferOutcomeGs_('told health is not good comming on next weekend'), 'Visit Arranged', 'inferOutcomeGs_ 2026-12-14 keyword: '+'told health is not good comming on next weekend');
+    TestAssertEqual_(inferOutcomeGs_('He asked for the details, he previously also enquired for another project with us in June.'), 'Interested', 'inferOutcomeGs_ 2026-12-14 keyword: '+'He asked for the details, he previously also enquired for another project with us in June.');
+    TestAssert_(inferOutcomeGs_('had discussion with wife, will get back') !== 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-14 not Already With Another RM/CP: '+'had discussion with wife, will get back');
+    TestAssert_(inferOutcomeGs_('asked to visit our office tomorrow') !== 'Busy', 'inferOutcomeGs_ 2026-12-14 not Busy: '+'asked to visit our office tomorrow');
+    TestAssert_(inferOutcomeGs_('he is outside india, nri') !== 'Busy', 'inferOutcomeGs_ 2026-12-14 not Busy: '+'he is outside india, nri');
     TestAssertEqual_(inferOutcomeGs_('Do not call this number again'), 'Do Not Disturb', 'inferOutcomeGs_: DND takes priority over other signals in the same comment');
     TestAssertEqual_(inferOutcomeGs_('---'), 'No Real Update', 'inferOutcomeGs_: punctuation-only comment resolves to No Real Update');
     TestAssertEqual_(inferOutcomeGs_('Client seemed happy with the pricing overall'), 'Update', 'inferOutcomeGs_: real text matching no known signal falls through to generic "Update"');

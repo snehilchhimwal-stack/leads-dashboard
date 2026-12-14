@@ -2480,6 +2480,16 @@
     assert('inferOutcome 2026-12-13 keyword: ' + 'He said he\'s already having word with someone', fe('He said he\'s already having word with someone') === 'Already With Another RM/CP', fe('He said he\'s already having word with someone'));
     assert('inferOutcome 2026-12-13 keyword: ' + 'CLOSE. CS is not able to come today.', fe('CLOSE. CS is not able to come today.') === 'Not Interested', fe('CLOSE. CS is not able to come today.'));
     assert('inferOutcome 2026-12-13 keyword: ' + 'close to station, wants 2bhk', fe('close to station, wants 2bhk') === 'Requirement Noted (No Status)', fe('close to station, wants 2bhk'));
+    assert('inferOutcome 2026-12-14 keyword: ' + 'she is in touch other rm', fe('she is in touch other rm') === 'Already With Another RM/CP', fe('she is in touch other rm'));
+    assert('inferOutcome 2026-12-14 keyword: ' + 'Said already had discussion with some from our team name not disclosed', fe('Said already had discussion with some from our team name not disclosed') === 'Already With Another RM/CP', fe('Said already had discussion with some from our team name not disclosed'));
+    assert('inferOutcome 2026-12-14 keyword: ' + 'Not right time to discuss anything', fe('Not right time to discuss anything') === 'DNP', fe('Not right time to discuss anything'));
+    assert('inferOutcome 2026-12-14 keyword: ' + 'Client said present he is in office, he said he will only get back', fe('Client said present he is in office, he said he will only get back') === 'Busy', fe('Client said present he is in office, he said he will only get back'));
+    assert('inferOutcome 2026-12-14 keyword: ' + 'gave call again she is outside', fe('gave call again she is outside') === 'Busy', fe('gave call again she is outside'));
+    assert('inferOutcome 2026-12-14 keyword: ' + 'told health is not good comming on next weekend', fe('told health is not good comming on next weekend') === 'Visit Arranged', fe('told health is not good comming on next weekend'));
+    assert('inferOutcome 2026-12-14 keyword: ' + 'He asked for the details, he previously also enquired for another project with us in June.', fe('He asked for the details, he previously also enquired for another project with us in June.') === 'Interested', fe('He asked for the details, he previously also enquired for another project with us in June.'));
+    assert('inferOutcome 2026-12-14 not Already With Another RM/CP: ' + 'had discussion with wife, will get back', fe('had discussion with wife, will get back') !== 'Already With Another RM/CP', fe('had discussion with wife, will get back'));
+    assert('inferOutcome 2026-12-14 not Busy: ' + 'asked to visit our office tomorrow', fe('asked to visit our office tomorrow') !== 'Busy', fe('asked to visit our office tomorrow'));
+    assert('inferOutcome 2026-12-14 not Busy: ' + 'he is outside india, nri', fe('he is outside india, nri') !== 'Busy', fe('he is outside india, nri'));
     assert('inferOutcome (FE-1): "Client still deciding" is NOT Call Declined', fe('Client still deciding') !== 'Call Declined', fe('Client still deciding'));
     assert('inferOutcome (FE-1): "declining" / "declined" / "call declined" are still Call Declined',
       fe('declining') === 'Call Declined' && fe('declined') === 'Call Declined' && fe('call declined') === 'Call Declined');

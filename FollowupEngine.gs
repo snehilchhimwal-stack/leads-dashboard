@@ -169,7 +169,7 @@ const SPELLING_FIXES_GS_ = {
   enequeir: 'enquiry', laon: 'loan', ivaild: 'invalid', dicided: 'decided', cnfrm: 'confirm', bujet: 'budget',
   bget: 'budget', nmbr: 'number', nedd: 'need', newd: 'need', knpow: 'know', knkow: 'know', knoe: 'know',
   wabt: 'want', wiht: 'with', withi: 'with', abck: 'back', bacj: 'back', nack: 'back', prefered: 'prefer',
-  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', allredy: 'already', mistakely: 'mistake'
+  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake'
 };
 // Whole words only: each run of letters/digits is looked up as a unit, so "wtsapp" is fixed but "awtsapps" is not.
 function fixSpellingGs_(lowerText) {
@@ -280,7 +280,8 @@ const OUTCOME_RULES_GS_ = [
       // entry — same reasoning as 'buzy' just below).
       'call rejected', 'rejected the call', 'disconect',
     ], test: function (c) { return /^disconnect\s*-?\s*$/.test(c); } },
-  { outcome: 'Busy', signals: ['busy', 'buzy'] },
+  // 2026-12-14: "he is in office" / "she is outside" (17:00 generic-advice alert) = busy right now.
+  { outcome: 'Busy', signals: ['busy', 'buzy'], test: function (c) { return /\b(is|am|was)\s+(in|at)\s+(the\s+)?office\b/.test(c) || /\b(is|am)\s+outside\b(?!\s+(of\s+)?(india|the\s+country|country|city|town|station))/.test(c); } },
   { outcome: 'Booked Elsewhere', signals: [
       'booked elsewhere', 'booked with another', 'purchased elsewhere', 'purchased another',
       'bought elsewhere', 'bought another', 'already bought', 'already purchased',
@@ -320,7 +321,9 @@ const OUTCOME_RULES_GS_ = [
       'to other rm', 'touch with another', 'contact with another',
       // 2026-12-13: "already having word with someone" (17:00 generic-advice alert).
       'having word with', 'word with someone', 'already talking', 'already speaking',
-    ] },
+      // 2026-12-14: "she is in touch other rm", "already had discussion with some(one) from our team".
+      'in touch other', 'touch other rm', 'already had discussion',
+    ], test: function (c) { return /\bhad\s+(a\s+)?discussion\s+with\s+(some|someone|somebody|other|another|our)\b/.test(c); } },
   // NEW outcome, added 2026-09-03 — same audit as above: the lead itself
   // is a channel partner/broker calling on a client's behalf, not the end
   // customer — a real, recurring, unambiguous pattern ("He is cp", "Its a
@@ -404,7 +407,8 @@ const OUTCOME_RULES_GS_ = [
   { outcome: 'Visit Arranged', signals: [
       'site visit', 'visit scheduled', 'visit arranged', 'visit booked', 'visit fixed', 'visit confirmed',
       'will visit', 'coming for visit', 'visit planned',
-    ] },
+    // 2026-12-14: "comming on next weekend" (spelling fixed above) - a planned visit day.
+    ], test: function (c) { return /\bcom+ing\s+(on\s+)?(this\s+|next\s+|coming\s+)?(weekend|saturday|sunday)\b/.test(c); } },
   { outcome: 'Loan In Process', signals: ['document submitted', 'bank process'],
     test: function (c, w) { return _anySignalGs_(w, ['loan']) && _anySignalGs_(w, ['process', 'sanction', 'approval']); } },
   { outcome: 'Not Interested', signals: [
@@ -423,10 +427,13 @@ const OUTCOME_RULES_GS_ = [
       'will update', 'will let you know', 'will let know', 'will check', 'will confirm',
     ] },
   { outcome: 'Budget Concern', signals: ['budget', 'expensive', 'too high', 'high price', 'costly', 'cant afford', 'cannot afford', 'out of budget'] },
-  { outcome: 'Interested', signals: ['interested'] },
+  // 2026-12-14: "He asked for the details" (17:00 generic-advice alert).
+  { outcome: 'Interested', signals: ['interested', 'asked for details', 'asked for the details', 'asked details', 'wants details', 'want details'] },
   { outcome: 'DNP', signals: [
       'call again', 'dnp', 'call back', 'callback', 'call later', 'call after', 'call tomorrow',
       'requested callback', 'asked to call', 'cb',
+      // 2026-12-14: "Not right time to discuss anything" (17:00 generic-advice alert).
+      'not right time', 'not the right time', 'not a right time', 'not a good time', 'not good time',
     ], test: function (c) {
       // "call me <time>"/"connect <time>"/Hindi "<time> baje call karo" —
       // the plain multi-word `signals` above only ever match CONSECUTIVE
