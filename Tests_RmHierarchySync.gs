@@ -717,6 +717,17 @@ function runRmHierarchySyncTests_() {
         const mvHr = hrRow(world, 'Pin S1 Moved'); mvHr[15] = 'Bangalore'; mvHr[6] = RH; mvHr[8] = '-';
         const ev3 = rmSyncEvaluatePinsGs_(p2, {}, parseHrRosterGs_(readHrRosterValuesGs_()), readRmHierarchyRowsGs_(world.tab));
         TestAssert_(rmSyncTestNames_(ev3.resolved).indexOf('Pin S1 Moved') !== -1, 'team pin: matches once HR shows the new team and manager');
+        // 2026-12-14: hrTeam - a standing exception. HR keeps the person under another team on purpose; that counts as agreeing.
+        mvHr[15] = 'Pune';
+        const p3 = [{ name: 'Pin S1 Moved', team: 'Bangalore', hrTeam: 'Pune', set: { tl: '', tm: '', rh: RH, ch: CH }, was: ['Pin New RH'], since: '2026-11-13' }];
+        const ev4 = rmSyncEvaluatePinsGs_(p3, {}, parseHrRosterGs_(readHrRosterValuesGs_()), readRmHierarchyRowsGs_(world.tab));
+        TestAssertEqual_([rmSyncTestNames_(ev4.pending), rmSyncTestNames_(ev4.resolved)], [[], []], 'hrTeam pin: HR\'s own team counts as agreeing - neither pending nor reported as resolved');
+        TestAssert_(ev4.protectedKeys[normPersonName_('Pin S1 Moved')] === true, 'hrTeam pin: stays protected (our team and CH are never touched)');
+        const ev5 = rmSyncEvaluatePinsGs_([{ name: 'Pin S1 Moved', team: 'Bangalore', set: p3[0].set, was: p3[0].was }], {}, parseHrRosterGs_(readHrRosterValuesGs_()), readRmHierarchyRowsGs_(world.tab));
+        TestAssertEqual_(rmSyncTestNames_(ev5.pending), ['Pin S1 Moved'], 'hrTeam pin: without hrTeam the same HR row is still pending');
+        mvHr[6] = 'Pin New RH';
+        const ev6 = rmSyncEvaluatePinsGs_(p3, {}, parseHrRosterGs_(readHrRosterValuesGs_()), readRmHierarchyRowsGs_(world.tab));
+        TestAssertEqual_(rmSyncTestNames_(ev6.pending), ['Pin S1 Moved'], 'hrTeam pin: listed again when HR\'s managers stop matching ours');
       }
 
       // The real 2026-10-19 case: Sanket Yadav's three S1s, pinned with exactly the RM_HIERARCHY_RAW_ values, and Sanket as a leaver.
@@ -735,6 +746,7 @@ function runRmHierarchySyncTests_() {
         ['Zoya Fathima', 'Angad Yadav', 'Lovkesh Pandey', 'Vadlapudi Divya', 'G Anand Kumar', 'G Kumar', 'Tharun Chalumuri', 'Rajesh Gugulothu'].forEach(function (n) { TestAssert_(byName[n].leaver === true && RMSYNC_CONFIRMED_LEAVERS_.indexOf(n) !== -1, 'real pins: ' + n + ' is a pinned, confirmed leaver'); });
         TestAssert_(RM_HIERARCHY_RAW_.every(function (r) { return [r[3], r[4], r[5], r[6]].every(function (v) { return normPersonName_(v) !== 'zoya fathima'; }); }), 'real pins: nobody in RM_HIERARCHY_RAW_ still reports to Zoya Fathima');
         TestAssertEqual_(byName['Balamurali Sivakumar'].team, 'Bangalore', 'real pins: Balamurali Sivakumar moves to Bangalore');
+        TestAssertEqual_(byName['Balamurali Sivakumar'].hrTeam, 'Hyderabad', 'real pins: HR Live keeping Balamurali Sivakumar under Hyderabad is a standing exception (Chennai has no team)');
         ['Balamurali Sivakumar'].forEach(function (n) {
           const rr = RM_HIERARCHY_RAW_.filter(function (r) { return normPersonName_(r[2]) === normPersonName_(n); })[0];
           TestAssertEqual_([rr[0], rr[3], rr[4], rr[5], rr[6]], [byName[n].team || rr[0], byName[n].set.tl, byName[n].set.tm, byName[n].set.rh, byName[n].set.ch], 'real pins: ' + n + '\'s pin equals the RM_HIERARCHY_RAW_ row');

@@ -956,6 +956,7 @@ function removeManagerDirectoryLeaversNow() { return removeManagerDirectoryRowsG
 // Leaver pin: { name, leaver: true, since, why } - also list the name in RMSYNC_CONFIRMED_LEAVERS_ (removal) and take it out of
 //   RM_HIERARCHY_RAW_. Pending while HR Live still lists the person as current staff or as any current person's manager.
 // Future cases: add an entry here (and, for a manager pin, the same values in RM_HIERARCHY_RAW_).
+// 2026-12-14: a manager pin with `team` may also carry `hrTeam` - a standing exception (see rmSyncEvaluatePinsGs_).
 // 2026-11-13: a manager pin may also carry `team` (the row's team is set too, and HR "matches" only when HR's Team agrees) and
 //   `add: true` with `team` + `role` (applyRmHierarchyReassignmentsNow appends the row when the person has none - a new joiner whose own
 //   HR chain is blank, so the nightly sync cannot add them). A pinned CH is not required to appear in HR when HR's CH/CL column is blank
@@ -981,7 +982,7 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'G Kumar', leaver: true, since: '2026-11-13', why: 'left (user-confirmed) - not in HR Live, no leads' },
   { name: 'Tharun Chalumuri', leaver: true, since: '2026-11-13', why: 'left (user-confirmed) - not in HR Live, no leads' },
   { name: 'Rajesh Gugulothu', leaver: true, since: '2026-11-13', why: 'left (user-confirmed) - not in HR Live, no leads' },
-  { name: 'Balamurali Sivakumar', team: 'Bangalore', set: { tl: '', tm: '', rh: 'Romen Singh', ch: 'Mukesh Mishra' }, was: ['Zoya Fathima', 'Rahul Attada'], since: '2026-11-13', why: 'reports to RH Romen Singh, Bangalore (user); HR Live still shows Rahul Attada, Hyderabad' },
+  { name: 'Balamurali Sivakumar', team: 'Bangalore', hrTeam: 'Hyderabad', set: { tl: '', tm: '', rh: 'Romen Singh', ch: 'Mukesh Mishra' }, was: ['Zoya Fathima', 'Rahul Attada'], since: '2026-11-13', why: 'reports to RH Romen Singh, Bangalore (user); 2026-12-14 user: based in Chennai, which has no team of its own, so HR Live keeps him under Hyderabad - a standing exception' },
   { name: 'Zoya Fathima', leaver: true, since: '2026-11-13', why: 'left - Hyderabad Cluster Head; gone from HR Live, mailbox bouncing since 2026-11-09' },
   { name: 'Angad Yadav', leaver: true, since: '2026-11-13', why: 'left - Loan BDM; not in HR Live' },
   { name: 'Lovkesh Pandey', leaver: true, since: '2026-11-13', why: 'left - Western S1; not in HR Live' },
@@ -1044,11 +1045,17 @@ function rmSyncEvaluatePinsGs_(pins, pinsDone, hr, rows) {
     }
     const chainKeys = person.chainNames.map(normPersonName_);
     const wanted = RMSYNC_FIELDS_.filter(function (f) { return f !== 'ch' || person.hasCh; }).map(function (f) { return (pin.set || {})[f] || ''; }).filter(Boolean);
-    const teamOk = !pin.team || normPersonName_(pin.team) === normPersonName_(person.team);
+    // 2026-12-14: `hrTeam` = the team HR Live files this person under on purpose (Chennai has no team of its own, so HR keeps
+    // Chennai staff under Hyderabad). HR showing that team counts as agreeing; our row keeps `team`.
+    const teamOk = !pin.team || normPersonName_(pin.team) === normPersonName_(person.team) ||
+      (!!pin.hrTeam && normPersonName_(pin.hrTeam) === normPersonName_(person.team));
     const matches = teamOk && wanted.every(function (v) { return chainKeys.indexOf(normPersonName_(v)) !== -1; }) &&
       (pin.was || []).every(function (w) { return chainKeys.indexOf(normPersonName_(w)) === -1; });
     const hrText = (person.chainNames.length ? person.chainNames.join(', ') : 'no manager') + (pin.team && !teamOk ? ' (team ' + (person.team || '?') + ')' : '');
     const who = pin.name + ' (' + [person.team, person.role].filter(Boolean).join(', ') + ')';
+    // A standing exception (hrTeam) never goes inert: while HR's managers match it stays protected and silent, so the sync neither
+    // nags about our team nor "fixes" our CH; it is listed again only if HR's managers stop matching.
+    if (matches && pin.hrTeam) { out.protectedKeys[key] = true; return; }
     if (matches) {
       out.resolved.push({ id: id, name: pin.name, line: '  * ' + who + ': HR Live now lists ' + hrText + ' - now matches HR (ours: ' + ours + ')' + liveNote });
       return;
