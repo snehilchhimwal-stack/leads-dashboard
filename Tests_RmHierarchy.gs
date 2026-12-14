@@ -36,6 +36,14 @@ function runRmHierarchyTests_() {
       TestAssertEqual_(Object.keys(groupChLevelRmsByCh_(res.chLevelRms)), ['Snehil Chhimwal'], 'SAME_PERSON_AS_: both names land in ONE CH-level email');
       TestAssert_(RM_HIERARCHY_RAW_.some(function (r) { return r[2] === 'Snehil chhimwal 1' && r[1] === 'City Lead' && !r[3] && !r[4] && !r[5] && !r[6]; }), 'RM_HIERARCHY_RAW_: "Snehil chhimwal 1" alias row is a blank-chain City Lead');
     }
+    // 2026-12-14: "Sourabh Sareen Pnl" (CRM P&L account) joins Sourabh Sareen's own CH-level email, not the Unmatched backstop.
+    {
+      const sr = { role: 'City Lead', tl: '', tm: '', rh: '', ch: '', excluded: false, email: '' };
+      const hd = { emailByManagerNameLower: { 'sourabh sareen': 'ss@test.invalid' }, byRmNameLower: { 'sourabh sareen': sr, 'sourabh sareen pnl': Object.assign({}, sr) } };
+      const res = resolveRecipientBucketsForRms_(null, ['Sourabh Sareen Pnl'], hd);
+      TestAssertEqual_(res.chLevelRms.map(function (c) { return c.rmName + '>' + c.chName + ':' + c.chEmail; }).join(',') + '|' + res.unresolved.length, 'Sourabh Sareen Pnl>Sourabh Sareen:ss@test.invalid|0', 'SAME_PERSON_AS_: "Sourabh Sareen Pnl" resolves to Sourabh Sareen own email, not unresolved');
+      TestAssert_(RM_HIERARCHY_RAW_.some(function (r) { return r[2] === 'Sourabh Sareen Pnl' && r[1] === 'City Lead' && !r[3] && !r[4] && !r[5] && !r[6]; }), 'RM_HIERARCHY_RAW_: "Sourabh Sareen Pnl" alias row is a blank-chain City Lead');
+    }
     TestAssert_(RM_HIERARCHY_RAW_.some(function (r) { return r[2] === 'Shivani Pathak Nri' && r[3] === 'Rajesh Muni' && r[5] === 'Snehil Chhimwal'; }), 'RM_HIERARCHY_RAW_: "Shivani Pathak Nri" alias row carries Shivani Pathak chain (2026-12-07)');
     TestAssert_(isTopOfOrgRole_('') === false, 'isTopOfOrgRole_: blank role is not top-of-org');
 

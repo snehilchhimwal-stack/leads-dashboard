@@ -1096,7 +1096,9 @@ const TOP_OF_ORG_ROLES_ = ['cluster head', 'city lead', 'commercial head'];
 // 2026-12-07 (user: "snehil chhimwal and snehil chhimwal 1 are same, combine the emails for both"): a top-of-org alias row whose
 // leads must land in the SAME CH-level email as the named person (one email per run, regions combined), not a separate one under
 // the alias's own name. Keyed by normPersonName_ of the alias; value = the person's own RM_Hierarchy / Manager_Directory name.
-const SAME_PERSON_AS_ = { 'snehil chhimwal 1': 'Snehil Chhimwal' };
+// 2026-12-14 (user: "Yes, add the alias"): "Sourabh Sareen Pnl" is the CRM P&L account of Pune City Lead Sourabh Sareen - its
+// leads went to the Unmatched backstop (lead 2295719, 14 Dec) because the alias row has no email of its own.
+const SAME_PERSON_AS_ = { 'snehil chhimwal 1': 'Snehil Chhimwal', 'sourabh sareen pnl': 'Sourabh Sareen' };
 function isTopOfOrgRole_(role) {
   return TOP_OF_ORG_ROLES_.indexOf(String(role || '').trim().toLowerCase()) !== -1;
 }
