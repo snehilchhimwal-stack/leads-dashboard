@@ -750,10 +750,12 @@ function runOvernightEmailerTests_() {
         { lead_id: 'L-1', RM: 'Test RM One', region: 'Pune', stage: 'Suspect', reason: 'NO KEYWORD MATCH in the latest conversation note: "client asked about xyz"', suggestion: 'Call, confirm the next step and log it.', comments: 'Test RM One: client asked about xyz call 9876543210 - 2026-11-12 11:00' },
       ];
       const al = followupGenericAlertLinesGs_('13:00 follow-up', items);
-      TestAssertEqual_(al.subject, '13:00 follow-up: 1 lead(s) with NO KEYWORD MATCH, 1 other generic - review needed', 'generic alert: subject keeps the agreed wording, with the run name');
+      TestAssertEqual_(al.subject, '13:00 follow-up: 1 lead(s) with NO KEYWORD MATCH - review needed', 'generic alert: subject keeps the agreed wording, with the run name (no-comment leads not counted)');
       const alBody = al.lines.join('\n');
-      TestAssert_(alBody.indexOf('>>>') === -1 && alBody.indexOf('L-1 - Test RM One - Pune') < alBody.indexOf('L-9 - Test RM Two - Thane'), 'generic alert: one flat list by region, no highlighted section');
-      TestAssert_(alBody.indexOf('all comments: Test RM One: client asked about xyz call [phone]') !== -1 && alBody.indexOf('sent: Call now and log what happened.') !== -1, 'generic alert: reason, text sent and every comment (phones masked)');
+      TestAssert_(alBody.indexOf('>>>') === -1 && alBody.indexOf('L-1 - Test RM One - Pune') !== -1 && alBody.indexOf('L-9') === -1, 'generic alert: 2026-12-15 a no-comment lead is not listed');
+      TestAssertContains_(alBody, '1 more lead(s) had no comment or readable call transcript yet - not listed', 'generic alert: 2026-12-15 no-comment leads are one count line');
+      TestAssertEqual_(followupGenericAlertLinesGs_('13:00 follow-up', [items[0]]), null, 'generic alert: 2026-12-15 only no-comment leads -> no alert at all');
+      TestAssert_(alBody.indexOf('all comments: Test RM One: client asked about xyz call [phone]') !== -1 && alBody.indexOf('sent: Call, confirm the next step and log it.') !== -1, 'generic alert: reason, text sent and every comment (phones masked)');
       // The collector: only while a run is active, once per lead + RM, and only after the run finished.
       const fe = buildRowForGenericTestGs_();
       TestAssertEqual_(FOLLOWUP_GENERIC_COLLECTOR_GS_, null, 'generic alert: nothing is collected outside a run');
@@ -764,7 +766,7 @@ function runOvernightEmailerTests_() {
       });
       TestAssertEqual_(FOLLOWUP_GENERIC_COLLECTOR_GS_, null, 'generic alert: the collector is cleared after the run');
       TestAssertEqual_(TestGmailLog_.sent.length, sentBefore + 1, 'generic alert: one alert email after the run');
-      TestAssertContains_(TestGmailLog_.sent[sentBefore].subject, '10:00 overnight: 1 other generic - review needed', 'generic alert: the lead is listed once, under the run name');
+      TestAssertContains_(TestGmailLog_.sent[sentBefore].subject, '10:00 overnight: 1 lead(s) with NO KEYWORD MATCH - review needed', 'generic alert: the lead is listed once, under the run name');
       TestAssertThrows_(function () { withGenericSuggestionAlertGs_('17:00 all-issues', function () { overnightFollowupHintGs_(fe.row, fe.colIndex, new Date(), null); throw new Error('boom'); }); }, 'generic alert: a crash still propagates');
       TestAssertEqual_(TestGmailLog_.sent.length, sentBefore + 1, 'generic alert: no alert when the run crashed');
     }
@@ -2110,6 +2112,7 @@ function buildRowForGenericTestGs_() {
   const colIndex = {};
   header.forEach(function (h, i) { colIndex[h] = i; });
   const ci = buildColIndex_(header);
-  const row = header.map(function (h) { return { lead_id: 'L-GEN', RM: 'Test RM One', region: 'Pune', current_stage: 'Suspect' }[h] || ''; });
+  // 2026-12-15: a comment the engine cannot read (a no-comment lead is no longer listed in the alert).
+  const row = header.map(function (h) { return { lead_id: 'L-GEN', RM: 'Test RM One', region: 'Pune', current_stage: 'Suspect', internal_status_comments: 'Test RM One: client asked about xyz - 2026-11-12 11:00' }[h] || ''; });
   return { row: row, colIndex: ci };
 }

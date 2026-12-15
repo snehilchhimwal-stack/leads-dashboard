@@ -238,6 +238,7 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   const raw = String(getVal_(row, colIndex, 'call_transcripts') || '');
   const ci = colIndex.internal_status_comments;
   if (!raw || ci == null || ci === -1) return row;
+  if (/: Call transcript: /.test(String(row[ci] == null ? '' : row[ci]))) return row; // 2026-12-15: already merged (every email now does it)
   const added = [];
   raw.split(' || ').forEach(function (e) {
     const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?:Phone|Dialer) (.+?)( \[quality \d+(?:\.\d+)?\/5\])?: ([\s\S]*)$/.exec(e);

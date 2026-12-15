@@ -351,6 +351,21 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(historyCallbackWhenGs_('cb 5:30pm'), 'at 5:30 pm', 'historyCallbackWhenGs_: cb 5:30pm');
     TestAssertEqual_(historyCallbackWhenGs_('call back tomorrow'), 'tomorrow', 'historyCallbackWhenGs_: call back tomorrow');
     TestAssertEqual_(historyCallbackWhenGs_('call back after 2 days'), '', 'historyCallbackWhenGs_: call back after 2 days');
+    // 2026-12-15 (user: "read all transcripts in all emails"): a call transcript is read like a comment; the alert never quotes it.
+    {
+      const tci = { lead_id: 0, RM: 1, internal_status_comments: 2, stage_comments: 3, call_transcripts: 4 };
+      const pad = ' the customer spoke about the project location and the amenities, asked about the payment plan and the floor options, and said the family will also join the next discussion about the flat. the customer spoke about the project location and the amenities, asked about the payment plan and the floor options, and said the family will also join the next discussion about the flat.';
+      const txRow = ['L-TX', 'Test RM One', '', '', '2026-11-12 11:00 Phone Test RM One [quality 3.0/5]: hello sir,' + pad + ' please call me tomorrow at 4 pm'];
+      TestAssertContains_(overnightFollowupHintGs_(txRow, tci, now, null), 'Call back tomorrow at 4 pm, the time agreed with the client.', 'transcripts: a call transcript with no comment gives the specific advice');
+      const txRow2 = ['L-TX2', 'Test RM One', '', '', '2026-11-12 11:00 Phone Test RM One [quality 3.0/5]: hello sir xyz qwerty lorem ipsum dolor sit amet ' + 'abc def ghi jkl mno pqr stu vwx yz '.repeat(12)];
+      overnightFollowupHintGs_(txRow2, tci, now, null);
+      TestAssertEqual_(FOLLOWUP_LAST_GENERIC_GS_, 'NO KEYWORD MATCH in the latest call transcript (text not shown - customer details)', 'transcripts: an unreadable transcript is flagged without quoting it');
+      const noTx = ['L-TX3', 'Test RM One', '', '', ''];
+      overnightFollowupHintGs_(noTx, tci, now, null);
+      TestAssertEqual_(FOLLOWUP_LAST_GENERIC_GS_, 'no comment logged on the lead yet', 'transcripts: no comment and no transcript stays the no-comment advice');
+      const merged = rmPilotRowWithTranscriptsGs_(txRow, tci);
+      TestAssertEqual_(rmPilotRowWithTranscriptsGs_(merged, tci)[2], merged[2], 'transcripts: merging twice adds nothing (the pilot and the shared engine both merge)');
+    }
     { const f2 = buildRow({ internal_status_comments: 'Test RM One: client said call me tomorrow at 4 pm - 2026-11-12 11:00' });
       TestAssertContains_(overnightFollowupHintGs_(f2.row, f2.colIndex, now, null), 'Call back tomorrow at 4 pm, the time agreed with the client.', 'history rule 4: callback at the time agreed in the note'); }
     { const f2 = buildRow({ internal_status_comments: 'Test RM One: client asked for callback - 2026-11-12 11:00' });

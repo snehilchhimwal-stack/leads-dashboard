@@ -780,9 +780,12 @@ function overnightFollowupHintGs_(row, colIndex, now, baselineEntry) {
   // single-comment reader runs ONLY for old-format data with no dates at all (legacySingleCommentFollowUpGs_); otherwise
   // the answer is the no-comment advice. test/check-followup-single-path.py fails the build if this order ever changes.
   FOLLOWUP_LAST_GENERIC_GS_ = '';
-  const fromHistory = historyFollowUpGs_(row, colIndex, now);
+  // 2026-12-15 (user: "read all transcripts in all emails"): each call transcript is read as a dated entry by the caller, like a
+  // comment (rmPilotRowWithTranscriptsGs_, RmDailyPilot.gs). The generic-advice alert still lists only the real comments (row).
+  let withTx = row;
+  const fromHistory = historyFollowUpGs_((withTx = rmPilotRowWithTranscriptsGs_(row, colIndex)), colIndex, now);
   if (fromHistory) return followupGenericNoteGs_(row, colIndex, fromHistory);
-  const legacy = legacySingleCommentFollowUpGs_(row, colIndex);
+  const legacy = legacySingleCommentFollowUpGs_(withTx, colIndex);
   if (legacy) { FOLLOWUP_LAST_GENERIC_GS_ = FOLLOWUP_LAST_GENERIC_GS_ || 'the comments carry no dates'; return followupGenericNoteGs_(row, colIndex, legacy); }
   FOLLOWUP_LAST_GENERIC_GS_ = 'no comment logged on the lead yet';
   return followupGenericNoteGs_(row, colIndex, noCommentFollowUpGs_(row, colIndex, now, baselineEntry));
@@ -828,6 +831,12 @@ function withGenericSuggestionAlertGs_(label, fn) {
 // Pure: { subject, lines } for one run, or null when every automatic suggestion was specific. One flat list, by region then lead.
 function followupGenericAlertLinesGs_(label, items) {
   if (!items || !items.length) return null;
+  // 2026-12-15 (user: "if nothing can be done, then why in email"): a lead with no comment (and no readable transcript) cannot be
+  // fixed by a keyword - it is counted on one line, not listed; with nothing else to review, no alert is sent.
+  const NO_COMMENT = 'no comment logged on the lead yet';
+  const nNoComment = items.filter(function (it) { return it.reason === NO_COMMENT; }).length;
+  items = items.filter(function (it) { return it.reason !== NO_COMMENT; });
+  if (!items.length) return null;
   const mask = function (t) { return String(t || '').replace(/(\+?91[\s-]?)?\b\d{5}[\s-]?\d{5}\b/g, '[phone]'); };
   const nKw = items.filter(function (it) { return /^NO KEYWORD MATCH/.test(it.reason); }).length;
   const nOther = items.length - nKw;
@@ -835,7 +844,9 @@ function followupGenericAlertLinesGs_(label, items) {
     const ra = a.region || '~', rb = b.region || '~';
     return ra < rb ? -1 : ra > rb ? 1 : (a.lead_id < b.lead_id ? -1 : a.lead_id > b.lead_id ? 1 : 0);
   });
-  const lines = [items.length + ' lead(s) in today\'s ' + label + ' emails got a generic automatic suggestion (' + nKw + ' with NO KEYWORD MATCH). Every comment was read.', ''];
+  const lines = [items.length + ' lead(s) in today\'s ' + label + ' emails got a generic automatic suggestion (' + nKw + ' with NO KEYWORD MATCH). Every comment and call transcript was read.'];
+  if (nNoComment) lines.push(nNoComment + ' more lead(s) had no comment or readable call transcript yet - not listed (no keyword can help; the RM emails already ask the RM to log the call).');
+  lines.push('');
   sorted.forEach(function (it) {
     lines.push('  ' + it.lead_id + ' - ' + (it.RM || '(no RM)') + ' - ' + (it.region || '(no region)') + (it.stage ? ' - ' + it.stage : ''));
     lines.push('    why generic: ' + mask(it.reason));
@@ -879,7 +890,8 @@ function legacySingleCommentFollowUpGs_(row, colIndex) {
   });
   const pick = entries[lastStop > lastConv ? lastStop : (lastConv >= 0 ? lastConv : entries.length - 1)];
   const known = FOLLOWUP_SUGGESTIONS_GS_[pick.outcome];
-  if (!known) FOLLOWUP_LAST_GENERIC_GS_ = 'NO KEYWORD MATCH in any comment (comments not dated): "' + String(pick.comment || '').slice(0, 160) + '"';
+  if (!known) FOLLOWUP_LAST_GENERIC_GS_ = /^Call transcript:/.test(String(pick.comment || '')) ? 'NO KEYWORD MATCH in a call transcript (text not shown - customer details)' :
+    'NO KEYWORD MATCH in any comment (comments not dated): "' + String(pick.comment || '').slice(0, 160) + '"';
   const base = known || unmatchedFollowUpGs_(pick.comment, pick.loggedBy);
   const seen = {}, mods = [];
   for (let k = entries.length - 1; k >= 0; k--) {
@@ -1265,7 +1277,8 @@ function historyDecideGs_(entries, ownerName, dials, connectedCalls, talkSeconds
     const conv = entries[lastConv];
     const convPhrase = HISTORY_CONV_PHRASE_GS_[conv.outcome];
     action = conv.outcome === 'DNP' ? historyDnpActionGs_(conv.comment) : (HISTORY_CONV_ACTION_GS_[conv.outcome] || 'Call, confirm the next step and log it');
-    if (conv.outcome === 'Update') FOLLOWUP_LAST_GENERIC_GS_ = 'NO KEYWORD MATCH in the latest conversation note: "' + String(conv.comment || '').slice(0, 160) + '"';
+    if (conv.outcome === 'Update') FOLLOWUP_LAST_GENERIC_GS_ = /^Call transcript:/.test(String(conv.comment || '')) ? 'NO KEYWORD MATCH in the latest call transcript (text not shown - customer details)' :
+      'NO KEYWORD MATCH in the latest conversation note: "' + String(conv.comment || '').slice(0, 160) + '"';
     else if (!HISTORY_CONV_ACTION_GS_[conv.outcome]) FOLLOWUP_LAST_GENERIC_GS_ = 'the latest conversation note does not say what was agreed';
     else if (conv.outcome === 'Requirement Noted (No Status)') FOLLOWUP_LAST_GENERIC_GS_ = 'the latest conversation note gives no status';
     why.push(spokeVia(conv) + whenWho(conv) + (convPhrase ? ' (' + convPhrase + ')' : '') + '.' +

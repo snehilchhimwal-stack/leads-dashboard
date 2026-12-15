@@ -1773,6 +1773,10 @@ function readLeadsTab_(ss) {
     const colIndex = buildColIndex_(headerRow);
     const dataRows = dropTransferredLeadRowsGs_(src.getRange(3, 1, lastRow - 2, lastCol).getValues(), colIndex);
     indexCustomerCallTotalsGs_(dataRows, colIndex); // SlaEngine.gs: the cumulative call rule reads it
+    // 2026-12-15 (user: "read all transcripts in all emails"): every email's follow-up reads the call transcripts, so the
+    // leads import v5 `call_transcripts` column is indexed here (by exact header - not a shared alias; the dashboard has none).
+    const txCol = headerRow.map(function (h) { return String(h || '').trim().toLowerCase(); }).indexOf('call_transcripts');
+    if (txCol !== -1 && colIndex.call_transcripts === undefined) colIndex.call_transcripts = txCol;
     // headers (2026-12-12): the raw header row, so a reader can find a column no shared alias lists (the RM pilot's call_transcripts).
     return { colIndex: colIndex, dataRows: dataRows, headers: headerRow };
   }, 'readLeadsTab_');
