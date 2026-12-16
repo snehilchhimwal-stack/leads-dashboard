@@ -452,3 +452,241 @@ function setupEmailCycleReportTrigger() {
     .create();
   Logger.log('Email cycle report trigger installed - runs daily near ' + CYCLE_REPORT_HOUR_ + ':' + pad2Gs_(CYCLE_REPORT_MINUTE_) + ' IST.');
 }
+
+// =====================================================================================================================================
+// LEAD HIGHLIGHT SUMMARY (2026-12-16, user request) - one email to the ops address (opsAlertEmailGs_) at 18:30 IST: how many leads each
+// RM had highlighted in yesterday's 17:00 email, today's 10:00 email and today's 13:00 email, region-wise by Cluster Head, then RH, TM,
+// A1 and each RM; plus how many leads were CARRIED FORWARD (in yesterday's 17:00 AND today's 10:00 = not moved by 10:00; in 10:00 AND
+// 13:00 = not moved by 13:00). Loan and Pre Sales leads are left out (the RM's RM_Hierarchy team). sendLeadHighlightSummaryNow() sends it
+// at any time with whatever has been sent so far (a missing email is shown as "not sent yet").
+//
+// Evidence: the Email_Ledger bucket emails only (jobs allIssues17 / morning10 / followup13, status ACCEPTED = Gmail took it) and their
+// lead_ids_json. A lead's RM is read from today's leads tab (a lead held by two RMs counts under each); a lead no longer in the tab is
+// counted under "Not in the leads tab now". Totals at each level count distinct leads. Read-only apart from the one email.
+// =====================================================================================================================================
+const LEAD_HIGHLIGHT_JOB_ = 'sendLeadHighlightSummary';
+const LEAD_HIGHLIGHT_HOUR_ = 18;   // IST
+const LEAD_HIGHLIGHT_MINUTE_ = 30; // IST
+const LEAD_HIGHLIGHT_SENT_PROPERTY_ = 'LEAD_HIGHLIGHT_SUMMARY_SENT_DAY';
+const LEAD_HIGHLIGHT_EXCLUDED_TEAMS_ = ['loan', 'pre sales'];
+const LEAD_HIGHLIGHT_SLOTS_ = [
+  { key: 's17', bit: 1, job: 'allIssues17', label: '17:00 (yesterday)', dayOffset: -1 },
+  { key: 's10', bit: 2, job: 'morning10', label: '10:00 (today)', dayOffset: 0 },
+  { key: 's13', bit: 4, job: 'followup13', label: '13:00 (today)', dayOffset: 0 },
+];
+const LEAD_HIGHLIGHT_LEVELS_ = ['CH', 'RH', 'TM', 'A1', 'RM'];
+
+// Pure. input: { today: 'yyyy-MM-dd', yesterday: 'yyyy-MM-dd', ledgerRows: [Email_Ledger rows as objects],
+//   rmsByLead: { leadId: [RM name, ...] } (from the leads tab), chainFor: function (rmName) -> { team, role, tl, tm, rh, ch } | undefined }
+// Returns { slots: [{ key, label, day, emails, firstAt, lastAt, sent }], nodes (the CH > RH > TM > A1 > RM tree), totals, excluded }.
+function leadHighlightDataGs_(input) {
+  const slots = LEAD_HIGHLIGHT_SLOTS_.map(function (s) {
+    return { key: s.key, bit: s.bit, job: s.job, label: s.label, day: s.dayOffset < 0 ? input.yesterday : input.today, emails: 0, firstAt: null, lastAt: null, ids: {} };
+  });
+  (input.ledgerRows || []).forEach(function (r) {
+    if (String(r.status || '') !== EMAIL_LEDGER_STATUS_.ACCEPTED) return;
+    const s = slots.filter(function (x) { return x.job === r.job && x.day === emailLedgerDayKeyOfGs_(r.cycle_day); })[0];
+    if (!s) return;
+    s.emails++;
+    const at = r.finished_at instanceof Date ? r.finished_at : null;
+    if (at && (!s.firstAt || at < s.firstAt)) s.firstAt = at;
+    if (at && (!s.lastAt || at > s.lastAt)) s.lastAt = at;
+    let ids = [];
+    try { ids = JSON.parse(String(r.lead_ids_json || '[]')); } catch (e) { ids = []; }
+    ids.forEach(function (id) { const k = String(id).trim(); if (k) s.ids[k] = true; });
+  });
+  // lead -> bitmask of the emails it was in
+  const mask = {};
+  slots.forEach(function (s) { Object.keys(s.ids).forEach(function (id) { mask[id] = (mask[id] || 0) | s.bit; }); });
+  const root = { name: 'All', level: 'ALL', leads: {}, children: {}, order: [] };
+  const excluded = { leads: {}, byTeam: {} };
+  const child = function (parent, level, name) {
+    if (!parent.children[name]) { parent.children[name] = { name: name, level: level, leads: {}, children: {}, order: [] }; parent.order.push(name); }
+    return parent.children[name];
+  };
+  Object.keys(mask).forEach(function (id) {
+    const rms = (input.rmsByLead && input.rmsByLead[id]) || [];
+    const list = rms.length ? rms : [''];
+    list.forEach(function (rm) {
+      const c = rm ? (input.chainFor ? input.chainFor(rm) : undefined) : undefined;
+      const team = c ? String(c.team || '').trim() : '';
+      if (team && LEAD_HIGHLIGHT_EXCLUDED_TEAMS_.indexOf(team.toLowerCase()) !== -1) {
+        excluded.leads[id] = true;
+        excluded.byTeam[team] = excluded.byTeam[team] || {};
+        excluded.byTeam[team][id] = true;
+        return;
+      }
+      const role = c ? String(c.role || '').trim().toUpperCase() : '';
+      const rmName = rm || 'Not in the leads tab now';
+      const chName = !rm ? 'Not in the leads tab now' : !c ? 'Not in RM_Hierarchy' : (c.ch || (role === 'CLUSTER HEAD' ? rm : '')) || '(no CH on file)';
+      const path = [
+        chName,
+        c ? (c.rh || (role === 'RH' ? rm : '')) || '-' : '-',
+        c ? (c.tm || (role === 'TM' ? rm : '')) || '-' : '-',
+        c ? (c.tl || (role === 'A1' ? rm : '')) || '-' : '-',
+        rmName,
+      ];
+      let node = root;
+      root.leads[id] = mask[id];
+      path.forEach(function (name, i) { node = child(node, LEAD_HIGHLIGHT_LEVELS_[i], name); node.leads[id] = mask[id]; });
+      if (c && team) { const chNode = root.children[chName]; chNode.teams = chNode.teams || {}; chNode.teams[team] = true; }
+    });
+  });
+  // the excluded leads never count in the slot totals either
+  const keep = function (s) { return Object.keys(s.ids).filter(function (id) { return !excluded.leads[id] || root.leads[id] !== undefined; }); };
+  return {
+    slots: slots.map(function (s) { return { key: s.key, label: s.label, day: s.day, emails: s.emails, firstAt: s.firstAt, lastAt: s.lastAt, sent: s.emails > 0, leads: keep(s).length }; }),
+    root: root,
+    totals: leadHighlightCountsGs_(root.leads),
+    excluded: { total: Object.keys(excluded.leads).filter(function (id) { return root.leads[id] === undefined; }).length,
+      byTeam: Object.keys(excluded.byTeam).sort().map(function (t) { return { team: t, leads: Object.keys(excluded.byTeam[t]).length }; }) },
+  };
+}
+
+// Counts for one set of leads (leadId -> bitmask). Pure.
+function leadHighlightCountsGs_(leads) {
+  const n = { s17: 0, s10: 0, s13: 0, c17to10: 0, c10to13: 0, all3: 0, cleared17: 0, cleared10: 0 };
+  Object.keys(leads).forEach(function (id) {
+    const m = leads[id];
+    if (m & 1) n.s17++;
+    if (m & 2) n.s10++;
+    if (m & 4) n.s13++;
+    if ((m & 3) === 3) n.c17to10++;
+    if ((m & 6) === 6) n.c10to13++;
+    if (m === 7) n.all3++;
+  });
+  n.cleared17 = n.s17 - n.c17to10;
+  n.cleared10 = n.s10 - n.c10to13;
+  return n;
+}
+
+// Pure: { subject, plainBody, html } for the data above. now = the time of the report.
+function leadHighlightRenderGs_(data, now) {
+  const fmtDay = function (k) { const p = String(k).split('-'); return p.length === 3 ? Number(p[2]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[1]) - 1] : k; };
+  const fmtTime = function (d) { return d ? Utilities.formatDate(d, 'Asia/Kolkata', 'HH:mm') : ''; };
+  const t = data.totals;
+  const missing = data.slots.filter(function (s) { return !s.sent; }).map(function (s) { return s.label; });
+  const today = data.slots[1].day;
+  const subject = 'Lead highlight summary - ' + fmtDay(today) + ' (17:00, 10:00, 13:00 emails)' + (missing.length ? ' - partial: ' + missing.join(', ') + ' not sent yet' : '');
+  const slotLine = function (s) {
+    return s.label + ' - ' + fmtDay(s.day) + ': ' + (s.sent ? s.emails + ' email(s) sent' + (s.firstAt ? ' ' + fmtTime(s.firstAt) + (s.lastAt && fmtTime(s.lastAt) !== fmtTime(s.firstAt) ? '-' + fmtTime(s.lastAt) : '') : '') : 'NOT SENT YET');
+  };
+  const carry = [
+    'Yesterday 17:00: ' + t.s17 + ' lead(s) highlighted.',
+    'Today 10:00: ' + t.s10 + ' lead(s) - ' + t.c17to10 + ' carried forward from 17:00 (not moved by 10:00); ' + t.cleared17 + ' of the 17:00 leads were cleared.',
+    'Today 13:00: ' + t.s13 + ' lead(s) - ' + t.c10to13 + ' carried forward from 10:00 (not moved by 13:00); ' + t.cleared10 + ' of the 10:00 leads were cleared.',
+    'In all three emails: ' + t.all3 + ' lead(s).',
+  ];
+  const exclLine = data.excluded.total ? 'Left out: ' + data.excluded.total + ' Loan / Pre Sales lead(s) (' + data.excluded.byTeam.map(function (x) { return x.team + ' ' + x.leads; }).join(', ') + ').' : 'No Loan / Pre Sales leads were in these emails.';
+  // rows of the tree, depth-first, CH by most leads first, then the rest by name
+  const rows = [];
+  const walk = function (node, depth) {
+    const names = node.order.slice().sort(function (a, b) {
+      if (depth === 0) { const d = Object.keys(node.children[b].leads).length - Object.keys(node.children[a].leads).length; if (d) return d; }
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+    names.forEach(function (nm) {
+      const ch = node.children[nm];
+      const label = depth === 0 && ch.teams ? nm + ' (' + Object.keys(ch.teams).sort().join(', ') + ')' : nm;
+      rows.push({ depth: depth, level: ch.level, name: label, n: leadHighlightCountsGs_(ch.leads) });
+      walk(ch, depth + 1);
+    });
+  };
+  walk(data.root, 0);
+  const cols = ['17:00', '10:00', '13:00', 'Carried 17->10', 'Carried 10->13', 'All 3'];
+  const vals = function (n) { return [n.s17, n.s10, n.s13, n.c17to10, n.c10to13, n.all3]; };
+  const plain = ['Lead highlight summary - ' + fmtDay(today), ''].concat(data.slots.map(slotLine), [''], carry, [exclLine, ''],
+    ['By region (CH) > RH > TM > A1 > RM - ' + cols.join(' | ')],
+    rows.map(function (r) { return new Array(r.depth + 1).join('    ') + r.level + ' ' + r.name + ': ' + vals(r.n).join(' | '); }),
+    ['', 'Counts are distinct leads. "Carried" = in both emails (not moved in between). Source: Email_Ledger (accepted bucket emails) and today\'s leads tab.']);
+  const td = 'padding:4px 8px;border:1px solid #ddd;';
+  const bg = { CH: '#dbeafe', RH: '#eef2ff', TM: '#f5f5f5', A1: '#fafafa', RM: '#ffffff' };
+  const html = '<div style="font-family:Arial,sans-serif;font-size:13px;color:#222">' +
+    '<h2 style="font-size:17px;margin:0 0 8px">Lead highlight summary - ' + esc_(fmtDay(today)) + '</h2>' +
+    '<p style="margin:0 0 8px">' + data.slots.map(function (s) { return esc_(slotLine(s)); }).join('<br>') + '</p>' +
+    '<h3 style="font-size:15px;margin:12px 0 4px">Carried forward</h3><p style="margin:0 0 8px">' + carry.map(esc_).join('<br>') + '<br><i>' + esc_(exclLine) + '</i></p>' +
+    '<h3 style="font-size:15px;margin:12px 0 4px">By region (CH) &gt; RH &gt; TM &gt; A1 &gt; RM</h3>' +
+    '<table style="border-collapse:collapse;font-size:12px"><tr><th style="' + td + 'text-align:left">Level</th><th style="' + td + 'text-align:left">Name</th>' +
+    cols.map(function (c) { return '<th style="' + td + '">' + esc_(c) + '</th>'; }).join('') + '</tr>' +
+    rows.map(function (r) {
+      const bold = r.level === 'CH' || r.level === 'RH' ? 'font-weight:bold;' : '';
+      return '<tr style="background:' + bg[r.level] + ';' + bold + '"><td style="' + td + '">' + r.level + '</td><td style="' + td + 'padding-left:' + (8 + 16 * r.depth) + 'px">' + esc_(r.name) + '</td>' +
+        vals(r.n).map(function (v, i) { return '<td style="' + td + 'text-align:right;' + (i >= 3 && v ? 'color:#b91c1c;' : '') + '">' + v + '</td>'; }).join('') + '</tr>';
+    }).join('') + '</table>' +
+    '<p style="color:#666;font-size:11px;margin-top:8px">Counts are distinct leads. "Carried" = in both emails, i.e. not moved in between. Loan and Pre Sales leads are left out. ' +
+    'Source: Email_Ledger (bucket emails Gmail accepted) and today\'s leads tab. Built ' + esc_(Utilities.formatDate(now, 'Asia/Kolkata', 'dd MMM HH:mm')) + ' IST.</p></div>';
+  return { subject: subject, plainBody: plain.join('\n'), html: html };
+}
+
+// Reads the evidence and builds the report. Read-only.
+function buildLeadHighlightSummaryGs_(ss, now) {
+  const today = istDayKeyGs_(now);
+  const yesterday = istDayKeyGs_(new Date(now.getTime() - 86400000));
+  const ledger = ss.getSheetByName(EMAIL_LEDGER_SHEET_);
+  const ledgerRows = ledger ? emailLedgerReadRowsGs_(ledger, EMAIL_LEDGER_HEADERS_, yesterday) : [];
+  const tab = readLeadsTab_(ss);
+  const rmsByLead = {};
+  tab.dataRows.forEach(function (row) {
+    const id = String(getVal_(row, tab.colIndex, 'lead_id')).trim();
+    const rm = String(getVal_(row, tab.colIndex, 'RM')).trim();
+    if (!id || !rm) return;
+    rmsByLead[id] = rmsByLead[id] || [];
+    if (rmsByLead[id].indexOf(rm) === -1) rmsByLead[id].push(rm);
+  });
+  const h = loadRmHierarchyAndEmails_(ss);
+  const data = leadHighlightDataGs_({ today: today, yesterday: yesterday, ledgerRows: ledgerRows, rmsByLead: rmsByLead,
+    chainFor: function (rm) { return lookupRmChain_(h.byRmNameLower, rm); } });
+  const out = leadHighlightRenderGs_(data, now);
+  out.data = data;
+  return out;
+}
+
+// opts.force: send even if already sent today (the Now function). opts.now: tests.
+function sendLeadHighlightSummary_(opts) {
+  const o = opts || {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const now = o.now || new Date();
+  const day = istDayKeyGs_(now);
+  if (!o.force && !TEST_MODE_OVERRIDE_EMAIL_) {
+    let sentDay = '';
+    try { sentDay = PropertiesService.getScriptProperties().getProperty(LEAD_HIGHLIGHT_SENT_PROPERTY_) || ''; } catch (e) { sentDay = ''; }
+    if (sentDay === day) { Logger.log('Lead highlight summary for ' + day + ' was already sent - not sending again (use sendLeadHighlightSummaryNow to send it on purpose).'); return null; }
+  }
+  const built = buildLeadHighlightSummaryGs_(ss, now);
+  const to = TEST_MODE_OVERRIDE_EMAIL_ || opsAlertEmailGs_();
+  sendGuardedEmailGs_({ to: to, subject: (TEST_MODE_OVERRIDE_EMAIL_ ? '[TEST MODE] ' : '') + built.subject, plainBody: built.plainBody, htmlBody: built.html }, 'send the lead highlight summary');
+  if (!TEST_MODE_OVERRIDE_EMAIL_ && !o.force) {
+    try { PropertiesService.getScriptProperties().setProperty(LEAD_HIGHLIGHT_SENT_PROPERTY_, day); } catch (e2) { Logger.log('Could not record the lead highlight summary as sent: ' + e2); }
+  }
+  Logger.log('Lead highlight summary sent: ' + built.subject);
+  return built;
+}
+
+// Trigger entry point (18:30 IST). A crash alerts ops and re-throws.
+function sendLeadHighlightSummary() {
+  try {
+    sendLeadHighlightSummary_({});
+  } catch (e) {
+    notifyOpsAlertGs_('sendLeadHighlightSummary crashed - the 18:30 lead highlight summary was NOT sent', ['Error: ' + (e && e.stack ? e.stack : e)], { immediate: true });
+    throw e;
+  }
+}
+
+// Sends the summary NOW with whatever has been sent so far (a 10:00 / 13:00 email not sent yet is shown as such). Safe at any time.
+function sendLeadHighlightSummaryNow() { sendLeadHighlightSummary_({ force: true }); }
+
+// Logs the summary as it would be sent right now. Sends nothing.
+function showLeadHighlightSummaryNow() {
+  const built = buildLeadHighlightSummaryGs_(SpreadsheetApp.getActiveSpreadsheet(), new Date());
+  Logger.log(built.subject);
+  Logger.log(built.plainBody);
+}
+
+// One-time setup - ONE daily trigger near 18:30 IST. Safe to re-run: deletes its own earlier trigger first.
+function setupLeadHighlightSummaryTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === LEAD_HIGHLIGHT_JOB_) ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger(LEAD_HIGHLIGHT_JOB_).timeBased().atHour(LEAD_HIGHLIGHT_HOUR_).nearMinute(LEAD_HIGHLIGHT_MINUTE_).everyDays(1).inTimezone('Asia/Kolkata').create();
+  Logger.log('Lead highlight summary trigger installed - runs daily near ' + LEAD_HIGHLIGHT_HOUR_ + ':' + pad2Gs_(LEAD_HIGHLIGHT_MINUTE_) + ' IST.');
+}

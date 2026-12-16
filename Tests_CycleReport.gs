@@ -363,6 +363,62 @@ function runCycleReportTests_() {
       TestAssertContains_(o[0] ? o[0].detail : '', 'should have started by 17:30 IST', 'watchdog: the 17:00 job still has its 17:30 deadline text');
     }
 
+    // ================= the 18:30 lead highlight summary (2026-12-16) =================
+    {
+      const Y = '2026-12-15', T = '2026-12-16';
+      const led = function (job, day, ids, status, at) { return { job: job, cycle_day: day, status: status || 'ACCEPTED', lead_ids_json: JSON.stringify(ids), finished_at: at || new Date(day + 'T12:00:00+05:30') }; };
+      const chains = {
+        'rm one': { team: 'Pune', role: 'S1', tl: 'A1 One', tm: 'TM One', rh: 'RH One', ch: 'CH One' },
+        'rm two': { team: 'Pune', role: 'S1', tl: 'A1 One', tm: 'TM One', rh: 'RH One', ch: 'CH One' },
+        'rm three': { team: 'Thane', role: 'S1', tl: 'A1 Two', tm: '', rh: 'RH Two', ch: 'CH Two' },
+        'loan exec': { team: 'Loan', role: 'Executive', tl: 'Zed', tm: '', rh: '', ch: 'Loan Head' },
+        'presales rm': { team: 'Pre Sales', role: 'S1', tl: 'PS A1', tm: '', rh: 'PS Head', ch: '' },
+      };
+      const input = {
+        today: T, yesterday: Y,
+        ledgerRows: [
+          led('allIssues17', Y, ['L1', 'L2', 'L3', 'L9', 'LP']),
+          led('allIssues17', Y, ['L4']),
+          led('morning10', T, ['L1', 'L2', 'L5', 'LP']),
+          led('followup13', T, ['L1', 'L5', 'L6']),
+          led('followup13', T, ['L7'], 'FAILED'),            // not sent: never counted
+          led('chLevel10', T, ['L1', 'L8']),                 // the CH-level report: not a bucket email
+          led('morning10', Y, ['L2', 'L3']),                 // yesterday's 10:00: outside the window
+        ],
+        rmsByLead: { L1: ['RM One'], L2: ['RM Two'], L3: ['RM Three'], L4: ['RM One'], L5: ['RM Three'], L6: ['RM One', 'RM Two'], L9: ['Loan Exec'], LP: ['Presales RM'] },
+        chainFor: function (rm) { return chains[String(rm).toLowerCase()]; },
+      };
+      const d = leadHighlightDataGs_(input);
+      TestAssertEqual_(d.slots.map(function (s) { return s.emails + '/' + s.leads; }).join(','), '2/4,1/3,1/3', 'highlight: emails and leads per email (Loan / Pre Sales and unsent emails left out)');
+      const t = d.totals;
+      TestAssertEqual_([t.s17, t.s10, t.s13, t.c17to10, t.c10to13, t.all3, t.cleared17, t.cleared10].join(','), '4,3,3,2,2,1,2,1', 'highlight: totals - carried 17->10 = L1,L2; 10->13 = L1,L5; all three = L1');
+      TestAssertEqual_(d.excluded.total + ' ' + d.excluded.byTeam.map(function (x) { return x.team + ':' + x.leads; }).join(','), '2 Loan:1,Pre Sales:1', 'highlight: Loan and Pre Sales leads are left out and counted');
+      const ch1 = d.root.children['CH One'];
+      TestAssertEqual_(Object.keys(ch1.leads).sort().join(','), 'L1,L2,L4,L6', 'highlight: a CH counts the distinct leads of everyone under it (L6, held by two RMs, once)');
+      const rm1 = ch1.children['RH One'].children['TM One'].children['A1 One'].children['RM One'];
+      const n1 = leadHighlightCountsGs_(rm1.leads);
+      TestAssertEqual_([n1.s17, n1.s10, n1.s13, n1.c17to10, n1.c10to13].join(','), '2,1,2,1,1', 'highlight: one RM - L1 in all three, L4 only at 17:00, L6 only at 13:00');
+      TestAssert_(!!d.root.children['CH Two'].children['RH Two'].children['-'], 'highlight: a missing TM shows as "-"');
+      TestAssertEqual_(Object.keys(d.root.children['CH Two'].leads).sort().join(','), 'L3,L5', 'highlight: the other CH');
+      // a lead no longer in the leads tab, and an RM not in RM_Hierarchy
+      const d2 = leadHighlightDataGs_(Object.assign({}, input, { rmsByLead: { L1: ['Nobody Known'] } }));
+      TestAssert_(!!d2.root.children['Not in the leads tab now'] && !!d2.root.children['Not in RM_Hierarchy'], 'highlight: leads not in the tab / RMs not in the hierarchy get their own group');
+      // render: complete day and partial day
+      const r = leadHighlightRenderGs_(d, new Date(T + 'T18:30:00+05:30'));
+      TestAssertContains_(r.subject, 'Lead highlight summary - 16 Dec', 'highlight render: subject');
+      TestAssert_(r.subject.indexOf('partial') === -1, 'highlight render: all three sent -> not partial');
+      TestAssertContains_(r.plainBody, 'Today 10:00: 3 lead(s) - 2 carried forward from 17:00 (not moved by 10:00); 2 of the 17:00 leads were cleared.', 'highlight render: carried-forward line for 10:00');
+      TestAssertContains_(r.plainBody, 'Today 13:00: 3 lead(s) - 2 carried forward from 10:00 (not moved by 13:00); 1 of the 10:00 leads were cleared.', 'highlight render: carried-forward line for 13:00');
+      TestAssertContains_(r.plainBody, 'CH CH One (Pune): 3 | 2 | 2 | 2 | 1 | 1', 'highlight render: the CH row with its region');
+      TestAssertContains_(r.plainBody, '                RM RM One: 2 | 1 | 2 | 1 | 1 | 1', 'highlight render: an RM row, indented under its A1');
+      TestAssert_(r.html.indexOf('<table') !== -1 && r.html.indexOf('Loan') !== -1, 'highlight render: html table and the left-out note');
+      const early = leadHighlightDataGs_(Object.assign({}, input, { ledgerRows: input.ledgerRows.filter(function (x) { return x.job !== 'followup13'; }) }));
+      const r2 = leadHighlightRenderGs_(early, new Date(T + 'T11:00:00+05:30'));
+      TestAssertContains_(r2.subject, 'partial: 13:00 (today) not sent yet', 'highlight render: send-now before 13:00 says what is missing');
+      TestAssertContains_(r2.plainBody, '13:00 (today) - 16 Dec: NOT SENT YET', 'highlight render: the missing email is listed');
+      TestAssertEqual_(leadHighlightDataGs_({ today: T, yesterday: Y, ledgerRows: [], rmsByLead: {} }).totals.s17, 0, 'highlight: nothing sent at all -> zeros, no crash');
+    }
+
     TestAssertOnlyTestEmails_();
   } finally {
     TEST_MODE_OVERRIDE_EMAIL_ = '';
