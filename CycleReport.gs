@@ -539,7 +539,10 @@ function leadHighlightDataGs_(input) {
     root: root,
     totals: leadHighlightCountsGs_(root.leads),
     excluded: { total: Object.keys(excluded.leads).filter(function (id) { return root.leads[id] === undefined; }).length,
-      byTeam: Object.keys(excluded.byTeam).sort().map(function (t) { return { team: t, leads: Object.keys(excluded.byTeam[t]).length }; }) },
+      // per team: only the leads left out altogether (a lead also held by a sales RM is counted under that RM, not here)
+      byTeam: Object.keys(excluded.byTeam).sort().map(function (t) { return { team: t, leads: Object.keys(excluded.byTeam[t]).filter(function (id) { return root.leads[id] === undefined; }).length }; })
+        .filter(function (x) { return x.leads > 0; }),
+      alsoHeldBySales: Object.keys(excluded.leads).filter(function (id) { return root.leads[id] !== undefined; }).length },
   };
 }
 
@@ -577,7 +580,8 @@ function leadHighlightRenderGs_(data, now) {
     'Today 13:00: ' + t.s13 + ' lead(s) - ' + t.c10to13 + ' carried forward from 10:00 (not moved by 13:00); ' + t.cleared10 + ' of the 10:00 leads were cleared.',
     'In all three emails: ' + t.all3 + ' lead(s).',
   ];
-  const exclLine = data.excluded.total ? 'Left out: ' + data.excluded.total + ' Loan / Pre Sales lead(s) (' + data.excluded.byTeam.map(function (x) { return x.team + ' ' + x.leads; }).join(', ') + ').' : 'No Loan / Pre Sales leads were in these emails.';
+  const exclLine = (data.excluded.total ? 'Left out: ' + data.excluded.total + ' Loan / Pre Sales lead(s) (' + data.excluded.byTeam.map(function (x) { return x.team + ' ' + x.leads; }).join(', ') + ').' : 'No Loan / Pre Sales-only leads were in these emails.') +
+    (data.excluded.alsoHeldBySales ? ' ' + data.excluded.alsoHeldBySales + ' more lead(s) held by both a Pre Sales / Loan person and a sales RM are counted under the sales RM only.' : '');
   // rows of the tree, depth-first, CH by most leads first, then the rest by name
   const rows = [];
   const walk = function (node, depth) {

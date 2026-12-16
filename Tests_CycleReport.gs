@@ -400,6 +400,11 @@ function runCycleReportTests_() {
       TestAssertEqual_([n1.s17, n1.s10, n1.s13, n1.c17to10, n1.c10to13].join(','), '2,1,2,1,1', 'highlight: one RM - L1 in all three, L4 only at 17:00, L6 only at 13:00');
       TestAssert_(!!d.root.children['CH Two'].children['RH Two'].children['-'], 'highlight: a missing TM shows as "-"');
       TestAssertEqual_(Object.keys(d.root.children['CH Two'].leads).sort().join(','), 'L3,L5', 'highlight: the other CH');
+      // a lead held by both a Pre Sales person and a sales RM: counted under the sales RM only, and said so
+      const d3 = leadHighlightDataGs_(Object.assign({}, input, { rmsByLead: Object.assign({}, input.rmsByLead, { LP: ['Presales RM', 'RM Two'] }) }));
+      TestAssertEqual_(d3.excluded.total + ' ' + d3.excluded.byTeam.map(function (x) { return x.team + ':' + x.leads; }).join(',') + ' ' + d3.excluded.alsoHeldBySales, '1 Loan:1 1', 'highlight: a shared Pre Sales lead is not in the left-out count');
+      TestAssertContains_(leadHighlightRenderGs_(d3, new Date(T + 'T18:30:00+05:30')).plainBody, 'Left out: 1 Loan / Pre Sales lead(s) (Loan 1). 1 more lead(s) held by both', 'highlight render: the shared lead is explained');
+      TestAssert_(Object.keys(d3.root.children['CH One'].leads).indexOf('LP') !== -1, 'highlight: the shared lead counts under the sales RM');
       // a lead no longer in the leads tab, and an RM not in RM_Hierarchy
       const d2 = leadHighlightDataGs_(Object.assign({}, input, { rmsByLead: { L1: ['Nobody Known'] } }));
       TestAssert_(!!d2.root.children['Not in the leads tab now'] && !!d2.root.children['Not in RM_Hierarchy'], 'highlight: leads not in the tab / RMs not in the hierarchy get their own group');
