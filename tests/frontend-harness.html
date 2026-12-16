@@ -2466,6 +2466,11 @@
   // The same phrases Tests_FollowupEngine.gs asserts against inferOutcomeGs_; the two runtimes must agree.
   if (typeof inferOutcome === 'function') {
     const fe = s => inferOutcome(s);
+    assert('inferOutcome 2026-12-16: cx brother did inquire he is out need to call thurday', fe('cx brother did inquire he is out need to call thurday') === 'DNP', fe('cx brother did inquire he is out need to call thurday'));
+    assert('inferOutcome 2026-12-16: [Call Connected] cx brother did inquire he is out need to call thurday', fe('[Call Connected] cx brother did inquire he is out need to call thurday') === 'DNP', fe('[Call Connected] cx brother did inquire he is out need to call thurday'));
+    assert('inferOutcome 2026-12-16: Just needed the brochure, has no plans to invest or buy a property.', fe('Just needed the brochure, has no plans to invest or buy a property.') === 'Not Interested', fe('Just needed the brochure, has no plans to invest or buy a property.'));
+    assert('inferOutcome 2026-12-16: no plan to buy right now', fe('no plan to buy right now') === 'Not Interested', fe('no plan to buy right now'));
+    assert('inferOutcome 2026-12-16: client said call on monday', fe('client said call on monday') === 'DNP', fe('client said call on monday'));
     assert('inferOutcome 2026-12-14 no-match: ' + 'looking plot in yerwada viman nagar side only not any option alredy suggested 2options', fe('looking plot in yerwada viman nagar side only not any option alredy suggested 2options') === 'No Matching Option', fe('looking plot in yerwada viman nagar side only not any option alredy suggested 2options'));
     assert('inferOutcome 2026-12-14 no-match: ' + 'no matching option in that area', fe('no matching option in that area') === 'No Matching Option', fe('no matching option in that area'));
     assert('inferOutcome 2026-12-14 no-match: ' + 'already suggested 2 options to him', fe('already suggested 2 options to him') === 'No Matching Option', fe('already suggested 2 options to him'));

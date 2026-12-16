@@ -153,6 +153,7 @@ function splitCallStatusGs_(comment) {
 // python3 test/check-twin-behaviour.py (it feeds every entry through both copies).
 // KEEP IN SYNC with js/core-outcome-engine.js SPELLING_FIXES.
 const SPELLING_FIXES_GS_ = {
+  thurday: 'thursday', thrusday: 'thursday', // 2026-12-16 (13:00 generic-advice alert)
   watsup: 'whatsapp', wtsapp: 'whatsapp', wtsap: 'whatsapp', wattsapp: 'whatsapp', whtsap: 'whatsapp',
   whtatsaap: 'whatsapp', whtsp: 'whatsapp', whtsup: 'whatsapp', whstsap: 'whatsapp', wtsp: 'whatsapp',
   watsap: 'whatsapp', watsp: 'whatsapp', onwhatsapp: 'on whatsapp', ringning: 'ringing', ringgg: 'ringing',
@@ -414,6 +415,9 @@ const OUTCOME_RULES_GS_ = [
   { outcome: 'Not Interested', signals: [
       'not interested', 'no interest', 'no longer interested', 'not looking',
       'no requirement', 'not requirement', 'not enquired', 'dropped the plan', 'dropped the idea', 'ni',
+      // 2026-12-16: "has no plans to invest or buy a property" (13:00 generic-advice alert).
+      'no plans to invest', 'no plan to invest', 'no plans to buy', 'no plan to buy', 'no plans to purchase',
+      'no plan to purchase', 'not planning to buy', 'not planning to invest',
     ],
     // 2026-12-13: the RM's own "CLOSE." / "CLOSE -" at the start of a note (17:00 generic-advice alert). Needs the
     // punctuation so "close to station" never reads as a close request.
@@ -447,6 +451,8 @@ const OUTCOME_RULES_GS_ = [
       if (/\b(asked|told|said)\s+(me\s+)?to\s+connect\b/.test(c)) return true;
       if (/\bconnect\s+(on|at|after|tomorrow|back|evening|later)\b/.test(c)) return true;
       if (/\bcall\s*karo\b/.test(c)) return true; // Hindi/Hinglish "call karo" = "call [me]"
+      // 2026-12-16: "need to call thursday" / "call on monday" - a call agreed for a named day (13:00 generic-advice alert).
+      if (/\bcall\s+(on\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(c)) return true;
       return false;
     } },
   { outcome: 'Follow-up Missed', signals: ['followup missed', 'follow up missed'] },
@@ -1084,8 +1090,8 @@ const HISTORY_CONV_ACTION_GS_ = { 'Interested': 'Share details on WhatsApp and f
 // "after 6", "Monday evening"), or '' when it names none. Twin of js/core-outcome-engine.js historyCallbackWhen - KEEP IN SYNC.
 function historyCallbackWhenGs_(text) {
   const c = String(text || '').toLowerCase();
-  const dm = c.match(/\b(day after tomorrow|tomorrow|tmrw|tomorow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next week)\b/);
-  const day = dm ? ({ tmrw: 'tomorrow', tomorow: 'tomorrow' }[dm[1]] || dm[1]) : '';
+  const dm = c.match(/\b(day after tomorrow|tomorrow|tmrw|tomorow|monday|tuesday|wednesday|thursday|thurday|thrusday|friday|saturday|sunday|next week)\b/);
+  const day = dm ? ({ tmrw: 'tomorrow', tomorow: 'tomorrow', thurday: 'thursday', thrusday: 'thursday' }[dm[1]] || dm[1]) : ''; // 2026-12-16: + thurday
   let clock = '';
   let m = c.match(/\b(after|by|around|at|before)?\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/);
   if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) clock = (m[1] || 'at') + ' ' + m[2] + (m[3] ? ':' + m[3] : '') + ' ' + m[4];

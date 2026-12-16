@@ -15,6 +15,11 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('Not interested in the project'), 'Not Interested', 'inferOutcomeGs_: "not interested" signal match');
     TestAssertEqual_(inferOutcomeGs_('Budget is too high for them'), 'Budget Concern', 'inferOutcomeGs_: "too high" budget signal match');
     TestAssertEqual_(inferOutcomeGs_('Client wants callback tomorrow'), 'DNP', 'inferOutcomeGs_: "callback" signal match');
+    TestAssertEqual_(inferOutcomeGs_('cx brother did inquire he is out need to call thurday'), 'DNP', 'inferOutcomeGs_ 2026-12-16: cx brother did inquire he is out need to call thurday');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] cx brother did inquire he is out need to call thurday'), 'DNP', 'inferOutcomeGs_ 2026-12-16: [Call Connected] cx brother did inquire he is out need to call thurday');
+    TestAssertEqual_(inferOutcomeGs_('Just needed the brochure, has no plans to invest or buy a property.'), 'Not Interested', 'inferOutcomeGs_ 2026-12-16: Just needed the brochure, has no plans to invest or buy a property.');
+    TestAssertEqual_(inferOutcomeGs_('no plan to buy right now'), 'Not Interested', 'inferOutcomeGs_ 2026-12-16: no plan to buy right now');
+    TestAssertEqual_(inferOutcomeGs_('client said call on monday'), 'DNP', 'inferOutcomeGs_ 2026-12-16: client said call on monday');
     TestAssertEqual_(inferOutcomeGs_('looking plot in yerwada viman nagar side only not any option alredy suggested 2options'), 'No Matching Option', 'inferOutcomeGs_ 2026-12-14 no-match: looking plot in yerwada viman nagar side only not any option alredy suggested 2options');
     TestAssertEqual_(inferOutcomeGs_('no matching option in that area'), 'No Matching Option', 'inferOutcomeGs_ 2026-12-14 no-match: no matching option in that area');
     TestAssertEqual_(inferOutcomeGs_('already suggested 2 options to him'), 'No Matching Option', 'inferOutcomeGs_ 2026-12-14 no-match: already suggested 2 options to him');
@@ -363,6 +368,14 @@ function runFollowupEngineTests_() {
       const noTx = ['L-TX3', 'Test RM One', '', '', ''];
       overnightFollowupHintGs_(noTx, tci, now, null);
       TestAssertEqual_(FOLLOWUP_LAST_GENERIC_GS_, 'no comment logged on the lead yet', 'transcripts: no comment and no transcript stays the no-comment advice');
+      // 2026-12-16: the RM's own worded note on the SAME call (within 30 min of its start) wins over the transcript.
+      const sameCall = ['L-TX4', 'Test RM One', 'Test RM One: [Call Connected] cx brother did inquire he is out need to call thurday - 2026-11-12 11:05', '', '2026-11-12 11:00 Dialer Test RM One: hello' + 'the customer spoke about the project location and the amenities and the payment plan. '.repeat(5) + 'please call me in the evening'];
+      TestAssertEqual_(rmPilotRowWithTranscriptsGs_(sameCall, tci)[2], sameCall[2], 'transcripts: 2026-12-16 a worded RM note on the same call -> the transcript is skipped');
+      TestAssertContains_(overnightFollowupHintGs_(sameCall, tci, now, null), 'thursday, the time agreed with the client', 'transcripts: 2026-12-16 the RM note decides (call back Thursday)');
+      const laterCall = sameCall.slice(); laterCall[2] = 'Test RM One: [Call Connected] cx brother did inquire he is out need to call thurday - 2026-11-12 10:10';
+      TestAssertContains_(rmPilotRowWithTranscriptsGs_(laterCall, tci)[2], 'Call transcript:', 'transcripts: 2026-12-16 a note logged before the call does not hide its transcript');
+      const bareNote = sameCall.slice(); bareNote[2] = 'Test RM One: [Ringing] - 2026-11-12 11:05 | admin homesfy: Not Updated - 2026-11-12 11:06';
+      TestAssertContains_(rmPilotRowWithTranscriptsGs_(bareNote, tci)[2], 'Call transcript:', 'transcripts: 2026-12-16 a bare tag or stage note does not hide the transcript');
       const merged = rmPilotRowWithTranscriptsGs_(txRow, tci);
       TestAssertEqual_(rmPilotRowWithTranscriptsGs_(merged, tci)[2], merged[2], 'transcripts: merging twice adds nothing (the pilot and the shared engine both merge)');
     }

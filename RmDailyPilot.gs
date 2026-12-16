@@ -239,12 +239,18 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   const ci = colIndex.internal_status_comments;
   if (!raw || ci == null || ci === -1) return row;
   if (/: Call transcript: /.test(String(row[ci] == null ? '' : row[ci]))) return row; // 2026-12-15: already merged (every email now does it)
+  // 2026-12-15 (16 Dec 13:00 alert): the RM's own worded note on the SAME call wins over its transcript. A transcript is timed at
+  // the call's start and the note is logged after it, so a worded comment (3+ words besides [tags]) dated from the call's start
+  // to 30 minutes after it means the RM already said what happened - that transcript is skipped.
+  const noteTimes = rmPilotWordedNoteTimesGs_(row, colIndex);
   const added = [];
   raw.split(' || ').forEach(function (e) {
     const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?:Phone|Dialer) (.+?)( \[quality \d+(?:\.\d+)?\/5\])?: ([\s\S]*)$/.exec(e);
     if (!m) return;
     const text = m[4].replace(/\s+/g, ' ').trim();
     if (!m[3] && text.length < RM_PILOT_TX_MIN_CHARS_) return;
+    const t0 = rmPilotMinutesGs_(m[1]);
+    if (noteTimes.some(function (t) { return t >= t0 && t <= t0 + RM_PILOT_SAME_CALL_MINS_; })) return;
     added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') + ' - ' + m[1]);
   });
   if (!added.length) return row;
@@ -252,6 +258,27 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   const own = String(row[ci] == null ? '' : row[ci]).trim();
   copy[ci] = (own ? own + ' | ' : '') + added.join(' | ');
   return copy;
+}
+
+// Minutes since the epoch for "YYYY-MM-DD HH:MM" (timezone-free: both sides use the sheet's own clock). Pure.
+const RM_PILOT_SAME_CALL_MINS_ = 30;
+function rmPilotMinutesGs_(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(String(s || '').trim());
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : NaN;
+}
+// The times of the lead's worded comments ("Name: text - YYYY-MM-DD HH:MM", 3+ words once [Ringing]-style tags are removed),
+// from both comment columns. Bare stage changes ("Suspect", "Not Updated") are not worded. Pure.
+function rmPilotWordedNoteTimesGs_(row, colIndex) {
+  const out = [];
+  ['internal_status_comments', 'stage_comments'].forEach(function (k) {
+    String(getVal_(row, colIndex, k) || '').split(' | ').forEach(function (e) {
+      const m = /^[^:]+:\s*([\s\S]*?)\s-\s(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*$/.exec(e.trim());
+      if (!m || /^Call transcript:/.test(m[1])) return;
+      const words = m[1].replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean);
+      if (words.length >= 3) out.push(rmPilotMinutesGs_(m[2]));
+    });
+  });
+  return out;
 }
 
 // Email options (renderOvernightReportEmailHTML_ / plainTextReportGs_). Pure.
