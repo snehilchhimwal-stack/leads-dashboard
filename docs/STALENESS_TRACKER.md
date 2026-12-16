@@ -101,7 +101,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `EmailLedger.gs` | `39eabc2` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `EmailReroute.gs` | `39eabc2` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `EmailSweep.gs` | `79ef725` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
-| `FollowupEngine.gs` | `730086d` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
+| `FollowupEngine.gs` | `b28b979` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `FollowupTracker.gs` | `7ef68d3` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `InteractionHistoryLogger.gs` | `935d5c2` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
