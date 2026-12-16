@@ -417,10 +417,17 @@ function runCycleReportTests_() {
       TestAssertContains_(r.plainBody, 'CH CH One (Pune): 3 | 2 | 2 | 2 | 1 | 1', 'highlight render: the CH row with its region');
       TestAssertContains_(r.plainBody, '                RM RM One: 2 | 1 | 2 | 1 | 1 | 1', 'highlight render: an RM row, indented under its A1');
       TestAssert_(r.html.indexOf('<table') !== -1 && r.html.indexOf('Loan') !== -1, 'highlight render: html table and the left-out note');
+      TestAssertEqual_(r.html.split('<span style="color:#a5b4fc; font-size:10px; letter-spacing:.06em;">CH</span> ').length - 1, 2, 'highlight html: one band (and table) per CH');
+      TestAssert_(r.html.indexOf('CH</span> CH One') < r.html.indexOf('CH</span> CH Two'), 'highlight html: the CH with most leads first');
+      TestAssertContains_(r.html, 'RH</span> RH One <span style="color:#c7d2fe;">›</span> <span style="color:#9ca3af; font-size:9.5px;">TM</span> TM One', 'highlight html: the RH > TM > A1 group row');
+      TestAssert_(r.html.indexOf('TM</span> -') === -1, 'highlight html: a missing level is left out of the group row');
+      TestAssertContains_(r.html, 'Leads highlighted - 16 Dec', 'highlight html: header title');
+      TestAssert_(r.html.indexOf('Partial summary') === -1, 'highlight html: no partial banner when all three were sent');
       const early = leadHighlightDataGs_(Object.assign({}, input, { ledgerRows: input.ledgerRows.filter(function (x) { return x.job !== 'followup13'; }) }));
       const r2 = leadHighlightRenderGs_(early, new Date(T + 'T11:00:00+05:30'));
       TestAssertContains_(r2.subject, 'partial: 13:00 (today) not sent yet', 'highlight render: send-now before 13:00 says what is missing');
       TestAssertContains_(r2.plainBody, '13:00 (today) - 16 Dec: NOT SENT YET', 'highlight render: the missing email is listed');
+      TestAssertContains_(r2.html, 'Partial summary - 13:00 (today) not sent yet.', 'highlight html: the partial banner');
       TestAssertEqual_(leadHighlightDataGs_({ today: T, yesterday: Y, ledgerRows: [], rmsByLead: {} }).totals.s17, 0, 'highlight: nothing sent at all -> zeros, no crash');
     }
 

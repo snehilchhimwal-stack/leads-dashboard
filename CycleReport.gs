@@ -603,23 +603,94 @@ function leadHighlightRenderGs_(data, now) {
     ['By region (CH) > RH > TM > A1 > RM - ' + cols.join(' | ')],
     rows.map(function (r) { return new Array(r.depth + 1).join('    ') + r.level + ' ' + r.name + ': ' + vals(r.n).join(' | '); }),
     ['', 'Counts are distinct leads. "Carried" = in both emails (not moved in between). Source: Email_Ledger (accepted bucket emails) and today\'s leads tab.']);
-  const td = 'padding:4px 8px;border:1px solid #ddd;';
-  const bg = { CH: '#dbeafe', RH: '#eef2ff', TM: '#f5f5f5', A1: '#fafafa', RM: '#ffffff' };
-  const html = '<div style="font-family:Arial,sans-serif;font-size:13px;color:#222">' +
-    '<h2 style="font-size:17px;margin:0 0 8px">Lead highlight summary - ' + esc_(fmtDay(today)) + '</h2>' +
-    '<p style="margin:0 0 8px">' + data.slots.map(function (s) { return esc_(slotLine(s)); }).join('<br>') + '</p>' +
-    '<h3 style="font-size:15px;margin:12px 0 4px">Carried forward</h3><p style="margin:0 0 8px">' + carry.map(esc_).join('<br>') + '<br><i>' + esc_(exclLine) + '</i></p>' +
-    '<h3 style="font-size:15px;margin:12px 0 4px">By region (CH) &gt; RH &gt; TM &gt; A1 &gt; RM</h3>' +
-    '<table style="border-collapse:collapse;font-size:12px"><tr><th style="' + td + 'text-align:left">Level</th><th style="' + td + 'text-align:left">Name</th>' +
-    cols.map(function (c) { return '<th style="' + td + '">' + esc_(c) + '</th>'; }).join('') + '</tr>' +
-    rows.map(function (r) {
-      const bold = r.level === 'CH' || r.level === 'RH' ? 'font-weight:bold;' : '';
-      return '<tr style="background:' + bg[r.level] + ';' + bold + '"><td style="' + td + '">' + r.level + '</td><td style="' + td + 'padding-left:' + (8 + 16 * r.depth) + 'px">' + esc_(r.name) + '</td>' +
-        vals(r.n).map(function (v, i) { return '<td style="' + td + 'text-align:right;' + (i >= 3 && v ? 'color:#b91c1c;' : '') + '">' + v + '</td>'; }).join('') + '</tr>';
-    }).join('') + '</table>' +
-    '<p style="color:#666;font-size:11px;margin-top:8px">Counts are distinct leads. "Carried" = in both emails, i.e. not moved in between. Loan and Pre Sales leads are left out. ' +
-    'Source: Email_Ledger (bucket emails Gmail accepted) and today\'s leads tab. Built ' + esc_(Utilities.formatDate(now, 'Asia/Kolkata', 'dd MMM HH:mm')) + ' IST.</p></div>';
+  const html = leadHighlightHtmlGs_(data, now, { fmtDay: fmtDay, slotLine: slotLine, exclLine: exclLine });
   return { subject: subject, plainBody: plain.join('\n'), html: html };
+}
+
+// 2026-12-16 (user: "make the table compact, a different table for each CH, visually appealing"): the same look as the other Lead Funnel
+// emails (EmailInfra.gs) - indigo header, number cards, then ONE compact table per CH. Inside a CH's table the RMs are grouped under a
+// thin row per RH > TM > A1 (its own distinct-lead totals); a carried count above 0 is a red cell, a 0 is a light dot. Pure.
+function leadHighlightHtmlGs_(data, now, h) {
+  const FONT = 'font-family:Arial,Helvetica,sans-serif;';
+  const t = data.totals;
+  const today = data.slots[1].day;
+  const num = function (v, carried, strong) {
+    if (!v) return '<td style="padding:3px 6px; text-align:center; color:#d1d5db; ' + FONT + '">&middot;</td>';
+    const style = carried ? 'background:#fee2e2; color:#b91c1c; font-weight:700;' : 'color:#374151;' + (strong ? ' font-weight:700;' : '');
+    return '<td style="padding:3px 6px; text-align:center; ' + style + ' ' + FONT + '">' + v + '</td>';
+  };
+  const cells = function (n, strong) { return num(n.s17, false, strong) + num(n.s10, false, strong) + num(n.s13, false, strong) + num(n.c17to10, true) + num(n.c10to13, true) + num(n.all3, true); };
+  const card = function (value, label, sub, bg, fg) {
+    return '<td width="25%" style="padding:4px;"><div style="background:' + bg + '; border-radius:8px; padding:10px 6px; text-align:center; ' + FONT + '">' +
+      '<div style="font-size:22px; font-weight:700; color:' + fg + ';">' + value + '</div>' +
+      '<div style="font-size:11px; color:#4b5563;">' + esc_(label) + '</div>' +
+      (sub ? '<div style="font-size:10.5px; color:#6b7280; margin-top:2px;">' + esc_(sub) + '</div>' : '') + '</div></td>';
+  };
+  const slotSub = function (s) { return s.sent ? s.emails + (s.emails === 1 ? ' email' : ' emails') + (s.firstAt ? ' · ' + Utilities.formatDate(s.firstAt, 'Asia/Kolkata', 'HH:mm') : '') : 'not sent yet'; };
+  const cardsHtml = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>' +
+    card(t.s17, '5 pm (yesterday)', slotSub(data.slots[0]), '#e0e7ff', '#3730a3') +
+    card(t.s10, '10 am', slotSub(data.slots[1]), '#e0e7ff', '#3730a3') +
+    card(t.s13, '1 pm', slotSub(data.slots[2]), '#e0e7ff', '#3730a3') +
+    card(t.all3, 'In all 3 emails', 'never moved', '#fee2e2', '#b91c1c') + '</tr></table>';
+  const flowStep = function (carried, from, cleared) {
+    return '<td width="50%" style="padding:4px;"><div style="border-left:4px solid #dc2626; background:#fef2f2; border-radius:0 8px 8px 0; padding:8px 12px; ' + FONT + '">' +
+      '<div style="font-size:10.5px; color:#991b1b; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Carried forward ' + esc_(from) + '</div>' +
+      '<div style="font-size:13px; color:#1f2937; margin-top:2px;"><b style="color:#b91c1c; font-size:16px;">' + carried + '</b> not moved &nbsp;·&nbsp; <b style="color:#047857;">' + cleared + '</b> cleared</div></div></td>';
+  };
+  const flowHtml = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;"><tr>' +
+    flowStep(t.c17to10, '5 pm → 10 am', t.cleared17) + flowStep(t.c10to13, '10 am → 1 pm', t.cleared10) + '</tr></table>';
+  const headRow = '<tr style="background:#eef2ff;">' + ['RM', '5 pm', '10 am', '1 pm', '5→10', '10→1', 'All 3'].map(function (c, i) {
+    return '<td width="' + (i ? '9%' : '46%') + '" style="padding:5px 6px; color:#4338ca; font-size:10px; text-transform:uppercase; letter-spacing:.04em; font-weight:700; text-align:' + (i ? 'center' : 'left') + '; ' + FONT + '">' + c + '</td>';
+  }).join('') + '</tr>';
+  const byName = function (node) { return node.order.slice().sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; }); };
+  const chNames = data.root.order.slice().sort(function (a, b) {
+    const d = Object.keys(data.root.children[b].leads).length - Object.keys(data.root.children[a].leads).length;
+    return d || (a < b ? -1 : a > b ? 1 : 0);
+  });
+  const chHtml = chNames.map(function (chName) {
+    const ch = data.root.children[chName];
+    const n = leadHighlightCountsGs_(ch.leads);
+    const regions = ch.teams ? Object.keys(ch.teams).sort().join(', ') : '';
+    const odd = /^(Not in |\(no CH)/.test(chName);
+    let rows = '';
+    byName(ch).forEach(function (rhName) {
+      const rh = ch.children[rhName];
+      byName(rh).forEach(function (tmName) {
+        const tm = rh.children[tmName];
+        byName(tm).forEach(function (a1Name) {
+          const a1 = tm.children[a1Name];
+          const path = [['RH', rhName], ['TM', tmName], ['A1', a1Name]].filter(function (x) { return x[1] && x[1] !== '-'; })
+            .map(function (x) { return '<span style="color:#9ca3af; font-size:9.5px;">' + x[0] + '</span> ' + esc_(x[1]); }).join(' <span style="color:#c7d2fe;">›</span> ') || '<span style="color:#9ca3af;">No manager on file</span>';
+          rows += '<tr style="background:#f8fafc; border-top:1px solid #e5e7eb;"><td style="padding:4px 6px; font-size:11px; font-weight:700; color:#374151; ' + FONT + '">' + path + '</td>' + cells(leadHighlightCountsGs_(a1.leads), true) + '</tr>';
+          byName(a1).forEach(function (rmName) {
+            rows += '<tr style="border-top:1px solid #f3f4f6;"><td style="padding:3px 6px 3px 16px; color:#1f2937; ' + FONT + '">' + esc_(rmName) + '</td>' + cells(leadHighlightCountsGs_(a1.children[rmName].leads)) + '</tr>';
+          });
+        });
+      });
+    });
+    return '<div style="margin-top:18px; background:' + (odd ? '#6b7280' : '#1f2937') + '; color:#ffffff; border-radius:6px 6px 0 0; padding:8px 12px; ' + FONT + '">' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' +
+      '<td style="color:#ffffff; font-size:13px; font-weight:700; ' + FONT + '">' + (odd ? '' : '<span style="color:#a5b4fc; font-size:10px; letter-spacing:.06em;">CH</span> ') + esc_(chName) +
+      (regions ? '<div style="color:#cbd5e1; font-size:11px; font-weight:400;">' + esc_(regions) + '</div>' : '') + '</td>' +
+      '<td style="text-align:right; color:#e5e7eb; font-size:11.5px; white-space:nowrap; ' + FONT + '">5 pm <b>' + n.s17 + '</b> · 10 am <b>' + n.s10 + '</b> · 1 pm <b>' + n.s13 + '</b> &nbsp;|&nbsp; <span style="color:#fca5a5; font-weight:700;">' + n.all3 + ' in all 3</span></td>' +
+      '</tr></table></div>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-top:0; border-collapse:collapse; table-layout:fixed; font-size:12px; background:#ffffff;">' + headRow + rows + '</table>';
+  }).join('');
+  const missing = data.slots.filter(function (s) { return !s.sent; });
+  const partial = missing.length ? '<div style="margin-top:10px; background:#fef3c7; color:#92400e; border-radius:6px; padding:8px 12px; font-size:12px; ' + FONT + '">Partial summary - ' +
+    esc_(missing.map(function (s) { return s.label; }).join(', ')) + ' not sent yet.</div>' : '';
+  return '<div style="' + FONT + ' max-width:680px; margin:0 auto; background:#ffffff; color:#1f2937;">' +
+    '<div style="background:#4338ca; padding:20px 24px;">' +
+    '<div style="color:#c7d2fe; font-size:11px; letter-spacing:1.4px; text-transform:uppercase; font-weight:700; margin-bottom:6px; ' + FONT + '">Lead Funnel · Daily Highlight Summary</div>' +
+    '<div style="color:#ffffff; font-size:21px; font-weight:700; margin-bottom:4px; ' + FONT + '">Leads highlighted - ' + esc_(h.fmtDay(today)) + '</div>' +
+    '<div style="color:#e0e7ff; font-size:12.5px; ' + FONT + '">Yesterday 5 pm, today 10 am and 1 pm emails · by CH, RH, TM, A1 and RM · Loan and Pre Sales left out</div>' +
+    '</div>' + partial + cardsHtml + flowHtml +
+    '<div style="margin-top:6px; font-size:11px; color:#6b7280; ' + FONT + '">' + esc_(h.exclLine) + '</div>' +
+    '<div style="margin-top:6px; font-size:11px; color:#6b7280; ' + FONT + '"><b>5→10</b> / <b>10→1</b> = leads still in the next email (not moved in between) · <b>All 3</b> = in every email · grey rows are each A1 group\'s total (distinct leads).</div>' +
+    chHtml +
+    '<div style="margin-top:16px; font-size:10.5px; color:#9ca3af; ' + FONT + '">Source: Email_Ledger (bucket emails Gmail accepted) and today\'s leads tab. Built ' + esc_(Utilities.formatDate(now, 'Asia/Kolkata', 'dd MMM HH:mm')) + ' IST.</div>' +
+    '<div style="margin-top:14px; font-size:13px; color:#374151; white-space:pre-line; ' + FONT + '">Regards,\nHomesfy Lead Ops</div>' +
+    '</div>';
 }
 
 // Reads the evidence and builds the report. Read-only.
