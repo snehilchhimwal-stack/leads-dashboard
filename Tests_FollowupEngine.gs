@@ -18,6 +18,33 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('cx brother did inquire he is out need to call thurday'), 'DNP', 'inferOutcomeGs_ 2026-12-16: cx brother did inquire he is out need to call thurday');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] cx brother did inquire he is out need to call thurday'), 'DNP', 'inferOutcomeGs_ 2026-12-16: [Call Connected] cx brother did inquire he is out need to call thurday');
     TestAssertEqual_(inferOutcomeGs_('Just needed the brochure, has no plans to invest or buy a property.'), 'Not Interested', 'inferOutcomeGs_ 2026-12-16: Just needed the brochure, has no plans to invest or buy a property.');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] cx is looking in malad west she disc the call need to give callback'), 'DNP', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] cx is looking in malad west she disc the call need to give callback');
+    TestAssertEqual_(inferOutcomeGs_('cx is looking for investment asked for rera he said connect me after you receive the rera'), 'DNP', 'inferOutcomeGs_ 2026-12-16 17:00: cx is looking for investment asked for rera he said connect me after you receive the rera');
+    TestAssertEqual_(inferOutcomeGs_('cx said i m in office drop me details'), 'Interested', 'inferOutcomeGs_ 2026-12-16 17:00: cx said i m in office drop me details');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Over normal call us out of incoming fascility, what\'s app shared and connected over voice call shared details'), 'Details Shared', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] Over normal call us out of incoming fascility, what\'s app shared and connected over voice call shared details');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Said already done and hanged up call'), 'Booked Elsewhere', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] Said already done and hanged up call');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Client said not interested and he declined the call'), 'Not Interested', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] Client said not interested and he declined the call');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Client told he is in office asked to connect evening'), 'DNP', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] Client told he is in office asked to connect evening');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Client said he is busy and he will get back, and asked for project details. Details shared in WhatsApp.'), 'Details Shared', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] Client said he is busy and he will get back, and asked for project details. Details shared in WhatsApp.');
+    TestAssertEqual_(inferOutcomeGs_('Said send broucher first then discuss further.'), 'Interested', 'inferOutcomeGs_ 2026-12-16 17:00: Said send broucher first then discuss further.');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] call given from SM she said we have final somewhere then disconnected'), 'Booked Elsewhere', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] call given from SM she said we have final somewhere then disconnected');
+    TestAssertEqual_(inferOutcomeGs_('Client will going to come at Sunday,,,, last Sunday he said but didn\'t come'), 'Visit Arranged', 'inferOutcomeGs_ 2026-12-16 17:00: Client will going to come at Sunday,,,, last Sunday he said but didn\'t come');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Client said she is nit looking for property'), 'Not Interested', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] Client said she is nit looking for property');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] call done from sim already visited the project said as per location price is too high ask for requriment said busy'), 'Budget Concern', 'inferOutcomeGs_ 2026-12-16 17:00: [Call Connected] call done from sim already visited the project said as per location price is too high ask for requriment said busy');
+    TestAssertEqual_(inferOutcomeGs_('[Ringing] Not answering the call details shared in whatsapp'), 'RNR', 'inferOutcomeGs_ 2026-12-16 17:00: [Ringing] Not answering the call details shared in whatsapp');
+    TestAssertEqual_(inferOutcomeGs_('cx answer and hung up on the spot call again ringing'), 'Call Declined', 'inferOutcomeGs_ 2026-12-16 17:00: cx answer and hung up on the spot call again ringing');
+    TestAssertEqual_(inferOutcomeGs_('not looking at this location, call later'), 'Not Interested', 'inferOutcomeGs_ 2026-12-16 17:00: not looking at this location, call later');
+    {
+      // 2026-12-16 (17:00 alert): a [Call Connected] note that itself says they did not talk counts as not reached.
+      const hung = historyEntriesGs_('Test RM One: [Call Connected] cx answer and hung up on the spot call again ringing - 2026-12-16 10:24', '');
+      TestAssertEqual_(historyKindGs_(hung[0]), 'noreach', 'history kind: [Call Connected] + hung up -> noreach');
+      const talk = historyEntriesGs_('Test RM One: [Call Connected] Client told he is in office asked to connect evening - 2026-12-16 14:22', '');
+      TestAssertEqual_(historyKindGs_(talk[0]), 'conversation', 'history kind: [Call Connected] + asked to connect evening stays a conversation');
+      const same = historyEntriesGs_('Test RM One: [Call Connected] Client said not interested - 2026-12-15 11:00 | Test RM One: Called her by Homesfy Dialer also, same reply - 2026-12-15 12:00', '');
+      TestAssertEqual_(same[1].outcome, 'Not Interested', 'history: "same reply" repeats the previous note result');
+      const sameFirst = historyEntriesGs_('Test RM One: same reply - 2026-12-15 12:00', '');
+      TestAssert_(sameFirst[0].outcome !== 'Not Interested', 'history: "same reply" on the first note has nothing to repeat');
+    }
     TestAssertEqual_(inferOutcomeGs_('no plan to buy right now'), 'Not Interested', 'inferOutcomeGs_ 2026-12-16: no plan to buy right now');
     TestAssertEqual_(inferOutcomeGs_('client said call on monday'), 'DNP', 'inferOutcomeGs_ 2026-12-16: client said call on monday');
     TestAssertEqual_(inferOutcomeGs_('looking plot in yerwada viman nagar side only not any option alredy suggested 2options'), 'No Matching Option', 'inferOutcomeGs_ 2026-12-14 no-match: looking plot in yerwada viman nagar side only not any option alredy suggested 2options');

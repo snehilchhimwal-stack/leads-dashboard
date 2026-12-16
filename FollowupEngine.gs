@@ -154,6 +154,7 @@ function splitCallStatusGs_(comment) {
 // KEEP IN SYNC with js/core-outcome-engine.js SPELLING_FIXES.
 const SPELLING_FIXES_GS_ = {
   thurday: 'thursday', thrusday: 'thursday', // 2026-12-16 (13:00 generic-advice alert)
+  nit: 'not', // 2026-12-16 (17:00 alert: "she is nit looking for property")
   watsup: 'whatsapp', wtsapp: 'whatsapp', wtsap: 'whatsapp', wattsapp: 'whatsapp', whtsap: 'whatsapp',
   whtatsaap: 'whatsapp', whtsp: 'whatsapp', whtsup: 'whatsapp', whstsap: 'whatsapp', wtsp: 'whatsapp',
   watsap: 'whatsapp', watsp: 'whatsapp', onwhatsapp: 'on whatsapp', ringning: 'ringing', ringgg: 'ringing',
@@ -271,6 +272,27 @@ const OUTCOME_RULES_GS_ = [
       // 2026-11-25 (Snehil, lead 2283431: "Seems like a fake lead"):
       'fake lead', 'fake client', 'fake customer', 'not a genuine lead', 'not genuine', 'spam lead',
     ] },
+  // 2026-12-16 (17:00 generic-advice alert): what the customer actually SAID beats the call-handling word in the same note -
+  // "not interested and he declined the call", "price is too high ... said busy", "in office, asked to connect evening",
+  // "said already done and hung up", "busy ... Details shared in WhatsApp". Checked BEFORE Call Declined / Busy / Disconnected.
+  // KEEP IN SYNC with the twin.
+  { outcome: 'Not Interested', test: function (c) { return /\bnot\s+(interested|looking\s+(for|at)\s+(any\s+)?(property|flat|home|house))\b/.test(c); } },
+  { outcome: 'Booked Elsewhere', test: function (c) {
+      return /\b(final|finali[sz]ed?|booked|bought|purchased)\s+(somewhere|elsewhere|some\s*where)\b/.test(c) || /\balready\s+done\b/.test(c);
+    } },
+  { outcome: 'Budget Concern', test: function (c) { return /\bprice\s+(is\s+)?(too|very|bit|little|quite)?\s*(high|expensive)\b/.test(c); } },
+  { outcome: 'DNP', test: function (c) {
+      return /\b(need|needs|have|has)\s+to\s+(give\s+)?(a\s+)?call\s*back\b/.test(c) || /\bgive\s+(a\s+|him\s+|her\s+)?call\s*back\b/.test(c) ||
+        /\b(asked|told|said)\s+(me\s+|us\s+)?to\s+connect\b/.test(c) || /\bconnect\s+me\s+(after|later|tomorrow|in\s+the\s+evening|evening)\b/.test(c);
+    } },
+  { outcome: 'Details Shared', test: function (c) {
+      if (!/\b(said|told|asked|connected|spoke|discussed|talked)\b/.test(c)) return false; // a real talk, not "not answering, details shared"
+      return /\b(details?|brochure|info)\s+(shared|sent)\b/.test(c) || /\b(shared|sent)\s+(the\s+)?(project\s+)?(details?|brochure|info)\b/.test(c);
+    } },
+  { outcome: 'Interested', test: function (c) {
+      return /\b(drop|send|share)\s+me\s+(the\s+)?(project\s+)?(details?|brochure|info)\b/.test(c) ||
+        /\b(said|asked|told)\s+(to\s+)?(send|share|drop)\s+(the\s+)?(project\s+)?(details?|brochure|info)\b/.test(c);
+    } },
   { outcome: 'Call Declined', signals: [
       'hung up', 'hangup', 'disconnecting', 'disconnect the call', 'disconnect call', 'declined', 'declining', 'decline',
       'cut the call', 'call cut',
@@ -409,7 +431,8 @@ const OUTCOME_RULES_GS_ = [
       'site visit', 'visit scheduled', 'visit arranged', 'visit booked', 'visit fixed', 'visit confirmed',
       'will visit', 'coming for visit', 'visit planned',
     // 2026-12-14: "comming on next weekend" (spelling fixed above) - a planned visit day.
-    ], test: function (c) { return /\bcom+ing\s+(on\s+)?(this\s+|next\s+|coming\s+)?(weekend|saturday|sunday)\b/.test(c); } },
+    ], test: function (c) { return /\bcom+ing\s+(on\s+)?(this\s+|next\s+|coming\s+)?(weekend|saturday|sunday)\b/.test(c) ||
+      /\b(will|going\s+to)\s+(going\s+to\s+)?come\s+(at\s+|on\s+|this\s+|next\s+)?(weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)\b/.test(c); } }, // 2026-12-16: "will going to come at Sunday"
   { outcome: 'Loan In Process', signals: ['document submitted', 'bank process'],
     test: function (c, w) { return _anySignalGs_(w, ['loan']) && _anySignalGs_(w, ['process', 'sanction', 'approval']); } },
   { outcome: 'Not Interested', signals: [
@@ -964,7 +987,11 @@ function historyEntriesGs_(internalComments, stageComments) {
   take(internalComments, false);
   take(stageComments, true);
   out.sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.order - b.order; });
-  out.forEach(function (e) { e.outcome = historyEntryOutcomeGs_(e); });
+  out.forEach(function (e, i) {
+    e.outcome = historyEntryOutcomeGs_(e);
+    // 2026-12-16 (17:00 alert: "Called her by Homesfy Dialer also, same reply"): "same reply/response" repeats the previous note's result.
+    if (i > 0 && (e.outcome === 'Update' || e.outcome === 'No Real Update') && /\bsame\s+(reply|response|answer|thing|status)\b/i.test(String(e.comment || ''))) e.outcome = out[i - 1].outcome;
+  });
   return out;
 }
 // The outcome used for advice: the note's own outcome, except that a not-reached call status overrides a note that
@@ -978,6 +1005,8 @@ function historyEntryOutcomeGs_(e) {
 }
 function historyKindGs_(e) {
   if (HISTORY_STOP_GS_[e.outcome]) return 'stop';
+  // 2026-12-16 (17:00 alert): "[Call Connected] cx answer and hung up" - the note itself says they did not talk.
+  if (e.statusKind === 'conversation' && HISTORY_NOREACH_GS_[e.outcome]) return 'noreach';
   if (e.statusKind) return e.statusKind;
   if (HISTORY_NOREACH_GS_[e.outcome]) return 'noreach';
   return 'conversation';
