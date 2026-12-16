@@ -94,7 +94,7 @@ snippet text itself is the same every time — only the embedded payload changes
 |---|---|---|---|
 | `AllIssuesEmailer.gs` | `37f5934` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `Core.gs` | `0652fc8` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
-| `CycleReport.gs` | `2b2e2d5` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
+| `CycleReport.gs` | `93a4e3a` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `DailyChecklist.gs` | `7dbe93c` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `DailyRmIssueLog.gs` | `0652fc8` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
 | `EmailInfra.gs` | `a89c5fd` | 2026-12-16 | read directly from the live editor by hash-match (2026-12-16) |
