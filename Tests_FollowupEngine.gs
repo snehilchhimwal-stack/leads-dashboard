@@ -59,6 +59,9 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('waiting for your call'), 'Update', 'inferOutcomeGs_ 2026-12-17 17:00: waiting for your call');
     ['Brochure Only', 'Waiting for RERA / Approval'].forEach(function (o) { TestAssert_(!!HISTORY_CONV_ACTION_GS_[o] && !!HISTORY_CONV_PHRASE_GS_[o] && !!FOLLOWUP_SUGGESTIONS_GS_[o], 'new outcome has advice, phrase and suggestion: ' + o); });
     TestAssertContains_(HISTORY_CONV_ACTION_GS_['Brochure Only'], 'site visit', 'Brochure Only advice pitches the visit');
+    TestAssertEqual_(inferOutcomeGs_('casual enquiry'), 'Brochure Only', 'inferOutcomeGs_ 2026-12-17 casual: casual enquiry');
+    TestAssertEqual_(inferOutcomeGs_('client said it was a casual inquiry'), 'Brochure Only', 'inferOutcomeGs_ 2026-12-17 casual: client said it was a casual inquiry');
+    TestAssertEqual_(inferOutcomeGs_('casually enquired'), 'Brochure Only', 'inferOutcomeGs_ 2026-12-17 casual: casually enquired');
     {
       // 2026-12-16 (17:00 alert): a [Call Connected] note that itself says they did not talk counts as not reached.
       const hung = historyEntriesGs_('Test RM One: [Call Connected] cx answer and hung up on the spot call again ringing - 2026-12-16 10:24', '');

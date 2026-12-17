@@ -2508,6 +2508,9 @@
     assert('inferOutcome 2026-12-17 17:00: Waiting for Rera', fe('Waiting for Rera') === 'Waiting for RERA / Approval', fe('Waiting for Rera'));
     assert('inferOutcome 2026-12-17 17:00: waiting for the project approval', fe('waiting for the project approval') === 'Waiting for RERA / Approval', fe('waiting for the project approval'));
     assert('inferOutcome 2026-12-17 17:00: waiting for your call', fe('waiting for your call') === 'Update', fe('waiting for your call'));
+    assert('inferOutcome 2026-12-17 casual: casual enquiry', fe('casual enquiry') === 'Brochure Only', fe('casual enquiry'));
+    assert('inferOutcome 2026-12-17 casual: client said it was a casual inquiry', fe('client said it was a casual inquiry') === 'Brochure Only', fe('client said it was a casual inquiry'));
+    assert('inferOutcome 2026-12-17 casual: casually enquired', fe('casually enquired') === 'Brochure Only', fe('casually enquired'));
     assert('inferOutcome 2026-12-16: no plan to buy right now', fe('no plan to buy right now') === 'Not Interested', fe('no plan to buy right now'));
     assert('inferOutcome 2026-12-16: client said call on monday', fe('client said call on monday') === 'DNP', fe('client said call on monday'));
     assert('inferOutcome 2026-12-14 no-match: ' + 'looking plot in yerwada viman nagar side only not any option alredy suggested 2options', fe('looking plot in yerwada viman nagar side only not any option alredy suggested 2options') === 'No Matching Option', fe('looking plot in yerwada viman nagar side only not any option alredy suggested 2options'));

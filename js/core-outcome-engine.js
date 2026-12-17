@@ -357,7 +357,7 @@ const OUTCOME_RULES = [
   // really about call OUTCOME at all — the lead isn't real to begin with.
   { outcome: 'Junk / Duplicate Lead', signals: [
       'fake enquiry', 'fake inquiry', 'duplicate lead', 'inquiry by mistake', 'enquiry by mistake',
-      'casual inquiry', 'casual enquiry',
+      // 'casual inquiry' / 'casual enquiry' moved to Brochure Only (2026-12-17, user).
       // 2026-11-25 (Snehil, lead 2283431: "Seems like a fake lead"):
       'fake lead', 'fake client', 'fake customer', 'not a genuine lead', 'not genuine', 'spam lead',
       // 2026-12-17 (17:00 generic-advice alert, user-approved): "said he haven't enquired" - "Not Enquired" is its own CRM closing reason.
@@ -378,7 +378,8 @@ const OUTCOME_RULES = [
   // the brochure") - pitch the visit; and a customer waiting on RERA / an approval / the launch - keep the follow-up warm.
   { outcome: 'Brochure Only', test: function (c) {
       return /\b(just|only)\s+(want(s|ed)?|wanna|need(s|ed)?|like)\s+(to\s+)?(download|see|check|have|get|look\s+at)\s+(the\s+)?(project\s+)?brochure\b/.test(c)
-        || /\b(just|only)\s+(downloaded|download)\s+(the\s+)?(project\s+)?brochure\b/.test(c) || /\bbrochure\s+only\b/.test(c);
+        || /\b(just|only)\s+(downloaded|download)\s+(the\s+)?(project\s+)?brochure\b/.test(c) || /\bbrochure\s+only\b/.test(c)
+        || /\bcasual(ly)?\s+(enquiry|inquiry|enquired|inquired|enquiring|inquiring)\b/.test(c); // 2026-12-17 (user): casual enquiry gets the same visit pitch
     } },
   { outcome: 'Waiting for RERA / Approval', test: function (c) {
       return /\bwait(s|ing)?\s+(for|till|until|on)\s+(the\s+)?(project\s+)?(rera|approvals?|launch|oc|possession\s+date|new\s+launch)\b/.test(c) || /\bwaiting\s+rera\b/.test(c);
@@ -801,7 +802,7 @@ const FOLLOWUP_SUGGESTIONS = {
   'Interested': 'Client showed interest — move quickly to the next step (site visit, documents, or pricing).',
   'DNP': 'Client asked to be called back later — schedule the follow-up call.',
   'Follow-up Missed': 'A scheduled follow-up was missed — reach out right away to catch up before it goes any staler.',
-  'Brochure Only': 'Customer only wanted the brochure - tell them prices in this market rise fast, and that a site visit is the best way to understand the project and the market; fix a visit.',
+  'Brochure Only': 'Customer only wanted the brochure / made a casual enquiry - tell them prices in this market rise fast, and that a site visit is the best way to understand the project and the market; fix a visit.',
   'Waiting for RERA / Approval': 'Customer is waiting for RERA / an approval - keep the follow-up going to build a good rapport, and help them as soon as it is out.',
   'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
@@ -1118,7 +1119,7 @@ const HISTORY_CONV_PHRASE = { 'Interested': 'showed interest', 'Visit Arranged':
   'Considering': 'still deciding', 'DNP': 'asked for a callback', 'Budget Concern': 'raised a budget concern',
   'Details Shared': 'details shared', 'Loan In Process': 'loan in process', 'Out of Station': 'out of station',
   'No Matching Option': 'nothing matching, alternatives suggested',
-  'Brochure Only': 'only wanted the brochure', 'Waiting for RERA / Approval': 'waiting for RERA / approval',
+  'Brochure Only': 'casual enquiry / only wanted the brochure', 'Waiting for RERA / Approval': 'waiting for RERA / approval',
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
   'BPCL Not Shared': 'requirement not shared yet', 'Requirement Noted (No Status)': 'shared the requirement' };
 // Twin of FollowupEngine.gs historyDecideGs_ - KEEP IN SYNC. 2026-11-25 (user request: "make it more readable to sales team ... add whatsapp"): the follow-up reads ACTION FIRST, with a
