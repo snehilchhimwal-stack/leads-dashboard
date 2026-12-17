@@ -9,15 +9,18 @@
  *
  * WHAT CHANGED FROM v6 (v7, 2026-12-17, owner request: "why these leads were considered opp or visit intent")
  *  visit_intent_reason / opp_intent_reason - from the SAME newest transcribed call as last_visit_intent /
- *  last_opp_intent. Each call's intent JSON carries two AI verdicts: $.jev.intent (true/false, no reason -
- *  this is what last_*_intent shows, unchanged) and $.ollama {intent, reason} (on ~78% of calls, checked
- *  17 Dec on the newest 2,000 phone calls). The reason column reads "<ollama verdict>: <reason>", e.g.
- *  "Yes: ...", so a row where the two AIs disagree (~5% of calls) is visible. Blank when the newest
- *  call has no ollama verdict. First 500 chars; line breaks and pipes removed.
+ *  last_opp_intent. Each call's intent JSON carries two AI verdicts: $.jev.intent (true/false, no reason)
+ *  and $.ollama {intent, reason} (on ~78% of calls, checked 17 Dec on the newest 2,000 phone calls).
+ *  OWNER CHOICE (2026-12-17): last_visit_intent / last_opp_intent now come from the reasoning AI
+ *  ($.ollama.intent) when it gave a verdict, else from $.jev.intent as in v5/v6 - so the Yes/No always
+ *  matches its reason. The reason column reads "<verdict>: <reason>", e.g. "Yes: ...". Blank when the
+ *  newest call has no ollama verdict. First 500 chars; line breaks and pipes removed.
  *  NOTE: the reason is AI text about the call and can mention the customer, like call_transcripts already does.
  *  TESTED 2026-12-17 in Metabase (DBReplica-homesfy), read-only, aggregates only, windows cut to today / 1 day:
  *  1,040 rows; visit intent on 409, visit reason on 355; opp intent on 377, opp reason on 323; longest reason 280 chars.
  *  The two AIs differ more on visit (jev Yes 27 vs ollama Yes 58) than on opp (196 vs 200; 10 rows disagree).
+ *  RE-TESTED after the owner choice (same windows): 1,042 rows; visit intent 412 (Yes 58), opp intent 380 (Yes 202);
+ *  0 rows where the Yes/No differs from the verdict at the start of its reason.
  * The Apps Script and dashboard readers find columns by header name, so they need no change.
  *
  * WHAT CHANGED FROM v5 (v6, 2026-12-17, DRAFT - not yet in Coefficient)
@@ -374,8 +377,10 @@ tx_agg AS (
 tx_last AS (
     SELECT lead_id,
            LEFT(TRIM(REPLACE(REPLACE(REPLACE(COALESCE(summary, ''), '\r', ' '), '\n', ' '), '|', '/')), 2000) AS last_call_summary,
-           CASE WHEN JSON_VALID(visit_intent) THEN CASE JSON_UNQUOTE(JSON_EXTRACT(visit_intent, '$.jev.intent')) WHEN 'true' THEN 'Yes' WHEN 'false' THEN 'No' END END AS last_visit_intent,
-           CASE WHEN JSON_VALID(opp_intent) THEN CASE JSON_UNQUOTE(JSON_EXTRACT(opp_intent, '$.jev.intent')) WHEN 'true' THEN 'Yes' WHEN 'false' THEN 'No' END END AS last_opp_intent,
+           -- v7: the reasoning AI ($.ollama) when it gave a verdict, else the yes/no AI ($.jev) as before
+           CASE WHEN JSON_VALID(visit_intent) THEN CASE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(visit_intent, '$.ollama.intent')), JSON_UNQUOTE(JSON_EXTRACT(visit_intent, '$.jev.intent'))) WHEN 'true' THEN 'Yes' WHEN 'false' THEN 'No' END END AS last_visit_intent,
+           -- v7: the reasoning AI ($.ollama) when it gave a verdict, else the yes/no AI ($.jev) as before
+           CASE WHEN JSON_VALID(opp_intent) THEN CASE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(opp_intent, '$.ollama.intent')), JSON_UNQUOTE(JSON_EXTRACT(opp_intent, '$.jev.intent'))) WHEN 'true' THEN 'Yes' WHEN 'false' THEN 'No' END END AS last_opp_intent,
            -- v7: the reasoning AI's verdict + reason (see header)
            CASE WHEN JSON_VALID(visit_intent) AND JSON_EXTRACT(visit_intent, '$.ollama.reason') IS NOT NULL THEN
                 LEFT(TRIM(REPLACE(REPLACE(REPLACE(CONCAT(
