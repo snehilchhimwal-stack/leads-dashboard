@@ -34,6 +34,20 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('[Ringing] Not answering the call details shared in whatsapp'), 'RNR', 'inferOutcomeGs_ 2026-12-16 17:00: [Ringing] Not answering the call details shared in whatsapp');
     TestAssertEqual_(inferOutcomeGs_('cx answer and hung up on the spot call again ringing'), 'Call Declined', 'inferOutcomeGs_ 2026-12-16 17:00: cx answer and hung up on the spot call again ringing');
     TestAssertEqual_(inferOutcomeGs_('not looking at this location, call later'), 'Not Interested', 'inferOutcomeGs_ 2026-12-16 17:00: not looking at this location, call later');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Looking for N/A plots.'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-17 N/A: [Call Connected] Looking for N/A plots.');
+    TestAssertEqual_(inferOutcomeGs_('Looking for plots in Hinjewadi'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-17 N/A: Looking for plots in Hinjewadi');
+    TestAssertEqual_(inferOutcomeGs_('looking for flats'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-17 N/A: looking for flats');
+    TestAssertEqual_(inferOutcomeGs_('looking for NA land'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-17 N/A: looking for NA land');
+    TestAssertEqual_(inferOutcomeGs_('N/A'), 'RNR', 'inferOutcomeGs_ 2026-12-17 N/A: N/A');
+    TestAssertEqual_(inferOutcomeGs_('client N/A'), 'RNR', 'inferOutcomeGs_ 2026-12-17 N/A: client N/A');
+    TestAssertEqual_(inferOutcomeGs_('Not available'), 'RNR', 'inferOutcomeGs_ 2026-12-17 N/A: Not available');
+    TestAssertEqual_(inferOutcomeGs_('customer not available today'), 'RNR', 'inferOutcomeGs_ 2026-12-17 N/A: customer not available today');
+    TestAssertEqual_(inferOutcomeGs_('na'), 'RNR', 'inferOutcomeGs_ 2026-12-17 N/A: na');
+    TestAssertEqual_(inferOutcomeGs_('not available, call tomorrow'), 'DNP', 'inferOutcomeGs_ 2026-12-17 N/A: not available, call tomorrow');
+    TestAssertEqual_(inferOutcomeGs_('2bhk not available in budget'), 'Budget Concern', 'inferOutcomeGs_ 2026-12-17 N/A: 2bhk not available in budget');
+    TestAssertEqual_(inferOutcomeGs_('not available on whatsapp'), 'WhatsApp Unavailable', 'inferOutcomeGs_ 2026-12-17 N/A: not available on whatsapp');
+    TestAssertEqual_(inferOutcomeGs_('incoming not available'), 'Switched Off', 'inferOutcomeGs_ 2026-12-17 N/A: incoming not available');
+    TestAssertEqual_(inferOutcomeGs_('interested but not available for visit this week'), 'Interested', 'inferOutcomeGs_ 2026-12-17 N/A: interested but not available for visit this week');
     {
       // 2026-12-16 (17:00 alert): a [Call Connected] note that itself says they did not talk counts as not reached.
       const hung = historyEntriesGs_('Test RM One: [Call Connected] cx answer and hung up on the spot call again ringing - 2026-12-16 10:24', '');

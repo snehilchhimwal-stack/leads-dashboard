@@ -636,6 +636,14 @@ const OUTCOME_RULES = [
   // anything the client said — but frequent and unambiguous enough, with
   // a clear next action, to earn a real outcome instead of the generic
   // "no keyword" bucket.
+  // 2026-12-17 (10:00 generic-advice alert): "N/A" usually means the customer was "not available" (not reached) - except
+  // "N/A plot(s)" / "NA land", which is a non-agricultural plot (a requirement, read further down). A plain "not available" is
+  // the same, unless it is about inventory ("2bhk not available"). After DNP, so "not available, call tomorrow" is a callback.
+  { outcome: 'RNR', test: function (c) {
+      if (/\bn\s*\/\s*a\b(?!\s*(plots?|lands?)\b)/.test(c)) return true;
+      if (/^\s*(client|customer|cust|lead|he|she)?\s*(is\s+)?na\s*[.!]*\s*$/.test(c)) return true;
+      return /\bnot\s+available\b/.test(c) && !/\b(flats?|units?|inventory|options?|plots?|projects?|stock|\d?\s*bhk|propert(y|ies)|shops?|offices?|parking)\s+(is\s+|are\s+)?(currently\s+)?not\s+available\b/.test(c);
+    } },
   { outcome: 'Follow-up Missed', signals: ['followup missed', 'follow up missed'] },
   // NEW outcome — genuinely ambiguous whether "already visited [X]" means
   // OUR project or a COMPETITOR's from the comment text alone (originally
@@ -691,6 +699,8 @@ const OUTCOME_RULES = [
         'cr', 'crore', 'lac', 'lacs', 'lakh', 'lakhs', 'sqft', 'carpet',
         'plot', 'shop', 'commercial', 'office', 'flat', 'penthouse',
         'villa', 'rowhouse', 'property',
+        // 2026-12-17: plurals - short words get no typo tolerance, so "plots" never matched "plot" (10:00 alert, "Looking for N/A plots").
+        'plots', 'flats', 'shops', 'offices', 'properties', 'villas', 'rowhouses', 'bungalow', 'bungalows', 'land', 'lands',
         // 2026-12-13: a possession timeline or ready-to-move ask is a requirement too (17:00 generic-advice alert).
         'possession', 'ready to move', 'rtmi', 'rtm',
       ]);
