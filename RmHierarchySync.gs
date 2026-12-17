@@ -59,6 +59,12 @@ const RMSYNC_SALES_ROLES_ = ['s1', 's2', 's3', 'a1', 'tl', 'tm', 'rh', 'rm', 'bd
 const RMSYNC_OUT_OF_SCOPE_TEAMS_ = ['magnet (mumbai)', 'magnet pune'];
 const RMSYNC_ROLE_TO_FIELD_ = { 'a1': 'tl', 'tl': 'tl', 'tm': 'tm', 'rh': 'rh', 'cluster head': 'ch', 'city lead': 'ch', 'commercial head': 'ch', 'leadership': 'ch' };
 const RMSYNC_FIELD_LABEL_ = { tl: 'TL', tm: 'TM', rh: 'RH', ch: 'CH' };
+// 2026-12-17 (user): standing Cluster Heads. HR Live's CH/CL column is "-" for every Bangalore and Hyderabad person (Mukesh Mishra
+// is only their P&L), so the sync used to leave CH blank on every new joiner there and the CH-level emails and the 6:30 pm summary
+// put them outside his group. A blank CH on a row of these teams is now filled with the standing CH (new joiners and existing rows),
+// and a row already carrying him is never flagged as stale just because HR's CH column is blank. Keys are lower-case team names.
+const RMSYNC_STANDING_CH_BY_TEAM_ = { 'bangalore': 'Mukesh Mishra', 'hyderabad': 'Mukesh Mishra' };
+function rmSyncStandingChGs_(team) { return RMSYNC_STANDING_CH_BY_TEAM_[rmSyncStr_(team).toLowerCase()] || ''; }
 
 // The read-only helpers come FIRST in this file on purpose: the editor's function dropdown lists functions in source order, and a Run
 // that does not pick up the selected function runs the first one (seen on 2026-10-08 with DailyRmIssueLog.gs) - here that is harmless.
@@ -297,6 +303,7 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
     RMSYNC_FIELDS_.forEach(function (field) {
       const value = row[field];
       if (!value || chainKeys.indexOf(normPersonName_(value)) !== -1) return;
+      if (field === 'ch' && rmSyncStandingChGs_(row.team) && normPersonName_(value) === normPersonName_(rmSyncStandingChGs_(row.team))) return; // the standing CH (see RMSYNC_STANDING_CH_BY_TEAM_)
       const distinct = rmSyncUnique_(chainKeys);
       let newValue = '';
       let why = '';
@@ -334,6 +341,11 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
       if (names.length !== 1) return;
       plan.fixes.push({ rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: field, oldValue: '', newValue: fills[field][0] });
     });
+    // 2026-12-17: a blank CH on a standing-CH team is filled with that CH (unless HR's own chain filled it just above).
+    const standing = rmSyncStandingChGs_(row.team);
+    if (standing && !row.ch && !fills.ch && !leaverKeys[normPersonName_(standing)] && normPersonName_(standing) !== normPersonName_(row.name)) {
+      plan.fixes.push({ rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: 'ch', oldValue: '', newValue: canon(standing) });
+    }
   });
 
   // New joiners: people in the HR sheet, in scope, with no row yet. Passes repeat so a joiner who reports to another joiner resolves.
@@ -351,7 +363,8 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
       plan.newJoiners.push({
         team: p.person.team, role: p.person.role, name: p.person.rawName, code: p.person.code,
         tl: c.fields.tl ? canon(c.fields.tl) : '', tm: c.fields.tm ? canon(c.fields.tm) : '',
-        rh: c.fields.rh ? canon(c.fields.rh) : '', ch: c.fields.ch ? canon(c.fields.ch) : '',
+        rh: c.fields.rh ? canon(c.fields.rh) : '',
+        ch: c.fields.ch ? canon(c.fields.ch) : (function (st) { return st && !leaverKeys[normPersonName_(st)] && normPersonName_(st) !== p.key ? canon(st) : ''; })(rmSyncStandingChGs_(p.person.team)),
         email: p.person.email.indexOf('@') !== -1 ? p.person.email : '',
       });
       roleByKey[p.key] = p.person.role.toLowerCase();
@@ -1194,6 +1207,33 @@ function previewRmHierarchyChangesNow() {
     TEST_MODE_OVERRIDE_EMAIL_ = prior;
   }
 }
+
+// 2026-12-17 (user: "run for whole of HR Live"): fills every blank CH on a standing-CH team now, without waiting for the nightly
+// run and without its other changes or its report email. Backs the tab up first; each cell is re-checked before it is written.
+// opts.dryRun: only logs what it would write.
+function applyRmHierarchyStandingChGs_(opts) {
+  const options = opts || {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hr = parseHrRosterGs_(readHrRosterValuesGs_());
+  if (hr.problems.length) throw new Error('The HR sheet is not laid out as expected, so nothing was changed: ' + hr.problems.join('; ') + '.');
+  if (hr.count < RMSYNC_MIN_PEOPLE_) throw new Error('The HR sheet lists only ' + hr.count + ' people, so it looks like a broken read - nothing was changed.');
+  const sheet = ss.getSheetByName(RM_HIERARCHY_SHEET_);
+  rmSyncAssertTabHeaderGs_(sheet, 'so nothing was changed.', true);
+  const rows = readRmHierarchyRowsGs_(sheet);
+  const full = computeRmHierarchySyncPlanGs_(hr, rows, null, { pins: rmSyncPinnedOverridesGs_(), pinsDone: readRmSyncStateGs_().pinsDone });
+  const fixes = full.fixes.filter(function (f) { return f.field === 'ch' && !f.oldValue && rmSyncStandingChGs_(f.team) && normPersonName_(f.newValue) === normPersonName_(rmSyncStandingChGs_(f.team)); });
+  const names = fixes.map(function (f) { return f.name + ' (' + f.team + ')'; });
+  if (options.dryRun || !fixes.length) {
+    Logger.log((options.dryRun ? 'DRY RUN - would set' : 'Nothing to set:') + ' CH on ' + fixes.length + ': ' + (names.join(', ') || 'nobody'));
+    return { written: [], wouldWrite: names, problems: [] };
+  }
+  const plan = { fixes: fixes, newJoiners: [], emailFills: [], directoryAdds: [] };
+  const res = applyRmHierarchySyncPlanGs_(ss, sheet, rows, null, null, plan, istDayKeyGs_(new Date()) + ' standing CH');
+  Logger.log('Set CH on ' + fixes.length + ': ' + names.join(', ') + (res.problems.length ? ' | PROBLEMS: ' + res.problems.join('; ') : ' | all read back OK'));
+  return { written: names, wouldWrite: [], problems: res.problems };
+}
+function previewRmHierarchyStandingChNow() { return applyRmHierarchyStandingChGs_({ dryRun: true }); }
+function applyRmHierarchyStandingChNow() { return applyRmHierarchyStandingChGs_({}); }
 
 // ==================== Entry points ====================
 

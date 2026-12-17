@@ -368,6 +368,35 @@ function runRmHierarchySyncTests_() {
       TestAssertEqual_(noDir.ss.getSheetByName('Manager_Directory'), null, 'stop: the sync does not create a Manager_Directory tab');
     }
 
+    // ================= 2026-12-17: standing CH for Bangalore / Hyderabad (HR's CH/CL column is "-") =================
+    {
+      const people = [
+        { name: 'Mukesh Mishra', role: 'Leadership', team: 'Bangalore' },
+        { name: 'Std RH Blr', role: 'RH', team: 'Bangalore' },
+        { name: 'Std S1 Old', role: 'S1', team: 'Bangalore', chain: ['Std RH Blr'] },
+        { name: 'Std S1 Blank', role: 'S1', team: 'Hyderabad', chain: ['Std RH Blr'] },
+        { name: 'Std S1 New', role: 'S1', team: 'Bangalore', chain: ['Std RH Blr'] },
+        { name: 'Std S1 Pune', role: 'S1', team: 'Pune', chain: ['Std RH Blr'] },
+      ];
+      const hr = parseHrRosterGs_(rmSyncTestHrValues_(people));
+      const row = function (n, team, role, name, rh, ch) { return { rowNumber: n, team: team, role: role, name: name, tl: '', tm: '', rh: rh, ch: ch, excluded: false, note: '', email: '' }; };
+      const rows = [
+        row(2, 'Bangalore', 'Leadership', 'Mukesh Mishra', '', ''),
+        row(3, 'Bangalore', 'RH', 'Std RH Blr', '', 'Mukesh Mishra'),
+        row(4, 'Bangalore', 'S1', 'Std S1 Old', 'Std RH Blr', 'Mukesh Mishra'),
+        row(5, 'Hyderabad', 'S1', 'Std S1 Blank', 'Std RH Blr', ''),
+        row(6, 'Pune', 'S1', 'Std S1 Pune', 'Std RH Blr', ''),
+      ];
+      const plan = computeRmHierarchySyncPlanGs_(hr, rows, null);
+      const chFix = plan.fixes.filter(function (f) { return f.field === 'ch'; }).map(function (f) { return f.name + ':' + f.oldValue + '>' + f.newValue; });
+      TestAssertEqual_(chFix, ['Std S1 Blank:>Mukesh Mishra'], 'standing CH: a blank CH on a Hyderabad row is filled; Pune and the CH himself are not');
+      TestAssert_(!plan.needsHuman.some(function (n) { return n.field === 'ch'; }), 'standing CH: a row already carrying him is not flagged because HR\'s CH column is blank');
+      const nj = plan.newJoiners.filter(function (j) { return j.name === 'Std S1 New'; })[0];
+      TestAssertEqual_(nj && [nj.rh, nj.ch].join('|'), 'Std RH Blr|Mukesh Mishra', 'standing CH: a new Bangalore joiner gets him as CH');
+      TestAssertEqual_(rmSyncStandingChGs_(' HYDERABAD '), 'Mukesh Mishra', 'standing CH: team match ignores case and spaces');
+      TestAssertEqual_(rmSyncStandingChGs_('Pune'), '', 'standing CH: other teams have none');
+    }
+
     // ================= applyRmHierarchySyncPlanGs_: a cell edited since it was read =================
     {
       const world = rmSyncTestWorld_();

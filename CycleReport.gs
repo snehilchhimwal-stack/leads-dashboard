@@ -518,7 +518,9 @@ function leadHighlightDataGs_(input) {
       }
       const role = c ? String(c.role || '').trim().toUpperCase() : '';
       const rmName = rm || 'Not in the leads tab now';
-      const chName = !rm ? 'Not in the leads tab now' : !c ? 'Not in RM_Hierarchy' : (c.ch || (role === 'CLUSTER HEAD' ? rm : '')) || '(no CH on file)';
+      // 2026-12-17: a blank CH falls back to their A1's / TM's / RH's own CH (new joiners whose row was added without one).
+      const upCh = c && !c.ch && input.chainFor ? [c.tl, c.tm, c.rh].map(function (m) { const mc = m ? input.chainFor(m) : null; return mc ? String(mc.ch || '').trim() : ''; }).filter(Boolean)[0] || '' : '';
+      const chName = !rm ? 'Not in the leads tab now' : !c ? 'Not in RM_Hierarchy' : (c.ch || upCh || (role === 'CLUSTER HEAD' ? rm : '')) || '(no CH on file)';
       const path = [
         chName,
         c ? (c.rh || (role === 'RH' ? rm : '')) || '-' : '-',

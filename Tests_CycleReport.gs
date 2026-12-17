@@ -408,6 +408,11 @@ function runCycleReportTests_() {
       // a lead no longer in the leads tab, and an RM not in RM_Hierarchy
       const d2 = leadHighlightDataGs_(Object.assign({}, input, { rmsByLead: { L1: ['Nobody Known'] } }));
       TestAssert_(!!d2.root.children['Not in the leads tab now'] && !!d2.root.children['Not in RM_Hierarchy'], 'highlight: leads not in the tab / RMs not in the hierarchy get their own group');
+      // 2026-12-17: an RM whose own CH is blank goes under their RH's CH, not "(no CH on file)"
+      const chains4 = Object.assign({}, chains, { 'new joiner': { team: 'Bangalore', role: 'S1', tl: '', tm: '', rh: 'RH Blr', ch: '' }, 'rh blr': { team: 'Bangalore', role: 'RH', tl: '', tm: '', rh: '', ch: 'CH Blr' }, 'orphan rm': { team: 'Bangalore', role: 'S1', tl: '', tm: '', rh: '', ch: '' } });
+      const d4 = leadHighlightDataGs_(Object.assign({}, input, { rmsByLead: { L1: ['New Joiner'], L2: ['Orphan RM'] }, chainFor: function (rm) { return chains4[String(rm).toLowerCase()]; } }));
+      TestAssert_(!!d4.root.children['CH Blr'] && !!d4.root.children['CH Blr'].children['RH Blr'], 'highlight: a blank CH falls back to the RH\'s CH');
+      TestAssert_(!!d4.root.children['(no CH on file)'], 'highlight: nobody up the chain with a CH still shows "(no CH on file)"');
       // render: complete day and partial day
       const r = leadHighlightRenderGs_(d, new Date(T + 'T18:30:00+05:30'));
       TestAssertContains_(r.subject, 'Lead highlight summary - 16 Dec', 'highlight render: subject');
