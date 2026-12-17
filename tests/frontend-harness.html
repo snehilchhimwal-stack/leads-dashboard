@@ -2499,6 +2499,15 @@
     assert('inferOutcome 2026-12-17 N/A: not available on whatsapp', fe('not available on whatsapp') === 'WhatsApp Unavailable', fe('not available on whatsapp'));
     assert('inferOutcome 2026-12-17 N/A: incoming not available', fe('incoming not available') === 'Switched Off', fe('incoming not available'));
     assert('inferOutcome 2026-12-17 N/A: interested but not available for visit this week', fe('interested but not available for visit this week') === 'Interested', fe('interested but not available for visit this week'));
+    assert('inferOutcome 2026-12-17 17:00: Client said he haven\'t enquired', fe('Client said he haven\'t enquired') === 'Junk / Duplicate Lead', fe('Client said he haven\'t enquired'));
+    assert('inferOutcome 2026-12-17 17:00: client said not enquired', fe('client said not enquired') === 'Junk / Duplicate Lead', fe('client said not enquired'));
+    assert('inferOutcome 2026-12-17 17:00: he didnt enquire', fe('he didnt enquire') === 'Junk / Duplicate Lead', fe('he didnt enquire'));
+    assert('inferOutcome 2026-12-17 17:00: never inquired', fe('never inquired') === 'Junk / Duplicate Lead', fe('never inquired'));
+    assert('inferOutcome 2026-12-17 17:00: Call connected said just want to download the brochure', fe('Call connected said just want to download the brochure') === 'Brochure Only', fe('Call connected said just want to download the brochure'));
+    assert('inferOutcome 2026-12-17 17:00: only downloaded brochure', fe('only downloaded brochure') === 'Brochure Only', fe('only downloaded brochure'));
+    assert('inferOutcome 2026-12-17 17:00: Waiting for Rera', fe('Waiting for Rera') === 'Waiting for RERA / Approval', fe('Waiting for Rera'));
+    assert('inferOutcome 2026-12-17 17:00: waiting for the project approval', fe('waiting for the project approval') === 'Waiting for RERA / Approval', fe('waiting for the project approval'));
+    assert('inferOutcome 2026-12-17 17:00: waiting for your call', fe('waiting for your call') === 'Update', fe('waiting for your call'));
     assert('inferOutcome 2026-12-16: no plan to buy right now', fe('no plan to buy right now') === 'Not Interested', fe('no plan to buy right now'));
     assert('inferOutcome 2026-12-16: client said call on monday', fe('client said call on monday') === 'DNP', fe('client said call on monday'));
     assert('inferOutcome 2026-12-14 no-match: ' + 'looking plot in yerwada viman nagar side only not any option alredy suggested 2options', fe('looking plot in yerwada viman nagar side only not any option alredy suggested 2options') === 'No Matching Option', fe('looking plot in yerwada viman nagar side only not any option alredy suggested 2options'));

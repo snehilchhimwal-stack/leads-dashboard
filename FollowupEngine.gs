@@ -271,12 +271,25 @@ const OUTCOME_RULES_GS_ = [
       'casual inquiry', 'casual enquiry',
       // 2026-11-25 (Snehil, lead 2283431: "Seems like a fake lead"):
       'fake lead', 'fake client', 'fake customer', 'not a genuine lead', 'not genuine', 'spam lead',
-    ] },
+      // 2026-12-17 (17:00 generic-advice alert, user-approved): "said he haven't enquired" - "Not Enquired" is its own CRM closing reason.
+      'not enquired', 'not inquired',
+    ], test: function (c) {
+      return /\b(have|has|had|did|do|does)(n'?t|\s+not)\s+(made\s+|make\s+)?(any\s+)?(enquir|inquir)\w*/.test(c) || /\bnever\s+(enquir|inquir)\w*/.test(c);
+    } },
   // 2026-12-16 (17:00 generic-advice alert): what the customer actually SAID beats the call-handling word in the same note -
   // "not interested and he declined the call", "price is too high ... said busy", "in office, asked to connect evening",
   // "said already done and hung up", "busy ... Details shared in WhatsApp". Checked BEFORE Call Declined / Busy / Disconnected.
   // KEEP IN SYNC with the twin.
   { outcome: 'Not Interested', test: function (c) { return /\bnot\s+(interested|looking\s+(for|at)\s+(any\s+)?(property|flat|home|house))\b/.test(c); } },
+  // 2026-12-17 (17:00 generic-advice alert, user-approved advice): the customer only wanted the brochure ("just want to download
+  // the brochure") - pitch the visit; and a customer waiting on RERA / an approval / the launch - keep the follow-up warm.
+  { outcome: 'Brochure Only', test: function (c) {
+      return /\b(just|only)\s+(want(s|ed)?|wanna|need(s|ed)?|like)\s+(to\s+)?(download|see|check|have|get|look\s+at)\s+(the\s+)?(project\s+)?brochure\b/.test(c)
+        || /\b(just|only)\s+(downloaded|download)\s+(the\s+)?(project\s+)?brochure\b/.test(c) || /\bbrochure\s+only\b/.test(c);
+    } },
+  { outcome: 'Waiting for RERA / Approval', test: function (c) {
+      return /\bwait(s|ing)?\s+(for|till|until|on)\s+(the\s+)?(project\s+)?(rera|approvals?|launch|oc|possession\s+date|new\s+launch)\b/.test(c) || /\bwaiting\s+rera\b/.test(c);
+    } },
   { outcome: 'Booked Elsewhere', test: function (c) {
       return /\b(final|finali[sz]ed?|booked|bought|purchased)\s+(somewhere|elsewhere|some\s*where)\b/.test(c) || /\balready\s+done\b/.test(c);
     } },
@@ -437,7 +450,7 @@ const OUTCOME_RULES_GS_ = [
     test: function (c, w) { return _anySignalGs_(w, ['loan']) && _anySignalGs_(w, ['process', 'sanction', 'approval']); } },
   { outcome: 'Not Interested', signals: [
       'not interested', 'no interest', 'no longer interested', 'not looking',
-      'no requirement', 'not requirement', 'not enquired', 'dropped the plan', 'dropped the idea', 'ni',
+      'no requirement', 'not requirement', 'dropped the plan', 'dropped the idea', 'ni',
       // 2026-12-16: "has no plans to invest or buy a property" (13:00 generic-advice alert).
       'no plans to invest', 'no plan to invest', 'no plans to buy', 'no plan to buy', 'no plans to purchase',
       'no plan to purchase', 'not planning to buy', 'not planning to invest',
@@ -605,6 +618,8 @@ const FOLLOWUP_SUGGESTIONS_GS_ = {
   'Interested': 'Client showed interest — move quickly to the next step (site visit, documents, or pricing).',
   'DNP': 'Client asked to be called back later — schedule the follow-up call.',
   'Follow-up Missed': 'A scheduled follow-up was missed — reach out right away to catch up before it goes any staler.',
+  'Brochure Only': 'Customer only wanted the brochure - tell them prices in this market rise fast, and that a site visit is the best way to understand the project and the market; fix a visit.',
+  'Waiting for RERA / Approval': 'Customer is waiting for RERA / an approval - keep the follow-up going to build a good rapport, and help them as soon as it is out.',
   'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
   'Requirement Noted (No Status)': "RM logged the customer's stated requirement (budget/BHK/location) but no call outcome — call and pin down where this actually stands, then log a real status, not just the requirement.",
@@ -1093,6 +1108,7 @@ const HISTORY_CONV_PHRASE_GS_ = { 'Interested': 'showed interest', 'Visit Arrang
   'Considering': 'still deciding', 'DNP': 'asked for a callback', 'Budget Concern': 'raised a budget concern',
   'Details Shared': 'details shared', 'Loan In Process': 'loan in process', 'Out of Station': 'out of station',
   'No Matching Option': 'nothing matching, alternatives suggested',
+  'Brochure Only': 'only wanted the brochure', 'Waiting for RERA / Approval': 'waiting for RERA / approval',
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
   'BPCL Not Shared': 'requirement not shared yet', 'Requirement Noted (No Status)': 'shared the requirement' };
 // 2026-11-25 (user request: "make it more readable to sales team ... add whatsapp"): the follow-up reads ACTION FIRST, with a
@@ -1122,6 +1138,8 @@ const HISTORY_CONV_ACTION_GS_ = { 'Interested': 'Share details on WhatsApp and f
   'Details Shared': 'Call within 24 hours for feedback on the details and propose a site visit', 'Loan In Process': 'Check the loan status every 3-4 days until it is sanctioned',
   'Out of Station': 'Ask their return date and call back that day; meanwhile share details on WhatsApp', 'Already Visited (Other Project)': 'Share 2 different project options',
   'No Matching Option': 'Ask if a suggested option works, else close it (nothing matches)',
+  'Brochure Only': 'Tell them prices rise fast in this market and that a site visit is the best way to understand the project and the market; fix a visit date',
+  'Waiting for RERA / Approval': 'Keep following up every week to build rapport, and help them as soon as RERA / the approval is out',
   'Needs Cross-Team Routing': 'Confirm the hand-off to the other team happened',
   'BPCL Not Shared': 'Get budget, possession, size and location', 'Requirement Noted (No Status)': 'Share 2-3 matching options on WhatsApp and fix a site visit' };
 

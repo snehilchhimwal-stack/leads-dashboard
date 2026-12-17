@@ -814,7 +814,7 @@ function buildRegionWiseReports(combineAll, followupLookup){
     // Independent of reportableIssueFor/ISSUE_PRIORITY — a closed lead never
     // carries an open-lead SLA flag, so this population never overlaps with
     // `rows` above.
-    const WARM_CLOSE_OUTCOMES = new Set(['Interested', 'Visit Arranged', 'Visit Completed', 'Details Shared', 'Considering', 'Budget Concern', 'Loan In Process', 'DNP']);
+    const WARM_CLOSE_OUTCOMES = new Set(['Interested', 'Visit Arranged', 'Visit Completed', 'Details Shared', 'Considering', 'Waiting for RERA / Approval', 'Budget Concern', 'Loan In Process', 'DNP']);
     // Broking Advisor and Duplicate Lead are legitimate closing reasons on
     // their own terms — this check exists to catch closes that look
     // premature despite still sounding engaged, not to second-guess every

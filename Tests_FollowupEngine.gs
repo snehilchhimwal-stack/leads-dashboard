@@ -48,6 +48,17 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('not available on whatsapp'), 'WhatsApp Unavailable', 'inferOutcomeGs_ 2026-12-17 N/A: not available on whatsapp');
     TestAssertEqual_(inferOutcomeGs_('incoming not available'), 'Switched Off', 'inferOutcomeGs_ 2026-12-17 N/A: incoming not available');
     TestAssertEqual_(inferOutcomeGs_('interested but not available for visit this week'), 'Interested', 'inferOutcomeGs_ 2026-12-17 N/A: interested but not available for visit this week');
+    TestAssertEqual_(inferOutcomeGs_('Client said he haven\'t enquired'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-17 17:00: Client said he haven\'t enquired');
+    TestAssertEqual_(inferOutcomeGs_('client said not enquired'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-17 17:00: client said not enquired');
+    TestAssertEqual_(inferOutcomeGs_('he didnt enquire'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-17 17:00: he didnt enquire');
+    TestAssertEqual_(inferOutcomeGs_('never inquired'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-17 17:00: never inquired');
+    TestAssertEqual_(inferOutcomeGs_('Call connected said just want to download the brochure'), 'Brochure Only', 'inferOutcomeGs_ 2026-12-17 17:00: Call connected said just want to download the brochure');
+    TestAssertEqual_(inferOutcomeGs_('only downloaded brochure'), 'Brochure Only', 'inferOutcomeGs_ 2026-12-17 17:00: only downloaded brochure');
+    TestAssertEqual_(inferOutcomeGs_('Waiting for Rera'), 'Waiting for RERA / Approval', 'inferOutcomeGs_ 2026-12-17 17:00: Waiting for Rera');
+    TestAssertEqual_(inferOutcomeGs_('waiting for the project approval'), 'Waiting for RERA / Approval', 'inferOutcomeGs_ 2026-12-17 17:00: waiting for the project approval');
+    TestAssertEqual_(inferOutcomeGs_('waiting for your call'), 'Update', 'inferOutcomeGs_ 2026-12-17 17:00: waiting for your call');
+    ['Brochure Only', 'Waiting for RERA / Approval'].forEach(function (o) { TestAssert_(!!HISTORY_CONV_ACTION_GS_[o] && !!HISTORY_CONV_PHRASE_GS_[o] && !!FOLLOWUP_SUGGESTIONS_GS_[o], 'new outcome has advice, phrase and suggestion: ' + o); });
+    TestAssertContains_(HISTORY_CONV_ACTION_GS_['Brochure Only'], 'site visit', 'Brochure Only advice pitches the visit');
     {
       // 2026-12-16 (17:00 alert): a [Call Connected] note that itself says they did not talk counts as not reached.
       const hung = historyEntriesGs_('Test RM One: [Call Connected] cx answer and hung up on the spot call again ringing - 2026-12-16 10:24', '');
