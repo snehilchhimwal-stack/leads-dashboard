@@ -52,6 +52,9 @@
  *  - Full run with the 7-day window cut to today: 4 s; every new column fills.
  *  - Pipeline window at 30 days: 2,968 Pipeline rows (vs ~640 7-day rows for one day).
  *    7-day rows are a few thousand, so the sheet grows by roughly 3,000 rows.
+ *  - FIX 2026-12-17 after the first Coefficient refresh: tx_weak no longer joins tx_r (that join
+ *    blanked last_call_summary / last_visit_intent / last_opp_intent / call_transcripts on every row
+ *    at full size, though not on small test windows).
  *  - The FULL query passes Metabase's 60 s gateway limit, so it could not be timed
  *    there; time the first Coefficient refresh. If it is too slow, lower PIPELINE_DAYS.
  *
@@ -370,7 +373,7 @@ tx_lastq AS (
 ),
 -- v6: call quality by area, read by type (not by array position)
 tx_area AS (
-    SELECT x.lead_id, x.call_key, jt.type, jt.score
+    SELECT x.lead_id, x.call_key, x.call_at, jt.type, jt.score
     FROM tx_calls x,
          JSON_TABLE(CASE WHEN JSON_VALID(x.scores) AND JSON_TYPE(x.scores) = 'ARRAY' THEN x.scores ELSE '[]' END,
                     '$[*]' COLUMNS (type VARCHAR(64) PATH '$.type', score DECIMAL(6,2) PATH '$.score')) jt
@@ -394,11 +397,13 @@ tx_area_agg AS (
 tx_low AS (
     SELECT lead_id, SUM(q < 2) AS low_quality_calls FROM tx_q WHERE q IS NOT NULL GROUP BY lead_id
 ),
+-- Lowest area on the newest scored call. Built from tx_area ONLY: an earlier draft joined tx_r here,
+-- and at full size MySQL then returned tx_last empty to the final join (summary, intents and
+-- transcripts all blank on every row - first Coefficient refresh, 17 Dec). Do not join tx_r here.
 tx_weak AS (
     SELECT a.lead_id, a.type,
-           ROW_NUMBER() OVER (PARTITION BY a.lead_id ORDER BY a.score ASC, a.type) AS rw
+           ROW_NUMBER() OVER (PARTITION BY a.lead_id ORDER BY a.call_at DESC, a.call_key, a.score ASC, a.type) AS rw
     FROM tx_area a
-    JOIN tx_r r ON r.lead_id = a.lead_id AND r.call_key = a.call_key AND r.rq = 1 AND r.q IS NOT NULL
 ),
 tx_coach AS (
     SELECT lead_id,
