@@ -8,3 +8,8 @@
 - `CycleReport.gs`: in the highlight summary, an RM with a blank CH falls back to their A1's / TM's / RH's CH.
 
 **Tests.** Tests_RmHierarchySync.gs (standing CH block), Tests_CycleReport.gs (blank-CH fallback).
+
+**Follow-up (same day, user: "ensure every new name added to both regions have him as CH").** The standing CH is now enforced, not just a blank-filler:
+- a new joiner on these teams gets him even when HR's CH/CL names someone else; team names match as whole words ("Bangalore 2", "Sourcing - Bangalore");
+- pinned adds and reassignments (`applyRmHierarchyReassignmentsNow`) on these teams write him as CH, and the pin check expects him;
+- the nightly sync corrects any row of these teams whose CH is blank or different (Excluded rows are still left alone).

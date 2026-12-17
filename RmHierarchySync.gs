@@ -62,9 +62,18 @@ const RMSYNC_FIELD_LABEL_ = { tl: 'TL', tm: 'TM', rh: 'RH', ch: 'CH' };
 // 2026-12-17 (user): standing Cluster Heads. HR Live's CH/CL column is "-" for every Bangalore and Hyderabad person (Mukesh Mishra
 // is only their P&L), so the sync used to leave CH blank on every new joiner there and the CH-level emails and the 6:30 pm summary
 // put them outside his group. A blank CH on a row of these teams is now filled with the standing CH (new joiners and existing rows),
-// and a row already carrying him is never flagged as stale just because HR's CH column is blank. Keys are lower-case team names.
-const RMSYNC_STANDING_CH_BY_TEAM_ = { 'bangalore': 'Mukesh Mishra', 'hyderabad': 'Mukesh Mishra' };
-function rmSyncStandingChGs_(team) { return RMSYNC_STANDING_CH_BY_TEAM_[rmSyncStr_(team).toLowerCase()] || ''; }
+// and a row already carrying him is never flagged as stale just because HR's CH column is blank. Keys are lower-case words matched
+// anywhere in the team name ("Bangalore 2", "Sourcing - Bangalore" count too).
+// 2026-12-17 (user: "ensure every new name added to both regions have him as CH"): the standing CH is ENFORCED on these teams, not just
+// a blank-filler - a new joiner gets him even when HR's CH/CL names someone else, a pinned add or reassignment gets him, and the nightly
+// sync corrects any row of these teams whose CH is blank or different. Change this table (not the rows) if the CH ever changes.
+const RMSYNC_STANDING_CH_BY_TEAM_ = { 'bangalore': 'Mukesh Mishra', 'bengaluru': 'Mukesh Mishra', 'hyderabad': 'Mukesh Mishra' };
+function rmSyncStandingChGs_(team) {
+  const t = rmSyncStr_(team).toLowerCase();
+  if (!t) return '';
+  const key = Object.keys(RMSYNC_STANDING_CH_BY_TEAM_).filter(function (k) { return new RegExp('\\b' + k + '\\b').test(t); })[0];
+  return key ? RMSYNC_STANDING_CH_BY_TEAM_[key] : '';
+}
 
 // The read-only helpers come FIRST in this file on purpose: the editor's function dropdown lists functions in source order, and a Run
 // that does not pick up the selected function runs the first one (seen on 2026-10-08 with DailyRmIssueLog.gs) - here that is harmless.
@@ -303,7 +312,7 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
     RMSYNC_FIELDS_.forEach(function (field) {
       const value = row[field];
       if (!value || chainKeys.indexOf(normPersonName_(value)) !== -1) return;
-      if (field === 'ch' && rmSyncStandingChGs_(row.team) && normPersonName_(value) === normPersonName_(rmSyncStandingChGs_(row.team))) return; // the standing CH (see RMSYNC_STANDING_CH_BY_TEAM_)
+      if (field === 'ch' && rmSyncStandingChGs_(row.team)) return; // a standing-CH team: enforced below (see RMSYNC_STANDING_CH_BY_TEAM_)
       const distinct = rmSyncUnique_(chainKeys);
       let newValue = '';
       let why = '';
@@ -336,15 +345,16 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
       if (!field || row[field]) return;
       (fills[field] = fills[field] || []).push(canon(name));
     });
+    if (rmSyncStandingChGs_(row.team)) delete fills.ch; // a standing-CH team: HR's CH never fills it (enforced below)
     Object.keys(fills).forEach(function (field) {
       const names = rmSyncUnique_(fills[field].map(normPersonName_));
       if (names.length !== 1) return;
       plan.fixes.push({ rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: field, oldValue: '', newValue: fills[field][0] });
     });
-    // 2026-12-17: a blank CH on a standing-CH team is filled with that CH (unless HR's own chain filled it just above).
+    // 2026-12-17: on a standing-CH team the CH is always the standing CH - a blank or different CH is corrected.
     const standing = rmSyncStandingChGs_(row.team);
-    if (standing && !row.ch && !fills.ch && !leaverKeys[normPersonName_(standing)] && normPersonName_(standing) !== normPersonName_(row.name)) {
-      plan.fixes.push({ rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: 'ch', oldValue: '', newValue: canon(standing) });
+    if (standing && normPersonName_(row.ch) !== normPersonName_(standing) && !leaverKeys[normPersonName_(standing)] && normPersonName_(standing) !== normPersonName_(row.name)) {
+      plan.fixes.push({ rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: 'ch', oldValue: row.ch, newValue: canon(standing) });
     }
   });
 
@@ -364,7 +374,7 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
         team: p.person.team, role: p.person.role, name: p.person.rawName, code: p.person.code,
         tl: c.fields.tl ? canon(c.fields.tl) : '', tm: c.fields.tm ? canon(c.fields.tm) : '',
         rh: c.fields.rh ? canon(c.fields.rh) : '',
-        ch: c.fields.ch ? canon(c.fields.ch) : (function (st) { return st && !leaverKeys[normPersonName_(st)] && normPersonName_(st) !== p.key ? canon(st) : ''; })(rmSyncStandingChGs_(p.person.team)),
+        ch: (function (st) { return st && !leaverKeys[normPersonName_(st)] && normPersonName_(st) !== p.key ? canon(st) : (c.fields.ch ? canon(c.fields.ch) : ''); })(rmSyncStandingChGs_(p.person.team)),
         email: p.person.email.indexOf('@') !== -1 ? p.person.email : '',
       });
       roleByKey[p.key] = p.person.role.toLowerCase();
@@ -1049,7 +1059,7 @@ function rmSyncEvaluatePinsGs_(pins, pinsDone, hr, rows) {
     const liveRows = rowsByKey[key] || [];
     let liveNote = '';
     if (!liveRows.length) liveNote = ' - NOTE: not in RM_Hierarchy';
-    else if (liveRows.some(function (r) { return (pin.team && normPersonName_(r.team) !== normPersonName_(pin.team)) || RMSYNC_FIELDS_.some(function (f) { return normPersonName_(r[f]) !== normPersonName_((pin.set || {})[f] || ''); }); })) {
+    else if (liveRows.some(function (r) { return (pin.team && normPersonName_(r.team) !== normPersonName_(pin.team)) || RMSYNC_FIELDS_.some(function (f) { const st = f === 'ch' ? rmSyncStandingChGs_(pin.team || r.team) : ''; return normPersonName_(r[f]) !== normPersonName_(st && normPersonName_(st) !== key ? st : ((pin.set || {})[f] || '')); }); })) {
       liveNote = ' - NOTE: the live RM_Hierarchy row still has ' + rmSyncFieldsTextGs_(liveRows[0]) + ': run applyRmHierarchyReassignmentsNow';
     }
     if (!current) {
@@ -1099,9 +1109,11 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
   result.added = [];
   managerPins.forEach(function (pin) {
     const key = normPersonName_(pin.name);
-    const target = RMSYNC_FIELDS_.map(function (f) { return rmSyncStr_((pin.set || {})[f]); });
     const team = rmSyncStr_(pin.team);
     const matches = rows.filter(function (r) { return normPersonName_(r.name) === key; });
+    // 2026-12-17: a standing-CH team (the pin's team, else the row's) always gets the standing CH.
+    const standing = rmSyncStandingChGs_(team || (matches[0] ? matches[0].team : ''));
+    const target = RMSYNC_FIELDS_.map(function (f) { return f === 'ch' && standing && normPersonName_(standing) !== key ? standing : rmSyncStr_((pin.set || {})[f]); });
     if (!matches.length) {
       if (pin.add && team && rmSyncStr_(pin.role)) adds.push({ pin: pin, values: [team, rmSyncStr_(pin.role), rmSyncStr_(pin.name)].concat(target) });
       else result.notFound.push(pin.name);
@@ -1221,7 +1233,7 @@ function applyRmHierarchyStandingChGs_(opts) {
   rmSyncAssertTabHeaderGs_(sheet, 'so nothing was changed.', true);
   const rows = readRmHierarchyRowsGs_(sheet);
   const full = computeRmHierarchySyncPlanGs_(hr, rows, null, { pins: rmSyncPinnedOverridesGs_(), pinsDone: readRmSyncStateGs_().pinsDone });
-  const fixes = full.fixes.filter(function (f) { return f.field === 'ch' && !f.oldValue && rmSyncStandingChGs_(f.team) && normPersonName_(f.newValue) === normPersonName_(rmSyncStandingChGs_(f.team)); });
+  const fixes = full.fixes.filter(function (f) { return f.field === 'ch' && rmSyncStandingChGs_(f.team) && normPersonName_(f.newValue) === normPersonName_(rmSyncStandingChGs_(f.team)); });
   const names = fixes.map(function (f) { return f.name + ' (' + f.team + ')'; });
   if (options.dryRun || !fixes.length) {
     Logger.log((options.dryRun ? 'DRY RUN - would set' : 'Nothing to set:') + ' CH on ' + fixes.length + ': ' + (names.join(', ') || 'nobody'));

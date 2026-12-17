@@ -377,6 +377,10 @@ function runRmHierarchySyncTests_() {
         { name: 'Std S1 Blank', role: 'S1', team: 'Hyderabad', chain: ['Std RH Blr'] },
         { name: 'Std S1 New', role: 'S1', team: 'Bangalore', chain: ['Std RH Blr'] },
         { name: 'Std S1 Pune', role: 'S1', team: 'Pune', chain: ['Std RH Blr'] },
+        { name: 'Other CH', role: 'Cluster Head', team: 'Hyderabad' },
+        { name: 'Std S1 Wrong', role: 'S1', team: 'Hyderabad', chain: ['Std RH Blr'] },
+        { name: 'Std S1 HrCh', role: 'S1', team: 'Hyderabad', chain: ['Std RH Blr', 'Other CH'] },
+        { name: 'Std S1 Blr2', role: 'S1', team: 'Bangalore 2', chain: ['Std RH Blr', 'Other CH'] },
       ];
       const hr = parseHrRosterGs_(rmSyncTestHrValues_(people));
       const row = function (n, team, role, name, rh, ch) { return { rowNumber: n, team: team, role: role, name: name, tl: '', tm: '', rh: rh, ch: ch, excluded: false, note: '', email: '' }; };
@@ -386,14 +390,19 @@ function runRmHierarchySyncTests_() {
         row(4, 'Bangalore', 'S1', 'Std S1 Old', 'Std RH Blr', 'Mukesh Mishra'),
         row(5, 'Hyderabad', 'S1', 'Std S1 Blank', 'Std RH Blr', ''),
         row(6, 'Pune', 'S1', 'Std S1 Pune', 'Std RH Blr', ''),
+        row(7, 'Hyderabad', 'Cluster Head', 'Other CH', '', ''),
+        row(8, 'Hyderabad', 'S1', 'Std S1 Wrong', 'Std RH Blr', 'Other CH'),
       ];
       const plan = computeRmHierarchySyncPlanGs_(hr, rows, null);
       const chFix = plan.fixes.filter(function (f) { return f.field === 'ch'; }).map(function (f) { return f.name + ':' + f.oldValue + '>' + f.newValue; });
-      TestAssertEqual_(chFix, ['Std S1 Blank:>Mukesh Mishra'], 'standing CH: a blank CH on a Hyderabad row is filled; Pune and the CH himself are not');
+      TestAssertEqual_(chFix, ['Std S1 Blank:>Mukesh Mishra', 'Other CH:>Mukesh Mishra', 'Std S1 Wrong:Other CH>Mukesh Mishra'], 'standing CH: blank or different CH on a Hyderabad row is set to him; Pune and the CH himself are not');
       TestAssert_(!plan.needsHuman.some(function (n) { return n.field === 'ch'; }), 'standing CH: a row already carrying him is not flagged because HR\'s CH column is blank');
       const nj = plan.newJoiners.filter(function (j) { return j.name === 'Std S1 New'; })[0];
       TestAssertEqual_(nj && [nj.rh, nj.ch].join('|'), 'Std RH Blr|Mukesh Mishra', 'standing CH: a new Bangalore joiner gets him as CH');
       TestAssertEqual_(rmSyncStandingChGs_(' HYDERABAD '), 'Mukesh Mishra', 'standing CH: team match ignores case and spaces');
+      const jn = function (n) { const j = plan.newJoiners.filter(function (x) { return x.name === n; })[0]; return j ? j.ch : 'not added'; };
+      TestAssertEqual_([jn('Std S1 HrCh'), jn('Std S1 Blr2')], ['Mukesh Mishra', 'Mukesh Mishra'], 'standing CH: a new joiner gets him even when HR names another CH, and on "Bangalore 2"');
+      TestAssertEqual_(rmSyncStandingChGs_('Sourcing - Bangalore') + '|' + rmSyncStandingChGs_('Hyderabadi'), 'Mukesh Mishra|', 'standing CH: whole-word team match');
       TestAssertEqual_(rmSyncStandingChGs_('Pune'), '', 'standing CH: other teams have none');
     }
 
@@ -726,7 +735,7 @@ function runRmHierarchySyncTests_() {
         TestAssertEqual_([nr.team, nr.role, nr.tl, nr.tm, nr.rh, nr.ch, nr.excluded], ['Pune', 'RH', '', '', '', CH, false], 'add pin: the new row holds team, role and the pinned managers');
         TestAssertContains_(nr.note, 'added 2026-10-08 (user-confirmed): new RH', 'add pin: the new row carries a note');
         const mv = rmSyncTestRow_(world.tab, 'Pin S1 Moved');
-        TestAssertEqual_([mv.team, mv.rh, mv.ch], ['Bangalore', RH, CH], 'team pin: the team and managers are both set');
+        TestAssertEqual_([mv.team, mv.rh, mv.ch], ['Bangalore', RH, 'Mukesh Mishra'], 'team pin: the team and managers are both set (Bangalore: the standing CH wins over the pin)');
         TestAssertContains_(mv.note, 'team Pune -> Bangalore', 'team pin: the note records the team move');
         TestAssertEqual_(rmSyncTestRow_(world.tab, 'Pin S1 Ch').team, 'Pune', 'team pin: a pin without team leaves the team alone');
         TestAssertEqual_(backups().length, 1, 'add pin: one backup before writing');
