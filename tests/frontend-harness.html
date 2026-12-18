@@ -2508,6 +2508,9 @@
     assert('inferOutcome 2026-12-17 17:00: Waiting for Rera', fe('Waiting for Rera') === 'Waiting for RERA / Approval', fe('Waiting for Rera'));
     assert('inferOutcome 2026-12-17 17:00: waiting for the project approval', fe('waiting for the project approval') === 'Waiting for RERA / Approval', fe('waiting for the project approval'));
     assert('inferOutcome 2026-12-17 17:00: waiting for your call', fe('waiting for your call') === 'Update', fe('waiting for your call'));
+    assert('inferOutcome 2026-12-18 10:00: MHADA flat enquiry', fe('[Call Connected] Cl said mujhe MHADA mai flat laga hai uske inquiry karne hai') === 'Government Housing Enquiry (Out of Scope)', fe('[Call Connected] Cl said mujhe MHADA mai flat laga hai uske inquiry karne hai'));
+    assert('inferOutcome 2026-12-18: cidco lottery', fe('asking about cidco lottery flat') === 'Government Housing Enquiry (Out of Scope)', fe('asking about cidco lottery flat'));
+    assert('inferOutcome 2026-12-18: pmay', fe('wants PMAY scheme flat') === 'Government Housing Enquiry (Out of Scope)', fe('wants PMAY scheme flat'));
     assert('inferOutcome 2026-12-17 casual: casual enquiry', fe('casual enquiry') === 'Brochure Only', fe('casual enquiry'));
     assert('inferOutcome 2026-12-17 casual: client said it was a casual inquiry', fe('client said it was a casual inquiry') === 'Brochure Only', fe('client said it was a casual inquiry'));
     assert('inferOutcome 2026-12-17 casual: casually enquired', fe('casually enquired') === 'Brochure Only', fe('casually enquired'));

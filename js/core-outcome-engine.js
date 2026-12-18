@@ -499,6 +499,8 @@ const OUTCOME_RULES = [
   // (want/need/looking/require/search) AND there's no "current(ly)" in
   // the same comment — that combination is what actually distinguishes
   // "I need a place on rent" from "I currently rent".
+  // 2026-12-18 (user, 10:00 alert 2297910 "MHADA mai flat laga hai"): government-scheme / lottery flat enquiry.
+  { outcome: 'Government Housing Enquiry (Out of Scope)', signals: ['mhada', 'cidco', 'pmay', 'sra', 'lottery', 'awas yojana'] },
   // FE-3 (2026-10-13): 'to let' moved from `signals` into the test - as a plain phrase it matched "asked to let him know".
   { outcome: 'Resale / Rental (Out of Scope)', signals: ['resale', 'resell', 'second hand'],
     test: (c, w) => {
@@ -784,6 +786,7 @@ const FOLLOWUP_SUGGESTIONS = {
   'Already With Another RM/CP': "Customer says they're already being worked by a different RM or channel partner — confirm who actually owns this customer and resolve the duplicate before continuing normal follow-up on both copies.",
   'Channel Partner / Broker Lead': "The lead itself is a channel partner/broker calling on a client's behalf, not the end customer — verify quickly and route through the CP process rather than treating this as a direct-customer follow-up.",
   'BPCL Not Shared': "Customer hasn't shared their BPCL (Budget, Possession timeline, Configuration, Location) — keep working to pin these down; without them it's hard to pitch a relevant option.",
+  'Government Housing Enquiry (Out of Scope)': "Client's enquiry is about a government-scheme / lottery flat (MHADA, CIDCO, SRA, PMAY) - not a client for us, as those flats have a lock-in period before they can be sold. Ask if they want to invest more (another property); if yes, profile and pitch, if not, close the lead with this as the reason.",
   'Resale / Rental (Out of Scope)': "Client is looking for resale or rental, not a new first-sale (developer/builder) property — we don't work that segment. Close with this as the reason rather than treating it as lost interest.",
   'RNR': 'No response — retry at a different time of day; consider a WhatsApp follow-up.',
   'Ringing / RNR': 'Rang but no pickup — retry at a different time of day.',
@@ -992,7 +995,7 @@ function ownComments(row){
 const HISTORY_NOREACH = { 'Switched Off': true, 'Call Declined': true, 'Busy': true, 'RNR': true, 'Ringing / RNR': true,
   'Disconnected': true, 'Voice Unclear': true, 'WhatsApp Sent': true, 'WhatsApp Unavailable': true, 'Follow-up Missed': true };
 const HISTORY_STOP = { 'Do Not Disturb': true, 'Wrong Number': true, 'Junk / Duplicate Lead': true, 'Booked Elsewhere': true,
-  'Not Interested': true, 'Resale / Rental (Out of Scope)': true, 'Channel Partner / Broker Lead': true, 'Already With Another RM/CP': true };
+  'Not Interested': true, 'Resale / Rental (Out of Scope)': true, 'Government Housing Enquiry (Out of Scope)': true, 'Channel Partner / Broker Lead': true, 'Already With Another RM/CP': true };
 const HISTORY_MILESTONE_RANK = { 'Visit Completed': 6, 'Visit Arranged': 5, 'Loan In Process': 5, 'Interested': 4, 'Details Shared': 3,
   'Requirement Noted (No Status)': 3, 'Budget Concern': 2, 'Considering': 2 };
 const HISTORY_MILESTONE_LABEL = { 'Visit Completed': 'site visit done', 'Visit Arranged': 'visit arranged', 'Loan In Process': 'loan in process',
@@ -1113,6 +1116,7 @@ function historyFacts(entries) {
 const HISTORY_STOP_PHRASE = { 'Do Not Disturb': 'asked not to be called', 'Wrong Number': 'wrong number',
   'Junk / Duplicate Lead': 'not a genuine enquiry', 'Booked Elsewhere': 'already booked elsewhere',
   'Not Interested': 'not interested / not looking', 'Resale / Rental (Out of Scope)': 'wants resale or rental',
+  'Government Housing Enquiry (Out of Scope)': 'asked about a government / lottery flat (MHADA etc.)',
   'Channel Partner / Broker Lead': 'a broker / channel partner', 'Already With Another RM/CP': 'already with another RM or CP' };
 // What a conversation outcome means, in plain words, for "Last spoke on ...".
 const HISTORY_CONV_PHRASE = { 'Interested': 'showed interest', 'Visit Arranged': 'visit arranged', 'Visit Completed': 'site visit done',
@@ -1140,6 +1144,7 @@ const HISTORY_STOP_ACTION = { 'Do Not Disturb': 'Confirm it is a real do-not-cal
   'Booked Elsewhere': 'Confirm it is final, then close it as Booked Elsewhere',
   'Not Interested': 'Confirm it is final, then close it as Not Interested',
   'Resale / Rental (Out of Scope)': 'Close it as Resale / Rental - we do not handle that',
+  'Government Housing Enquiry (Out of Scope)': 'Not a client for us (lock-in period before a lottery flat can be sold) - ask if they want to invest more; if not, close the lead',
   'Channel Partner / Broker Lead': 'Route it through the channel-partner process',
   'Already With Another RM/CP': 'Confirm with your TL who owns this customer: if another RM/CP has them, close it; if not, keep following up' };
 // 2026-12-14 (user: "Yes, apply all"): each action says HOW to follow up (time agreed, WhatsApp, visit date), not just what happened.

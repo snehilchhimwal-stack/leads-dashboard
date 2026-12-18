@@ -59,6 +59,12 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('waiting for your call'), 'Update', 'inferOutcomeGs_ 2026-12-17 17:00: waiting for your call');
     ['Brochure Only', 'Waiting for RERA / Approval'].forEach(function (o) { TestAssert_(!!HISTORY_CONV_ACTION_GS_[o] && !!HISTORY_CONV_PHRASE_GS_[o] && !!FOLLOWUP_SUGGESTIONS_GS_[o], 'new outcome has advice, phrase and suggestion: ' + o); });
     TestAssertContains_(HISTORY_CONV_ACTION_GS_['Brochure Only'], 'site visit', 'Brochure Only advice pitches the visit');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Cl said mujhe MHADA mai flat laga hai uske inquiry karne hai'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18 10:00: MHADA flat enquiry');
+    TestAssertEqual_(inferOutcomeGs_('asking about cidco lottery flat'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: cidco lottery');
+    TestAssertEqual_(inferOutcomeGs_('wants PMAY scheme flat'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: pmay');
+    TestAssert_(!!HISTORY_STOP_GS_['Government Housing Enquiry (Out of Scope)'] && !!HISTORY_STOP_ACTION_GS_['Government Housing Enquiry (Out of Scope)'] && !!HISTORY_STOP_PHRASE_GS_['Government Housing Enquiry (Out of Scope)'] && !!FOLLOWUP_SUGGESTIONS_GS_['Government Housing Enquiry (Out of Scope)'], 'Government housing outcome has suggestion, phrase and action');
+    TestAssertContains_(HISTORY_STOP_ACTION_GS_['Government Housing Enquiry (Out of Scope)'], 'invest more', 'Government housing advice asks about investing more');
+    TestAssert_(inferOutcomeGs_('client is a sr. manager') !== 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: sr. is not SRA');
     TestAssertEqual_(inferOutcomeGs_('casual enquiry'), 'Brochure Only', 'inferOutcomeGs_ 2026-12-17 casual: casual enquiry');
     TestAssertEqual_(inferOutcomeGs_('client said it was a casual inquiry'), 'Brochure Only', 'inferOutcomeGs_ 2026-12-17 casual: client said it was a casual inquiry');
     TestAssertEqual_(inferOutcomeGs_('casually enquired'), 'Brochure Only', 'inferOutcomeGs_ 2026-12-17 casual: casually enquired');
