@@ -231,9 +231,12 @@ const OUTCOME_RULES_GS_ = [
   { outcome: 'Considering', test: function (c) {
       return /\b(do\s*not|don['\u2019]?t|dont|not to)\s+call\s+(me\s+)?(again\s*(n|and|&)\s*again|repeatedly|so\s+(many\s+times|much|often)|frequently|continuously|every\s*(day|time))\b/.test(c);
     } },
-  { outcome: 'Do Not Disturb', signals: ['do not call', 'dont call', 'not to call', 'stop calling', 'dnd'] },
+  // 2026-12-18 (17:00 generic-advice alert, user-approved): "please delete my contact number" = do not call.
+  { outcome: 'Do Not Disturb', signals: ['do not call', 'dont call', 'not to call', 'stop calling', 'dnd'],
+    test: function (c) { return /\b(delete|remove)\s+(my|his|her|their)\s+(contact\s+|mobile\s+|phone\s+)?(number|no|details|data)\b/.test(c); } },
   { outcome: 'Switched Off', signals: [
       'switch off', 'switched off', 'sw off', 'swoff', 'not reachable', 'unreachable', 'not contactable',
+      'not constable', 'not contable', // 2026-12-18: typos of "not contactable" (17:00 generic-advice alert)
       'out of coverage', 'out of service', 'out of network', 'call forwarded', 'call forwarding',
       'voice mail', 'voice message', 'voicemail',
       // 'no incoming'/'incoming not avail(able)' — a real, recurring
@@ -280,7 +283,10 @@ const OUTCOME_RULES_GS_ = [
   // "not interested and he declined the call", "price is too high ... said busy", "in office, asked to connect evening",
   // "said already done and hung up", "busy ... Details shared in WhatsApp". Checked BEFORE Call Declined / Busy / Disconnected.
   // KEEP IN SYNC with the twin.
-  { outcome: 'Not Interested', test: function (c) { return /\bnot\s+(interested|looking\s+(for|at)\s+(any\s+)?(property|flat|home|house))\b/.test(c); } },
+  // 2026-12-18 (17:00 generic-advice alert, user-approved): "not planning any visit ... not actively exploring properties ...
+  // will connect with us if any requirement arises" = not looking now.
+  { outcome: 'Not Interested', test: function (c) { return /\bnot\s+(interested|looking\s+(for|at)\s+(any\s+)?(property|flat|home|house))\b/.test(c)
+      || /\bnot\s+(actively\s+)?exploring\b/.test(c) || /\bnot\s+planning\s+any\b/.test(c) || /\bif\s+any\s+requirement\s+(arises|arise|comes)\b/.test(c); } },
   // 2026-12-17 (17:00 generic-advice alert, user-approved advice): the customer only wanted the brochure ("just want to download
   // the brochure") - pitch the visit; and a customer waiting on RERA / an approval / the launch - keep the follow-up warm.
   { outcome: 'Brochure Only', test: function (c) {
@@ -338,7 +344,9 @@ const OUTCOME_RULES_GS_ = [
   // not another retry call" signals.
   { outcome: 'Needs Cross-Team Routing', signals: [
       'cross call', 'cross pitch', 'need a cross', 'need to cross', 'needs a cross',
-    ] },
+    ],
+    // 2026-12-18 (17:00 generic-advice alert, user-approved): "Number share with west team" = handed to another team.
+    test: function (c) { return /\b(number|no|lead|contact|details?)\s+(share|shared|pass|passed|transfer|transferred|forward|forwarded|given)\s+(with|to)\s+(the\s+)?[a-z]+\s+team\b/.test(c); } },
   // NEW outcome, added 2026-09-03 — real, recurring pattern, audited
   // against a fresh ~2,500-comment Unmatched_Comments_Log export (after
   // fixing this same file's de-dup bug — see UnmatchedCommentLogger.gs):
@@ -468,7 +476,9 @@ const OUTCOME_RULES_GS_ = [
       // "still deciding, will come back to us" meaning as 'will get
       // back' above, just phrased differently.
       'will update', 'will let you know', 'will let know', 'will check', 'will confirm',
-    ] },
+    ],
+    // 2026-12-18 (17:00 generic-advice alert, user-approved): "will only get back", "will only call and get back".
+    test: function (c) { return /\bwill\s+([a-z]+\s+){1,3}get\s+back\b/.test(c); } },
   { outcome: 'Budget Concern', signals: ['budget', 'expensive', 'too high', 'high price', 'costly', 'cant afford', 'cannot afford', 'out of budget'] },
   // 2026-12-14: "He asked for the details" (17:00 generic-advice alert).
   { outcome: 'Interested', signals: ['interested', 'asked for details', 'asked for the details', 'asked details', 'wants details', 'want details'] },
