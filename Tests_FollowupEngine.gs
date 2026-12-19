@@ -74,6 +74,15 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Enquired about the project, not interested'), 'Not Interested', 'inferOutcomeGs_ 2026-12-19 10:00: enquiry then not interested stays Not Interested');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] DS'), 'Details Shared', 'inferOutcomeGs_ 2026-12-19: DS = details shared');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] DS on whatsapp, will call tomorrow'), 'Details Shared', 'inferOutcomeGs_ 2026-12-19: DS plus a callback reads like details shared plus a callback');
+    TestAssertEqual_(inferOutcomeGs_('Call transcript: Speaker 1: हेलो Speaker 2: wrong नंबर है।'), 'Wrong Number', 'inferOutcomeGs_ 2026-12-19 Hindi script: wrong + Hindi-script number');
+    TestAssertEqual_(inferOutcomeGs_('Call transcript: नंबर गलत है'), 'Wrong Number', 'inferOutcomeGs_ 2026-12-19 Hindi script: number galat');
+    TestAssertEqual_(inferOutcomeGs_('Call transcript: मुझे इंटरेस्टेड नहीं है'), 'Not Interested', 'inferOutcomeGs_ 2026-12-19 Hindi script: interested nahi');
+    TestAssertEqual_(inferOutcomeGs_('Call transcript: अभी बिज़ी हूँ'), 'Busy', 'inferOutcomeGs_ 2026-12-19 Hindi script: busy in Hindi script');
+    TestAssertEqual_(inferOutcomeGs_('Call transcript: बाद में कॉल करो'), 'DNP', 'inferOutcomeGs_ 2026-12-19 Hindi script: call later in Hindi script');
+    TestAssertEqual_(inferOutcomeGs_('Call transcript: कॉल मत करो'), 'Do Not Disturb', 'inferOutcomeGs_ 2026-12-19 Hindi script: dont call in Hindi script');
+    TestAssertEqual_(inferOutcomeGs_('Call transcript: मैंने इंक्वायरी नहीं की'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-19 Hindi script: did not enquire in Hindi script');
+    TestAssertEqual_(inferOutcomeGs_('Call transcript: पहले ही बुक कर लिया'), 'Booked Elsewhere', 'inferOutcomeGs_ 2026-12-19 Hindi script: already booked in Hindi script');
+    TestAssert_(inferOutcomeGs_('Call transcript: आप इंटरेस्टेड हो?') !== 'Not Interested', 'inferOutcomeGs_ 2026-12-19 Hindi script: a question about interest is not Not Interested');
     TestAssertEqual_(inferOutcomeGs_('asking about cidco lottery flat'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: cidco lottery');
     TestAssertEqual_(inferOutcomeGs_('wants PMAY scheme flat'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: pmay');
     TestAssert_(!!HISTORY_STOP_GS_['Government Housing Enquiry (Out of Scope)'] && !!HISTORY_STOP_ACTION_GS_['Government Housing Enquiry (Out of Scope)'] && !!HISTORY_STOP_PHRASE_GS_['Government Housing Enquiry (Out of Scope)'] && !!FOLLOWUP_SUGGESTIONS_GS_['Government Housing Enquiry (Out of Scope)'], 'Government housing outcome has suggestion, phrase and action');

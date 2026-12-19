@@ -2523,6 +2523,15 @@
     assert('inferOutcome 2026-12-19 10:00: enquiry then not interested stays Not Interested', fe('[Call Connected] Enquired about the project, not interested') === 'Not Interested', fe('[Call Connected] Enquired about the project, not interested'));
     assert('inferOutcome 2026-12-19: DS = details shared', fe('[Call Connected] DS') === 'Details Shared', fe('[Call Connected] DS'));
     assert('inferOutcome 2026-12-19: DS plus a callback reads like details shared plus a callback', fe('[Call Connected] DS on whatsapp, will call tomorrow') === 'Details Shared', fe('[Call Connected] DS on whatsapp, will call tomorrow'));
+    assert('inferOutcome 2026-12-19 Hindi script: wrong + Hindi-script number', fe('Call transcript: Speaker 1: हेलो Speaker 2: wrong नंबर है।') === 'Wrong Number', fe('Call transcript: Speaker 1: हेलो Speaker 2: wrong नंबर है।'));
+    assert('inferOutcome 2026-12-19 Hindi script: number galat', fe('Call transcript: नंबर गलत है') === 'Wrong Number', fe('Call transcript: नंबर गलत है'));
+    assert('inferOutcome 2026-12-19 Hindi script: interested nahi', fe('Call transcript: मुझे इंटरेस्टेड नहीं है') === 'Not Interested', fe('Call transcript: मुझे इंटरेस्टेड नहीं है'));
+    assert('inferOutcome 2026-12-19 Hindi script: busy in Hindi script', fe('Call transcript: अभी बिज़ी हूँ') === 'Busy', fe('Call transcript: अभी बिज़ी हूँ'));
+    assert('inferOutcome 2026-12-19 Hindi script: call later in Hindi script', fe('Call transcript: बाद में कॉल करो') === 'DNP', fe('Call transcript: बाद में कॉल करो'));
+    assert('inferOutcome 2026-12-19 Hindi script: dont call in Hindi script', fe('Call transcript: कॉल मत करो') === 'Do Not Disturb', fe('Call transcript: कॉल मत करो'));
+    assert('inferOutcome 2026-12-19 Hindi script: did not enquire in Hindi script', fe('Call transcript: मैंने इंक्वायरी नहीं की') === 'Junk / Duplicate Lead', fe('Call transcript: मैंने इंक्वायरी नहीं की'));
+    assert('inferOutcome 2026-12-19 Hindi script: already booked in Hindi script', fe('Call transcript: पहले ही बुक कर लिया') === 'Booked Elsewhere', fe('Call transcript: पहले ही बुक कर लिया'));
+    assert('inferOutcome 2026-12-19 Hindi script: a question about interest is not Not Interested', fe('Call transcript: आप इंटरेस्टेड हो?') !== 'Not Interested', fe('Call transcript: आप इंटरेस्टेड हो?'));
     assert('inferOutcome 2026-12-18: cidco lottery', fe('asking about cidco lottery flat') === 'Government Housing Enquiry (Out of Scope)', fe('asking about cidco lottery flat'));
     assert('inferOutcome 2026-12-18: pmay', fe('wants PMAY scheme flat') === 'Government Housing Enquiry (Out of Scope)', fe('wants PMAY scheme flat'));
     assert('inferOutcome 2026-12-17 casual: casual enquiry', fe('casual enquiry') === 'Brochure Only', fe('casual enquiry'));

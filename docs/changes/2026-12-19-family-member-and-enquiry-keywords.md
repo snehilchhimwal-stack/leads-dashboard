@@ -19,3 +19,15 @@ harness 436/0, twin / single-path / catalog checks clean, live runAllTests 5200/
 User: "DS means details shared". `signals: ['ds']` added to the Details Shared rule in both copies. Like
 "details shared, will call tomorrow", a note with DS plus a callback reads as Details Shared (call within 24 hours).
 +2 tests. Local GS 5202/0 (also UTC), harness 438/0, twin check clean, live runAllTests 5202/0.
+
+## Follow-up the same day: Hindi-script words in call transcripts
+
+User: "Teach the engine common Hindi-script words". A lead's newest call transcript said "wrong" + "number" in Hindi
+script, so no rule matched. Counted in the leads tab: 2,982 of 4,312 transcripts (69%) contain Hindi / Marathi script.
+`hindiScriptToEnglish` (both copies) runs first inside the spelling fix and turns a short list of outcome-deciding
+phrases and words into the English the rules know: interested + nahi -> "not interested"; zaroorat + nahi -> "no
+requirement"; galat / wrong + number (either order) -> "wrong number"; call mat karo -> "dont call"; baad mein call ->
+"call later"; pehle hi book -> "already bought"; enquiry nahi ki -> "not enquired"; out of town; switch off; not
+reachable; words busy, call, back, karo. Pitch words the RM says on most calls (site, visit, flat, budget, broker, rent)
+are left out on purpose. +9 tests. Local GS 5211/0 (also UTC), harness 447/0, twin / single-path / catalog checks clean,
+live runAllTests 5211/0.

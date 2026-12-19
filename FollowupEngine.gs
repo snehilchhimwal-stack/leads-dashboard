@@ -174,8 +174,45 @@ const SPELLING_FIXES_GS_ = {
   wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake'
 };
 // Whole words only: each run of letters/digits is looked up as a unit, so "wtsapp" is fixed but "awtsapps" is not.
+// 2026-12-19 (user: "Teach the engine common Hindi-script words"): call transcripts are often written partly in Hindi /
+// Marathi script ("wrong नंबर"), which the English keyword rules cannot read - 69% of transcripts in the sheet had some.
+// A few outcome-deciding phrases and words are turned into the English the rules already know, BEFORE the spelling fixes.
+// Kept to words that decide an outcome; pitch words (site, visit, flat, budget, broker, rent) are left out on purpose, as the
+// RM says them on most calls. Phrases first (Hindi puts "not" after the word: "इंटरेस्टेड नहीं" = "not interested").
+// The danda (।) is not treated as part of a word. KEEP IN SYNC with the twin.
+const HINDI_SCRIPT_LETTERS_GS_ = '\u0900-\u0963\u0966-\u097F';
+const HINDI_SCRIPT_PHRASES_GS_ = [
+  ['(?:इंटरेस्टेड|इंट्रेस्टेड|इंटरेस्टिड|इंटरेस्ट|interested|interest)\\s+(?:नहीं|नही|नाही|नहि)', 'not interested'],
+  ['(?:ज़रूरत|जरूरत|ज़रुरत|जरुरत|रिक्वायरमेंट|requirement)\\s+(?:नहीं|नही|नाही)', 'no requirement'],
+  ['(?:नंबर|नम्बर|number)\\s+(?:गलत|ग़लत|रॉन्ग|रोंग|राँग|रांग|wrong)', 'wrong number'],
+  ['(?:कॉल|फोन|फ़ोन|call|phone)\\s+मत\\s+(?:करो|करना|करिए|कीजिए|करें)', 'dont call'],
+  ['(?:बाद\\s+में|बाद\\s+मे)\\s+(?:कॉल|फोन|फ़ोन|call)', 'call later'],
+  ['(?:कॉल|फोन|फ़ोन|call)\\s+(?:बाद\\s+में|बाद\\s+मे)', 'call later'],
+  ['(?:पहले\\s+ही|ऑलरेडी|already)\\s+(?:बुक्ड|बुकिंग|बुक|ले\\s+लिया|खरीद\\s+लिया|ख़रीद\\s+लिया|booked)', 'already bought'],
+  ['(?:इंक्वायरी|इन्क्वायरी|एंक्वायरी|enquiry|inquiry)\\s+(?:नहीं|नही|नाही)\\s+(?:की|किया|केली|करी)', 'not enquired'],
+  ['(?:शहर\\s+से\\s+बाहर|बाहर\\s+गांव|बाहरगांव|आउट\\s+ऑफ\\s+स्टेशन)', 'out of town'],
+  ['स्विच\\s+ऑफ', 'switched off'],
+  ['नॉट\\s+रीचेबल', 'not reachable'],
+].map(function (p) {
+  return [new RegExp('(?<![a-z0-9' + HINDI_SCRIPT_LETTERS_GS_ + '])' + p[0] + '(?![a-z0-9' + HINDI_SCRIPT_LETTERS_GS_ + '])', 'g'), ' ' + p[1] + ' '];
+});
+const HINDI_SCRIPT_WORDS_GS_ = {
+  'नंबर': 'number', 'नम्बर': 'number',
+  'गलत': 'wrong', 'ग़लत': 'wrong', 'रॉन्ग': 'wrong', 'रोंग': 'wrong', 'राँग': 'wrong', 'रांग': 'wrong',
+  'बिजी': 'busy', 'बिज़ी': 'busy', 'व्यस्त': 'busy',
+  'कॉल': 'call', 'बैक': 'back', 'करो': 'karo',
+};
+const HINDI_SCRIPT_WORD_RE_GS_ = new RegExp('[' + HINDI_SCRIPT_LETTERS_GS_ + ']+', 'g');
+function hindiScriptToEnglishGs_(lowerText) {
+  let t = String(lowerText);
+  if (!/[\u0900-\u097F]/.test(t)) return t;
+  HINDI_SCRIPT_PHRASES_GS_.forEach(function (p) { t = t.replace(p[0], p[1]); });
+  return t.replace(HINDI_SCRIPT_WORD_RE_GS_, function (w) {
+    return Object.prototype.hasOwnProperty.call(HINDI_SCRIPT_WORDS_GS_, w) ? HINDI_SCRIPT_WORDS_GS_[w] : w;
+  });
+}
 function fixSpellingGs_(lowerText) {
-  return String(lowerText).replace(/[a-z0-9]+/g, function (w) {
+  return hindiScriptToEnglishGs_(lowerText).replace(/[a-z0-9]+/g, function (w) {
     return Object.prototype.hasOwnProperty.call(SPELLING_FIXES_GS_, w) ? SPELLING_FIXES_GS_[w] : w;
   });
 }
