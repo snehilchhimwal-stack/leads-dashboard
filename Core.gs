@@ -55,6 +55,17 @@ const HEADER_ALIASES_ = {
   internal_status_comments: ['internal_status_comments', 'internal status comments'],
   stage_comments: ['stage_comments', 'stage comments'],
   closing_reason: ['closing_reason', 'closing reason'],
+  // 2026-12-19 (leads import v6/v7): '7 days' or 'Pipeline'. Pipeline rows (Opportunity+ leads that entered the stage in the
+  // last 30 days, any assignment date) are kept OUT of every existing email and figure - isPipelineScopeRowGs_ below.
+  row_scope: ['row_scope', 'row scope'],
+  // 2026-12-19 (phase B1, leads import v6/v7): CRM visit / follow-up fields and the AI call-intent verdicts, read by
+  // leadSignalsGs_ (FollowupEngine.gs) for the extra lines in every follow-up. Twin of js/core-sheets-fetch.js.
+  last_opp_intent: ['last_opp_intent', 'last opp intent'],
+  last_visit_intent: ['last_visit_intent', 'last visit intent'],
+  last_visit_status: ['last_visit_status', 'last visit status'],
+  last_visit_date: ['last_visit_date', 'last visit date'],
+  next_followup_at: ['next_followup_at', 'next followup at', 'next follow-up at'],
+  repeat_enquiries: ['repeat_enquiries', 'repeat enquiries'],
   // The sheet's own closing disposition, distinct from the RM-entered
   // closing_reason above — see isOpenLead_/computeSlaFlags_ (SlaEngine.gs).
   // Not written to Movement_Log (not in MovementTracker.gs's
@@ -140,6 +151,21 @@ function isClosedStage_(stage) {
 // closingReason is the RM-entered field; leadClosingReason is the sheet's
 // own closing disposition — a lead closed via EITHER one is closed. Kept
 // mirrored with dashboard.html's isLeadClosed — see the note there.
+// 2026-12-19 (user: "Build all but in phases", phase A): the leads import v6/v7 added ~2,200 "Pipeline" rows (mostly assigned
+// weeks ago). Every reader built for the 7-day rows drops them, so no existing email, snapshot or figure changes; the new
+// Pipeline features read them on purpose. A tab without the row_scope column (older import) has no Pipeline rows. Pure.
+function isPipelineScopeRowGs_(row, colIndex) {
+  const i = colIndex ? colIndex.row_scope : undefined;
+  if (i === undefined || i === null || i === -1) return false;
+  return String(row[i] == null ? '' : row[i]).trim().toLowerCase() === 'pipeline';
+}
+// { rows: the 7-day rows, pipelineRows } from the leads tab's data rows. Pure.
+function splitPipelineRowsGs_(rows, colIndex) {
+  const keep = [], pipe = [];
+  (rows || []).forEach(function (r) { (isPipelineScopeRowGs_(r, colIndex) ? pipe : keep).push(r); });
+  return { rows: keep, pipelineRows: pipe };
+}
+
 function isOpenLead_(stage, closingReason, leadClosingReason) {
   const hasClosingReason = !!String(closingReason || '').trim() || !!String(leadClosingReason || '').trim();
   const excluded = isClosedStage_(stage) || hasClosingReason;

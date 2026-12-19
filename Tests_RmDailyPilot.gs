@@ -163,6 +163,26 @@ function runRmDailyPilotTests_() {
     const rowNoTx = ['Test RM One', 'Test RM One: [Ringing] - 2026-12-10 10:00', ''];
     const hintOf = function (r) { return historyDecideGs_(historyEntriesGs_(r[1], ''), 'Test RM One', 3, 1, 60, '2026-12-09 10:00', 'Suspect', new Date('2026-12-12T09:00:00+05:30')); };
     TestAssert_(hintOf(withTx) !== hintOf(rowNoTx), 'transcripts: the suggested follow-up changes once a real conversation is on record');
+
+    // ================= 2026-12-19 phase B2: the AI summary verdict is the fallback when no keyword matches =================
+    const aiSum = '**Not rated**: wrong number\n\n**Client Summary**\n- **Intent Level**: not interested\n  *Reason*: Client said something quoted here\n' +
+      '- **Property Requirements**: Not explicitly mentioned\n- **Deal Blocker**: Wrong number / no enquiry made\n- **Commitments**: None\n- **Expected Next Step**: None';
+    TestAssertEqual_(rmPilotAiSummaryVerdictGs_(aiSum), 'wrong number; not interested; Wrong number / no enquiry made',
+      'B2: only the verdict lines are kept (no Reason lines, no empty values)');
+    TestAssertEqual_(rmPilotAiSummaryVerdictGs_(''), '', 'B2: no summary -> nothing');
+    const bci = { RM: 0, internal_status_comments: 1, call_transcripts: 2, last_call_summary: 3 };
+    const hindiTalk = 'Speaker 1: हेलो नमस्ते जी मैं बात कर रहा हूँ आपकी इंक्वायरी के बारे में। '.repeat(6);
+    const bRow = ['Test RM One', '', '2026-12-17 10:13 Dialer Test RM One: ' + hindiTalk, aiSum];
+    const bEnts = historyEntriesGs_(rmPilotRowWithTranscriptsGs_(bRow, bci)[1], '');
+    TestAssertEqual_(bEnts.length, 1, 'B2: the transcript is one dated entry: ' + bEnts.length);
+    TestAssertEqual_(bEnts[0].outcome, 'Wrong Number', 'B2: no keyword in the transcript -> the AI verdict decides (wrong number)');
+    TestAssertContains_(bEnts[0].comment, 'Call transcript: Speaker 1:', 'B2: the entry still starts with the transcript');
+    const kRow = ['Test RM One', '', '2026-12-17 10:13 Dialer Test RM One: ' + 'Speaker 1: hello, customer is busy right now, driving. '.repeat(8), aiSum];
+    TestAssertEqual_(historyEntriesGs_(rmPilotRowWithTranscriptsGs_(kRow, bci)[1], '')[0].outcome, 'Busy', 'B2: a keyword in the transcript itself still wins over the AI verdict');
+    const twoRow = ['Test RM One', '', ['2026-12-17 10:13 Dialer Test RM One: ' + hindiTalk, '2026-12-15 20:15 Dialer Test RM One: ' + hindiTalk].join(' || '), aiSum];
+    const twoEnts = historyEntriesGs_(rmPilotRowWithTranscriptsGs_(twoRow, bci)[1], '');
+    TestAssertEqual_(twoEnts.map(function (e) { return e.ts + '=' + e.outcome; }).join(', '), '2026-12-15 20:15=Update, 2026-12-17 10:13=Wrong Number',
+      'B2: the AI verdict goes on the NEWEST transcript only');
     TestAssertContains_(hintOf(withTx), '2 BHK', 'transcripts: facts the customer gave on the call (BHK) reach the suggestion');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a', 'RM', ' Call_Transcripts '] }).call_transcripts, 2, 'quality: the transcripts column is found by its header');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a'] }).call_transcripts, undefined, 'quality: an old-format tab (no transcripts column) still works');

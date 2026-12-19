@@ -151,8 +151,11 @@ function rmPilotActivitiesOfRowGs_(row, colIndex, from) {
 // pilot reads it (the dashboard would flag an alias it never reads). Pure.
 function rmPilotColIndexGs_(data) {
   const ci = Object.assign({}, data.colIndex);
-  const i = (data.headers || []).map(function (h) { return String(h || '').trim().toLowerCase(); }).indexOf('call_transcripts');
+  const heads = (data.headers || []).map(function (h) { return String(h || '').trim().toLowerCase(); });
+  const i = heads.indexOf('call_transcripts');
   if (i !== -1) ci.call_transcripts = i;
+  const s = heads.indexOf('last_call_summary'); // 2026-12-19 (phase B2)
+  if (s !== -1 && ci.last_call_summary === undefined) ci.last_call_summary = s;
   return ci;
 }
 function rmPilotBuildGs_(rmName, data, now) {
@@ -234,6 +237,22 @@ function rmPilotCallQualityGs_(row, colIndex) {
 // 3,000 chars to keep the keyword matching quick. The transcript speakers are not labelled RM / customer, so the RM's own
 // words are read too. Pure.
 const RM_PILOT_TX_MIN_CHARS_ = 300, RM_PILOT_TX_MAX_CHARS_ = 3000;
+// 2026-12-19 (phase B2): the verdict lines of the AI call summary (last_call_summary - the NEWEST transcribed call): why it was
+// not rated, intent level, deal blocker, commitments, next step. "Reason" lines and everything else (they quote the customer)
+// are left out, and empty values ("None", "Not mentioned") too. One line, no pipes, at most 400 chars - read by the keyword
+// rules only when the transcript itself matches none (historyEntryOutcomeGs_), never shown. Pure.
+const RM_PILOT_AI_SUMMARY_FIELDS_RE_ = /^\s*[-*]*\s*\**\s*(not rated|intent level|deal blocker|commitments|expected next step|next step proposed|call outcome)\s*\**\s*:\s*\**\s*(.*)$/i;
+function rmPilotAiSummaryVerdictGs_(summary) {
+  const out = [];
+  String(summary || '').split(/\r?\n/).forEach(function (line) {
+    const m = RM_PILOT_AI_SUMMARY_FIELDS_RE_.exec(line);
+    if (!m) return;
+    const v = m[2].replace(/\*+/g, '').replace(/\s*reason\s*:.*$/i, '').replace(/[|\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!v || /^(none|n\/?a|not\s+(explicitly\s+)?mentioned|none\s+mentioned|nil|-)\.?$/i.test(v)) return;
+    out.push(v);
+  });
+  return out.join('; ').slice(0, 400);
+}
 function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   const raw = String(getVal_(row, colIndex, 'call_transcripts') || '');
   const ci = colIndex.internal_status_comments;
@@ -244,14 +263,17 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   // to 30 minutes after it means the RM already said what happened - that transcript is skipped.
   const noteTimes = rmPilotWordedNoteTimesGs_(row, colIndex);
   const added = [];
-  raw.split(' || ').forEach(function (e) {
+  // 2026-12-19 (phase B2): the AI summary belongs to the NEWEST call, which is the first transcript in the list.
+  const aiVerdict = rmPilotAiSummaryVerdictGs_(getVal_(row, colIndex, 'last_call_summary'));
+  raw.split(' || ').forEach(function (e, idx) {
     const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?:Phone|Dialer) (.+?)( \[quality \d+(?:\.\d+)?\/5\])?: ([\s\S]*)$/.exec(e);
     if (!m) return;
     const text = m[4].replace(/\s+/g, ' ').trim();
     if (!m[3] && text.length < RM_PILOT_TX_MIN_CHARS_) return;
     const t0 = rmPilotMinutesGs_(m[1]);
     if (noteTimes.some(function (t) { return t >= t0 && t <= t0 + RM_PILOT_SAME_CALL_MINS_; })) return;
-    added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') + ' - ' + m[1]);
+    added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') +
+      (idx === 0 && aiVerdict ? HISTORY_AI_MARK_GS_ + aiVerdict + ']]' : '') + ' - ' + m[1]);
   });
   if (!added.length) return row;
   const copy = row.slice();

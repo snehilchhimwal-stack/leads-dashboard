@@ -1771,14 +1771,19 @@ function readLeadsTab_(ss) {
     if (lastRow < 3) return { colIndex: {}, dataRows: [], headers: [] };
     const headerRow = src.getRange(2, 1, 1, lastCol).getValues()[0];
     const colIndex = buildColIndex_(headerRow);
-    const dataRows = dropTransferredLeadRowsGs_(src.getRange(3, 1, lastRow - 2, lastCol).getValues(), colIndex);
+    // 2026-12-19 (phase A): Pipeline rows (leads import v6/v7) are kept apart - every existing email reads the 7-day rows only.
+    const split = splitPipelineRowsGs_(src.getRange(3, 1, lastRow - 2, lastCol).getValues(), colIndex);
+    const dataRows = dropTransferredLeadRowsGs_(split.rows, colIndex);
     indexCustomerCallTotalsGs_(dataRows, colIndex); // SlaEngine.gs: the cumulative call rule reads it
     // 2026-12-15 (user: "read all transcripts in all emails"): every email's follow-up reads the call transcripts, so the
     // leads import v5 `call_transcripts` column is indexed here (by exact header - not a shared alias; the dashboard has none).
     const txCol = headerRow.map(function (h) { return String(h || '').trim().toLowerCase(); }).indexOf('call_transcripts');
     if (txCol !== -1 && colIndex.call_transcripts === undefined) colIndex.call_transcripts = txCol;
+    // 2026-12-19 (phase B2): the AI summary of the newest transcribed call, for the no-keyword fallback (rmPilotRowWithTranscriptsGs_).
+    const sumCol = headerRow.map(function (h) { return String(h || '').trim().toLowerCase(); }).indexOf('last_call_summary');
+    if (sumCol !== -1 && colIndex.last_call_summary === undefined) colIndex.last_call_summary = sumCol;
     // headers (2026-12-12): the raw header row, so a reader can find a column no shared alias lists (the RM pilot's call_transcripts).
-    return { colIndex: colIndex, dataRows: dataRows, headers: headerRow };
+    return { colIndex: colIndex, dataRows: dataRows, headers: headerRow, pipelineRows: split.pipelineRows };
   }, 'readLeadsTab_');
 }
 

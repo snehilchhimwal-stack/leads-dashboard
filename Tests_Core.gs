@@ -46,6 +46,19 @@ function runCoreTests_() {
 
     // ---- isOpenLead_ ----
     TestAssert_(isOpenLead_('Suspect', '', '') === true, 'isOpenLead_: open stage, no closing reason -> open');
+    // 2026-12-19 (phase A): leads import v6/v7 Pipeline rows are kept out of the 7-day readers.
+    (function () {
+      const ci = buildColIndex_(['lead_id', 'RM', 'current_stage', 'row_scope']);
+      TestAssertEqual_(ci.row_scope, 3, 'buildColIndex_: row_scope column found');
+      const rows = [['1', 'A', 'Suspect', '7 days'], ['2', 'B', 'Opportunity', 'Pipeline'], ['3', 'C', 'Suspect', ''], ['4', 'D', 'Opportunity', ' pipeline ']];
+      const sp = splitPipelineRowsGs_(rows, ci);
+      TestAssertEqual_(sp.rows.map(function (r) { return r[0]; }).join(','), '1,3', 'splitPipelineRowsGs_: 7-day and blank-scope rows kept');
+      TestAssertEqual_(sp.pipelineRows.map(function (r) { return r[0]; }).join(','), '2,4', 'splitPipelineRowsGs_: Pipeline rows split off (case and spaces ignored)');
+      const old = buildColIndex_(['lead_id', 'RM', 'current_stage']);
+      TestAssertEqual_(splitPipelineRowsGs_(rows, old).rows.length, 4, 'splitPipelineRowsGs_: an import without row_scope keeps every row');
+      TestAssert_(isPipelineScopeRowGs_(['2', 'B', 'Opportunity', 'Pipeline'], ci) === true, 'isPipelineScopeRowGs_: Pipeline row');
+      TestAssert_(isPipelineScopeRowGs_(['1', 'A', 'Suspect', '7 days'], ci) === false, 'isPipelineScopeRowGs_: 7-day row');
+    })();
     TestAssert_(isOpenLead_('Suspect', 'Not interested', '') === false, 'isOpenLead_: closingReason set -> closed');
     TestAssert_(isOpenLead_('Suspect', '', 'Duplicate') === false, 'isOpenLead_: leadClosingReason set -> closed');
     TestAssert_(isOpenLead_('Opportunity', '', '') === false, 'isOpenLead_: Opp+ stage -> not open (excluded as converted)');

@@ -2331,7 +2331,9 @@
       client_id: client, last_connect_time: ago(0.5), call_attempts: attempts,
     }, extra || {}));
     const withOpp = (r, opp) => r.concat([opp]);
-    const e2eLeadValues = [headers.concat(['opp_at']),
+    // 2026-12-19 (phase A): a leads import v6/v7 Pipeline row (E901) - must never reach any figure.
+    const e2eLeadValues = [headers.concat(['opp_at', 'row_scope']),
+      e2eLead('E901', 'C-E9', 'Suspect', 5, 0).concat(['', 'Pipeline']),
       withOpp(e2eLead('E101', 'C-E1', 'Not Updated', 60, 13), ''),
       withOpp(e2eLead('E102', 'C-E1', 'Suspect', 60, 9), ''),
       withOpp(e2eLead('E201', 'C-E2', 'Suspect', 60, 2), ''),
@@ -2379,6 +2381,7 @@
       await new Promise(r => setTimeout(r, 30));
     } catch (e) { e2eThrew = e; }
     assert('E2E snapshot->render: the second fetchAndRender pass completes with no uncaught exception', !e2eThrew, e2eThrew && (e2eThrew.message + '\n' + e2eThrew.stack));
+    assert('E2E phase A: the Pipeline row (E901) is kept out of the dashboard leads', JSON.stringify(leads).indexOf('E901') === -1 && leads.length > 0, 'leads=' + leads.length);
 
     if (!e2eThrew) {
       assert('E2E snapshot->render: Movement_Log was read through the real fetch (state ok, 5 usable rows of 6 - the lead-id-less one is dropped)',
@@ -2532,6 +2535,26 @@
     assert('inferOutcome 2026-12-19 Hindi script: did not enquire in Hindi script', fe('Call transcript: मैंने इंक्वायरी नहीं की') === 'Junk / Duplicate Lead', fe('Call transcript: मैंने इंक्वायरी नहीं की'));
     assert('inferOutcome 2026-12-19 Hindi script: already booked in Hindi script', fe('Call transcript: पहले ही बुक कर लिया') === 'Booked Elsewhere', fe('Call transcript: पहले ही बुक कर लिया'));
     assert('inferOutcome 2026-12-19 Hindi script: a question about interest is not Not Interested', fe('Call transcript: आप इंटरेस्टेड हो?') !== 'Not Interested', fe('Call transcript: आप इंटरेस्टेड हो?'));
+    const B1_NOW = new Date('2026-12-19T06:30:00Z');
+    (function () { const x = leadSignalLines({ current_stage: 'Opportunity', last_visit_status: 'Visit Arranged', last_visit_date: '2026-12-17 11:00:00' }, B1_NOW, ''); assert('leadSignalLines phase B1: visit date passed', x.length === 1 && /Visit Arranged for 17 Dec is not marked done/.test(x[0]), JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Opportunity', last_visit_status: 'Visit Arranged', last_visit_date: '2026-12-21' }, B1_NOW, ''); assert('leadSignalLines phase B1: visit in 2 days', x.length === 1 && /for 21 Dec - confirm it a day before/.test(x[0]), JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', last_visit_status: 'Revisit Arranged', last_visit_date: '2026-12-19' }, B1_NOW, ''); assert('leadSignalLines phase B1: visit today', x.length === 1 && /Revisit Arranged for today/.test(x[0]), JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', last_visit_status: 'Visit Arranged', last_visit_date: '2026-12-20' }, B1_NOW, 'Confirm the visit a day before and again 2 hours before.'); assert('leadSignalLines phase B1: visit confirm line skipped when advice already says so', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', last_visit_status: 'Visit Arranged', last_visit_date: '2026-12-30' }, B1_NOW, ''); assert('leadSignalLines phase B1: visit far ahead gets no line', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Opportunity', last_visit_status: 'Visit Done', last_visit_date: '2026-12-10' }, B1_NOW, ''); assert('leadSignalLines phase B1: visit done gets no line', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', last_opp_intent: 'Yes' }, B1_NOW, ''); assert('leadSignalLines phase B1: AI opp intent before Opportunity', x.length === 1 && /buying intent/.test(x[0]), JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Opportunity', last_opp_intent: 'Yes' }, B1_NOW, ''); assert('leadSignalLines phase B1: AI opp intent already Opportunity', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Not Updated', last_visit_intent: 'Yes' }, B1_NOW, ''); assert('leadSignalLines phase B1: AI visit intent, no visit', x.length === 1 && /fix a site-visit date/.test(x[0]), JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', last_visit_intent: 'No', last_opp_intent: 'No' }, B1_NOW, ''); assert('leadSignalLines phase B1: AI visit intent No', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', next_followup_at: '2026-12-17 10:00:00', last_connect_time: '2026-12-16 18:00:00' }, B1_NOW, ''); assert('leadSignalLines phase B1: follow-up date passed, no call since', x.length === 1 && /follow-up date \(17 Dec\) has passed/.test(x[0]), JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', next_followup_at: '2026-12-17 10:00:00', last_connect_time: '2026-12-18 12:00:00' }, B1_NOW, ''); assert('leadSignalLines phase B1: follow-up date passed but called since', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', next_followup_at: '2026-12-19 17:00:00' }, B1_NOW, ''); assert('leadSignalLines phase B1: follow-up date today is not overdue', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', repeat_enquiries: 2 }, B1_NOW, ''); assert('leadSignalLines phase B1: repeat enquiry', x.length === 1 && /Enquired again \(2 repeat enquiries\)/.test(x[0]), JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Closed', last_opp_intent: 'Yes', repeat_enquiries: 3, next_followup_at: '2026-12-01' }, B1_NOW, ''); assert('leadSignalLines phase B1: closed lead gets nothing', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect', closing_reason: 'Not interested', last_opp_intent: 'Yes' }, B1_NOW, ''); assert('leadSignalLines phase B1: closing reason gets nothing', x.length === 0, JSON.stringify(x)); })();
+    (function () { const x = leadSignalLines({ current_stage: 'Suspect' }, B1_NOW, ''); assert('leadSignalLines phase B1: old import without the columns', x.length === 0, JSON.stringify(x)); })();
+    assert('historyEntryOutcome phase B2: no keyword in the transcript -> the AI verdict', historyEntryOutcome({ comment: 'Call transcript: नमस्ते जी [[AI: wrong number; not interested]]' }) === 'Wrong Number');
+    assert('historyEntryOutcome phase B2: a keyword in the transcript wins', historyEntryOutcome({ comment: 'Call transcript: customer is busy now [[AI: not interested]]' }) === 'Busy');
     assert('inferOutcome 2026-12-18: cidco lottery', fe('asking about cidco lottery flat') === 'Government Housing Enquiry (Out of Scope)', fe('asking about cidco lottery flat'));
     assert('inferOutcome 2026-12-18: pmay', fe('wants PMAY scheme flat') === 'Government Housing Enquiry (Out of Scope)', fe('wants PMAY scheme flat'));
     assert('inferOutcome 2026-12-17 casual: casual enquiry', fe('casual enquiry') === 'Brochure Only', fe('casual enquiry'));

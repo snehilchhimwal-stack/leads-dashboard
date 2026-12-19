@@ -46,6 +46,15 @@ const HEADER_ALIASES = {
   // read as silence.
   stage_comments: ['stage_comments','stage comments'],
   closing_reason: ['closing_reason','closing reason'],
+  // 2026-12-19 (phase A, twin of Core.gs): '7 days' / 'Pipeline' - Pipeline rows are kept out of every existing figure.
+  row_scope: ['row_scope','row scope'],
+  // 2026-12-19 (phase B1, twin of Core.gs): read by leadSignals (core-outcome-engine.js).
+  last_opp_intent: ['last_opp_intent','last opp intent'],
+  last_visit_intent: ['last_visit_intent','last visit intent'],
+  last_visit_status: ['last_visit_status','last visit status'],
+  last_visit_date: ['last_visit_date','last visit date'],
+  next_followup_at: ['next_followup_at','next followup at','next follow-up at'],
+  repeat_enquiries: ['repeat_enquiries','repeat enquiries'],
   // The sheet's OWN closing disposition — distinct from closing_reason
   // above (an RM-entered/internal field). Deliberately kept separate from
   // combinedCommentsText/hasAnyCommentField/hasAnyNarrativeComment's

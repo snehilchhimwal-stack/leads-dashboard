@@ -89,7 +89,9 @@ async function fetchAndRender(){
     // live figure as 0%.
     const isDateColLabel = (label) =>
       HEADER_ALIASES.lead_assigned_at.indexOf(label) !== -1 || HEADER_ALIASES.last_connect_time.indexOf(label) !== -1
-      || HEADER_ALIASES.opp_at.indexOf(label) !== -1;
+      || HEADER_ALIASES.opp_at.indexOf(label) !== -1
+      // 2026-12-19 (phase B1): date cells from the leads import v6/v7, read by leadSignals.
+      || HEADER_ALIASES.next_followup_at.indexOf(label) !== -1 || HEADER_ALIASES.last_visit_date.indexOf(label) !== -1;
     const table = valuesToGvizShape(values, isDateColLabel);
     const cols = table.cols;
     const dataRowsRaw = table.rows.map(r => r.c || []);
@@ -154,8 +156,12 @@ async function fetchAndRender(){
       return gvizCellDate(cellsArr[idx]);
     };
 
+    // 2026-12-19 (phase A, twin of Core.gs isPipelineScopeRowGs_): the leads import v6/v7 "Pipeline" rows are kept out of every
+    // existing figure - they are Opportunity+ leads assigned weeks ago and would inflate counts and ratios.
+    const isPipelineRow = c => String(getVal(c, 'row_scope') || '').trim().toLowerCase() === 'pipeline';
     const parsedLeadsAll = dataRowsRaw
       .filter(c => String(gvizCellRaw(c[colIndex.lead_id])).trim() !== '')
+      .filter(c => !isPipelineRow(c))
       .map(c => {
         const createdDate = getDate(c, 'lead_assigned_at');
         const connectDate = getDate(c, 'last_connect_time');
@@ -182,6 +188,14 @@ async function fetchAndRender(){
           // same falsy check everywhere rather than a special null case
           // just for this one.
           opp_at: oppDate ? oppDate.toISOString() : '',
+          // 2026-12-19 (phase B1): CRM visit / follow-up fields and AI verdicts for leadSignals (core-outcome-engine.js). Dates stay
+          // Date objects (or the raw text) so historyDayKey reads them as IST days.
+          last_opp_intent: getVal(c, 'last_opp_intent') || '',
+          last_visit_intent: getVal(c, 'last_visit_intent') || '',
+          last_visit_status: getVal(c, 'last_visit_status') || '',
+          last_visit_date: getDate(c, 'last_visit_date') || getVal(c, 'last_visit_date') || '',
+          next_followup_at: getDate(c, 'next_followup_at') || getVal(c, 'next_followup_at') || '',
+          repeat_enquiries: Number(getVal(c, 'repeat_enquiries')) || 0,
           group_source: getVal(c, 'group_source'),
           source_bucket: getVal(c, 'source_bucket') || '',
           current_stage: getVal(c, 'current_stage'),

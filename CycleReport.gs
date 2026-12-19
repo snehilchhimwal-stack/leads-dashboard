@@ -295,9 +295,16 @@ function cycleLeadsAssignedAtColumnGs_(ss) {
   return withRetry_(function () {
     const lastRow = src.getLastRow(), lastCol = src.getLastColumn();
     if (lastRow < 3) return { colIndex: {}, dataRows: [] };
-    const col = buildColIndex_(src.getRange(2, 1, 1, lastCol).getValues()[0]).lead_assigned_at;
+    const ci = buildColIndex_(src.getRange(2, 1, 1, lastCol).getValues()[0]);
+    const col = ci.lead_assigned_at;
     if (col === undefined) throw new Error('no lead_assigned_at column');
-    return { colIndex: { lead_assigned_at: 0 }, dataRows: src.getRange(3, col + 1, lastRow - 2, 1).getValues() };
+    let rows = src.getRange(3, col + 1, lastRow - 2, 1).getValues();
+    // 2026-12-19 (phase A): Pipeline rows (leads import v6/v7) are not counted - the report counts the 7-day rows, as before.
+    if (ci.row_scope !== undefined && ci.row_scope !== -1) {
+      const scope = src.getRange(3, ci.row_scope + 1, lastRow - 2, 1).getValues();
+      rows = rows.filter(function (r, i) { return String(scope[i][0] == null ? '' : scope[i][0]).trim().toLowerCase() !== 'pipeline'; });
+    }
+    return { colIndex: { lead_assigned_at: 0 }, dataRows: rows };
   }, 'cycleLeadsAssignedAtColumnGs_');
 }
 
@@ -605,8 +612,10 @@ function leadHighlightRenderGs_(data, now) {
     ['By region (CH) > RH > TM > A1 > RM - ' + cols.join(' | ')],
     rows.map(function (r) { return new Array(r.depth + 1).join('    ') + r.level + ' ' + r.name + ': ' + vals(r.n).join(' | '); }),
     ['', 'Counts are distinct leads. "Carried" = in both emails (not moved in between). Source: Email_Ledger (accepted bucket emails) and today\'s leads tab.']);
-  const html = leadHighlightHtmlGs_(data, now, { fmtDay: fmtDay, slotLine: slotLine, exclLine: exclLine });
-  return { subject: subject, plainBody: plain.join('\n'), html: html };
+  // 2026-12-19 (phases C1/C2): the lead monitor sections go after the highlight table.
+  const mon = leadMonitorRenderGs_(data.monitor, fmtDay);
+  const html = leadHighlightHtmlGs_(data, now, { fmtDay: fmtDay, slotLine: slotLine, exclLine: exclLine, monitorHtml: mon.html });
+  return { subject: subject + (mon.html ? ' + lead monitor' : ''), plainBody: plain.concat(mon.plain).join('\n'), html: html };
 }
 
 // 2026-12-16 (user: "make the table compact, a different table for each CH, visually appealing"): the same look as the other Lead Funnel
@@ -689,10 +698,155 @@ function leadHighlightHtmlGs_(data, now, h) {
     '</div>' + partial + cardsHtml + flowHtml +
     '<div style="margin-top:6px; font-size:11px; color:#6b7280; ' + FONT + '">' + esc_(h.exclLine) + '</div>' +
     '<div style="margin-top:6px; font-size:11px; color:#6b7280; ' + FONT + '"><b>5→10</b> / <b>10→1</b> = leads still in the next email (not moved in between) · <b>All 3</b> = in every email · grey rows are each A1 group\'s total (distinct leads).</div>' +
-    chHtml +
+    chHtml + (h.monitorHtml || '') +
     '<div style="margin-top:16px; font-size:10.5px; color:#9ca3af; ' + FONT + '">Source: Email_Ledger (bucket emails Gmail accepted) and today\'s leads tab. Built ' + esc_(Utilities.formatDate(now, 'Asia/Kolkata', 'dd MMM HH:mm')) + ' IST.</div>' +
     '<div style="margin-top:14px; font-size:13px; color:#374151; white-space:pre-line; ' + FONT + '">Regards,\nHomesfy Lead Ops</div>' +
     '</div>';
+}
+
+
+// =====================================================================================================================================
+// 2026-12-19 (user: "Use all the columns as discussed to improve email, and monitoring" - phases C1 and C2): the LEAD MONITOR sections
+// at the end of the 18:30 summary (ops only), from the leads import v6/v7 columns:
+//   C1  Pipeline watch - Opportunity+ leads (row_scope Pipeline) with no call for 7+ days, and those whose CRM follow-up date passed
+//   C1  Closure review - leads closed in the last 24 hours where the AI heard buying or visit intent on the last recorded call
+//   C2  Call quality by RM - average AI call score of the RM's leads, leads with a low-quality call, the most common weakest area
+//   C2  Presales handover - handed to sales before vs after the site visit, per presales RM (last 7 days)
+//   C2  Reopened / reactivated leads now open - so they are not read as brand-new enquiries
+// Only lead ids, RM names, stages, dates, reasons and scores are shown - never the customer or the AI's own words. Pure (the caller passes
+// the leads tab as read by readLeadsTab_). Columns are found by their exact header, so an older import simply gives empty sections.
+const LEAD_MONITOR_MAX_ROWS_ = 25;
+function leadMonitorDataGs_(tab, now) {
+  const heads = (tab.headers || []).map(function (h) { return String(h || '').trim().toLowerCase(); });
+  const at = function (name) { return heads.indexOf(name); };
+  const get = function (row, name) { const i = at(name); return i === -1 || row[i] == null ? '' : row[i]; };
+  const today = historyDayKeyGs_(now);
+  const daysSince = function (v) { const k = historyDayKeyGs_(v); return k ? historyDaysBetweenGs_(k, today) - 1 : null; };
+  const yes = function (v) { return /^(yes|true|1)$/i.test(String(v).trim()); };
+  const closedStage = function (s) { s = String(s || '').trim().toLowerCase(); return s === 'closed' || s === 'booked'; };
+  const byLead = function (rows) {
+    const seen = {}, out = [];
+    (rows || []).forEach(function (r) { const id = String(get(r, 'lead_id') || r[0] || '').trim(); if (!id || seen[id]) return; seen[id] = true; out.push(r); });
+    return out;
+  };
+  const rows7 = byLead(tab.dataRows), pipe = byLead(tab.pipelineRows);
+
+  // C1 Pipeline watch
+  const pipeOpen = pipe.filter(function (r) { return !closedStage(get(r, 'current_stage')); });
+  const noCall = pipeOpen.map(function (r) {
+    const d = daysSince(get(r, 'last_connect_time'));
+    const fu = historyDayKeyGs_(get(r, 'next_followup_at'));
+    return { id: String(get(r, 'lead_id')).trim(), rm: String(get(r, 'rm')).trim(), stage: String(get(r, 'current_stage')).trim(), days: d,
+      followup: fu, followupOverdue: !!(fu && fu < today) };
+  }).filter(function (x) { return x.days === null || x.days >= 7; })
+    .sort(function (a, b) { return (b.days === null ? 1e9 : b.days) - (a.days === null ? 1e9 : a.days) || (a.id < b.id ? -1 : 1); });
+  const followupOverdue = pipeOpen.filter(function (r) { const fu = historyDayKeyGs_(get(r, 'next_followup_at')); return fu && fu < today; }).length;
+
+  // C1 Closure review (closed in the last 24 hours)
+  const dayAgo = now.getTime() - 86400000;
+  const closedAt = function (r) { const v = get(r, 'lead_closed_at'); const d = v instanceof Date ? v : parseSlaDateGs_(v); return d ? d.getTime() : NaN; };
+  const closure = rows7.filter(function (r) {
+    const t = closedAt(r);
+    return String(get(r, 'current_stage')).trim().toLowerCase() === 'closed' && t >= dayAgo && t <= now.getTime() && (yes(get(r, 'last_opp_intent')) || yes(get(r, 'last_visit_intent')));
+  }).map(function (r) {
+    return { id: String(get(r, 'lead_id')).trim(), rm: String(get(r, 'rm')).trim(), reason: String(get(r, 'lead_closing_reason') || get(r, 'closing_reason') || '').trim() || '(no reason)',
+      intent: [yes(get(r, 'last_opp_intent')) ? 'buying' : '', yes(get(r, 'last_visit_intent')) ? 'visit' : ''].filter(Boolean).join(' + ') };
+  });
+
+  // C2 Call quality by RM (7-day rows with an AI score)
+  const q = {};
+  rows7.forEach(function (r) {
+    const rm = String(get(r, 'rm')).trim();
+    const avg = Number(get(r, 'call_quality_avg'));
+    if (!rm || !(avg > 0)) return;
+    const e = q[rm] = q[rm] || { rm: rm, leads: 0, sum: 0, low: 0, weak: {} };
+    e.leads++; e.sum += avg;
+    if (Number(get(r, 'low_quality_calls')) > 0) e.low++;
+    const w = String(get(r, 'last_call_weakest_area')).trim();
+    if (w) e.weak[w] = (e.weak[w] || 0) + 1;
+  });
+  const quality = Object.keys(q).map(function (k) {
+    const e = q[k];
+    const weak = Object.keys(e.weak).sort(function (a, b) { return e.weak[b] - e.weak[a] || (a < b ? -1 : 1); })[0] || '';
+    return { rm: e.rm, leads: e.leads, avg: Math.round(10 * e.sum / e.leads) / 10, low: e.low, weakest: weak };
+  }).filter(function (x) { return x.leads >= 5; }).sort(function (a, b) { return a.avg - b.avg || b.leads - a.leads || (a.rm < b.rm ? -1 : 1); });
+  const weakAll = {};
+  rows7.forEach(function (r) { const w = String(get(r, 'last_call_weakest_area')).trim(); if (w) weakAll[w] = (weakAll[w] || 0) + 1; });
+
+  // C2 Presales handover (handed over in the last 7 days)
+  const hand = {};
+  let before = 0, after = 0;
+  byLead((tab.dataRows || []).concat(tab.pipelineRows || [])).forEach(function (r) {
+    const hv = String(get(r, 'handover_vs_visit')).trim();
+    const d = daysSince(get(r, 'sales_handover_at'));
+    if (!hv || d === null || d > 7) return;
+    const p = String(get(r, 'presale_rm')).trim() || '(not on file)';
+    const e = hand[p] = hand[p] || { presale: p, before: 0, after: 0 };
+    if (/before/i.test(hv)) { e.before++; before++; } else if (/after/i.test(hv)) { e.after++; after++; }
+  });
+  const handover = Object.keys(hand).map(function (k) { return hand[k]; }).sort(function (a, b) { return (b.before + b.after) - (a.before + a.after) || (a.presale < b.presale ? -1 : 1); });
+
+  // C2 Reopened / reactivated leads that are open now
+  const back = rows7.filter(function (r) {
+    const s = String(get(r, 'current_stage')).trim().toLowerCase();
+    return (s === 'suspect' || s === 'not updated') && (yes(get(r, 'was_reopened')) || yes(get(r, 'was_reactivated')));
+  }).map(function (r) { return { id: String(get(r, 'lead_id')).trim(), rm: String(get(r, 'rm')).trim(), kind: yes(get(r, 'was_reopened')) ? 'reopened' : 'reactivated' }; });
+
+  return { hasColumns: at('row_scope') !== -1, pipelineOpen: pipeOpen.length, noCall: noCall, noCall14: noCall.filter(function (x) { return x.days === null || x.days >= 14; }).length,
+    followupOverdue: followupOverdue, closure: closure, quality: quality, weakAll: weakAll, handover: handover, handoverBefore: before, handoverAfter: after, back: back };
+}
+
+// { plain: [lines], html } for the monitor sections. Pure.
+function leadMonitorRenderGs_(m, fmtDay) {
+  if (!m || !m.hasColumns) return { plain: [], html: '' };
+  const FONT = 'font-family:Arial,Helvetica,sans-serif;';
+  const N = LEAD_MONITOR_MAX_ROWS_;
+  const more = function (list) { return list.length > N ? ' (first ' + N + ' of ' + list.length + ')' : ''; };
+  const table = function (head, rows) {
+    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-collapse:collapse; font-size:12px; margin-top:6px;">' +
+      '<tr style="background:#eef2ff;">' + head.map(function (c) { return '<td style="padding:4px 6px; color:#4338ca; font-size:10px; text-transform:uppercase; font-weight:700; ' + FONT + '">' + esc_(c) + '</td>'; }).join('') + '</tr>' +
+      rows.map(function (r) { return '<tr style="border-top:1px solid #f3f4f6;">' + r.map(function (c) { return '<td style="padding:3px 6px; color:#1f2937; ' + FONT + '">' + esc_(String(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+  };
+  const section = function (title, sub, body) {
+    return '<div style="margin-top:22px; border-top:2px solid #4338ca; padding-top:8px; ' + FONT + '"><div style="font-size:14px; font-weight:700; color:#1f2937;">' + esc_(title) + '</div>' +
+      (sub ? '<div style="font-size:11.5px; color:#6b7280; margin-top:2px;">' + esc_(sub) + '</div>' : '') + body + '</div>';
+  };
+  const none = function (t) { return '<div style="font-size:12px; color:#6b7280; margin-top:6px; ' + FONT + '">' + esc_(t) + '</div>'; };
+  const plain = ['', '=== LEAD MONITOR ==='];
+  let html = '';
+
+  const pSub = m.pipelineOpen + ' open Pipeline lead(s) (Opportunity and later). ' + m.noCall.length + ' with no call for 7+ days (' + m.noCall14 + ' for 14+ days); ' +
+    m.followupOverdue + ' with the CRM follow-up date passed.';
+  plain.push('', 'PIPELINE WATCH - ' + pSub);
+  m.noCall.slice(0, N).forEach(function (x) { plain.push('  ' + x.id + ' | ' + x.rm + ' | ' + x.stage + ' | ' + (x.days === null ? 'no call on record' : x.days + ' days since last call') + (x.followupOverdue ? ' | follow-up date passed' : '')); });
+  html += section('Pipeline watch' + more(m.noCall), pSub, m.noCall.length ? table(['Lead', 'RM', 'Stage', 'Last call', 'CRM follow-up'],
+    m.noCall.slice(0, N).map(function (x) { return [x.id, x.rm, x.stage, x.days === null ? 'none on record' : x.days + ' days ago', x.followup ? fmtDay(x.followup) + (x.followupOverdue ? ' (passed)' : '') : '-']; })) : none('Every open Pipeline lead had a call in the last 7 days.'));
+
+  const cSub = 'Closed in the last 24 hours although the AI heard buying or visit intent on the last recorded call - check the closure is right.';
+  plain.push('', 'CLOSURE REVIEW - ' + m.closure.length + ' lead(s). ' + cSub);
+  m.closure.slice(0, N).forEach(function (x) { plain.push('  ' + x.id + ' | ' + x.rm + ' | ' + x.reason + ' | AI: ' + x.intent + ' intent'); });
+  html += section('Closure review (' + m.closure.length + ')' + more(m.closure), cSub, m.closure.length ? table(['Lead', 'RM', 'Closing reason', 'AI heard'],
+    m.closure.slice(0, N).map(function (x) { return [x.id, x.rm, x.reason, x.intent + ' intent']; })) : none('No such closures in the last 24 hours.'));
+
+  const weakTop = Object.keys(m.weakAll).sort(function (a, b) { return m.weakAll[b] - m.weakAll[a]; }).slice(0, 3).map(function (k) { return k + ' (' + m.weakAll[k] + ')'; }).join(', ');
+  const qSub = 'AI call score 1-5 over each RM\'s leads from the last 7 days with a scored call (RMs with 5+ such leads), lowest first. Most common weakest areas: ' + (weakTop || 'none') + '.';
+  plain.push('', 'CALL QUALITY BY RM - ' + qSub);
+  m.quality.slice(0, N).forEach(function (x) { plain.push('  ' + x.rm + ' | avg ' + x.avg + ' | ' + x.leads + ' leads | ' + x.low + ' with a low-quality call | weakest: ' + (x.weakest || '-')); });
+  html += section('Call quality by RM' + more(m.quality), qSub, m.quality.length ? table(['RM', 'Avg score', 'Scored leads', 'Low-quality call', 'Weakest area'],
+    m.quality.slice(0, N).map(function (x) { return [x.rm, x.avg, x.leads, x.low, x.weakest || '-']; })) : none('Not enough scored calls yet.'));
+
+  const hSub = 'Leads handed from presales to sales in the last 7 days: ' + m.handoverBefore + ' before the site visit, ' + m.handoverAfter + ' after it.';
+  plain.push('', 'PRESALES HANDOVER - ' + hSub);
+  m.handover.slice(0, N).forEach(function (x) { plain.push('  ' + x.presale + ' | before visit ' + x.before + ' | after visit ' + x.after); });
+  html += section('Presales handover', hSub, m.handover.length ? table(['Presales RM', 'Before visit', 'After visit'],
+    m.handover.slice(0, N).map(function (x) { return [x.presale, x.before, x.after]; })) : none('No handovers in the last 7 days.'));
+
+  const bSub = 'Open leads that were reopened or reactivated - not brand-new enquiries; read the earlier history before calling.';
+  plain.push('', 'REOPENED / REACTIVATED - ' + m.back.length + ' open lead(s). ' + bSub);
+  m.back.slice(0, N).forEach(function (x) { plain.push('  ' + x.id + ' | ' + x.rm + ' | ' + x.kind); });
+  html += section('Reopened / reactivated (' + m.back.length + ')' + more(m.back), bSub, m.back.length ? table(['Lead', 'RM', 'Kind'],
+    m.back.slice(0, N).map(function (x) { return [x.id, x.rm, x.kind]; })) : none('None open right now.'));
+  return { plain: plain, html: html };
 }
 
 // Reads the evidence and builds the report. Read-only.
@@ -713,6 +867,8 @@ function buildLeadHighlightSummaryGs_(ss, now) {
   const h = loadRmHierarchyAndEmails_(ss);
   const data = leadHighlightDataGs_({ today: today, yesterday: yesterday, ledgerRows: ledgerRows, rmsByLead: rmsByLead,
     chainFor: function (rm) { return lookupRmChain_(h.byRmNameLower, rm); } });
+  // 2026-12-19 (phases C1/C2): the lead monitor sections. A failure here never stops the summary itself.
+  try { data.monitor = leadMonitorDataGs_(tab, now); } catch (e) { Logger.log('Lead monitor sections skipped: ' + e); data.monitor = null; }
   const out = leadHighlightRenderGs_(data, now);
   out.data = data;
   return out;

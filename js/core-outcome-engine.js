@@ -1096,8 +1096,21 @@ function historyEntries(internalComments, stageComments){
 }
 // The outcome used for advice: the note's own outcome, except that a not-reached call status overrides a note that
 // does not itself say not-reached or stop ("[Busy] Talking to someone else" -> Busy).
+// 2026-12-19 (user: "Build all but in phases", phase B2): the NEWEST call transcript can carry the AI call summary's verdict
+// lines after a " [[AI: " marker (rmPilotRowWithTranscriptsGs_, RmDailyPilot.gs). The transcript's own words are read first;
+// only when no keyword matches them does the AI verdict (English: "not interested", "wrong number", "site visit on Sunday")
+// decide the outcome. The AI text is never shown. KEEP IN SYNC with the twin.
+const HISTORY_AI_MARK = ' [[AI: ';
 function historyEntryOutcome(e) {
-  const fromNote = e.comment ? inferOutcome(e.comment) : '';
+  let text = e.comment || '';
+  let ai = '';
+  const k = text.indexOf(HISTORY_AI_MARK);
+  if (k >= 0) { ai = text.slice(k + HISTORY_AI_MARK.length).replace(/\]\]\s*$/, ''); text = text.slice(0, k); }
+  let fromNote = text ? inferOutcome(text) : '';
+  if (ai && (fromNote === 'Update' || fromNote === 'No Real Update')) {
+    const fromAi = inferOutcome(ai);
+    if (fromAi && fromAi !== 'Update' && fromAi !== 'No Real Update') fromNote = fromAi;
+  }
   const fromStatus = e.statusKey ? (CALL_STATUS_OUTCOME[e.statusKey] || '') : '';
   if (!fromNote) return fromStatus || 'No Real Update';
   if (e.statusKind === 'noreach' && fromStatus && !HISTORY_STOP[fromNote] && !HISTORY_NOREACH[fromNote]) return fromStatus;
@@ -1463,7 +1476,55 @@ function legacySingleCommentFollowUp(l){
     ` History: the comments are not dated, so all ${entries.length} were read in the order listed.`;
 }
 
+// 2026-12-19 (user: "Use all the columns as discussed to improve email", phase B1): extra lines from the CRM visit / follow-up
+// fields and the AI call verdicts (leads import v6/v7), appended to every follow-up (10:00, 13:00 and 17:00 emails and the
+// dashboard). Each line says what to do. Nothing from the customer's own words is shown - only the AI's Yes/No verdict.
+//   - a visit marked Arranged whose date has passed (not marked done) -> update the status or reschedule
+//   - a visit Arranged for today or the next 3 days -> confirm a day before and 2 hours before (unless the advice already says so)
+//   - the AI heard opportunity intent on a lead still before Opportunity -> move it to Opportunity once confirmed
+//   - the AI heard visit intent and no visit is on record -> fix a visit date
+//   - the CRM follow-up date has passed with no call on or after it -> call today and set a new date
+//   - the customer enquired again (repeat enquiries) on a lead before Opportunity -> a warm sign, call first
+// Returns the lines (array of sentences). Twin of FollowupEngine.gs leadSignalLinesGs_ - KEEP IN SYNC. Pure.
+function leadSignalLines(f, now, baseText) {
+  const yes = function (v) { return /^(yes|true|1)$/i.test(String(v == null ? '' : v).trim()); };
+  const today = historyDayKey(now || new Date());
+  const stage = String(f.current_stage || '').trim().toLowerCase();
+  // A closed or booked lead gets no extra lines.
+  if (stage === 'closed' || stage === 'booked' || String(f.closing_reason || '').trim() || String(f.lead_closing_reason || '').trim()) return [];
+  const preOpp = !stage || stage === 'suspect' || stage === 'not updated';
+  const out = [];
+  const visitStatus = String(f.last_visit_status || '').trim();
+  const visitDay = historyDayKey(f.last_visit_date);
+  if (/arranged/i.test(visitStatus) && visitDay && today) {
+    if (visitDay < today) out.push(visitStatus + ' for ' + historyShortDate(visitDay) + ' is not marked done - update the visit status or reschedule it.');
+    else if (historyDaysBetween(today, visitDay) <= 4 && !/confirm the visit/i.test(String(baseText || ''))) {
+      out.push(visitStatus + ' for ' + (visitDay === today ? 'today' : historyShortDate(visitDay)) + ' - confirm it a day before and 2 hours before.');
+    }
+  }
+  if (preOpp && yes(f.last_opp_intent)) out.push('The AI heard buying intent on the last recorded call - once budget, need and timeline are confirmed, move it to Opportunity.');
+  if (yes(f.last_visit_intent) && !visitStatus) out.push('The AI heard visit intent on the last recorded call - fix a site-visit date.');
+  const fuDay = historyDayKey(f.next_followup_at);
+  if (fuDay && today && fuDay < today) {
+    const lastCall = historyDayKey(f.last_connect_time);
+    if (!lastCall || lastCall < fuDay) out.push('The CRM follow-up date (' + historyShortDate(fuDay) + ') has passed with no call since - call today and set a new date.');
+  }
+  const rep = Number(f.repeat_enquiries) || 0;
+  if (preOpp && rep > 0) out.push('Enquired again (' + rep + ' repeat enquir' + (rep === 1 ? 'y' : 'ies') + ') - a warm sign, call first.');
+  return out;
+}
+function withLeadSignals(text, l, now) {
+  if (!text) return text;
+  const lines = leadSignalLines(l || {}, now, text);
+  return lines.length ? text + ' ' + lines.join(' ') : text;
+}
+// 2026-12-19 (phase B1): the dashboard follow-up = the history-based advice below + the CRM / AI lines (withLeadSignals).
+// A closed lead gets no extra lines.
 function suggestedFollowUp(l){
+  const base = suggestedFollowUpBase(l);
+  return withLeadSignals(base, l, typeof _renderNow !== 'undefined' && _renderNow ? _renderNow : new Date());
+}
+function suggestedFollowUpBase(l){
   // 2026-11-20: read EVERY comment first (historyFollowUp above); the single-comment tiers below only run when the lead
   // has no dated, worded comment at all.
   // 2nd pass (2026-11-20): the single-comment tier only runs for undated, old-format data - twin of

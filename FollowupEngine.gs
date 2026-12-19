@@ -886,6 +886,51 @@ function overnightStatusLabelGs_(stage) {
 //      hasConnected/SLA flags. Modifiers don't apply here — there's no
 //      comment text to scan.
 // now/baselineEntry feed tier 2 only — see noCommentFollowUpGs_.
+// 2026-12-19 (user: "Use all the columns as discussed to improve email", phase B1): extra lines from the CRM visit / follow-up
+// fields and the AI call verdicts (leads import v6/v7), appended to every follow-up (10:00, 13:00 and 17:00 emails and the
+// dashboard). Each line says what to do. Nothing from the customer's own words is shown - only the AI's Yes/No verdict.
+//   - a visit marked Arranged whose date has passed (not marked done) -> update the status or reschedule
+//   - a visit Arranged for today or the next 3 days -> confirm a day before and 2 hours before (unless the advice already says so)
+//   - the AI heard opportunity intent on a lead still before Opportunity -> move it to Opportunity once confirmed
+//   - the AI heard visit intent and no visit is on record -> fix a visit date
+//   - the CRM follow-up date has passed with no call on or after it -> call today and set a new date
+//   - the customer enquired again (repeat enquiries) on a lead before Opportunity -> a warm sign, call first
+// Returns the lines (array of sentences). KEEP IN SYNC with leadSignals (js/core-outcome-engine.js). Pure.
+function leadSignalLinesGs_(f, now, baseText) {
+  const yes = function (v) { return /^(yes|true|1)$/i.test(String(v == null ? '' : v).trim()); };
+  const today = historyDayKeyGs_(now || new Date());
+  const stage = String(f.current_stage || '').trim().toLowerCase();
+  // A closed or booked lead gets no extra lines.
+  if (stage === 'closed' || stage === 'booked' || String(f.closing_reason || '').trim() || String(f.lead_closing_reason || '').trim()) return [];
+  const preOpp = !stage || stage === 'suspect' || stage === 'not updated';
+  const out = [];
+  const visitStatus = String(f.last_visit_status || '').trim();
+  const visitDay = historyDayKeyGs_(f.last_visit_date);
+  if (/arranged/i.test(visitStatus) && visitDay && today) {
+    if (visitDay < today) out.push(visitStatus + ' for ' + historyShortDateGs_(visitDay) + ' is not marked done - update the visit status or reschedule it.');
+    else if (historyDaysBetweenGs_(today, visitDay) <= 4 && !/confirm the visit/i.test(String(baseText || ''))) {
+      out.push(visitStatus + ' for ' + (visitDay === today ? 'today' : historyShortDateGs_(visitDay)) + ' - confirm it a day before and 2 hours before.');
+    }
+  }
+  if (preOpp && yes(f.last_opp_intent)) out.push('The AI heard buying intent on the last recorded call - once budget, need and timeline are confirmed, move it to Opportunity.');
+  if (yes(f.last_visit_intent) && !visitStatus) out.push('The AI heard visit intent on the last recorded call - fix a site-visit date.');
+  const fuDay = historyDayKeyGs_(f.next_followup_at);
+  if (fuDay && today && fuDay < today) {
+    const lastCall = historyDayKeyGs_(f.last_connect_time);
+    if (!lastCall || lastCall < fuDay) out.push('The CRM follow-up date (' + historyShortDateGs_(fuDay) + ') has passed with no call since - call today and set a new date.');
+  }
+  const rep = Number(f.repeat_enquiries) || 0;
+  if (preOpp && rep > 0) out.push('Enquired again (' + rep + ' repeat enquir' + (rep === 1 ? 'y' : 'ies') + ') - a warm sign, call first.');
+  return out;
+}
+function withLeadSignalsGs_(text, row, colIndex, now) {
+  if (!text) return text;
+  const f = {};
+  ['current_stage', 'closing_reason', 'lead_closing_reason', 'last_visit_status', 'last_visit_date', 'last_opp_intent', 'last_visit_intent', 'next_followup_at', 'last_connect_time', 'repeat_enquiries']
+    .forEach(function (k) { f[k] = getVal_(row, colIndex, k); });
+  const lines = leadSignalLinesGs_(f, now, text);
+  return lines.length ? text + ' ' + lines.join(' ') : text;
+}
 function overnightFollowupHintGs_(row, colIndex, now, baselineEntry) {
   // 2026-11-20 (user request): read EVERY comment on the lead first, not just the newest one - see historyFollowUpGs_.
   // Only when the lead has no dated, worded comment at all does this fall through to the single-comment path below.
@@ -898,11 +943,11 @@ function overnightFollowupHintGs_(row, colIndex, now, baselineEntry) {
   // comment (rmPilotRowWithTranscriptsGs_, RmDailyPilot.gs). The generic-advice alert still lists only the real comments (row).
   let withTx = row;
   const fromHistory = historyFollowUpGs_((withTx = rmPilotRowWithTranscriptsGs_(row, colIndex)), colIndex, now);
-  if (fromHistory) return followupGenericNoteGs_(row, colIndex, fromHistory);
+  if (fromHistory) return followupGenericNoteGs_(row, colIndex, withLeadSignalsGs_(fromHistory, row, colIndex, now));
   const legacy = legacySingleCommentFollowUpGs_(withTx, colIndex);
-  if (legacy) { FOLLOWUP_LAST_GENERIC_GS_ = FOLLOWUP_LAST_GENERIC_GS_ || 'the comments carry no dates'; return followupGenericNoteGs_(row, colIndex, legacy); }
+  if (legacy) { FOLLOWUP_LAST_GENERIC_GS_ = FOLLOWUP_LAST_GENERIC_GS_ || 'the comments carry no dates'; return followupGenericNoteGs_(row, colIndex, withLeadSignalsGs_(legacy, row, colIndex, now)); }
   FOLLOWUP_LAST_GENERIC_GS_ = 'no comment logged on the lead yet';
-  return followupGenericNoteGs_(row, colIndex, noCommentFollowUpGs_(row, colIndex, now, baselineEntry));
+  return followupGenericNoteGs_(row, colIndex, withLeadSignalsGs_(noCommentFollowUpGs_(row, colIndex, now, baselineEntry), row, colIndex, now));
 }
 // 2026-12-12 (user request): one alert email to ops after EACH run (10:00, 13:00, 17:00), company-wide, listing every lead in that
 // run whose AUTOMATIC suggestion was generic (FOLLOWUP_LAST_GENERIC_GS_), with the reason, the text sent and every comment on the
@@ -1081,8 +1126,21 @@ function historyEntriesGs_(internalComments, stageComments) {
 }
 // The outcome used for advice: the note's own outcome, except that a not-reached call status overrides a note that
 // does not itself say not-reached or stop ("[Busy] Talking to someone else" -> Busy).
+// 2026-12-19 (user: "Build all but in phases", phase B2): the NEWEST call transcript can carry the AI call summary's verdict
+// lines after a " [[AI: " marker (rmPilotRowWithTranscriptsGs_, RmDailyPilot.gs). The transcript's own words are read first;
+// only when no keyword matches them does the AI verdict (English: "not interested", "wrong number", "site visit on Sunday")
+// decide the outcome. The AI text is never shown. KEEP IN SYNC with the twin.
+const HISTORY_AI_MARK_GS_ = ' [[AI: ';
 function historyEntryOutcomeGs_(e) {
-  const fromNote = e.comment ? inferOutcomeGs_(e.comment) : '';
+  let text = e.comment || '';
+  let ai = '';
+  const k = text.indexOf(HISTORY_AI_MARK_GS_);
+  if (k >= 0) { ai = text.slice(k + HISTORY_AI_MARK_GS_.length).replace(/\]\]\s*$/, ''); text = text.slice(0, k); }
+  let fromNote = text ? inferOutcomeGs_(text) : '';
+  if (ai && (fromNote === 'Update' || fromNote === 'No Real Update')) {
+    const fromAi = inferOutcomeGs_(ai);
+    if (fromAi && fromAi !== 'Update' && fromAi !== 'No Real Update') fromNote = fromAi;
+  }
   const fromStatus = e.statusKey ? (CALL_STATUS_OUTCOME_GS_[e.statusKey] || '') : '';
   if (!fromNote) return fromStatus || 'No Real Update';
   if (e.statusKind === 'noreach' && fromStatus && !HISTORY_STOP_GS_[fromNote] && !HISTORY_NOREACH_GS_[fromNote]) return fromStatus;

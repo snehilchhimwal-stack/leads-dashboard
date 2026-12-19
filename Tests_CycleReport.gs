@@ -434,6 +434,55 @@ function runCycleReportTests_() {
       TestAssertContains_(r2.plainBody, '13:00 (today) - 16 Dec: NOT SENT YET', 'highlight render: the missing email is listed');
       TestAssertContains_(r2.html, 'Partial summary - 13:00 (today) not sent yet.', 'highlight html: the partial banner');
       TestAssertEqual_(leadHighlightDataGs_({ today: T, yesterday: Y, ledgerRows: [], rmsByLead: {} }).totals.s17, 0, 'highlight: nothing sent at all -> zeros, no crash');
+
+      // ===== 2026-12-19 phases C1/C2: the lead monitor sections =====
+      (function () {
+        const MNOW = new Date('2026-12-19T18:30:00+05:30');
+        const H = ['lead_id', 'RM', 'current_stage', 'row_scope', 'last_connect_time', 'next_followup_at', 'lead_closed_at', 'lead_closing_reason', 'closing_reason',
+          'last_opp_intent', 'last_visit_intent', 'call_quality_avg', 'low_quality_calls', 'last_call_weakest_area', 'presale_rm', 'sales_handover_at', 'handover_vs_visit',
+          'was_reopened', 'was_reactivated'];
+        const row = function (o) { return H.map(function (h) { return o[h] === undefined ? '' : o[h]; }); };
+        const dataRows = [
+          row({ lead_id: 'C1', RM: 'RM A', current_stage: 'Closed', lead_closed_at: '2026-12-19 11:00:00', lead_closing_reason: 'Not Interested', last_opp_intent: 'Yes', row_scope: '7 days' }),
+          row({ lead_id: 'C2', RM: 'RM A', current_stage: 'Closed', lead_closed_at: '2026-12-17 11:00:00', last_opp_intent: 'Yes', row_scope: '7 days' }),
+          row({ lead_id: 'C3', RM: 'RM B', current_stage: 'Closed', lead_closed_at: '2026-12-19 12:00:00', last_opp_intent: 'No', row_scope: '7 days' }),
+          row({ lead_id: 'R1', RM: 'RM B', current_stage: 'Suspect', was_reopened: 'Yes', row_scope: '7 days' }),
+          row({ lead_id: 'R2', RM: 'RM B', current_stage: 'Opportunity', was_reactivated: 'Yes', row_scope: '7 days' }),
+          row({ lead_id: 'H1', RM: 'Sales One', current_stage: 'Opportunity', presale_rm: 'Pre One', sales_handover_at: '2026-12-18 10:00:00', handover_vs_visit: 'Before visit' }),
+          row({ lead_id: 'H2', RM: 'Sales One', current_stage: 'Opportunity', presale_rm: 'Pre One', sales_handover_at: '2026-12-01 10:00:00', handover_vs_visit: 'After visit' }),
+        ];
+        for (let i = 0; i < 6; i++) dataRows.push(row({ lead_id: 'Q' + i, RM: 'RM Q', current_stage: 'Suspect', call_quality_avg: i < 3 ? 2 : 3, low_quality_calls: i < 2 ? 1 : 0, last_call_weakest_area: i < 4 ? 'Next step' : 'Opening' }));
+        for (let i = 0; i < 4; i++) dataRows.push(row({ lead_id: 'S' + i, RM: 'RM Small', current_stage: 'Suspect', call_quality_avg: 1 }));
+        const pipelineRows = [
+          row({ lead_id: 'P1', RM: 'RM P', current_stage: 'Opportunity', row_scope: 'Pipeline', last_connect_time: '2026-12-01 10:00:00', next_followup_at: '2026-12-10 10:00:00' }),
+          row({ lead_id: 'P2', RM: 'RM P', current_stage: 'Gross EOI Application', row_scope: 'Pipeline', last_connect_time: '2026-12-15 10:00:00' }),
+          row({ lead_id: 'P3', RM: 'RM P', current_stage: 'Opportunity', row_scope: 'Pipeline', last_connect_time: '2026-12-18 10:00:00', next_followup_at: '2026-12-25' }),
+          row({ lead_id: 'P4', RM: 'RM P', current_stage: 'Opportunity', row_scope: 'Pipeline' }),
+          row({ lead_id: 'P5', RM: 'RM P', current_stage: 'Booked', row_scope: 'Pipeline', last_connect_time: '2026-11-01 10:00:00' }),
+        ];
+        const m = leadMonitorDataGs_({ headers: H, dataRows: dataRows, pipelineRows: pipelineRows }, MNOW);
+        TestAssertEqual_(m.pipelineOpen, 4, 'monitor C1: open Pipeline leads (Booked left out)');
+        TestAssertEqual_(m.noCall.map(function (x) { return x.id + ':' + x.days; }).join(','), 'P4:null,P1:18', 'monitor C1: no call for 7+ days, longest first (none on record first)');
+        TestAssertEqual_(m.noCall14, 2, 'monitor C1: 14+ days count');
+        TestAssertEqual_(m.followupOverdue, 1, 'monitor C1: CRM follow-up date passed');
+        TestAssertEqual_(m.closure.map(function (x) { return x.id + ':' + x.reason + ':' + x.intent; }).join(','), 'C1:Not Interested:buying', 'monitor C1: closed in the last 24h with AI intent only');
+        TestAssertEqual_(m.quality.map(function (x) { return x.rm + ':' + x.avg + ':' + x.low + ':' + x.weakest; }).join(','), 'RM Q:2.5:2:Next step', 'monitor C2: call quality per RM (5+ scored leads only)');
+        TestAssertEqual_(m.handoverBefore + '/' + m.handoverAfter, '1/0', 'monitor C2: handovers in the last 7 days only');
+        TestAssertEqual_(m.back.map(function (x) { return x.id + ':' + x.kind; }).join(','), 'R1:reopened', 'monitor C2: only OPEN reopened / reactivated leads');
+        const fd = function (k) { return k; };
+        const rr = leadMonitorRenderGs_(m, fd);
+        const plain = rr.plain.join('\n');
+        TestAssertContains_(plain, 'PIPELINE WATCH - 4 open Pipeline lead(s)', 'monitor render: pipeline line');
+        TestAssertContains_(plain, '  P1 | RM P | Opportunity | 18 days since last call | follow-up date passed', 'monitor render: a pipeline row');
+        TestAssertContains_(plain, 'CLOSURE REVIEW - 1 lead(s).', 'monitor render: closure line');
+        TestAssertContains_(rr.html, 'Call quality by RM', 'monitor html: quality section');
+        TestAssertEqual_(leadMonitorRenderGs_({ hasColumns: false }, fd).html, '', 'monitor render: an import without the new columns adds nothing');
+        TestAssertEqual_(leadMonitorDataGs_({ headers: ['lead_id', 'RM'], dataRows: [['1', 'A']], pipelineRows: [] }, MNOW).hasColumns, false, 'monitor: old import -> hasColumns false');
+        const withMon = leadHighlightRenderGs_(Object.assign({}, d, { monitor: m }), new Date(T + 'T18:30:00+05:30'));
+        TestAssertContains_(withMon.subject, '+ lead monitor', 'monitor: the summary subject says it carries the monitor');
+        TestAssert_(withMon.html.indexOf('Pipeline watch') > withMon.html.indexOf('Leads highlighted'), 'monitor: the sections come after the highlight table');
+        TestAssertContains_(withMon.plainBody, '=== LEAD MONITOR ===', 'monitor: plain text carries the sections');
+      })();
     }
 
     TestAssertOnlyTestEmails_();

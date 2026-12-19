@@ -37,7 +37,8 @@ TEXT_PATTERNS = [r"FOLLOWUP_SUGGESTIONS(?:_GS_)?\[", r"\bunmatchedFollowUp(?:Gs_
 # Entry points and the history call that must come first in each.
 ENTRY_POINTS = {
     "FollowupEngine.gs": ("overnightFollowupHintGs_", "historyFollowUpGs_("),
-    "js/core-outcome-engine.js": ("suggestedFollowUp", "historyFollowUp("),
+    # 2026-12-19 (phase B1): suggestedFollowUp now wraps suggestedFollowUpBase (adds the CRM / AI lines); the tiers live in the base.
+    "js/core-outcome-engine.js": ("suggestedFollowUpBase", "historyFollowUp("),
 }
 
 # Who may call the single newest-comment readers, and why.
