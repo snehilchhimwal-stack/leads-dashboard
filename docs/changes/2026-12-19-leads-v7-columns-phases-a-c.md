@@ -32,3 +32,13 @@ after the visit (last 7 days), reopened / reactivated open leads. Lead ids, RM n
 
 Not done here: the dashboard reads columns A:AZ only, so columns past AZ (most q_* scores, coaching, intent reasons) are
 not on the dashboard yet.
+
+## RM pilot usage email (18:30, plus send-now)
+User: "create a new email for reporting [the pilot RM]'s summary at 18:30 also add an option to send it now to me in it, with
+only current details". `rmPilotUsageDataGs_` / `rmPilotUsageRenderGs_` / `sendRmPilotUsageReport_` (RmDailyPilot.gs): one email
+per pilot RM (script property RM_PILOT_PEOPLE), to the ops address only, sent from the existing 18:30 run
+(`sendLeadHighlightSummary`, no new trigger; its own failure is alerted separately and never stops the summary).
+`sendRmPilotUsageReportNow()` sends it at any time with what is true right now; `showRmPilotUsageReportNow()` only logs it.
+Content: today's cycle (yesterday 5 PM, 10 AM, 1 PM - sent, leads, cleared / carried forward), and the latest list lead by lead
+(worked since that email = a call or a dated comment after it; emails in a row). Opens and replies cannot be seen. Leads are
+looked up in both the 7-day and the Pipeline rows (the pilot lists hold Opportunity+ leads the import now files as Pipeline).

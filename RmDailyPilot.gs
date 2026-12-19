@@ -529,3 +529,201 @@ function removeRmDailyPilotTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (mine.indexOf(t.getHandlerFunction()) !== -1) { ScriptApp.deleteTrigger(t); n++; } });
   Logger.log('RM pilot: removed ' + n + ' trigger(s).');
 }
+
+// =====================================================================================================================================
+// 2026-12-19 (user: "create a new email for reporting [the pilot RM]'s summary at 18:30 also add an option to send it now to me in it,
+// with only current details"): the PILOT USAGE email - one per pilot RM, to the ops address only, sent by the 18:30 job
+// (sendLeadHighlightSummary, CycleReport.gs - no new trigger). sendRmPilotUsageReportNow() sends it at any time with what is true
+// right now; showRmPilotUsageReportNow() only logs it.
+// Opens and replies cannot be seen from Apps Script, so "usage" = what happened to the leads the emails listed:
+//   - today's cycle (yesterday 5 PM, today 10 AM, 1 PM): sent or not, leads, carried forward vs cleared between them;
+//   - the LATEST list, lead by lead: worked since that email (a call or a dated comment after it) or not, and how many emails in a
+//     row it has been on. Lead ids, stages and sources only.
+// Evidence: Email_Ledger rows of job rmPilot (ACCEPTED) and today's leads tab.
+const RM_PILOT_USAGE_SENT_PROPERTY_ = 'RM_PILOT_USAGE_SENT_DAY';
+const RM_PILOT_USAGE_LOOKBACK_DAYS_ = 8;
+const RM_PILOT_USAGE_CYCLE_ = [
+  { key: 's17', slot: '17', dayOffset: -1, label: '5 PM (yesterday)' },
+  { key: 's10', slot: '10', dayOffset: 0, label: '10 AM' },
+  { key: 's13', slot: '13', dayOffset: 0, label: '1 PM' },
+];
+
+// The latest dated stamp ('yyyy-MM-dd HH:mm') in a comment trail, as a Date (IST), or null. Pure.
+function rmPilotLastCommentAtGs_(text) {
+  let best = null;
+  String(text || '').replace(/(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/g, function (m, d, h, mi) {
+    const at = new Date(d + 'T' + h + ':' + mi + ':00+05:30');
+    if (!isNaN(at.getTime()) && (!best || at > best)) best = at;
+    return m;
+  });
+  return best;
+}
+
+// Pure. input: { person, ledgerRows: [Email_Ledger rows as objects], leads: { id: { stage, source, lastCall, lastComment } }, now }.
+function rmPilotUsageDataGs_(input) {
+  const now = input.now;
+  const today = istDayKeyGs_(now);
+  const dayOf = function (off) { return istDayKeyGs_(new Date(now.getTime() + off * 864e5)); };
+  const person = String(input.person || '').trim();
+  const pl = person.toLowerCase();
+  // every accepted pilot email of this person, oldest first
+  const sends = (input.ledgerRows || []).filter(function (r) {
+    return r.job === EMAIL_LEDGER_JOB_RM_PILOT_ && String(r.status || '') === EMAIL_LEDGER_STATUS_.ACCEPTED &&
+      String(r.bucket_label || '').toLowerCase().indexOf(pl + ' ') === 0;
+  }).map(function (r) {
+    let ids = [];
+    try { ids = JSON.parse(String(r.lead_ids_json || '[]')).map(String); } catch (e) { ids = []; }
+    const lab = String(r.bucket_label).slice(person.length).trim();
+    const slot = Object.keys(RM_PILOT_SLOTS_).filter(function (s) { return RM_PILOT_SLOTS_[s].label === lab; })[0] || '';
+    const at = r.finished_at instanceof Date ? r.finished_at : null;
+    return { day: emailLedgerDayKeyOfGs_(r.cycle_day), slot: slot, at: at, ids: ids, preview: String(r.region || '') === 'preview' };
+  }).filter(function (s) { return s.slot && s.at && s.at <= now; })
+    .sort(function (a, b) { return a.at - b.at; });
+  const cycle = RM_PILOT_USAGE_CYCLE_.map(function (c) {
+    const day = dayOf(c.dayOffset);
+    const hit = sends.filter(function (s) { return s.day === day && s.slot === c.slot; }).pop();
+    return { key: c.key, label: c.label, day: day, sent: !!hit, at: hit ? hit.at : null, ids: hit ? hit.ids : [] };
+  });
+  const step = function (a, b) {
+    if (!a.sent || !b.sent) return null;
+    const next = {}; b.ids.forEach(function (id) { next[id] = true; });
+    const kept = a.ids.filter(function (id) { return next[id]; }).length;
+    return { from: a.label, to: b.label, prev: a.ids.length, carried: kept, cleared: a.ids.length - kept, added: b.ids.filter(function (id) { return a.ids.indexOf(id) === -1; }).length };
+  };
+  const steps = [step(cycle[0], cycle[1]), step(cycle[1], cycle[2])].filter(Boolean);
+  const latest = sends.length ? sends[sends.length - 1] : null;
+  const rows = latest ? latest.ids.map(function (id) {
+    let streak = 0;
+    for (let i = sends.length - 1; i >= 0 && sends[i].ids.indexOf(id) !== -1; i--) streak++;
+    const l = (input.leads || {})[id];
+    const last = l ? [l.lastCall, l.lastComment].filter(function (d) { return d instanceof Date; }).sort(function (a, b) { return b - a; })[0] || null : null;
+    return { id: id, inTab: !!l, stage: l ? l.stage : '', source: l ? l.source : '', streak: streak, lastActivity: last,
+      worked: !!(last && last > latest.at), workedToday: !!(last && istDayKeyGs_(last) === today) };
+  }).sort(function (a, b) { return (a.worked - b.worked) || (b.streak - a.streak) || (a.id < b.id ? -1 : 1); }) : [];
+  return {
+    person: person, today: today, cycle: cycle, steps: steps,
+    latest: latest ? { label: RM_PILOT_SLOTS_[latest.slot].label, day: latest.day, at: latest.at, preview: latest.preview, count: latest.ids.length } : null,
+    rows: rows,
+    worked: rows.filter(function (r) { return r.worked; }).length,
+    untouched: rows.filter(function (r) { return r.inTab && !r.worked; }).length,
+    notInTab: rows.filter(function (r) { return !r.inTab; }).length,
+    longStreak: rows.filter(function (r) { return r.streak >= 5; }).length,
+  };
+}
+
+// Pure: { subject, plainBody, html } for one person's usage data.
+function rmPilotUsageRenderGs_(d, now) {
+  const FONT = 'font-family:Arial,Helvetica,sans-serif;';
+  const fmt = function (at, p) { return at ? Utilities.formatDate(at, 'Asia/Kolkata', p) : ''; };
+  const dayLabel = fmt(now, 'd MMM');
+  const subject = 'RM pilot usage - ' + d.person + ' - ' + dayLabel + ' (as of ' + fmt(now, 'HH:mm') + ')';
+  const pct = function (n, t) { return t ? Math.round(100 * n / t) + '%' : '-'; };
+  const cycleLines = d.cycle.map(function (c) { return c.label + ': ' + (c.sent ? c.ids.length + ' lead(s), sent ' + fmt(c.at, 'HH:mm') : 'not sent'); });
+  const stepLines = d.steps.map(function (s) { return s.from + ' -> ' + s.to + ': ' + s.cleared + ' of ' + s.prev + ' cleared, ' + s.carried + ' carried forward, ' + s.added + ' new'; });
+  const head = d.latest ? 'Latest email: ' + d.latest.label + ' ' + fmt(d.latest.at, 'd MMM HH:mm') + (d.latest.preview ? ' (preview only - the RM did not get it)' : '') + ' with ' + d.latest.count + ' lead(s). Since then: ' +
+    d.worked + ' worked (' + pct(d.worked, d.latest.count) + '), ' + d.untouched + ' not touched' + (d.notInTab ? ', ' + d.notInTab + ' no longer in the leads tab' : '') + '. ' +
+    d.longStreak + ' lead(s) have been on 5+ emails in a row.' : 'No pilot email has been sent yet.';
+  const rowText = function (r) {
+    return r.id + ' | ' + (r.inTab ? r.stage + ' | ' + r.source : 'not in the leads tab now') + ' | on ' + r.streak + ' email(s) in a row | ' +
+      (r.worked ? 'worked ' + fmt(r.lastActivity, 'd MMM HH:mm') : r.lastActivity ? 'not touched since (last ' + fmt(r.lastActivity, 'd MMM HH:mm') + ')' : 'no activity on record');
+  };
+  const plain = ['RM pilot usage - ' + d.person + ' - ' + dayLabel + ' (as of ' + fmt(now, 'HH:mm') + ' IST)', '', head, '', "Today's cycle:"].concat(cycleLines, stepLines, ['', 'Latest list, not touched first:'],
+    d.rows.map(rowText), ['', 'Opens and replies cannot be seen from Apps Script - "worked" = a call or a dated comment on the lead after the email was sent. Source: Email_Ledger and the leads tab.']);
+  const card = function (v, label, bg, fg) {
+    return '<td width="25%" style="padding:4px;"><div style="background:' + bg + '; border-radius:8px; padding:10px 6px; text-align:center; ' + FONT + '"><div style="font-size:22px; font-weight:700; color:' + fg + ';">' + v + '</div>' +
+      '<div style="font-size:11px; color:#4b5563;">' + esc_(label) + '</div></div></td>';
+  };
+  const cards = d.latest ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>' +
+    card(d.latest.count, 'on the ' + d.latest.label + ' list', '#e0e7ff', '#3730a3') + card(d.worked, 'worked since', '#dcfce7', '#047857') +
+    card(d.untouched, 'not touched', '#fee2e2', '#b91c1c') + card(d.longStreak, 'on 5+ emails in a row', '#fef3c7', '#92400e') + '</tr></table>' : '';
+  const cell = function (v, style) { return '<td style="padding:3px 6px; color:#1f2937; ' + (style || '') + FONT + '">' + v + '</td>'; };
+  const cycleHtml = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-collapse:collapse; font-size:12px; margin-top:6px;">' +
+    '<tr style="background:#eef2ff;">' + ['Email', 'Leads', 'Sent at', 'Cleared from previous', 'Carried forward'].map(function (h) { return '<td style="padding:4px 6px; color:#4338ca; font-size:10px; text-transform:uppercase; font-weight:700; ' + FONT + '">' + h + '</td>'; }).join('') + '</tr>' +
+    d.cycle.map(function (c, i) {
+      const s = i ? d.steps.filter(function (x) { return x.to === c.label; })[0] : null;
+      return '<tr style="border-top:1px solid #f3f4f6;">' + cell(esc_(c.label)) + cell(c.sent ? c.ids.length : '-') + cell(c.sent ? fmt(c.at, 'd MMM HH:mm') : '<span style="color:#b91c1c;">not sent</span>') +
+        cell(s ? '<b style="color:#047857;">' + s.cleared + '</b> of ' + s.prev : '-') + cell(s ? '<b style="color:#b91c1c;">' + s.carried + '</b>' : '-') + '</tr>';
+    }).join('') + '</table>';
+  const listHtml = d.rows.length ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-collapse:collapse; font-size:12px; margin-top:6px;">' +
+    '<tr style="background:#eef2ff;">' + ['Lead', 'Stage', 'Source', 'Emails in a row', 'Since the email'].map(function (h) { return '<td style="padding:4px 6px; color:#4338ca; font-size:10px; text-transform:uppercase; font-weight:700; ' + FONT + '">' + h + '</td>'; }).join('') + '</tr>' +
+    d.rows.map(function (r) {
+      const status = r.worked ? '<span style="color:#047857; font-weight:700;">Worked ' + fmt(r.lastActivity, 'd MMM HH:mm') + '</span>' :
+        !r.inTab ? '<span style="color:#6b7280;">Not in the leads tab now</span>' :
+        '<span style="color:#b91c1c; font-weight:700;">Not touched</span>' + (r.lastActivity ? ' <span style="color:#6b7280;">(last ' + fmt(r.lastActivity, 'd MMM HH:mm') + ')</span>' : '');
+      return '<tr style="border-top:1px solid #f3f4f6;' + (!r.worked && r.inTab ? ' background:#fff7f7;' : '') + '">' + cell(esc_(r.id)) + cell(esc_(r.stage || '-')) + cell(esc_(r.source || '-')) +
+        cell(r.streak, r.streak >= 5 ? 'font-weight:700; color:#b45309; ' : '') + cell(status) + '</tr>';
+    }).join('') + '</table>' : '';
+  const html = '<div style="' + FONT + ' max-width:680px; margin:0 auto; background:#ffffff; color:#1f2937;">' +
+    '<div style="background:#4338ca; padding:20px 24px;"><div style="color:#c7d2fe; font-size:11px; letter-spacing:1.4px; text-transform:uppercase; font-weight:700; margin-bottom:6px; ' + FONT + '">Lead Funnel · RM Pilot Usage</div>' +
+    '<div style="color:#ffffff; font-size:21px; font-weight:700; margin-bottom:4px; ' + FONT + '">' + esc_(d.person) + ' - ' + esc_(dayLabel) + '</div>' +
+    '<div style="color:#e0e7ff; font-size:12.5px; ' + FONT + '">As of ' + esc_(fmt(now, 'HH:mm')) + ' IST · what happened to the leads the pilot emails listed</div></div>' +
+    '<div style="margin-top:10px; font-size:13px; color:#374151; ' + FONT + '">' + esc_(head) + '</div>' + cards +
+    '<div style="margin-top:18px; font-size:14px; font-weight:700; ' + FONT + '">Today\'s cycle</div>' + cycleHtml +
+    (d.rows.length ? '<div style="margin-top:18px; font-size:14px; font-weight:700; ' + FONT + '">Latest list (' + esc_(d.latest.label) + ') - not touched first</div>' + listHtml : '') +
+    '<div style="margin-top:16px; font-size:10.5px; color:#9ca3af; ' + FONT + '">Opens and replies cannot be seen from Apps Script - "worked" = a call or a dated comment on the lead after the email was sent. Source: Email_Ledger and the leads tab. To get this email again with the latest details, run sendRmPilotUsageReportNow in the script editor.</div>' +
+    '</div>';
+  return { subject: subject, plainBody: plain.join('\n'), html: html };
+}
+
+// Reads the evidence and builds one email per pilot RM. Read-only.
+function buildRmPilotUsageReportsGs_(ss, now) {
+  const people = rmPilotPeopleGs_();
+  if (!people.length) return [];
+  const ledger = ss.getSheetByName(EMAIL_LEDGER_SHEET_);
+  const ledgerRows = ledger ? emailLedgerReadRowsGs_(ledger, EMAIL_LEDGER_HEADERS_, istDayKeyGs_(new Date(now.getTime() - RM_PILOT_USAGE_LOOKBACK_DAYS_ * 864e5))) : [];
+  const tab = readLeadsTab_(ss);
+  const colIndex = rmPilotColIndexGs_(tab);
+  const leads = {};
+  // The pilot lists can hold Opportunity+ leads that the import now files as row_scope Pipeline (readLeadsTab_ keeps those apart), so
+  // both sets are looked up here - otherwise those leads would read as "not in the leads tab".
+  (tab.dataRows || []).concat(tab.pipelineRows || []).forEach(function (row) {
+    const id = String(getVal_(row, colIndex, 'lead_id') || '').trim();
+    if (!id) return;
+    const lastCall = parseSlaDateGs_(getVal_(row, colIndex, 'last_connect_time'));
+    const lastComment = rmPilotLastCommentAtGs_(getVal_(row, colIndex, 'internal_status_comments'));
+    const prev = leads[id];
+    const cand = { stage: overnightStatusLabelGs_(String(getVal_(row, colIndex, 'current_stage') || '').trim()),
+      source: teamOtherSourceLabelGs_(String(getVal_(row, colIndex, 'group_source') || '').trim(), ''), lastCall: lastCall, lastComment: lastComment };
+    if (!prev) { leads[id] = cand; return; }
+    if (lastCall && (!prev.lastCall || lastCall > prev.lastCall)) prev.lastCall = lastCall;
+    if (lastComment && (!prev.lastComment || lastComment > prev.lastComment)) prev.lastComment = lastComment;
+  });
+  return people.map(function (person) {
+    const data = rmPilotUsageDataGs_({ person: person, ledgerRows: ledgerRows, leads: leads, now: now });
+    const out = rmPilotUsageRenderGs_(data, now);
+    out.data = data;
+    return out;
+  });
+}
+
+// opts.force: send even if already sent today (the Now function). opts.now: tests. Sends to the ops address only.
+function sendRmPilotUsageReport_(opts) {
+  const o = opts || {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const now = o.now || new Date();
+  const day = istDayKeyGs_(now);
+  if (!o.force && !TEST_MODE_OVERRIDE_EMAIL_) {
+    let sentDay = '';
+    try { sentDay = PropertiesService.getScriptProperties().getProperty(RM_PILOT_USAGE_SENT_PROPERTY_) || ''; } catch (e) { sentDay = ''; }
+    if (sentDay === day) { Logger.log('RM pilot usage email for ' + day + ' was already sent - not sending again (use sendRmPilotUsageReportNow to send it on purpose).'); return []; }
+  }
+  const built = buildRmPilotUsageReportsGs_(ss, now);
+  if (!built.length) { Logger.log('RM pilot usage: script property ' + RM_PILOT_PEOPLE_PROP_ + ' is empty - nothing to report.'); return []; }
+  const to = TEST_MODE_OVERRIDE_EMAIL_ || opsAlertEmailGs_();
+  built.forEach(function (b) {
+    sendGuardedEmailGs_({ to: to, subject: (TEST_MODE_OVERRIDE_EMAIL_ ? '[TEST MODE] ' : '') + b.subject, plainBody: b.plainBody, htmlBody: b.html }, 'send the RM pilot usage email');
+    Logger.log('RM pilot usage email sent: ' + b.subject);
+  });
+  if (!TEST_MODE_OVERRIDE_EMAIL_ && !o.force) {
+    try { PropertiesService.getScriptProperties().setProperty(RM_PILOT_USAGE_SENT_PROPERTY_, day); } catch (e2) { Logger.log('Could not record the RM pilot usage email as sent: ' + e2); }
+  }
+  return built;
+}
+
+// Sends the usage email NOW, to the ops address, with what is true right now. Safe at any time.
+function sendRmPilotUsageReportNow() { sendRmPilotUsageReport_({ force: true }); }
+
+// Logs the usage email as it would be sent right now. Sends nothing.
+function showRmPilotUsageReportNow() {
+  buildRmPilotUsageReportsGs_(SpreadsheetApp.getActiveSpreadsheet(), new Date()).forEach(function (b) { Logger.log(b.subject); Logger.log(b.plainBody); });
+}

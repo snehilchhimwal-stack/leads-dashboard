@@ -269,6 +269,53 @@ function runRmDailyPilotTests_() {
     TestAssert_(TestGmailLog_.sent.some(function (m) { return /could not book the next send/.test(m.subject); }), 'scheduled run: a booking failure alerts ops');
     TestAssertEqual_(TestGmailLog_.drafts.length, 1, 'scheduled run: and still sends this slot');
 
+    // ===== 2026-12-19: the RM pilot usage email (18:30 + send now) =====
+    (function () {
+      const NOW = new Date('2026-12-19T18:30:00+05:30');
+      const at = function (s) { return new Date(s + ':00+05:30'); };
+      const led = function (day, lab, t, ids, status) {
+        return { job: EMAIL_LEDGER_JOB_RM_PILOT_, status: status || EMAIL_LEDGER_STATUS_.ACCEPTED, bucket_label: 'Test RM One ' + lab, cycle_day: day,
+          finished_at: at(t), lead_ids_json: JSON.stringify(ids), region: 'rm' };
+      };
+      const ledgerRows = [
+        led('2026-12-17', '1 PM', '2026-12-17T13:01', ['A', 'B']),
+        led('2026-12-18', '5 PM', '2026-12-18T17:02', ['A', 'B', 'C', 'D']),
+        led('2026-12-19', '10 AM', '2026-12-19T10:03', ['A', 'B', 'E']),
+        led('2026-12-19', '1 PM', '2026-12-19T13:04', ['A', 'E', 'F']),
+        led('2026-12-19', '1 PM', '2026-12-19T13:05', ['Z'], EMAIL_LEDGER_STATUS_.FAILED),
+        { job: 'morning10', status: EMAIL_LEDGER_STATUS_.ACCEPTED, bucket_label: 'Test RM One 10 AM', cycle_day: '2026-12-19', finished_at: at('2026-12-19T10:00'), lead_ids_json: '["X"]' },
+        led('2026-12-19', '1 PM', '2026-12-19T13:06', ['Q']).bucket_label = 'Other RM 1 PM',
+      ].filter(function (r) { return typeof r === 'object'; });
+      const leads = {
+        A: { stage: 'Opportunity', source: 'Google', lastCall: at('2026-12-19T12:00'), lastComment: at('2026-12-19T12:05') },
+        E: { stage: 'Suspect', source: 'Meta', lastCall: at('2026-12-19T15:30'), lastComment: null },
+      };
+      const d = rmPilotUsageDataGs_({ person: 'Test RM One', ledgerRows: ledgerRows, leads: leads, now: NOW });
+      TestAssertEqual_(d.cycle.map(function (c) { return c.key + ':' + (c.sent ? c.ids.length : '-'); }).join(','), 's17:4,s10:3,s13:3', 'usage: today\'s cycle (yesterday 5 PM, 10 AM, 1 PM)');
+      TestAssertEqual_(d.steps.map(function (x) { return x.cleared + '/' + x.carried + '/' + x.added; }).join(','), '2/2/1,1/2/1', 'usage: cleared / carried / new between the emails');
+      TestAssertEqual_(d.latest.label + ':' + d.latest.count, '1 PM:3', 'usage: the latest list is the last ACCEPTED email (a failed one is ignored)');
+      TestAssertEqual_(d.rows.map(function (r) { return r.id + ':' + r.streak + ':' + (r.worked ? 'W' : r.inTab ? 'N' : 'X'); }).join(','), 'A:4:N,F:1:X,E:2:W',
+        'usage: not touched first (longest streak first), worked = activity after the latest email');
+      TestAssertEqual_(d.worked + '/' + d.untouched + '/' + d.notInTab + '/' + d.longStreak, '1/1/1/0', 'usage: the headline counts');
+      const r = rmPilotUsageRenderGs_(d, NOW);
+      TestAssertContains_(r.subject, 'RM pilot usage - Test RM One - 19 Dec (as of 18:30)', 'usage render: subject');
+      TestAssertContains_(r.plainBody, '10 AM -> 1 PM: 1 of 3 cleared, 2 carried forward, 1 new', 'usage render: the 10 -> 1 step');
+      TestAssertContains_(r.plainBody, 'A | Opportunity | Google | on 4 email(s) in a row | not touched since (last 19 Dec 12:05)', 'usage render: a not-touched row');
+      TestAssertContains_(r.html, 'sendRmPilotUsageReportNow', 'usage html: says how to get it again now');
+      TestAssertContains_(rmPilotUsageRenderGs_(rmPilotUsageDataGs_({ person: 'Test RM One', ledgerRows: [], leads: {}, now: NOW }), NOW).plainBody, 'No pilot email has been sent yet.', 'usage: nothing sent -> says so, no crash');
+      const lc = rmPilotLastCommentAtGs_('2026-12-17 10:13 RM: called || 2026-12-19 09:05 RM: busy || 2026-12-18 22:00 x');
+      TestAssertEqual_(lc && lc.toISOString(), '2026-12-19T03:35:00.000Z', 'usage: the latest dated comment (IST)');
+      TestAssertEqual_(rmPilotLastCommentAtGs_('no dates'), null, 'usage: no dated comment -> null');
+    })();
+    TestFixture_bind_(TestRP_world_(rows));
+    PropertiesService.getScriptProperties().setProperty(RM_PILOT_PEOPLE_PROP_, 'Test RM One');
+    const mailsBefore = TestGmailLog_.sent.length + TestGmailLog_.drafts.length;
+    const usage = sendRmPilotUsageReport_({ force: true });
+    TestAssertEqual_(usage.length, 1, 'usage send: one email per pilot RM');
+    TestAssertEqual_(TestGmailLog_.sent.length + TestGmailLog_.drafts.length, mailsBefore + 1, 'usage send: the email goes out (test address only)');
+    PropertiesService.getScriptProperties().setProperty(RM_PILOT_PEOPLE_PROP_, '');
+    TestAssertEqual_(sendRmPilotUsageReport_({ force: true }).length, 0, 'usage send: no pilot people -> nothing sent');
+
     TestAssertOnlyTestEmails_();
   } finally {
     TEST_MODE_OVERRIDE_EMAIL_ = '';

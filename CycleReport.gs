@@ -897,12 +897,21 @@ function sendLeadHighlightSummary_(opts) {
 
 // Trigger entry point (18:30 IST). A crash alerts ops and re-throws.
 function sendLeadHighlightSummary() {
+  let crash = null;
   try {
     sendLeadHighlightSummary_({});
   } catch (e) {
     notifyOpsAlertGs_('sendLeadHighlightSummary crashed - the 18:30 lead highlight summary was NOT sent', ['Error: ' + (e && e.stack ? e.stack : e)], { immediate: true });
-    throw e;
+    crash = e;
   }
+  // 2026-12-19: the RM pilot usage email (RmDailyPilot.gs) goes out from the same 18:30 run - no extra trigger. Its own failure is
+  // alerted on its own and never stops the summary.
+  try {
+    if (typeof sendRmPilotUsageReport_ === 'function') sendRmPilotUsageReport_({});
+  } catch (e2) {
+    notifyOpsAlertGs_('sendRmPilotUsageReport crashed - the 18:30 RM pilot usage email was NOT sent', ['Error: ' + (e2 && e2.stack ? e2.stack : e2)], { immediate: true });
+  }
+  if (crash) throw crash;
 }
 
 // Sends the summary NOW with whatever has been sent so far (a 10:00 / 13:00 email not sent yet is shown as such). Safe at any time.
