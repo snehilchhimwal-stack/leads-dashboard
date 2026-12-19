@@ -13,3 +13,9 @@ Not fixable by keyword: one lead had only a call transcript, with 2 calls dialle
 
 Tests: +5 cases in `Tests_FollowupEngine.gs` and `tests/frontend-harness.html`. Local GS 5200/0 (also UTC),
 harness 436/0, twin / single-path / catalog checks clean, live runAllTests 5200/0.
+
+## Follow-up the same day: "DS" = Details Shared
+
+User: "DS means details shared". `signals: ['ds']` added to the Details Shared rule in both copies. Like
+"details shared, will call tomorrow", a note with DS plus a callback reads as Details Shared (call within 24 hours).
++2 tests. Local GS 5202/0 (also UTC), harness 438/0, twin check clean, live runAllTests 5202/0.

@@ -586,7 +586,8 @@ const OUTCOME_RULES = [
       _anySignal(w, ['drop', 'dropped', 'shared', 'share', 'sent', 'pinged', 'texted']) },
   // Checked before the generic "shared/sent details" match below, since
   // "shared X on whatsapp" would otherwise also satisfy that pattern.
-  { outcome: 'Details Shared', test: (c, w) => _anySignal(w, ['shared', 'share', 'sent']) && _anySignal(w, ['detail', 'brochure', 'project', 'info']) },
+  // 2026-12-19 (user: "DS means details shared", lead note "DS" in the 17:00 alert).
+  { outcome: 'Details Shared', signals: ['ds'], test: (c, w) => _anySignal(w, ['shared', 'share', 'sent']) && _anySignal(w, ['detail', 'brochure', 'project', 'info']) },
   // Checked before Visit Arranged below — "visit done"/"visited" is the
   // opposite moment (post-visit) from "visit scheduled"/"visit arranged"
   // (pre-visit), and needs its own follow-up action, not a confirm-

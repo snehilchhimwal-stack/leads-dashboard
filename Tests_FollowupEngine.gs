@@ -72,6 +72,8 @@ function runFollowupEngineTests_() {
     TestAssert_(inferOutcomeGs_('[Call Connected] Customer said his son will decide') !== 'Family Member Answered', 'inferOutcomeGs_ 2026-12-19 10:00: son will decide is not family answered');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Inquired for pwc dhanori'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-19 10:00: inquired for a project');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Enquired about the project, not interested'), 'Not Interested', 'inferOutcomeGs_ 2026-12-19 10:00: enquiry then not interested stays Not Interested');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] DS'), 'Details Shared', 'inferOutcomeGs_ 2026-12-19: DS = details shared');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] DS on whatsapp, will call tomorrow'), 'Details Shared', 'inferOutcomeGs_ 2026-12-19: DS plus a callback reads like details shared plus a callback');
     TestAssertEqual_(inferOutcomeGs_('asking about cidco lottery flat'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: cidco lottery');
     TestAssertEqual_(inferOutcomeGs_('wants PMAY scheme flat'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: pmay');
     TestAssert_(!!HISTORY_STOP_GS_['Government Housing Enquiry (Out of Scope)'] && !!HISTORY_STOP_ACTION_GS_['Government Housing Enquiry (Out of Scope)'] && !!HISTORY_STOP_PHRASE_GS_['Government Housing Enquiry (Out of Scope)'] && !!FOLLOWUP_SUGGESTIONS_GS_['Government Housing Enquiry (Out of Scope)'], 'Government housing outcome has suggestion, phrase and action');

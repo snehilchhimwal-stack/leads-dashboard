@@ -447,7 +447,8 @@ const OUTCOME_RULES_GS_ = [
       return _anySignalGs_(w, ['whatsapp', 'whats app', 'whats up', 'wp', 'wa', 'msg', 'mesg', 'message', 'text']) &&
         _anySignalGs_(w, ['drop', 'dropped', 'shared', 'share', 'sent', 'pinged', 'texted']);
     } },
-  { outcome: 'Details Shared', test: function (c, w) { return _anySignalGs_(w, ['shared', 'share', 'sent']) && _anySignalGs_(w, ['detail', 'brochure', 'project', 'info']); } },
+  // 2026-12-19 (user: "DS means details shared", lead note "DS" in the 17:00 alert).
+  { outcome: 'Details Shared', signals: ['ds'], test: function (c, w) { return _anySignalGs_(w, ['shared', 'share', 'sent']) && _anySignalGs_(w, ['detail', 'brochure', 'project', 'info']); } },
   { outcome: 'Visit Completed', signals: [
       'visit done', 'visited site', 'site visited', 'visit completed', 'came for visit', 'visited the project',
     ] },
