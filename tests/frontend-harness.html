@@ -2516,6 +2516,11 @@
     assert('inferOutcome 2026-12-18 17:00: not constable typo', fe('[Invalid No] Not constable') === 'Switched Off', fe('[Invalid No] Not constable'));
     assert('inferOutcome 2026-12-18 17:00: delete my contact number', fe('[Call Connected] She said I am not looking for any property please delete my contact number') === 'Do Not Disturb', fe('[Call Connected] She said I am not looking for any property please delete my contact number'));
     assert('inferOutcome 2026-12-18 17:00: plain will get back unchanged', fe('[Call Connected] Client will get back after discussing with family') === 'Considering', fe('[Call Connected] Client will get back after discussing with family'));
+    assert('inferOutcome 2026-12-19 10:00: mom answered, text on WhatsApp', fe('[Call Connected] Cx mom told to text in wps his son will reply not discussed anything') === 'Family Member Answered', fe('[Call Connected] Cx mom told to text in wps his son will reply not discussed anything'));
+    assert('inferOutcome 2026-12-19 10:00: father answered', fe('[Call Connected] Father answered, asked to message him on WhatsApp') === 'Family Member Answered', fe('[Call Connected] Father answered, asked to message him on WhatsApp'));
+    assert('inferOutcome 2026-12-19 10:00: son will decide is not family answered', fe('[Call Connected] Customer said his son will decide') !== 'Family Member Answered', fe('[Call Connected] Customer said his son will decide'));
+    assert('inferOutcome 2026-12-19 10:00: inquired for a project', fe('[Call Connected] Inquired for pwc dhanori') === 'Requirement Noted (No Status)', fe('[Call Connected] Inquired for pwc dhanori'));
+    assert('inferOutcome 2026-12-19 10:00: enquiry then not interested stays Not Interested', fe('[Call Connected] Enquired about the project, not interested') === 'Not Interested', fe('[Call Connected] Enquired about the project, not interested'));
     assert('inferOutcome 2026-12-18: cidco lottery', fe('asking about cidco lottery flat') === 'Government Housing Enquiry (Out of Scope)', fe('asking about cidco lottery flat'));
     assert('inferOutcome 2026-12-18: pmay', fe('wants PMAY scheme flat') === 'Government Housing Enquiry (Out of Scope)', fe('wants PMAY scheme flat'));
     assert('inferOutcome 2026-12-17 casual: casual enquiry', fe('casual enquiry') === 'Brochure Only', fe('casual enquiry'));

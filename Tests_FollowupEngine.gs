@@ -67,6 +67,11 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('[Invalid No] Not constable'), 'Switched Off', 'inferOutcomeGs_ 2026-12-18 17:00: not constable typo');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] She said I am not looking for any property please delete my contact number'), 'Do Not Disturb', 'inferOutcomeGs_ 2026-12-18 17:00: delete my contact number');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Client will get back after discussing with family'), 'Considering', 'inferOutcomeGs_ 2026-12-18 17:00: plain will get back unchanged');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Cx mom told to text in wps his son will reply not discussed anything'), 'Family Member Answered', 'inferOutcomeGs_ 2026-12-19 10:00: mom answered, text on WhatsApp');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Father answered, asked to message him on WhatsApp'), 'Family Member Answered', 'inferOutcomeGs_ 2026-12-19 10:00: father answered');
+    TestAssert_(inferOutcomeGs_('[Call Connected] Customer said his son will decide') !== 'Family Member Answered', 'inferOutcomeGs_ 2026-12-19 10:00: son will decide is not family answered');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Inquired for pwc dhanori'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-19 10:00: inquired for a project');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Enquired about the project, not interested'), 'Not Interested', 'inferOutcomeGs_ 2026-12-19 10:00: enquiry then not interested stays Not Interested');
     TestAssertEqual_(inferOutcomeGs_('asking about cidco lottery flat'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: cidco lottery');
     TestAssertEqual_(inferOutcomeGs_('wants PMAY scheme flat'), 'Government Housing Enquiry (Out of Scope)', 'inferOutcomeGs_ 2026-12-18: pmay');
     TestAssert_(!!HISTORY_STOP_GS_['Government Housing Enquiry (Out of Scope)'] && !!HISTORY_STOP_ACTION_GS_['Government Housing Enquiry (Out of Scope)'] && !!HISTORY_STOP_PHRASE_GS_['Government Housing Enquiry (Out of Scope)'] && !!FOLLOWUP_SUGGESTIONS_GS_['Government Housing Enquiry (Out of Scope)'], 'Government housing outcome has suggestion, phrase and action');

@@ -665,6 +665,11 @@ const OUTCOME_RULES = [
   // 2026-12-17 (10:00 generic-advice alert): "N/A" usually means the customer was "not available" (not reached) - except
   // "N/A plot(s)" / "NA land", which is a non-agricultural plot (a requirement, read further down). A plain "not available" is
   // the same, unless it is about inventory ("2bhk not available"). After DNP, so "not available, call tomorrow" is a callback.
+  // 2026-12-19 (10:00 alert, user-approved): "Cx mom told to text in wps his son will reply" - a family member answered, not the
+  // customer. Needs the family word right before picked/answered/told/said, so "said his son will decide" does not fire.
+  { outcome: 'Family Member Answered', test: function (c) {
+      return /\b(mom|mother|mummy|maa|father|dad|papa|wife|husband|son|daughter|brother|sister|family\s+member|relative)\s+([a-z]+\s+){0,2}(picked|answered|received|attended|told|said)\b/.test(c);
+    } },
   { outcome: 'RNR', test: function (c) {
       if (/\bn\s*\/\s*a\b(?!\s*(plots?|lands?)\b)/.test(c)) return true;
       if (/^\s*(client|customer|cust|lead|he|she)?\s*(is\s+)?na\s*[.!]*\s*$/.test(c)) return true;
@@ -708,6 +713,8 @@ const OUTCOME_RULES = [
     // LAST anyway, so everything more specific has already had first
     // refusal by the time it runs.
     test: (c, w) => {
+      // 2026-12-19 (10:00 alert, user-approved): "Inquired for pwc dhanori" - an enquiry about a named project/area.
+      if (/\b(inquired|enquired|inquiry|enquiry|inquire|enquire)\s+(for|about|regarding)\s+[a-z0-9]/.test(c)) return true;
       if (!_anySignal(w, ['looking', 'want', 'wants', 'searching', 'search'])) return false;
       // "2bhk"/"3bhk" (digit glued directly to "bhk", no space) is
       // extremely common and can NEVER match as a fuzzy word signal — a
@@ -819,6 +826,7 @@ const FOLLOWUP_SUGGESTIONS = {
   'Waiting for RERA / Approval': 'Customer is waiting for RERA / an approval - keep the follow-up going to build a good rapport, and help them as soon as it is out.',
   'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
+  'Family Member Answered': 'A family member answered, not the customer - send the WhatsApp they asked for today, then call the customer directly and log what they say.',
   'Requirement Noted (No Status)': "RM logged the customer's stated requirement (budget/BHK/location) but no call outcome — call and pin down where this actually stands, then log a real status, not just the requirement.",
   'No Real Update': "RM logged a placeholder with no real content — there's nothing here to act on from the comment alone. Call and get an actual status update, then log what was actually said.",
 };
@@ -1135,7 +1143,8 @@ const HISTORY_CONV_PHRASE = { 'Interested': 'showed interest', 'Visit Arranged':
   'No Matching Option': 'nothing matching, alternatives suggested',
   'Brochure Only': 'casual enquiry / only wanted the brochure', 'Waiting for RERA / Approval': 'waiting for RERA / approval',
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
-  'BPCL Not Shared': 'requirement not shared yet', 'Requirement Noted (No Status)': 'shared the requirement' };
+  'BPCL Not Shared': 'requirement not shared yet', 'Requirement Noted (No Status)': 'shared the requirement',
+  'Family Member Answered': 'a family member answered, not the customer' };
 // Twin of FollowupEngine.gs historyDecideGs_ - KEEP IN SYNC. 2026-11-25 (user request: "make it more readable to sales team ... add whatsapp"): the follow-up reads ACTION FIRST, with a
 // clock deadline and the WhatsApp step, then one short reason - nothing said twice, no system words:
 //   "Call again before 12 pm + send WhatsApp. Line was busy on the only call (24 Nov). Not spoken to yet. No WhatsApp sent yet."
@@ -1167,7 +1176,8 @@ const HISTORY_CONV_ACTION = { 'Interested': 'Share details on WhatsApp and fix a
   'Brochure Only': 'Tell them prices rise fast in this market and that a site visit is the best way to understand the project and the market; fix a visit date',
   'Waiting for RERA / Approval': 'Keep following up every week to build rapport, and help them as soon as RERA / the approval is out',
   'Needs Cross-Team Routing': 'Confirm the hand-off to the other team happened',
-  'BPCL Not Shared': 'Get budget, possession, size and location', 'Requirement Noted (No Status)': 'Share 2-3 matching options on WhatsApp and fix a site visit' };
+  'BPCL Not Shared': 'Get budget, possession, size and location', 'Requirement Noted (No Status)': 'Share 2-3 matching options on WhatsApp and fix a site visit',
+  'Family Member Answered': 'Send the WhatsApp they asked for today, then call the customer directly' };
 
 // 2026-12-14 (user: "call back later at time discussed with client"): the callback day/time the note names ("call me tomorrow at 4 pm",
 // "after 6", "Monday evening"), or '' when it names none. Twin of FollowupEngine.gs historyCallbackWhenGs_ - KEEP IN SYNC.
