@@ -23,6 +23,15 @@ const RM_PILOT_SOURCE_ORDER_ = ['google', 'meta', 'agency', 'magnet', 'homesfy',
 const RM_PILOT_ACTIVITY_ORDER_ = ['Visit Done', 'Revisit Done', 'HPOP Done', 'VC Done'];
 const RM_PILOT_NO_UPDATE_HOURS_ = 24;
 const RM_PILOT_ACTIVITY_DAYS_ = 30;
+const RM_PILOT_FRESH_HOURS_ = 48; // 2026-12-19: leads given or claimed this recently get their own first section
+// 2026-12-19: the pilot covers ALL the RM's open leads - the import's 7-day rows AND its row_scope Pipeline rows (Opportunity+ leads,
+// any assignment date), which readLeadsTab_ keeps apart for every other email. Returns a copy; `data` is not changed. Pure.
+function rmPilotWithPipelineRowsGs_(data) {
+  const out = {};
+  Object.keys(data || {}).forEach(function (k) { out[k] = data[k]; });
+  out.dataRows = ((data && data.dataRows) || []).concat((data && data.pipelineRows) || []);
+  return out;
+}
 const EMAIL_LEDGER_JOB_RM_PILOT_ = 'rmPilot';
 const RM_PILOT_KIND_ = 'rmpilot'; // once-a-day guard key per slot (wasChReportSentTodayGs_): rmpilot17 / rmpilot10 / rmpilot13
 const RM_PILOT_LISTS_PROP_ = 'RM_PILOT_LISTS';
@@ -319,10 +328,23 @@ function rmPilotReportOptsGs_(rmName, built, follow) {
     const done = e.ids.filter(function (id) { return dueIds.indexOf(id) === -1; }).length;
     return { label: e.label, done: done, total: e.ids.length };
   });
+  // 2026-12-19 (owner: "the scope should have all open leads, but more focus on leads that were assigned in last 48 hrs"): the leads
+  // given or claimed in the last 48 hours come first, in their own section; every other lead stays in its source section below.
+  const isFresh = function (l) { return l.ageHours != null && l.ageHours <= RM_PILOT_FRESH_HOURS_; };
+  const fresh = due.filter(isFresh);
   const bySource = {}, sources = [];
-  due.forEach(function (l) { if (!bySource[l.source]) { bySource[l.source] = []; sources.push(l.source); } bySource[l.source].push(l); });
+  due.filter(function (l) { return !isFresh(l); }).forEach(function (l) { if (!bySource[l.source]) { bySource[l.source] = []; sources.push(l.source); } bySource[l.source].push(l); });
   const opps = due.filter(function (l) { return isOppOrAbove_(l.stage); }).length;
-  const sections = sources.map(function (src) {
+  const freshSection = fresh.length ? [{
+    heading: 'Assigned in the last ' + RM_PILOT_FRESH_HOURS_ + ' hours - start here', subheading: fresh.length + (fresh.length === 1 ? ' lead' : ' leads'),
+    columns: ['Lead ID', 'Source', 'Stage', 'Project', 'Issue', 'Your Call Quality'].concat(earlier.length ? ['Since'] : [], ['Suggested Follow-up']),
+    rows: fresh.map(function (l) {
+      const q = (l.quality && l.quality.text) || 'Not scored yet';
+      return [l.lead_id, l.source, l.stage, l.project, l.reason, q].concat(earlier.length ? [sinceOf(String(l.lead_id))] : [], [l.followup]);
+    }),
+    rowBg: fresh.map(function (l) { return isOppOrAbove_(l.stage) ? RM_PILOT_OPP_ROW_BG_ : ''; }),
+  }] : [];
+  const sections = freshSection.concat(sources.map(function (src) {
     const ls = bySource[src];
     return {
       heading: src, subheading: ls.length + (ls.length === 1 ? ' lead' : ' leads'),
@@ -334,25 +356,29 @@ function rmPilotReportOptsGs_(rmName, built, follow) {
       // Opportunity and above highlighted in yellow (owner, 2026-12-12).
       rowBg: ls.map(function (l) { return isOppOrAbove_(l.stage) ? RM_PILOT_OPP_ROW_BG_ : ''; }),
     };
-  });
+  }));
   // (The "Visits, Revisits, HPOP and VC Done" list was removed from the email at the owner's request, 2026-12-12.)
   const clearedText = cleared.map(function (c) { return 'from the ' + c.label + ' list ' + c.done + ' of ' + c.total + ' cleared'; }).join(' · ');
   const kpis = [
     { value: due.length, label: due.length === 1 ? 'Lead To Action' : 'Leads To Action', bg: '#dbeafe', fg: '#2563eb' },
+    { value: fresh.length, label: 'Assigned In Last ' + RM_PILOT_FRESH_HOURS_ + 'h', bg: '#fef3c7', fg: '#b45309' },
   ];
   cleared.forEach(function (c) { kpis.push({ value: c.done + ' / ' + c.total, label: 'Cleared From ' + c.label + ' List', bg: '#dcfce7', fg: '#15803d' }); });
   return {
     title: RM_PILOT_SLOTS_[slot].title,
     region: rmName,
-    subtitle: 'Every lead source · ' + built.openCount + ' open lead' + (built.openCount === 1 ? '' : 's') + ' from the last 7 days, ' + due.length + ' need action' +
+    subtitle: 'Every lead source · ' + built.openCount + ' open lead' + (built.openCount === 1 ? '' : 's') + ', ' + due.length + ' need action' +
+      (fresh.length ? ' (' + fresh.length + ' assigned in the last ' + RM_PILOT_FRESH_HOURS_ + ' hours)' : '') +
       (clearedText ? ' · ' + clearedText : ''),
     kpis: kpis.concat([
       { value: opps, label: 'Opportunities Waiting', bg: '#e0e7ff', fg: '#4338ca' },
     ]), // visit tiles removed at the owner's request, 2026-12-12
-    action: due.length ? 'Work down the list from the top: each source starts with your highest-stage leads. Follow the suggested next step and log the outcome on the lead.'
+    action: due.length ? (fresh.length ? 'Start with the leads assigned in the last ' + RM_PILOT_FRESH_HOURS_ + ' hours (first section), then work down the rest: ' : 'Work down the list from the top: ') +
+      'each source starts with your highest-stage leads. Follow the suggested next step and log the outcome on the lead.'
       : 'Nothing needs action right now - every open lead passes the SLA checks and every opportunity was updated in the last 24 hours.',
     sections: sections,
-    footerNote: 'Sent only to ' + rmName + ' (pilot), at 5 PM, 10 AM and 1 PM. Covers your leads given or claimed in the last 7 days - the same data as the Google lead emails. ' +
+    footerNote: 'Sent only to ' + rmName + ' (pilot), at 5 PM, 10 AM and 1 PM. Covers all your open leads in the leads tab - those given or claimed in the last 7 days and your ' +
+      'Opportunity-and-above pipeline. Leads given or claimed in the last ' + RM_PILOT_FRESH_HOURS_ + ' hours are listed first. ' +
       'Below Opportunity a lead is listed when it fails one of the Operations SLA checks; Opportunity and above when nothing was logged on it for ' +
       RM_PILOT_NO_UPDATE_HOURS_ + ' hours. Sources in the order Google, Meta, Agency, Magnet, Homesfy, SMS, WebEngage, Portal, Referral, Telecalling, ' +
       'Databank; within each, the highest stage first; Opportunity and above in yellow. Your Call Quality = your own scored calls ' +
@@ -434,7 +460,7 @@ function sendRmDailyPilot(slotArg) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let data, hierarchyData, ledger = null;
   try {
-    data = readLeadsTab_(ss);
+    data = rmPilotWithPipelineRowsGs_(readLeadsTab_(ss));
     hierarchyData = withRetry_(function () { return loadRmHierarchyAndEmails_(ss); }, 'loadRmHierarchyAndEmails_ (RM pilot)');
     try { ledger = emailLedgerOpenGs_(ss); } catch (ledgerErr) { Logger.log('RM pilot: email ledger unavailable (' + ledgerErr + ') - sending without it.'); }
   } catch (e) {
@@ -507,7 +533,7 @@ function rmPilotBreakdownGs_(built) {
 // Run by hand from the editor: logs the breakdown for each pilot RM. Sends nothing, writes nothing.
 function rmPilotBreakdownNow() {
   const now = new Date();
-  const data = readLeadsTab_(SpreadsheetApp.getActiveSpreadsheet());
+  const data = rmPilotWithPipelineRowsGs_(readLeadsTab_(SpreadsheetApp.getActiveSpreadsheet()));
   rmPilotPeopleGs_().forEach(function (personName, i) {
     Logger.log('RM pilot breakdown, person ' + (i + 1) + ':\n' + rmPilotBreakdownGs_(rmPilotBuildGs_(personName, data, now)).join('\n'));
   });

@@ -97,16 +97,23 @@ function runRmDailyPilotTests_() {
     // ================= email content =================
     const opts = rmPilotReportOptsGs_('Test RM One', built);
     TestAssertEqual_(opts.sections.map(function (s) { return s.heading; }).join(' | '),
-      'Google | Meta | Agency | SMS | Databank | Other', 'email: one section per source in order, no visits list');
-    TestAssertEqual_(opts.kpis.map(function (k) { return k.label + ' ' + k.value; }).join(', '), 'Leads To Action 9, Opportunities Waiting 3', 'email: tiles = to action, opportunities (no visit tiles)');
-    TestAssertEqual_(opts.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Your Call Quality|Suggested Follow-up', 'email: columns');
+      'Assigned in the last 48 hours - start here | Google | Agency', 'email: the last-48h leads first, then one section per source in order, no visits list');
+    TestAssertEqual_(opts.sections[0].rows.length, built.due.filter(function (l) { return l.ageHours != null && l.ageHours <= 48; }).length, 'email: the first section is exactly the leads given or claimed in the last 48 hours');
+    TestAssert_(opts.sections.slice(1).every(function (sec) { return sec.rows.every(function (r) { const l = built.due.filter(function (x) { return x.lead_id === r[0]; })[0]; return !(l.ageHours != null && l.ageHours <= 48); }); }),
+      'email: the source sections hold only the older leads (no lead twice)');
+    TestAssertContains_(opts.action, 'Start with the leads assigned in the last 48 hours', 'email: the action line points at the first section');
+    const pd = rmPilotWithPipelineRowsGs_({ headers: ['h'], dataRows: [['a']], pipelineRows: [['p']] });
+    TestAssertEqual_(pd.dataRows.map(String).join(',') + '|' + pd.headers.join(','), 'a,p|h', 'scope: the pilot reads the 7-day AND the Pipeline rows');
+    TestAssertEqual_(opts.kpis.map(function (k) { return k.label + ' ' + k.value; }).join(', '), 'Leads To Action 9, Assigned In Last 48h 7, Opportunities Waiting 3', 'email: tiles = to action, assigned in 48h, opportunities (no visit tiles)');
+    TestAssertEqual_(opts.sections[0].columns.join('|'), 'Lead ID|Source|Stage|Project|Issue|Your Call Quality|Suggested Follow-up', 'email: columns of the last-48h section (with the source)');
+    TestAssertEqual_(opts.sections[1].columns.join('|'), 'Lead ID|Stage|Project|Issue|Your Call Quality|Suggested Follow-up', 'email: columns of a source section');
     const html = renderOvernightReportEmailHTML_(opts), plain = plainTextReportGs_(opts);
     built.due.forEach(function (l) { TestAssertContains_(plain, l.lead_id, 'email: plain lists ' + l.lead_id); TestAssertContains_(html, l.lead_id, 'email: html lists ' + l.lead_id); });
     const empty = rmPilotReportOptsGs_('Test RM One', { due: [], activities: [], openCount: 2, counts: {} });
     TestAssertContains_(empty.action, 'Nothing needs action', 'email: an empty day says so');
     TestAssertEqual_(empty.sections.length, 0, 'email: an empty day has no sections');
     const hl = [];
-    opts.sections.forEach(function (sec) { sec.rows.forEach(function (r, i) { if (sec.rowBg[i]) hl.push(r[1]); }); });
+    opts.sections.forEach(function (sec) { const si = sec.columns.indexOf('Stage'); sec.rows.forEach(function (r, i) { if (sec.rowBg[i]) hl.push(r[si]); }); });
     TestAssert_(hl.length > 0 && hl.every(function (st) { return isOppOrAbove_(st); }), 'email: only Opportunity-and-above rows are highlighted');
     TestAssertEqual_(hl.length, built.due.filter(function (l) { return isOppOrAbove_(l.stage); }).length, 'email: every Opportunity-and-above row is highlighted');
     TestAssertContains_(html, 'background:#fef08a;">', 'email: highlighted rows are yellow');
@@ -192,8 +199,8 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(rmPilotCallQualityGs_(['Test RM One', many.join(' || ')], qci).text, '1.0 → 2.0 → 3.0 → 4.0 → 5.0 → 1.0 → 2.0 → 3.0 → +2 earlier (avg 3.0)', 'quality: long lists are cut, the average covers every call');
     TestAssertEqual_(fu.sections[0].columns.join('|'), 'Lead ID|Stage|Project|Issue|Your Call Quality|Since|Suggested Follow-up', 'follow-up: a Since column');
     TestAssertEqual_(fu.sections[0].rows.map(function (r) { return r[0] + '=' + r[5]; }).join(', '), 'A=On 5 PM list, E=New since 10 AM', 'follow-up: since which list a lead is waiting');
-    TestAssertEqual_(fu.kpis.slice(0, 3).map(function (k) { return k.label + ' ' + k.value; }).join(', '),
-      'Leads To Action 2, Cleared From 5 PM List 2 / 3, Cleared From 10 AM List 1 / 2', 'follow-up: how many of each earlier list were cleared');
+    TestAssertEqual_(fu.kpis.slice(0, 4).map(function (k) { return k.label + ' ' + k.value; }).join(', '),
+      'Leads To Action 2, Assigned In Last 48h 0, Cleared From 5 PM List 2 / 3, Cleared From 10 AM List 1 / 2', 'follow-up: how many of each earlier list were cleared');
     TestAssertContains_(fu.subtitle, 'from the 5 PM list 2 of 3 cleared · from the 10 AM list 1 of 2 cleared', 'follow-up: cleared counts in the subtitle');
 
     // ================= sending =================

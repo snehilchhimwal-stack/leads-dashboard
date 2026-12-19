@@ -42,3 +42,11 @@ per pilot RM (script property RM_PILOT_PEOPLE), to the ops address only, sent fr
 Content: today's cycle (yesterday 5 PM, 10 AM, 1 PM - sent, leads, cleared / carried forward), and the latest list lead by lead
 (worked since that email = a call or a dated comment after it; emails in a row). Opens and replies cannot be seen. Leads are
 looked up in both the 7-day and the Pipeline rows (the pilot lists hold Opportunity+ leads the import now files as Pipeline).
+
+## RM pilot email: all open leads, last 48 hours first
+Phase A had kept the import's Pipeline rows out of the pilot too, which dropped the RM's Opportunity+ leads she had been getting
+all week. Owner: "keep them" and "the scope should have all open leads, but more focus on leads that were assigned in last 48 hrs".
+The pilot now reads the 7-day AND the Pipeline rows (`rmPilotWithPipelineRowsGs_`; every other email still keeps Pipeline rows
+out), and the leads given or claimed in the last 48 hours (`RM_PILOT_FRESH_HOURS_`) come first in their own section (with a
+Source column), then the source sections hold the older leads; a new tile counts them. The listing rules (SLA checks below
+Opportunity, 24 hours without an update from Opportunity up) are unchanged.
