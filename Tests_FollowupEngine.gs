@@ -71,6 +71,15 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Father answered, asked to message him on WhatsApp'), 'Family Member Answered', 'inferOutcomeGs_ 2026-12-19 10:00: father answered');
     TestAssert_(inferOutcomeGs_('[Call Connected] Customer said his son will decide') !== 'Family Member Answered', 'inferOutcomeGs_ 2026-12-19 10:00: son will decide is not family answered');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Inquired for pwc dhanori'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-19 10:00: inquired for a project');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] need nearing handover project not ok with underconstruction'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): wants a near-possession home');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] call hang-up. Accordingly to profile he is not a client'), 'Not Interested', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): not a client per profile');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] He said no no and call hangy'), 'Not Interested', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): said no no');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Do call for project confirmation'), 'DNP', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): do call for');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Client said by mistake someone had shared his number'), 'Wrong Number', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): number shared by mistake');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] drop the plan of buying property.'), 'Not Interested', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): dropped the plan');
+    TestAssertEqual_(inferOutcomeGs_('client declined interest with no next step'), 'Not Interested', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): AI: declined interest');
+    TestAssertEqual_(inferOutcomeGs_('[Call Declined] customer declined the call'), 'Call Declined', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): a declined CALL stays Call Declined');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] client was ok with under construction, wants 2bhk'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): ok with under construction still a requirement');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Enquired about the project, not interested'), 'Not Interested', 'inferOutcomeGs_ 2026-12-19 10:00: enquiry then not interested stays Not Interested');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] DS'), 'Details Shared', 'inferOutcomeGs_ 2026-12-19: DS = details shared');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] DS on whatsapp, will call tomorrow'), 'Details Shared', 'inferOutcomeGs_ 2026-12-19: DS plus a callback reads like details shared plus a callback');

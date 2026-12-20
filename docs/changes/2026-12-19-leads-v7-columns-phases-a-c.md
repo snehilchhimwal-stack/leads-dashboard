@@ -50,3 +50,16 @@ The pilot now reads the 7-day AND the Pipeline rows (`rmPilotWithPipelineRowsGs_
 out), and the leads given or claimed in the last 48 hours (`RM_PILOT_FRESH_HOURS_`) come first in their own section (with a
 Source column), then the source sections hold the older leads; a new tile counts them. The listing rules (SLA checks below
 Opportunity, 24 hours without an update from Opportunity up) are unchanged.
+
+## 2026-12-20: AI summary backup fixed, five new phrases (19 Dec 17:00 alert, user-approved)
+
+- **AI summary backup (phase B2) never fired live.** The import keeps `last_call_summary` on one line
+  ("**Client Summary** - **Intent Level**: cold ... - **Deal Blocker**: ..."), but the parser read one field per line.
+  Every "**Field**:" now starts its own line first. The AI also often writes "None - call outcome: <what happened>";
+  the explanation is now kept instead of dropped. On the 19 Dec sheet, 4,458 of 4,459 summaries now give a verdict.
+- **New phrases** (emails and dashboard):
+  - "declined interest", "said no no", "drop the plan", "according to profile ... not a client" -> Not Interested
+    (a declined *call* still reads as Call Declined).
+  - "by mistake ... shared his number" -> Wrong Number.
+  - "do call for ..." -> callback (DNP).
+  - "not ok with under construction", "nearing handover / possession" -> Requirement Noted (wants a ready home).

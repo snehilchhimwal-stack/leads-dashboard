@@ -300,7 +300,9 @@ const OUTCOME_RULES_GS_ = [
     // pairing still only fires on genuine wrong-number comments.
     ], test: function (c, w) {
       return (_anySignalGs_(w, ['invalid']) && _anySignalGs_(w, ['number', 'no']))
-        || (_anySignalGs_(w, ['exist']) && _anySignalGs_(w, ['doesnt', 'does', 'not', 'nahi']));
+        || (_anySignalGs_(w, ['exist']) && _anySignalGs_(w, ['doesnt', 'does', 'not', 'nahi']))
+        // 2026-12-20 (19 Dec 17:00 alert, user-approved): "Client said by mistake someone had shared his number".
+        || (/\bby\s+mistake\b/.test(c) && /\b(shared|gave|given|put|entered)\s+(his|her|my|their|the)\s+(number|no)\b/.test(c));
     } },
   // NEW outcome — real, recurring pattern: an RM flagging the LEAD ITSELF
   // as not genuine (fake/duplicate/accidental), not a real customer who
@@ -323,7 +325,11 @@ const OUTCOME_RULES_GS_ = [
   // 2026-12-18 (17:00 generic-advice alert, user-approved): "not planning any visit ... not actively exploring properties ...
   // will connect with us if any requirement arises" = not looking now.
   { outcome: 'Not Interested', test: function (c) { return /\bnot\s+(interested|looking\s+(for|at)\s+(any\s+)?(property|flat|home|house))\b/.test(c)
-      || /\bnot\s+(actively\s+)?exploring\b/.test(c) || /\bnot\s+planning\s+any\b/.test(c) || /\bif\s+any\s+requirement\s+(arises|arise|comes)\b/.test(c); } },
+      || /\bnot\s+(actively\s+)?exploring\b/.test(c) || /\bnot\s+planning\s+any\b/.test(c) || /\bif\s+any\s+requirement\s+(arises|arise|comes)\b/.test(c)
+      // 2026-12-20 (19 Dec 17:00 alert, user-approved): "client declined interest" (AI call summary), "He said no no and call hangy",
+      // "drop the plan of buying property", "Accordingly to profile he is not a client".
+      || /\bdeclined\s+(any\s+|the\s+)?interest\b/.test(c) || /\bsaid\s+no\s+no\b/.test(c) || /\bdrop(s|ped)?\s+(the|his|her|their)\s+plan\b/.test(c)
+      || /\b(according|accordingly)\s+to\s+(the\s+|his\s+|her\s+)?profile\b.*\bnot\s+a\s+client\b/.test(c); } },
   // 2026-12-17 (17:00 generic-advice alert, user-approved advice): the customer only wanted the brochure ("just want to download
   // the brochure") - pitch the visit; and a customer waiting on RERA / an approval / the launch - keep the follow-up warm.
   { outcome: 'Brochure Only', test: function (c) {
@@ -535,6 +541,8 @@ const OUTCOME_RULES_GS_ = [
       // rows (dozens of comments shaped exactly like "SHE SAID CALL ME
       // 3.30 PM" / "asked me to connect tomorrow at 11 Am").
       if (/\bcall\s+me\b/.test(c)) return true;
+      // 2026-12-20 (19 Dec 17:00 alert, user-approved): "Do call for project confirmation".
+      if (/\bdo\s+call\s+(for|on|at|after|later|tomorrow|again)\b/.test(c)) return true;
       if (/\b(asked|told|said)\s+(me\s+)?to\s+connect\b/.test(c)) return true;
       if (/\bconnect\s+(on|at|after|tomorrow|back|evening|later)\b/.test(c)) return true;
       if (/\bcall\s*karo\b/.test(c)) return true; // Hindi/Hinglish "call karo" = "call [me]"
@@ -595,6 +603,9 @@ const OUTCOME_RULES_GS_ = [
       // already had first refusal by the time it runs.
       // 2026-12-19 (10:00 alert, user-approved): "Inquired for pwc dhanori" - an enquiry about a named project/area.
       if (/\b(inquired|enquired|inquiry|enquiry|inquire|enquire)\s+(for|about|regarding)\s+[a-z0-9]/.test(c)) return true;
+      // 2026-12-20 (19 Dec 17:00 alert, user-approved): "need nearing handover project not ok with underconstruction" - wants a
+      // ready / near-possession home.
+      if (/\bnot\s+(ok|okay|fine|comfortable)\s+with\s+under\s*-?\s*construction\b/.test(c) || /\bnearing\s+(handover|possession)\b/.test(c)) return true;
       if (!_anySignalGs_(w, ['looking', 'want', 'wants', 'searching', 'search'])) return false;
       // "2bhk"/"3bhk" (digit glued directly to "bhk", no space) is
       // extremely common and can NEVER match as a fuzzy word signal — a

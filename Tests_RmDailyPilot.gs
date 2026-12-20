@@ -177,6 +177,14 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(rmPilotAiSummaryVerdictGs_(aiSum), 'wrong number; not interested; Wrong number / no enquiry made',
       'B2: only the verdict lines are kept (no Reason lines, no empty values)');
     TestAssertEqual_(rmPilotAiSummaryVerdictGs_(''), '', 'B2: no summary -> nothing');
+    // 2026-12-20: the import keeps the summary on ONE line, and the AI often writes "None" and then explains.
+    const oneLine = '**Client Summary** - **Intent Level**: cold *Reason*: client said something here - **Property Requirements**: Not explicitly mentioned' +
+      ' - **Deal Blocker**: None - booking already done - **Commitments**: None - **Expected Next Step**: None (RM summary: call ended)' +
+      ' - **Next Step Proposed**: None. Call outcome: client has already booked a flat elsewhere';
+    TestAssertEqual_(rmPilotAiSummaryVerdictGs_(oneLine), 'cold; booking already done; call ended); client has already booked a flat elsewhere',
+      'B2 2026-12-20: a one-line summary gives its verdict lines; "None - <explanation>" keeps the explanation');
+    TestAssertEqual_(inferOutcomeGs_(rmPilotAiSummaryVerdictGs_(oneLine)), 'Booked Elsewhere', 'B2 2026-12-20: and that verdict classifies');
+    TestAssertEqual_(rmPilotAiSummaryVerdictGs_('**Client Summary** - **Intent Level**: warm - **Commitments**: None - **Expected Next Step**: N/A'), 'warm', 'B2 2026-12-20: bare None / N/A dropped');
     const bci = { RM: 0, internal_status_comments: 1, call_transcripts: 2, last_call_summary: 3 };
     const hindiTalk = 'Speaker 1: हेलो नमस्ते जी मैं बात कर रहा हूँ आपकी इंक्वायरी के बारे में। '.repeat(6);
     const bRow = ['Test RM One', '', '2026-12-17 10:13 Dialer Test RM One: ' + hindiTalk, aiSum];
@@ -188,6 +196,8 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(historyEntriesGs_(rmPilotRowWithTranscriptsGs_(kRow, bci)[1], '')[0].outcome, 'Busy', 'B2: a keyword in the transcript itself still wins over the AI verdict');
     const twoRow = ['Test RM One', '', ['2026-12-17 10:13 Dialer Test RM One: ' + hindiTalk, '2026-12-15 20:15 Dialer Test RM One: ' + hindiTalk].join(' || '), aiSum];
     const twoEnts = historyEntriesGs_(rmPilotRowWithTranscriptsGs_(twoRow, bci)[1], '');
+    const ai1 = ['Test RM One', '', '2026-12-17 10:13 Dialer Test RM One: ' + hindiTalk, oneLine];
+    TestAssertEqual_(historyEntriesGs_(rmPilotRowWithTranscriptsGs_(ai1, bci)[1], '')[0].outcome, 'Booked Elsewhere', 'B2 2026-12-20: a one-line summary decides a no-keyword transcript');
     TestAssertEqual_(twoEnts.map(function (e) { return e.ts + '=' + e.outcome; }).join(', '), '2026-12-15 20:15=Update, 2026-12-17 10:13=Wrong Number',
       'B2: the AI verdict goes on the NEWEST transcript only');
     TestAssertContains_(hintOf(withTx), '2 BHK', 'transcripts: facts the customer gave on the call (BHK) reach the suggestion');

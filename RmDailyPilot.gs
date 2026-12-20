@@ -253,10 +253,15 @@ const RM_PILOT_TX_MIN_CHARS_ = 300, RM_PILOT_TX_MAX_CHARS_ = 3000;
 const RM_PILOT_AI_SUMMARY_FIELDS_RE_ = /^\s*[-*]*\s*\**\s*(not rated|intent level|deal blocker|commitments|expected next step|next step proposed|call outcome)\s*\**\s*:\s*\**\s*(.*)$/i;
 function rmPilotAiSummaryVerdictGs_(summary) {
   const out = [];
-  String(summary || '').split(/\r?\n/).forEach(function (line) {
+  // 2026-12-20 (19 Dec 17:00 alert): the import keeps the whole summary on ONE line - "**Client Summary** - **Intent Level**: cold
+  // *Reason*: ... - **Deal Blocker**: ..." - so every "**Field**:" starts a new line here first (a summary with real line breaks
+  // reads the same). Before this the fallback never found a field.
+  String(summary || '').replace(/\s+-\s+(?=\*\*)/g, '\n').replace(/(\*\*[A-Za-z][^*:\n]{1,40}\*\*\s*:)/g, '\n$1').split(/\r?\n/).forEach(function (line) {
     const m = RM_PILOT_AI_SUMMARY_FIELDS_RE_.exec(line);
     if (!m) return;
-    const v = m[2].replace(/\*+/g, '').replace(/\s*reason\s*:.*$/i, '').replace(/[|\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+    // "None - Call outcome: client has already booked a flat": the AI often says None and then explains - keep the explanation.
+    const v = m[2].replace(/\*+/g, '').replace(/\s*reason\s*:.*$/i, '').replace(/^\s*(none|n\/?a)\b(?=\s*[-.,;:\u2013\u2014(]|\s+[a-z])[\s\-.,;:\u2013\u2014(]*/i, '')
+      .replace(/\b(call\s+outcome|rm\s+summary)\s*:\s*/gi, '').replace(/[|\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!v || /^(none|n\/?a|not\s+(explicitly\s+)?mentioned|none\s+mentioned|nil|-)\.?$/i.test(v)) return;
     out.push(v);
   });
