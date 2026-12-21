@@ -304,6 +304,13 @@ const OUTCOME_RULES_GS_ = [
         // 2026-12-20 (19 Dec 17:00 alert, user-approved): "Client said by mistake someone had shared his number".
         || (/\bby\s+mistake\b/.test(c) && /\b(shared|gave|given|put|entered)\s+(his|her|my|their|the)\s+(number|no)\b/.test(c));
     } },
+  // 2026-12-21 (21 Dec 10:00 alert, user-approved new outcome): the person on this number says SOMEONE ELSE in the family made the
+  // enquiry - "might be my daughter enquired ... will ask who enquired". Checked before Junk / Duplicate so "I didn't enquire, my
+  // son did" is not closed as Not Enquired. KEEP IN SYNC with the twin.
+  { outcome: 'Family Member Enquired', test: function (c) {
+      return /\b(mom|mother|mummy|father|dad|papa|wife|husband|sons?|daughters?|brothers?|sisters?|family\s+members?|relatives?|nephew|niece|cousin|son\s+in\s+law|daughter\s+in\s+law)\s+([a-z]+\s+){0,2}(enquired|inquired|made\s+(the|an|this)\s+(enquiry|inquiry)|filled\s+(the\s+)?form)\b/.test(c)
+        || /\bask\s+([a-z0-9]+\s+){0,4}who\s+(had\s+|has\s+)?(enquired|inquired|made\s+the\s+(enquiry|inquiry))\b/.test(c);
+    } },
   // NEW outcome — real, recurring pattern: an RM flagging the LEAD ITSELF
   // as not genuine (fake/duplicate/accidental), not a real customer who
   // declined. Checked early, same tier as Wrong Number, since neither is
@@ -693,6 +700,7 @@ const FOLLOWUP_SUGGESTIONS_GS_ = {
   'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
   'Family Member Answered': 'A family member answered, not the customer - send the WhatsApp they asked for today, then call the customer directly and log what they say.',
+  'Family Member Enquired': "The person on this number says a family member made the enquiry - ask for that person's number or a good time to reach them, share the details with them and speak to them directly. Don't close it as Not Enquired.",
   'Requirement Noted (No Status)': "RM logged the customer's stated requirement (budget/BHK/location) but no call outcome — call and pin down where this actually stands, then log a real status, not just the requirement.",
   'No Real Update': "RM logged a placeholder with no real content — there's nothing here to act on from the comment alone. Call and get an actual status update, then log what was actually said.",
 };
@@ -1241,7 +1249,8 @@ const HISTORY_CONV_PHRASE_GS_ = { 'Interested': 'showed interest', 'Visit Arrang
   'Brochure Only': 'casual enquiry / only wanted the brochure', 'Waiting for RERA / Approval': 'waiting for RERA / approval',
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
   'BPCL Not Shared': 'requirement not shared yet', 'Requirement Noted (No Status)': 'shared the requirement',
-  'Family Member Answered': 'a family member answered, not the customer' };
+  'Family Member Answered': 'a family member answered, not the customer',
+  'Family Member Enquired': 'says a family member made the enquiry' };
 // 2026-11-25 (user request: "make it more readable to sales team ... add whatsapp"): the follow-up reads ACTION FIRST, with a
 // clock deadline and the WhatsApp step, then one short reason - nothing said twice, no system words:
 //   "Call again before 12 pm + send WhatsApp. Line was busy on the only call (24 Nov). Not spoken to yet. No WhatsApp sent yet."
@@ -1274,7 +1283,8 @@ const HISTORY_CONV_ACTION_GS_ = { 'Interested': 'Share details on WhatsApp and f
   'Waiting for RERA / Approval': 'Keep following up every week to build rapport, and help them as soon as RERA / the approval is out',
   'Needs Cross-Team Routing': 'Confirm the hand-off to the other team happened',
   'BPCL Not Shared': 'Get budget, possession, size and location', 'Requirement Noted (No Status)': 'Share 2-3 matching options on WhatsApp and fix a site visit',
-  'Family Member Answered': 'Send the WhatsApp they asked for today, then call the customer directly' };
+  'Family Member Answered': 'Send the WhatsApp they asked for today, then call the customer directly',
+  'Family Member Enquired': "Get the family member's number, share the details with them and speak to them directly" };
 
 // 2026-12-14 (user: "call back later at time discussed with client"): the callback day/time the note names ("call me tomorrow at 4 pm",
 // "after 6", "Monday evening"), or '' when it names none. Twin of js/core-outcome-engine.js historyCallbackWhen - KEEP IN SYNC.

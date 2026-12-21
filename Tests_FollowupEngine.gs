@@ -71,6 +71,12 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Father answered, asked to message him on WhatsApp'), 'Family Member Answered', 'inferOutcomeGs_ 2026-12-19 10:00: father answered');
     TestAssert_(inferOutcomeGs_('[Call Connected] Customer said his son will decide') !== 'Family Member Answered', 'inferOutcomeGs_ 2026-12-19 10:00: son will decide is not family answered');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Inquired for pwc dhanori'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-19 10:00: inquired for a project');
+    TestAssertEqual_(inferOutcomeGs_("[Call Connected] Said might be my daughter enquired She's aged Stay at andheri She will ask 3 daughter who enquired and let me know"), 'Family Member Enquired', 'inferOutcomeGs_ 2026-12-21 (10:00): the alert note');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] said he did not enquire, his son enquired for 2bhk'), 'Family Member Enquired', 'inferOutcomeGs_ 2026-12-21 (10:00): son enquired, not Not Enquired');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] wife made the enquiry, will share her number'), 'Family Member Enquired', 'inferOutcomeGs_ 2026-12-21 (10:00): wife made the enquiry');
+    TestAssertEqual_(inferOutcomeGs_("[Call Connected] said he haven't enquired"), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-21 (10:00): plain not enquired unchanged');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] daughter picked up, asked to whatsapp details'), 'Family Member Answered', 'inferOutcomeGs_ 2026-12-21 (10:00): family member answered unchanged');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Inquired for pwc dhanori'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-21 (10:00): inquired for a project unchanged');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] need nearing handover project not ok with underconstruction'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): wants a near-possession home');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] call hang-up. Accordingly to profile he is not a client'), 'Not Interested', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): not a client per profile');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] He said no no and call hangy'), 'Not Interested', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): said no no');
