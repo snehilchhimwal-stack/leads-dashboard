@@ -8,3 +8,8 @@
 - Live tab: `applyRmHierarchyReassignmentsNow` (Pune), then `removeRmHierarchyLeaversNow`. People who still have open leads are held back and their lead ids are logged.
 
 **Tests.** `Tests_RmHierarchySync.gs`: the real-pins and leaver-list assertions were updated, and the Pune pins are checked against the raw rows.
+
+## Later the same day (user-approved)
+- The Commercial S3's CH was removed, and the per-RM extra cc that kept the same manager copied was emptied (`EXTRA_CC_FOR_RM_ = {}`).
+- A Western S1 now reports to the TL that HR Live lists. That TL has no `Manager_Directory` row yet; tonight's sync adds it from HR Live.
+- Both changes are manager pins, applied live with `applyRmHierarchyReassignmentsNow`. Tests: 5334/0, local and live.

@@ -185,7 +185,7 @@ function runRmHierarchyTests_() {
       delete EXTRA_CC_FOR_RM_['test rm restrictedcc'];
     }
     TestAssert_(!EXTRA_CC_FOR_RM_['test rm restrictedcc'], 'EXTRA_CC_FOR_RM_: test entry cleaned up');
-    TestAssert_(Array.isArray(EXTRA_CC_FOR_RM_['aarya sadanam']) && EXTRA_CC_FOR_RM_['aarya sadanam'][0] === 'Neha Mishra', 'EXTRA_CC_FOR_RM_: production entry keeps Neha Mishra in cc for Aarya Sadanam');
+    TestAssert_(!EXTRA_CC_FOR_RM_['aarya sadanam'], 'EXTRA_CC_FOR_RM_: 2026-12-21 Neha Mishra is no longer in cc for Aarya Sadanam');
 
     // ---- LOAN_TEAM_CH_NAME_: loan-team RMs bypass their tl/tm/rh straight
     // to their ch, with no cc at all (confirmed by the user directly,

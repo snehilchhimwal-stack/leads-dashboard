@@ -1020,6 +1020,9 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Wasim Shaikh', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   { name: 'Shaikh Wasim Shaikh Harun', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'leads-sheet spelling of Wasim Shaikh (same change)' },
   { name: 'Anand Tripathi', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
+  // 2026-12-21 (user): Aarya Sadanam - Neha Mishra removed as CH (rest unchanged); Aditya Shedge is under Kundan Singh (HR Live).
+  { name: 'Aarya Sadanam', set: { tl: 'Manisha rathod', tm: '', rh: 'Snehil Chhimwal', ch: '' }, was: ['Neha Mishra'], since: '2026-12-21', why: 'user: remove Neha Mishra as CH' },
+  { name: 'Aditya Shedge', set: { tl: 'Kundan Singh', tm: '', rh: '', ch: 'Rahul Gandhi' }, was: ['Prathmesh S Pandey'], since: '2026-12-21', why: 'user: under Kundan Singh (HR Live)' },
   { name: 'Krishna Patil', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).

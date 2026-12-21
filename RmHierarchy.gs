@@ -230,7 +230,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Pune','S1','Akshay Dawle','Nayan Pabale','Rahul Poudel','','Sourabh Sareen'],
   ['Navi Mumbai','S1','Harshith S','','Sampada Pawar','','Vidya Jadhav'],
   ['Pune','S1','Buddhabhushan Wakode','Hitesh Choudhary','Rahul Poudel','','Sourabh Sareen'], // 2026-10-13 HR Live: under new A1 Hitesh Choudhary (role change 2026-10-09)
-  ['Commercial','S3','Aarya Sadanam','Manisha rathod','','Snehil Chhimwal','Neha Mishra'], // 2026-10-13 (confirmed by the user): reports to Manisha rathod -> Snehil Chhimwal; Neha Mishra stays in cc via EXTRA_CC_FOR_RM_
+  ['Commercial','S3','Aarya Sadanam','Manisha rathod','','Snehil Chhimwal',''], // 2026-10-13 (confirmed by the user): reports to Manisha rathod -> Snehil Chhimwal. 2026-12-21 (user): Neha Mishra removed as CH and from cc
   ['Loan','BDM','Mohammad Azaz Izhar Ansari','','','','Mayur Panjari'],
   ['Loan','Executive','Priyanka Shede','Zahid Shaikh','','','Mayur Panjari'],
   ['Bangalore','S1','Vijay Kumar E','Rahan Khan','','Romen Singh','Mukesh Mishra'],
@@ -1049,7 +1049,8 @@ let RESTRICTED_CC_PRIMARY_NAMES_ = ['rajesh muni', 'manisha rathod'];
 // Emails are resolved per region, and Aarya is the only Commercial RM under
 // Manisha, so this cc does not reach Manisha's Pre Sales reports' emails.
 // Keyed lowercase RM name -> manager names (looked up like any other cc).
-let EXTRA_CC_FOR_RM_ = { 'aarya sadanam': ['Neha Mishra'] };
+// 2026-12-21 (user): Neha Mishra is no longer copied on Aarya Sadanam's emails - the entry was removed (the mechanism stays).
+let EXTRA_CC_FOR_RM_ = {};
 
 // Loan team (Mayur Panjari's reports — CFG-054's 'Loan' region rows):
 // confirmed by the user directly 2026-10-03 — a loan-team RM's issue
