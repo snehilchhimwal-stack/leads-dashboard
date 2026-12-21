@@ -429,7 +429,10 @@ const OUTCOME_RULES = [
       // 2026-12-20 (19 Dec 17:00 alert, user-approved): "client declined interest" (AI call summary), "He said no no and call hangy",
       // "drop the plan of buying property", "Accordingly to profile he is not a client".
       || /\bdeclined\s+(any\s+|the\s+)?interest\b/.test(c) || /\bsaid\s+no\s+no\b/.test(c) || /\bdrop(s|ped)?\s+(the|his|her|their)\s+plan\b/.test(c)
-      || /\b(according|accordingly)\s+to\s+(the\s+|his\s+|her\s+)?profile\b.*\bnot\s+a\s+client\b/.test(c); } },
+      || /\b(according|accordingly)\s+to\s+(the\s+|his\s+|her\s+)?profile\b.*\bnot\s+a\s+client\b/.test(c)
+      // 2026-12-21 (20 Dec 17:00 alert, user-approved): Hinglish "mai nahi dekh raha hu koi property" = not looking at any property.
+      || /\b(nahi|nhi|nai)\s+dekh\s+(raha|rahe|rahi)\b(\s+[a-z]+){0,3}?\s+(propert\w*|propety|flats?|ghar|home|house)\b/.test(c)
+      || /\bkoi\s+(propert\w*|propety|flat|ghar)\s+(nahi|nhi|nai)\s+dekh/.test(c); } },
   // 2026-12-17 (17:00 generic-advice alert, user-approved advice): the customer only wanted the brochure ("just want to download
   // the brochure") - pitch the visit; and a customer waiting on RERA / an approval / the launch - keep the follow-up warm.
   { outcome: 'Brochure Only', test: function (c) {
@@ -683,7 +686,10 @@ const OUTCOME_RULES = [
       'will update', 'will let you know', 'will let know', 'will check', 'will confirm',
     ],
     // 2026-12-18 (17:00 generic-advice alert, user-approved): "will only get back", "will only call and get back".
-    test: function (c) { return /\bwill\s+([a-z]+\s+){1,3}get\s+back\b/.test(c); } },
+    // 2026-12-21 (20 Dec 17:00 alert, user-approved): "He said hold for this month", "her plan is on hold" - not ready yet.
+    // A call put on hold is not a decision on hold.
+    test: function (c) { return /\bwill\s+([a-z]+\s+){1,3}get\s+back\b/.test(c)
+      || ((/\bon\s+hold\b/.test(c) || /\bhold\s+(it\s+)?(for|till|until)\s+(this|next|a|the|some|few|\d)/.test(c)) && !/\bcall\s+(is\s+|was\s+)?(put\s+)?on\s+hold\b/.test(c)); } },
   { outcome: 'Budget Concern', signals: ['budget', 'expensive', 'too high', 'high price', 'costly', 'cant afford', 'cannot afford', 'out of budget'] },
   // 2026-12-14: "He asked for the details" (17:00 generic-advice alert).
   { outcome: 'Interested', signals: ['interested', 'asked for details', 'asked for the details', 'asked details', 'wants details', 'want details'] },
@@ -771,7 +777,10 @@ const OUTCOME_RULES = [
       // 2026-12-20 (19 Dec 17:00 alert, user-approved): "need nearing handover project not ok with underconstruction" - wants a
       // ready / near-possession home.
       if (/\bnot\s+(ok|okay|fine|comfortable)\s+with\s+under\s*-?\s*construction\b/.test(c) || /\bnearing\s+(handover|possession)\b/.test(c)) return true;
-      if (!_anySignal(w, ['looking', 'want', 'wants', 'searching', 'search'])) return false;
+      // 2026-12-21 (20 Dec 17:00 alert, user-approved): "need within 10k persft near bannerugatta" - "need / required" ask too,
+      // and a rate per square foot is a budget.
+      if (!_anySignal(w, ['looking', 'want', 'wants', 'searching', 'search', 'need', 'needs', 'required', 'requirement'])) return false;
+      if (/\bper\s*s(q\.?\s*)?ft\b|\bpersq?ft\b|\b\d+\s*k?\s*(\/\s*)?(psf|sft|sq\.?\s*ft)\b/.test(c)) return true;
       // "2bhk"/"3bhk" (digit glued directly to "bhk", no space) is
       // extremely common and can NEVER match as a fuzzy word signal — a
       // leading digit makes the whole token "2bhk", not "bhk", and short
@@ -1507,6 +1516,15 @@ function legacySingleCommentFollowUp(l){
 //   - the CRM follow-up date has passed with no call on or after it -> call today and set a new date
 //   - the customer enquired again (repeat enquiries) on a lead before Opportunity -> a warm sign, call first
 // Returns the lines (array of sentences). Twin of FollowupEngine.gs leadSignalLinesGs_ - KEEP IN SYNC. Pure.
+// 2026-12-21: the "Intent Level" the AI call summary gives (cold / warm / hot / on hold / not interested), '' when none.
+function aiSummaryIntentLevel(summary) {
+  const m = /intent\s+level\s*\**\s*:\s*\**\s*([a-z][a-z ]{0,20})/i.exec(String(summary || ''));
+  return m ? m[1].trim().toLowerCase() : '';
+}
+function aiIntentWarmOrUnknown(summary) {
+  const lvl = aiSummaryIntentLevel(summary);
+  return !lvl || /^(warm|hot)\b/.test(lvl);
+}
 function leadSignalLines(f, now, baseText) {
   const yes = function (v) { return /^(yes|true|1)$/i.test(String(v == null ? '' : v).trim()); };
   const today = historyDayKey(now || new Date());
@@ -1523,7 +1541,9 @@ function leadSignalLines(f, now, baseText) {
       out.push(visitStatus + ' for ' + (visitDay === today ? 'today' : historyShortDate(visitDay)) + ' - confirm it a day before and 2 hours before.');
     }
   }
-  if (preOpp && yes(f.last_opp_intent)) out.push('The AI heard buying intent on the last recorded call - once budget, need and timeline are confirmed, move it to Opportunity.');
+  // 2026-12-21 (20 Dec alerts, user-approved): the yes/no flag says Yes on about a third of calls the same call's AI summary rates
+  // cold / on hold / not interested - the line is shown only when the summary rates the customer warm or hot (or there is none).
+  if (preOpp && yes(f.last_opp_intent) && aiIntentWarmOrUnknown(f.last_call_summary)) out.push('The AI heard buying intent on the last recorded call - once budget, need and timeline are confirmed, move it to Opportunity.');
   if (yes(f.last_visit_intent) && !visitStatus) out.push('The AI heard visit intent on the last recorded call - fix a site-visit date.');
   const fuDay = historyDayKey(f.next_followup_at);
   if (fuDay && today && fuDay < today) {
