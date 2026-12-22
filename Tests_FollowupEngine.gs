@@ -76,6 +76,12 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] need within 10k persft near bannerugatta'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-21 (20 Dec 17:00): need + rate per sq ft');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] cl siad mai nahi dekh raha hu koi propety'), 'Not Interested', 'inferOutcomeGs_ 2026-12-21 (20 Dec 17:00): Hinglish not looking at any property');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] koi property nahi dekh rahe abhi'), 'Not Interested', 'inferOutcomeGs_ 2026-12-21 (20 Dec 17:00): Hinglish reversed');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] When connected he is saying to call afterwards.'), 'DNP', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): call afterwards');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] He is busy so told to call afterwards'), 'DNP', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): busy, told to call afterwards');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] spoke to third person'), 'Family Member Answered', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): spoke to third person');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Gave open call but said just exploring, no plan for property now'), 'Not Interested', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): just exploring + no plan now');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Said just exploring, not fixed yet for property'), 'Considering', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): just exploring, not fixed yet');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] She is LIC agent  right in Ayodhya coming in next month so will call upfrontly'), 'Out of Station', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): coming next month');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] need some time to decide'), 'Considering', 'inferOutcomeGs_ 2026-12-21 (20 Dec 17:00): need time still Considering');
     TestAssertEqual_(inferOutcomeGs_("[Call Connected] Said might be my daughter enquired She's aged Stay at andheri She will ask 3 daughter who enquired and let me know"), 'Family Member Enquired', 'inferOutcomeGs_ 2026-12-21 (10:00): the alert note');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] said he did not enquire, his son enquired for 2bhk'), 'Family Member Enquired', 'inferOutcomeGs_ 2026-12-21 (10:00): son enquired, not Not Enquired');
@@ -614,6 +620,13 @@ function runFollowupEngineTests_() {
     TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'Confirm it is final, then close it as Not Interested.', 'call status: a STOP said on a connected call is a STOP');
     f = buildRow({ internal_status_comments: 'Test RM One: [Invalid No] - 2026-11-11 10:00' });
     TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'Check the number with the source, then close it as Wrong Number.', 'call status: Invalid No is a stop');
+    // 2026-12-22 (22 Dec 17:00 alert): [Invalid No] with a note that reads as a missed call is still a wrong number.
+    f = buildRow({ internal_status_comments: 'Test RM One: [Invalid No] Call not connected, number not on WhatsApp - 2026-11-11 10:00' });
+    TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'Check the number with the source, then close it as Wrong Number.', 'call status: Invalid No + "call not connected" is Wrong Number');
+    f = buildRow({ internal_status_comments: 'Test RM One: [Invalid No] Temporary out of service, not available on whatsapp - 2026-11-11 10:00' });
+    TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'Check the number with the source, then close it as Wrong Number.', 'call status: Invalid No + "out of service" is Wrong Number');
+    f = buildRow({ internal_status_comments: 'Test RM One: [Invalid No] not interested - 2026-11-11 10:00' });
+    TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'Confirm it is final, then close it as Not Interested.', 'call status: Invalid No keeps a stop reason the note gives');
     // The classifier: a status with no note maps to the status; the note is classified without the bracket.
     TestAssertEqual_(inferOutcomeGs_('[Ringing]'), 'Ringing / RNR', 'call status: "[Ringing]" alone classifies as Ringing');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] not interested'), inferOutcomeGs_('not interested'), 'call status: the bracket does not change how the note is read');

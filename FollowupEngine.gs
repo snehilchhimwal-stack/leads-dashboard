@@ -339,7 +339,13 @@ const OUTCOME_RULES_GS_ = [
       || /\b(according|accordingly)\s+to\s+(the\s+|his\s+|her\s+)?profile\b.*\bnot\s+a\s+client\b/.test(c)
       // 2026-12-21 (20 Dec 17:00 alert, user-approved): Hinglish "mai nahi dekh raha hu koi property" = not looking at any property.
       || /\b(nahi|nhi|nai)\s+dekh\s+(raha|rahe|rahi)\b(\s+[a-z]+){0,3}?\s+(propert\w*|propety|flats?|ghar|home|house)\b/.test(c)
-      || /\bkoi\s+(propert\w*|propety|flat|ghar)\s+(nahi|nhi|nai)\s+dekh/.test(c); } },
+      || /\bkoi\s+(propert\w*|propety|flat|ghar)\s+(nahi|nhi|nai)\s+dekh/.test(c)
+      // 2026-12-22 (22 Dec 17:00 alert, user-approved): "just exploring, no plan for property now" = not looking now.
+      || /\bno\s+plans?\s+(for|of|to)\s+(buy(ing)?\s+)?(any\s+|a\s+|the\s+)?(propert\w*|flats?|home|house)\b/.test(c)
+      || /\bno\s+plans?\s+(as\s+of\s+|right\s+|for\s+)?now\b/.test(c); } },
+  // 2026-12-22 (22 Dec 17:00 alert, user-approved): "said just exploring, not fixed yet for property" - still deciding. After
+  // Not Interested, so a note that also says "no plan for property now" stays Not Interested.
+  { outcome: 'Considering', test: function (c) { return /\bjust\s+exploring\b/.test(c) || /\bnot\s+(yet\s+)?fixed\s+(yet\s+)?(for|on)\s+(any\s+|the\s+|a\s+)?(propert\w*|flats?|home|house)\b/.test(c); } },
   // 2026-12-17 (17:00 generic-advice alert, user-approved advice): the customer only wanted the brochure ("just want to download
   // the brochure") - pitch the visit; and a customer waiting on RERA / an approval / the launch - keep the follow-up warm.
   { outcome: 'Brochure Only', test: function (c) {
@@ -356,7 +362,9 @@ const OUTCOME_RULES_GS_ = [
   { outcome: 'Budget Concern', test: function (c) { return /\bprice\s+(is\s+)?(too|very|bit|little|quite)?\s*(high|expensive)\b/.test(c); } },
   { outcome: 'DNP', test: function (c) {
       return /\b(need|needs|have|has)\s+to\s+(give\s+)?(a\s+)?call\s*back\b/.test(c) || /\bgive\s+(a\s+|him\s+|her\s+)?call\s*back\b/.test(c) ||
-        /\b(asked|told|said)\s+(me\s+|us\s+)?to\s+connect\b/.test(c) || /\bconnect\s+me\s+(after|later|tomorrow|in\s+the\s+evening|evening)\b/.test(c);
+        /\b(asked|told|said)\s+(me\s+|us\s+)?to\s+connect\b/.test(c) || /\bconnect\s+me\s+(after|later|tomorrow|in\s+the\s+evening|evening)\b/.test(c) ||
+        // 2026-12-22 (22 Dec 17:00 alert, user-approved): "he is saying to call afterwards" = call back later.
+        /\bcall\s+(him\s+|her\s+|me\s+|them\s+)?after\s*wards?\b/.test(c);
     } },
   { outcome: 'Details Shared', test: function (c) {
       if (!/\b(said|told|asked|connected|spoke|discussed|talked)\b/.test(c)) return false; // a real talk, not "not answering, details shared"
@@ -494,6 +502,8 @@ const OUTCOME_RULES_GS_ = [
       'voice problem', 'voice prblm', 'not getting voice', 'voice issue',
     ] },
   { outcome: 'Out of Station', signals: ['out of station', 'out station', 'out of town', 'not in town', 'travelling'] },
+  // 2026-12-22 (22 Dec 17:00 alert, user-approved): "right in Ayodhya coming in next month so will call" = away, back next month.
+  { outcome: 'Out of Station', test: function (c) { return /\b(coming|come|be|returning|return)\s+(back\s+)?(in\s+)?(the\s+)?next\s+(week|month)\b/.test(c) || /\bback\s+(in\s+)?(the\s+)?next\s+(week|month)\b/.test(c); } },
   { outcome: 'WhatsApp Unavailable', test: function (c, w) { return _anySignalGs_(w, ['whatsapp', 'wp', 'wa']) && _anySignalGs_(w, ['not on', 'not available']); } },
   { outcome: 'WhatsApp Sent', signals: ['dwm', 'textedon'],
     test: function (c, w) {
@@ -569,7 +579,10 @@ const OUTCOME_RULES_GS_ = [
   // 2026-12-19 (10:00 alert, user-approved): "Cx mom told to text in wps his son will reply" - a family member answered, not the
   // customer. Needs the family word right before picked/answered/told/said, so "said his son will decide" does not fire.
   { outcome: 'Family Member Answered', test: function (c) {
-      return /\b(mom|mother|mummy|maa|father|dad|papa|wife|husband|son|daughter|brother|sister|family\s+member|relative)\s+([a-z]+\s+){0,2}(picked|answered|received|attended|told|said)\b/.test(c);
+      return /\b(mom|mother|mummy|maa|father|dad|papa|wife|husband|son|daughter|brother|sister|family\s+member|relative)\s+([a-z]+\s+){0,2}(picked|answered|received|attended|told|said)\b/.test(c)
+        // 2026-12-22 (22 Dec 17:00 alert, user-approved): "spoke to third person" - someone other than the customer answered.
+        || /\b(spoke|spoken|talked|speak|talk)\s+(to|with)\s+(a\s+|the\s+)?(third|3rd)\s+person\b/.test(c) || /\b(third|3rd)\s+person\s+(picked|answered|received|attended)\b/.test(c)
+        || /\bsome\s*(one|body)\s+else\s+(picked|answered|received|attended)\b/.test(c);
     } },
   { outcome: 'RNR', test: function (c) {
       if (/\bn\s*\/\s*a\b(?!\s*(plots?|lands?)\b)/.test(c)) return true;
@@ -1183,6 +1196,9 @@ function historyEntryOutcomeGs_(e) {
   const fromStatus = e.statusKey ? (CALL_STATUS_OUTCOME_GS_[e.statusKey] || '') : '';
   if (!fromNote) return fromStatus || 'No Real Update';
   if (e.statusKind === 'noreach' && fromStatus && !HISTORY_STOP_GS_[fromNote] && !HISTORY_NOREACH_GS_[fromNote]) return fromStatus;
+  // 2026-12-22 (22 Dec 17:00 alert, user-approved): the RM picked [Invalid No] - that status decides (Wrong Number) unless the
+  // note itself gives a reason to stop. "[Invalid No] Call not connected" used to read as a missed call with no known stop reason.
+  if (e.statusKey === 'invalid no' && fromStatus && !HISTORY_STOP_GS_[fromNote]) return fromStatus;
   return fromNote;
 }
 function historyKindGs_(e) {

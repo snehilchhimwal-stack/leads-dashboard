@@ -20,3 +20,11 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
   customer warm or hot, or there is no summary. On the 21 Dec sheet, 595 of 1,759 leads with the yes/no flag on had a
   summary saying cold / on hold / not interested. The dashboard does not read the summary column, so it still shows
   the line whenever the flag is Yes.
+
+## 2026-12-22 (22 Dec 17:00 alert, user: "Apply all five")
+- **[Invalid No] status wins:** when the RM picks Invalid No, the entry counts as Wrong Number unless the note itself gives a reason to stop. Before this, "[Invalid No] Call not connected" read as a missed call, which produced "a reason to stop" with no reason given.
+- **DNP:** "call afterwards" ("told / saying to call afterwards").
+- **Family Member Answered:** "spoke to third person", "third person picked", "someone else answered".
+- **Not Interested:** "no plan for property now" / "no plans now". A new Considering rule placed after it catches "just exploring" / "not fixed yet for property".
+- **Out of Station:** "coming (back) next month / week", "back next week".
+- Tests: Tests_FollowupEngine.gs and the frontend harness. Headless 5399/0 (also with `--tz UTC`), live 5399/0, harness 496/0.
