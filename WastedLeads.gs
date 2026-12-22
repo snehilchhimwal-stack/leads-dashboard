@@ -1,6 +1,6 @@
 /**
- * Wasted leads — the four wasted-lead checks agreed with the owner on 2026-12-22 (Presales Team/WASTED_LEADS_PLAN.md §4),
- * built from the leads tab (leads import v8) into a `Wasted_Leads` tab, every hour.
+ * Stale leads (named "wasted leads" until 2026-12-22) — the four stale-lead checks agreed with the owner on 2026-12-22 (Presales Team/WASTED_LEADS_PLAN.md §4),
+ * built from the leads tab (leads import v8) into a `Stale_Leads` tab, every hour.
  *
  * Checks (digital sources, open leads, one row per lead: is_primary_row = Yes):
  *   1a Unassigned CRM lead (row_scope 'Unassigned')            1b Meta form lead never processed (row_scope 'Meta pool')
@@ -8,12 +8,12 @@
  *   3a Suspect, newest transcribed call says visit intent AND opportunity intent = Yes
  *   3b Suspect, created more than 72 h ago, nothing logged (comment / status / stage change) for 48 h
  *   4a Opportunity for more than 3 days with no visit status ever — split: a visit mentioned in a comment or call goes on
- *      the separate "4n Visit not logged" list (not wasted, the RM must log the status)
+ *      the separate "4n Visit not logged" list (not stale, the RM must log the status)
  *   4b Newest visit status is an "Arranged" one and its planned day has ended (flagged from the next morning)
  *
  * Comparison with MySQL (owner, 2026-12-22: "keep history when it was not same as metabase"): the optional Coefficient
  * import `sql/wasted_leads_check_counts_v1.sql` writes the same counts, computed straight from the CRM database, into the
- * `Wasted_Leads_MySQL` tab. Each run compares them; every check whose counts differ gets a row in `Wasted_Leads_History`
+ * `Stale_Leads_MySQL` tab. Each run compares them; every check whose counts differ gets a row in `Stale_Leads_History`
  * (both counts, both times). The tab works without that import - the comparison column then says so.
  * In use (owner, 2026-12-22): NO such import; a daily 12:00 Claude scheduled task (wasted-leads-mysql-check) runs the same
  * SQL in Metabase and logs the comparison in Presales Team/WASTED_LEADS_HISTORY.md, so the column reads "compared daily at 12:00".
