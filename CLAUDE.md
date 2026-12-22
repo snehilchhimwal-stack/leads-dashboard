@@ -54,6 +54,11 @@ into it. Every `.gs` file shares ONE global namespace regardless of filename
   work it end to end. When you find a NEW kind of stale stated fact by hand,
   add a row to `FACT_CLAIMS` in that script instead of just fixing the one
   instance.
+- **Leads import SQL changes are logged in `sql/CHANGELOG.md`.** Any change to
+  `sql/coefficient_leads_import_v*.sql` adds an entry at the top of
+  `sql/CHANGELOG.md` in the same commit (date, what and why, the owner's
+  request, how it was tested in Metabase). The query's own header stays short
+  — the version history lives in the changelog (owner request, 2026-12-22).
 - **Apps Script does not auto-deploy from git.** The authoritative running
   copy is inside the Sheet's own Extensions → Apps Script editor. A `.gs`
   edit in this repo is not live until you manually paste its full contents

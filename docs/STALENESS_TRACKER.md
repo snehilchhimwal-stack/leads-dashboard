@@ -92,29 +92,29 @@ snippet text itself is the same every time — only the embedded payload changes
 
 | File | Confirmed-live sha | Confirmed on | Basis |
 |---|---|---|---|
-| `AllIssuesEmailer.gs` | `37f5934` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `Core.gs` | `7af0636` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `CycleReport.gs` | `c60fd94` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `DailyChecklist.gs` | `7dbe93c` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `DailyRmIssueLog.gs` | `0652fc8` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `EmailInfra.gs` | `7af0636` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `EmailLedger.gs` | `39eabc2` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `EmailReroute.gs` | `39eabc2` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `EmailSweep.gs` | `79ef725` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `FollowupEngine.gs` | `aa6b78d` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `FollowupTracker.gs` | `7ef68d3` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `InteractionHistoryLogger.gs` | `935d5c2` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `MovementTracker.gs` | `7af0636` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `OpsAudit.gs` | `39eabc2` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `OpsChecklistRunner.gs` | `39eabc2` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `OvernightEmailer.gs` | `37f5934` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `RmDailyPilot.gs` | `c1163d6` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `RmHierarchy.gs` | `4a0b1b3` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `RmHierarchySync.gs` | `4a0b1b3` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `SlaEngine.gs` | `7dbe93c` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `StaleLeads.gs` | `e6bdcb0` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
-| `UnmatchedCommentLogger.gs` | `935d5c2` | 2026-12-21 | read directly from the live editor by hash-match (2026-12-21) |
+| `AllIssuesEmailer.gs` | `37f5934` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `Core.gs` | `215c958` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `CycleReport.gs` | `215c958` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `DailyChecklist.gs` | `7dbe93c` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `DailyRmIssueLog.gs` | `0652fc8` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `EmailInfra.gs` | `7af0636` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `EmailLedger.gs` | `39eabc2` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `EmailReroute.gs` | `39eabc2` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `EmailSweep.gs` | `79ef725` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `FollowupEngine.gs` | `aa6b78d` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `FollowupTracker.gs` | `7ef68d3` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `InteractionHistoryLogger.gs` | `935d5c2` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `MovementTracker.gs` | `7af0636` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `OpsAudit.gs` | `39eabc2` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `OpsChecklistRunner.gs` | `39eabc2` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `OvernightEmailer.gs` | `37f5934` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `RmDailyPilot.gs` | `c1163d6` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `RmHierarchy.gs` | `4a0b1b3` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `RmHierarchySync.gs` | `4a0b1b3` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `SlaEngine.gs` | `7dbe93c` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `StaleLeads.gs` | `e6bdcb0` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
+| `UnmatchedCommentLogger.gs` | `935d5c2` | 2026-12-22 | read directly from the live editor by hash-match (2026-12-22) |
 
 ### Known live-vs-repo differences
 
@@ -375,3 +375,4 @@ H. Raw control characters in .gs sources and .md docs: 0
 - 2026-10-19 - **watch items checked live (signed-in browser, read-only gviz reads of the workbook).** (1) Movement_Log dedup health: OK - the last 12 `Movement_Log_Runs` rows (2026-10-16 18:51 .. 2026-10-19 12:44 IST) show `leads_changed` / `lead_count_seen` of 6%-40% (e.g. 352/5935, 2711/6715), never ~100% on consecutive runs; the `Movement_Log` header ends `opp_at, content_hash`. (2) `leads` header vs `HEADER_ALIASES_` (`Core.gs`): row 2 has 29 named columns; 6 are not covered by any alias - `rm_region`, `project_region`, `rm_role`, `lead_created_at`, `lead_closed_at`, `lead_closing_comment` (read by nothing today; wire one only when a feature needs it). `call_count` / `duration` are covered. Confirmed again: there is no last-call-attempt timestamp column (the 2026-10-19 "No follow up in last 4 hours" rule uses `last_connect_time`). The known `js/core-sheets-fetch.js` vs `Core.gs` alias mismatch was not re-examined.
 - 2026-10-19 - **note: an untracked file was pushed by mistake.** Commit `9e3a040` (record sweep) also added `docs/_planning/opp_monitor_no_loan_rows_2026-10-13.csv`; `a793245` untracked it, but it stays in the public history. Checked: 10 rows of per-period aggregates (`period_key, total_leads, same_day_count, h48_count, ...pct, avg_days/hrs_to_opp, source, loan_leads_removed, note`) - no lead ids, names, phones or emails. Decision (user, 2026-10-19): keep it; no history rewrite. Lesson: stage named paths only, never `git add -A` / `.` in this repo (it has untracked working files).
 - 2026-10-19 - **deploy register: 9007a85 + 2b67916 live (recorded by hand), runAllTests 4234/0 (~15:32 IST).** (1) Ajay Boharde (Central S1, H6585, under TM Sanket Patil) added to `RM_HIERARCHY_RAW_` - the nightly HR sync had already added him to the live tab. (2) Thane TM Sanket Yadav left (sanket.yadav@ bounced on the 19 Oct 10:00 email; Email_Reroutes sends his mail to Bipin More). `applyRmHierarchyReassignmentsNow()` ran 15:24 IST: Mohit Manwani -> A1 Ganesh Saroj (RH Swapnil Gowalkar, CH Bipin More); Riyan Jamadar and Tisha Valecha -> A1 Mayuresh Jadhav (CH Bipin More); Drive backup https://drive.google.com/file/d/1w_OfNgPHNqVj9tMadq65XkK2ZXhpcWmB/view. (3) Mayuresh Jadhav had no Manager_Directory row: added by the user (TL, Thane, mayuresh.jadhav@homesfy.in from HR Live H6569, 2 reports, manual) and verified in the live sheet. (4) `removeRmHierarchyLeaversNow()` refused Sanket Yadav - 21 open leads (2199773 ... 2237219); user decision: keep him until the CRM reassigns them, then re-run. His Manager_Directory row (row 37) is untouched. (5) The four are pinned (`RMSYNC_PINNED_OVERRIDES_`): the nightly sync never reverts them and lists them under "PENDING IN HR LIVE" every night until HR Live matches, then once as "NOW MATCHES HR". **Open:** Sanket Yadav removal (after the CRM reassigns his 21 leads); HR Live to catch up with the 3 reassignments and his exit.
+- 2026-12-22 - **leads import v8 reader change live (`215c958`).** `Core.gs`, `CycleReport.gs`, `Tests_Core.gs` pushed with `match-live-gs.py --push` after a reload and a bulk hash of all 52 live files (every other file already at HEAD). Gotcha: the live `Core.gs` model uses CRLF line endings, so the payload's character offsets landed the Core.gs edit in the wrong place (sha mismatch, nothing saved); undone with `model.undo()` (back to the old sha) and re-applied with line/column positions computed on the LF-normalised text - sha then matched. Saved (Save project), reloaded, re-hashed: all 51 repo files match HEAD (`--apply`). Live `runCoreTestsNow`: 124 passed, 0 failed. v8 SQL may now go into Coefficient.
