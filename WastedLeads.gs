@@ -19,7 +19,8 @@
  * Nothing here sends email: the checks go into the 10:00 / 13:00 / 17:00 emails later (reminded weekly by the Ops Checklist
  * email). Output holds ids, region, project, RM / TL names, stage and dates - never customer name, phone or comment text.
  *
- * SETUP: run setupWastedLeadsTrigger once (hourly). Run buildWastedLeadsNow for an immediate rebuild.
+ * SCHEDULE: rebuilt every hour by emailJobWatchdog (EmailInfra.gs) - the project is at Google's 20-trigger limit, so it has no
+ * trigger of its own (owner, 2026-12-22). Run buildWastedLeadsNow for an immediate rebuild.
  */
 const WASTED_LEADS_SHEET_GS_ = 'Wasted_Leads';
 const WASTED_LEADS_HISTORY_SHEET_GS_ = 'Wasted_Leads_History';
@@ -292,12 +293,3 @@ function buildWastedLeads_(ss, now) {
 }
 
 function buildWastedLeadsNow() { return buildWastedLeads_(SpreadsheetApp.getActiveSpreadsheet(), new Date()); }
-
-// One-time setup: rebuild every hour. Safe to re-run (removes its own earlier trigger first).
-function setupWastedLeadsTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'buildWastedLeadsNow') ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger('buildWastedLeadsNow').timeBased().everyHours(1).create();
-  Logger.log('Wasted_Leads trigger installed - rebuilds every hour.');
-}

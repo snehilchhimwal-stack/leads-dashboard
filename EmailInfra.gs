@@ -1416,6 +1416,14 @@ function emailJobWatchdog() {
     Logger.log('emailJobWatchdog failed: ' + e);
     notifyOpsAlertGs_('WATCHDOG itself failed', ['emailJobWatchdog threw: ' + (e && e.stack ? e.stack : e)]);
   }
+  // 2026-12-22 (owner: "Run with hourly watchdog"): the project is at Google's 20-trigger limit, so the Wasted_Leads tab
+  // (WastedLeads.gs) is rebuilt here, AFTER the watchdog's own check and in its own try/catch - a failed rebuild is logged and
+  // can never stop or delay the watchdog's alerting. Sends nothing.
+  try {
+    buildWastedLeadsNow();
+  } catch (e) {
+    Logger.log('emailJobWatchdog: Wasted_Leads rebuild failed (watchdog unaffected): ' + e);
+  }
 }
 function emailJobWatchdogNow() { emailJobWatchdog(); }
 
