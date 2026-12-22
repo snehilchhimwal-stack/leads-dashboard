@@ -62,6 +62,7 @@ const PRODUCTION_FILES = [
   'StaleLeads.gs',
   'FollowupTracker.gs',
   'RmDailyPilot.gs',
+  'WastedLeads.gs',
 ];
 
 const TEST_FILES = [
@@ -91,6 +92,7 @@ const TEST_FILES = [
   'Tests_EmailLifecycleFullCycle.gs',
   'Tests_EmailLifecycleMatrix.gs',
   'Tests_RmDailyPilot.gs',
+  'Tests_WastedLeads.gs',
   'Tests_RunAll.gs',
 ];
 

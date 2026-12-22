@@ -7,6 +7,16 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
+## 2026-12-22 - new: wasted_leads_check_counts_v1.sql (not the leads import; same scope)
+
+```text
+Owner: "okay build it, keep history when it was not same as metabase". Coefficient import into Wasted_Leads_MySQL: one
+count per wasted-lead check (1a 1b 2 3a 3b 4a 4b) straight from the CRM tables, with v8's scope CTEs copied in.
+WastedLeads.gs compares it with the Wasted_Leads tab and logs each difference in Wasted_Leads_History.
+Metabase, 22 Dec 16:36: 18.5 s; 1a 245, 1b 141, 2 304, 3a 18, 3b 1158, 4a 1678, 4b 157. Sheet spot check at the same
+time: 3a 18 (match). If v8's scope CTEs change, change this file too.
+```
+
 ## 2026-12-22 - v8 clean-up: history moved here, padding compacted (no change to the query)
 
 ```text

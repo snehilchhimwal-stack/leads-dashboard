@@ -22,7 +22,7 @@ other directly:
    `OvernightEmailer.gs`, `AllIssuesEmailer.gs`, `RmHierarchy.gs`,
    `RmHierarchy.private.gs`, `UnmatchedCommentLogger.gs`,
    `DailyRmIssueLog.gs`, `OpsChecklistRunner.gs`,
-   `LeadFollowupsStaleness.gs`) — bound to the same Sheet, running
+   `LeadFollowupsStaleness.gs`, `WastedLeads.gs`) — bound to the same Sheet, running
    unattended on a fixed clock schedule for the things a static page
    can't do alone.
 

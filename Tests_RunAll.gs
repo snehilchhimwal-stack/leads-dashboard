@@ -44,6 +44,7 @@ function runAllTests() {
     runEmailLifecycleFullCycleTests_,
     runEmailLifecycleMatrixTests_,
     runRmDailyPilotTests_,
+    runWastedLeadsTests_,
   ];
 
   Logger.log('=========================================');

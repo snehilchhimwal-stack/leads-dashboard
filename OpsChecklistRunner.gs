@@ -125,6 +125,13 @@ function checkStaleComponents_(ss, now) {
   return { status: 'ok', stale: stale, recent: recent };
 }
 
+// 2026-12-22 (owner: "for now don't do this, keep on reminding me to do it in [Ops Checklist] email"): work the owner has
+// decided on but not started. Listed in every weekly email until removed here (WASTED_LEADS_PLAN.md section 5).
+const OPS_PENDING_BUILD_REMINDERS_GS_ = [
+  'Wasted-lead checks in the 10:00 / 13:00 / 17:00 emails (Wasted_Leads tab, WastedLeads.gs). First: all regions in ONE email to Snehil; region CHs only once Snehil is confident. Check Wasted_Leads_History (sheet vs MySQL differences) before starting.',
+  'Dashboard card "Wasted leads" per region, with the same counts as the Wasted_Leads tab - after the emails are stable.',
+];
+
 // The weekly summary's line for a check that threw (one copy since 2026-12-11, cleanup plan U7; was written out 5 times).
 function weeklyCheckFailedLineGs_(label, e) {
   return label + ' check FAILED (' + (e && e.message ? e.message : e) + ') - the other checks still ran; run this check by hand.';
@@ -242,6 +249,10 @@ function buildWeeklyOpsChecklistSummary_(ss, now) {
     issueCount++;
     lines.push(weeklyCheckFailedLineGs_('Feature usage', e));
   }
+
+  lines.push('');
+  lines.push('Still to build (owner reminders - not counted as issues; remove a line from OPS_PENDING_BUILD_REMINDERS_GS_ once it is done):');
+  OPS_PENDING_BUILD_REMINDERS_GS_.forEach(function (r) { lines.push('  - ' + r); });
 
   lines.push('');
   lines.push('Not automated — run by hand this week: reportRmPerformanceNow() (DailyRmIssueLog.gs, diff its ranking against the live dashboard\'s People -> RM Performance table) and the RM_PERF_* constant-parity grep-diff (see OPS_CHECKLIST.md, "Worst-performing-RM identification").');
