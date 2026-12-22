@@ -38,7 +38,7 @@ function runWastedLeadsTests_() {
   const banner = HEAD.map(function () { return ''; });
   const ss = TestMockSpreadsheet_({
     'leads': TestMockSheet_('leads', [banner, HEAD].concat(rows)),
-    'Wasted_Leads_MySQL': TestMockSheet_('Wasted_Leads_MySQL', [['check', 'leads', 'counted_at'],
+    'Stale_Leads_MySQL': TestMockSheet_('Stale_Leads_MySQL', [['check', 'leads', 'counted_at'],
       ['1a', 1, '2026-12-22 14:50'], ['1b', 1, '2026-12-22 14:50'], ['2', 3, '2026-12-22 14:50'], ['3a', 1, '2026-12-22 14:50'],
       ['3b', 1, '2026-12-22 14:50'], ['4a', 3, '2026-12-22 14:50'], ['4b', 1, '2026-12-22 14:50']]),
   });
@@ -67,14 +67,14 @@ function runWastedLeadsTests_() {
 
     // ---- buildWastedLeads_: tab, MySQL comparison, history ----
     const r = buildWastedLeads_(ss, now);
-    const tab = ss.getSheetByName('Wasted_Leads');
-    TestAssert_(!!tab, 'buildWastedLeads_: creates the Wasted_Leads tab');
+    const tab = ss.getSheetByName('Stale_Leads');
+    TestAssert_(!!tab, 'buildWastedLeads_: creates the Stale_Leads tab');
     const text = tab._data.map(function (x) { return x.join('\t'); }).join('\n');
     TestAssert_(text.indexOf('Customer Name Must Not Show') === -1, 'buildWastedLeads_: never writes the customer name (client column)');
     TestAssert_(text.indexOf('site visit done with family') === -1, 'buildWastedLeads_: never copies comment text');
     TestAssertContains_(text, 'Region\t1a\t1b', 'buildWastedLeads_: has the region x check table');
     TestAssertEqual_(r.mismatches.length, 1, 'buildWastedLeads_: only the one check whose counts differ is logged (2: sheet 2, MySQL 3)');
-    const hist = ss.getSheetByName('Wasted_Leads_History');
+    const hist = ss.getSheetByName('Stale_Leads_History');
     TestAssertEqual_(hist._data[0], WASTED_LEADS_HISTORY_COLUMNS_GS_, 'buildWastedLeads_: history tab gets its header');
     TestAssertEqual_([hist._data[1][1], hist._data[1][3], hist._data[1][4], hist._data[1][5]], ['2', 2, 3, -1], 'buildWastedLeads_: history row holds check, both counts and the difference');
     TestAssertContains_(hist._data[1][7], '10 min', 'buildWastedLeads_: history notes how long before the run MySQL counted');
@@ -84,7 +84,16 @@ function runWastedLeadsTests_() {
     const noSql = TestMockSpreadsheet_({ 'leads': TestMockSheet_('leads', [banner, HEAD].concat(rows)) });
     const r2 = buildWastedLeads_(noSql, now);
     TestAssertEqual_(r2.mismatches.length, 0, 'buildWastedLeads_: without the MySQL tab nothing is compared or logged');
-    TestAssertContains_(noSql.getSheetByName('Wasted_Leads')._data.map(function (x) { return x.join('\t'); }).join('\n'), 'compared daily at 12:00', 'buildWastedLeads_: without a MySQL tab, says the comparison runs daily at 12:00');
+    TestAssertContains_(noSql.getSheetByName('Stale_Leads')._data.map(function (x) { return x.join('\t'); }).join('\n'), 'compared daily at 12:00', 'buildWastedLeads_: without a MySQL tab, says the comparison runs daily at 12:00');
+
+    // Rename (owner, 2026-12-22: "this should be Stale Leads"): an old Wasted_Leads tab is renamed in place, not duplicated.
+    const oldTab = TestMockSheet_('Wasted_Leads', [['old']]);
+    const renamed = TestMockSpreadsheet_({ 'leads': TestMockSheet_('leads', [banner, HEAD].concat(rows)), 'Wasted_Leads': oldTab });
+    oldTab.setName = function (n) { delete renamed._sheets['Wasted_Leads']; renamed._sheets[n] = oldTab; oldTab._name = n; return oldTab; };
+    buildWastedLeads_(renamed, now);
+    TestAssert_(renamed.getSheetByName('Stale_Leads') === oldTab, 'buildWastedLeads_: renames the old Wasted_Leads tab to Stale_Leads (same tab, same link)');
+    TestAssert_(!renamed.getSheetByName('Wasted_Leads'), 'buildWastedLeads_: no Wasted_Leads tab is left behind');
+    TestAssertContains_(oldTab._data[0][0], 'Stale leads - built', 'buildWastedLeads_: the renamed tab is rebuilt');
 
     // ---- the owner email ----
     const at = function (hhmm, day) { return new Date('2026-12-' + (day || '22') + 'T' + hhmm + ':00+05:30'); };
@@ -92,9 +101,9 @@ function runWastedLeadsTests_() {
       wastedEmailSlotGs_(at('17:00')), wastedEmailSlotGs_(at('21:59')), wastedEmailSlotGs_(at('22:00'))], [null, 10, 10, 13, 17, 17, null],
       'wastedEmailSlotGs_: 10 / 13 / 17 slots, each sendable until the next starts, none after 22:00');
     const mail = wastedLeadsEmailGs_(found, now, 13, 'https://sheet/x#gid=1');
-    TestAssertContains_(mail.subject, '[Wasted leads] 13:00', 'wastedLeadsEmailGs_: subject names the slot');
+    TestAssertContains_(mail.subject, '[Stale leads] 13:00', 'wastedLeadsEmailGs_: subject names the slot');
     TestAssertContains_(mail.html, 'CH of Thane', 'wastedLeadsEmailGs_: shows who is accountable');
-    TestAssertContains_(mail.html, 'Wasted_Leads tab', 'wastedLeadsEmailGs_: links the full list');
+    TestAssertContains_(mail.html, 'Stale_Leads tab', 'wastedLeadsEmailGs_: links the full list');
     TestAssert_(mail.html.indexOf('Customer Name Must Not Show') === -1 && mail.text.indexOf('Customer Name Must Not Show') === -1, 'wastedLeadsEmailGs_: never includes the customer name');
     TestAssert_(mail.html.indexOf('site visit done with family') === -1, 'wastedLeadsEmailGs_: never copies comment text');
 

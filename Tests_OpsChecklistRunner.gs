@@ -66,7 +66,7 @@ function runOpsChecklistRunnerTests_() {
     TestAssertContains_(cleanSummary.lines.join('\n'), 'No gaps', 'buildWeeklyOpsChecklistSummary_: the clean case reads as "No gaps", not silently blank');
     TestAssertContains_(cleanSummary.lines.join('\n'), 'fresh', 'buildWeeklyOpsChecklistSummary_: a fresh Movement_Log is reported as fresh');
     TestAssertContains_(cleanSummary.lines.join('\n'), 'send each region CH their own region', 'buildWeeklyOpsChecklistSummary_: reminds the owner to move the wasted-leads email to the region CHs (owner request 2026-12-22)');
-    TestAssertContains_(cleanSummary.lines.join('\n'), 'Dashboard card "Wasted leads"', 'buildWeeklyOpsChecklistSummary_: reminds the owner of the dashboard card still to build');
+    TestAssertContains_(cleanSummary.lines.join('\n'), 'Dashboard card "Stale leads"', 'buildWeeklyOpsChecklistSummary_: reminds the owner of the dashboard card still to build');
     TestAssertContains_(cleanSummary.lines.join('\n'), 'reportRmPerformanceNow', 'buildWeeklyOpsChecklistSummary_: always ends with the manual-checks reminder, even on a clean run');
 
     // ---- runWeeklyOpsChecklist_: clean case sends exactly one "all clear"

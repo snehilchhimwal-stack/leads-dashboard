@@ -25,9 +25,12 @@
  * see the email section at the end) - the project is at Google's 20-trigger limit, so it has no
  * trigger of its own (owner, 2026-12-22). Run buildWastedLeadsNow for an immediate rebuild.
  */
-const WASTED_LEADS_SHEET_GS_ = 'Wasted_Leads';
-const WASTED_LEADS_HISTORY_SHEET_GS_ = 'Wasted_Leads_History';
-const WASTED_LEADS_MYSQL_SHEET_GS_ = 'Wasted_Leads_MySQL';
+// Renamed 2026-12-22 (owner: "this should be Stale Leads"): the tab is Stale_Leads. The first build after the change renames the
+// old Wasted_Leads tab in place (same gid, so links keep working). Code names (wasted*, WASTED_*) are unchanged on purpose.
+const WASTED_LEADS_SHEET_GS_ = 'Stale_Leads';
+const WASTED_LEADS_OLD_SHEET_GS_ = 'Wasted_Leads';
+const WASTED_LEADS_HISTORY_SHEET_GS_ = 'Stale_Leads_History';
+const WASTED_LEADS_MYSQL_SHEET_GS_ = 'Stale_Leads_MySQL';
 const WASTED_LEADS_HISTORY_COLUMNS_GS_ = ['run_at', 'check', 'check_name', 'sheet_count', 'mysql_count', 'difference', 'mysql_counted_at', 'note'];
 const WASTED_NU_MINUTES_GS_ = 30;
 const WASTED_SUSPECT_AGE_HOURS_GS_ = 72;
@@ -227,7 +230,7 @@ function wastedLeadsTabRowsGs_(found, mysql, now) {
   const counts = wastedCountsGs_(items);
   const keys = WASTED_CHECKS_GS_.map(function (c) { return c.key; });
   const out = [];
-  out.push(['Wasted leads - built ' + istFormatGs_(now, 'yyyy-MM-dd HH:mm') + ' IST from the leads tab (digital, open, one row per lead). Definitions: WASTED_LEADS_PLAN.md section 4.']);
+  out.push(['Stale leads - built ' + istFormatGs_(now, 'yyyy-MM-dd HH:mm') + ' IST from the leads tab (digital, open, one row per lead). Definitions: WASTED_LEADS_PLAN.md section 4.']);
   out.push(['']);
   out.push(['Check', 'Name', 'Leads', 'MySQL count', 'Difference']);
   WASTED_CHECKS_GS_.forEach(function (c) {
@@ -280,10 +283,15 @@ function buildWastedLeads_(ss, now) {
   const mysql = readWastedMysqlCountsGs_(ss);
   const rows = wastedLeadsTabRowsGs_(found, mysql, now);
 
-  const tab = ss.getSheetByName(WASTED_LEADS_SHEET_GS_) || ss.insertSheet(WASTED_LEADS_SHEET_GS_);
+  let tab = ss.getSheetByName(WASTED_LEADS_SHEET_GS_);
+  if (!tab) {
+    tab = ss.getSheetByName(WASTED_LEADS_OLD_SHEET_GS_);
+    if (tab) tab.setName(WASTED_LEADS_SHEET_GS_);
+    else tab = ss.insertSheet(WASTED_LEADS_SHEET_GS_);
+  }
   const oldRows = tab.getLastRow(), oldCols = tab.getLastColumn();
   if (oldRows && oldCols) tab.getRange(1, 1, oldRows, oldCols).clearContent();
-  withRetry_(function () { tab.getRange(1, 1, rows.length, rows[0].length).setValues(rows); }, 'buildWastedLeads_: write Wasted_Leads');
+  withRetry_(function () { tab.getRange(1, 1, rows.length, rows[0].length).setValues(rows); }, 'buildWastedLeads_: write Stale_Leads');
 
   const counts = wastedCountsGs_(found.items);
   const mismatches = wastedMismatchRowsGs_(counts, mysql, now);
@@ -296,7 +304,7 @@ function buildWastedLeads_(ss, now) {
     const start = Math.max(hist.getLastRow(), 1) + 1;
     withRetry_(function () { hist.getRange(start, 1, mismatches.length, mismatches[0].length).setValues(mismatches); }, 'buildWastedLeads_: append history');
   }
-  Logger.log('Wasted_Leads rebuilt: ' + found.items.length + ' row(s); ' + (mysql ? mismatches.length + ' check(s) differ from MySQL.' : 'no MySQL counts tab (compared daily at 12:00 outside the sheet).'));
+  Logger.log('Stale_Leads rebuilt: ' + found.items.length + ' row(s); ' + (mysql ? mismatches.length + ' check(s) differ from MySQL.' : 'no MySQL counts tab (compared daily at 12:00 outside the sheet).'));
   return { counts: counts, mismatches: mismatches, found: found, tabId: tab.getSheetId ? tab.getSheetId() : null };
 }
 
@@ -332,7 +340,7 @@ function wastedLeadsEmailGs_(found, now, slotHour, tabUrl) {
   const leads = {};
   items.forEach(function (it) { if (it.check !== '1b') leads[it.id] = true; });
   const slot = (slotHour < 10 ? '0' : '') + slotHour + ':00';
-  const subject = '[Wasted leads] ' + slot + ' - ' + items.length + ' flags on ' + Object.keys(leads).length + ' leads + ' + counts['1b'] +
+  const subject = '[Stale leads] ' + slot + ' - ' + items.length + ' flags on ' + Object.keys(leads).length + ' leads + ' + counts['1b'] +
     ' Meta pool - ' + istFormatGs_(now, 'd MMM yyyy');
 
   const by = function (field) {
@@ -367,7 +375,7 @@ function wastedLeadsEmailGs_(found, now, slotHour, tabUrl) {
     ' IST from the leads tab. Definitions: WASTED_LEADS_PLAN.md section 4. Unowned leads are the region CH\'s.';
   text.push(intro, '');
   html.push('<div style="font-family:Arial,sans-serif;font-size:13px">', '<p>' + wastedEscGs_(intro) +
-    (tabUrl ? ' Full list: <a href="' + wastedEscGs_(tabUrl) + '">Wasted_Leads tab</a>.' : '') + '</p>');
+    (tabUrl ? ' Full list: <a href="' + wastedEscGs_(tabUrl) + '">Stale_Leads tab</a>.' : '') + '</p>');
 
   html.push('<h3 style="margin:10px 0 2px">By check</h3>', table(['Check', 'What', 'Leads'], WASTED_CHECKS_GS_.map(function (c) { return [c.key, c.name, counts[c.key]]; })));
   WASTED_CHECKS_GS_.forEach(function (c) { text.push(c.key + '  ' + c.name + ': ' + counts[c.key]); });
@@ -400,7 +408,7 @@ function sendWastedLeadsEmailGs_(ss, built, now, slotHour) {
   try { url = ss.getUrl() + (built.tabId !== null && built.tabId !== undefined ? '#gid=' + built.tabId : ''); } catch (e) { url = ''; }
   const mail = wastedLeadsEmailGs_(built.found, now, slotHour, url);
   const to = TEST_MODE_OVERRIDE_EMAIL_ || chLevelEmailGs_();
-  withSendRetry_(function () { GmailApp.sendEmail(to, mail.subject, mail.text, { htmlBody: mail.html }); }, 'wasted-leads email');
+  withSendRetry_(function () { GmailApp.sendEmail(to, mail.subject, mail.text, { htmlBody: mail.html }); }, 'stale-leads email');
   return mail.subject;
 }
 
@@ -414,7 +422,7 @@ function wastedLeadsHourly_(ss, now) {
   if (props.getProperty(key)) return { built: built, sent: null };
   const subject = sendWastedLeadsEmailGs_(ss, built, now, slot);
   props.setProperty(key, new Date().toISOString());
-  Logger.log('Wasted-leads email sent: ' + subject);
+  Logger.log('Stale-leads email sent: ' + subject);
   return { built: built, sent: subject };
 }
 

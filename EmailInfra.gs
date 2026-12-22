@@ -1423,7 +1423,7 @@ function emailJobWatchdog() {
   try {
     wastedLeadsHourlyNow();
   } catch (e) {
-    Logger.log('emailJobWatchdog: Wasted_Leads rebuild failed (watchdog unaffected): ' + e);
+    Logger.log('emailJobWatchdog: Stale_Leads rebuild failed (watchdog unaffected): ' + e);
   }
 }
 function emailJobWatchdogNow() { emailJobWatchdog(); }

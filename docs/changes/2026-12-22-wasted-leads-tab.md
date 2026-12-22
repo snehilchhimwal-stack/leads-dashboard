@@ -31,3 +31,15 @@ on the same schedule as `leads`.
   newest due slot once per day (Script Properties `WASTED_LEADS_EMAIL_SENT_<day>_<hour>`). A slot stays sendable until the next
   one starts. `sendWastedLeadsEmailNow` sends one immediately (test). Region CH emails: later, reminded weekly.
 
+
+## Update 2026-12-22 18:03 — renamed to "Stale leads" (owner: "this should be Stale Leads ... rename live")
+
+- Only the names people see changed: the tab is now `Stale_Leads` (history / MySQL tabs `Stale_Leads_History` /
+  `Stale_Leads_MySQL`), the email subject starts `[Stale leads]`, the tab's title row says "Stale leads - built", and the
+  Ops Checklist reminders say "Stale-leads email" / "Stale leads" card.
+- The first build after the change renames the old `Wasted_Leads` tab in place (`setName`), so the gid (646480819) and every
+  link to it stay the same. Ran live at 18:03 IST: 3,651 rows, no `Wasted_Leads` tab left.
+- Unchanged on purpose: file and function names (`WastedLeads.gs`, `wasted*`, `WASTED_*`), the Script Properties key
+  `WASTED_LEADS_EMAIL_SENT_` (so today's already-sent slots are still remembered), the scheduled task id
+  `wasted-leads-mysql-check` (now titled "Stale leads vs MySQL — daily 12:00", reads the tab by gid), and the Presales Team
+  files `WASTED_LEADS_PLAN.md` / `WASTED_LEADS_HISTORY.md`.

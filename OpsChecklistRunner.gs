@@ -128,8 +128,8 @@ function checkStaleComponents_(ss, now) {
 // 2026-12-22 (owner: "for now don't do this, keep on reminding me to do it in [Ops Checklist] email"): work the owner has
 // decided on but not started. Listed in every weekly email until removed here (WASTED_LEADS_PLAN.md section 5).
 const OPS_PENDING_BUILD_REMINDERS_GS_ = [
-  'Wasted-leads email: live since 2026-12-22 as ONE email to Snehil at 10:00 / 13:00 / 17:00 (WastedLeads.gs). Still to do: send each region CH their own region once Snehil is confident (check Presales Team/WASTED_LEADS_HISTORY.md first).',
-  'Dashboard card "Wasted leads" per region, with the same counts as the Wasted_Leads tab - after the emails are stable.',
+  'Stale-leads email: live since 2026-12-22 as ONE email to Snehil at 10:00 / 13:00 / 17:00 (WastedLeads.gs). Still to do: send each region CH their own region once Snehil is confident (check Presales Team/WASTED_LEADS_HISTORY.md first).',
+  'Dashboard card "Stale leads" per region, with the same counts as the Stale_Leads tab - after the emails are stable.',
 ];
 
 // The weekly summary's line for a check that threw (one copy since 2026-12-11, cleanup plan U7; was written out 5 times).
