@@ -81,7 +81,7 @@ function runWastedLeadsTests_() {
     const noSql = TestMockSpreadsheet_({ 'leads': TestMockSheet_('leads', [banner, HEAD].concat(rows)) });
     const r2 = buildWastedLeads_(noSql, now);
     TestAssertEqual_(r2.mismatches.length, 0, 'buildWastedLeads_: without the MySQL tab nothing is compared or logged');
-    TestAssertContains_(noSql.getSheetByName('Wasted_Leads')._data.map(function (x) { return x.join('\t'); }).join('\n'), 'no MySQL import yet', 'buildWastedLeads_: says the MySQL import is missing');
+    TestAssertContains_(noSql.getSheetByName('Wasted_Leads')._data.map(function (x) { return x.join('\t'); }).join('\n'), 'compared daily at 12:00', 'buildWastedLeads_: without a MySQL tab, says the comparison runs daily at 12:00');
   } finally {
     TestEnv_tearDown_();
   }

@@ -15,6 +15,8 @@
  * import `sql/wasted_leads_check_counts_v1.sql` writes the same counts, computed straight from the CRM database, into the
  * `Wasted_Leads_MySQL` tab. Each run compares them; every check whose counts differ gets a row in `Wasted_Leads_History`
  * (both counts, both times). The tab works without that import - the comparison column then says so.
+ * In use (owner, 2026-12-22): NO such import; a daily 12:00 Claude scheduled task (wasted-leads-mysql-check) runs the same
+ * SQL in Metabase and logs the comparison in Presales Team/WASTED_LEADS_HISTORY.md, so the column reads "compared daily at 12:00".
  *
  * Nothing here sends email: the checks go into the 10:00 / 13:00 / 17:00 emails later (reminded weekly by the Ops Checklist
  * email). Output holds ids, region, project, RM / TL names, stage and dates - never customer name, phone or comment text.
@@ -225,7 +227,7 @@ function wastedLeadsTabRowsGs_(found, mysql, now) {
   WASTED_CHECKS_GS_.forEach(function (c) {
     const cmp = WASTED_COMPARE_KEYS_GS_.indexOf(c.key) !== -1;
     const sqlN = mysql && cmp && mysql.counts[c.key] !== undefined ? mysql.counts[c.key] : '';
-    out.push([c.key, c.name, counts[c.key], c.key === '4n' ? '(in 4a)' : (sqlN === '' ? (mysql ? 'n/a' : 'no MySQL import yet') : sqlN),
+    out.push([c.key, c.name, counts[c.key], c.key === '4n' ? '(in 4a)' : (sqlN === '' ? (mysql ? 'n/a' : 'compared daily at 12:00') : sqlN),
       sqlN === '' ? '' : wastedCompareCountGs_(counts, c.key) - sqlN]);
   });
   out.push(['']);
@@ -288,7 +290,7 @@ function buildWastedLeads_(ss, now) {
     const start = Math.max(hist.getLastRow(), 1) + 1;
     withRetry_(function () { hist.getRange(start, 1, mismatches.length, mismatches[0].length).setValues(mismatches); }, 'buildWastedLeads_: append history');
   }
-  Logger.log('Wasted_Leads rebuilt: ' + found.items.length + ' row(s); ' + (mysql ? mismatches.length + ' check(s) differ from MySQL.' : 'no MySQL counts tab yet.'));
+  Logger.log('Wasted_Leads rebuilt: ' + found.items.length + ' row(s); ' + (mysql ? mismatches.length + ' check(s) differ from MySQL.' : 'no MySQL counts tab (compared daily at 12:00 outside the sheet).'));
   return { counts: counts, mismatches: mismatches };
 }
 
