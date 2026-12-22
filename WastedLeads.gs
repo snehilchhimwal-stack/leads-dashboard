@@ -18,8 +18,8 @@
  * In use (owner, 2026-12-22): NO such import; a daily 12:00 Claude scheduled task (wasted-leads-mysql-check) runs the same
  * SQL in Metabase and logs the comparison in Presales Team/WASTED_LEADS_HISTORY.md, so the column reads "compared daily at 12:00".
  *
- * Nothing here sends email: the checks go into the 10:00 / 13:00 / 17:00 emails later (reminded weekly by the Ops Checklist
- * email). Output holds ids, region, project, RM / TL names, stage and dates - never customer name, phone or comment text.
+ * Email (since 2026-12-22): ONE email to the owner (Snehil) at 10:00 / 13:00 / 17:00 with all regions - see the email section at
+ * the end; region CHs later (reminded weekly by the Ops Checklist email). Output holds ids, region, project, RM / TL names, stage and dates - never customer name, phone or comment text.
  *
  * SCHEDULE: rebuilt every hour by emailJobWatchdog (EmailInfra.gs, via wastedLeadsHourlyNow, which also sends the owner email -
  * see the email section at the end) - the project is at Google's 20-trigger limit, so it has no
