@@ -21,7 +21,8 @@
  * Nothing here sends email: the checks go into the 10:00 / 13:00 / 17:00 emails later (reminded weekly by the Ops Checklist
  * email). Output holds ids, region, project, RM / TL names, stage and dates - never customer name, phone or comment text.
  *
- * SCHEDULE: rebuilt every hour by emailJobWatchdog (EmailInfra.gs) - the project is at Google's 20-trigger limit, so it has no
+ * SCHEDULE: rebuilt every hour by emailJobWatchdog (EmailInfra.gs, via wastedLeadsHourlyNow, which also sends the owner email -
+ * see the email section at the end) - the project is at Google's 20-trigger limit, so it has no
  * trigger of its own (owner, 2026-12-22). Run buildWastedLeadsNow for an immediate rebuild.
  */
 const WASTED_LEADS_SHEET_GS_ = 'Wasted_Leads';
@@ -31,6 +32,7 @@ const WASTED_LEADS_HISTORY_COLUMNS_GS_ = ['run_at', 'check', 'check_name', 'shee
 const WASTED_NU_MINUTES_GS_ = 30;
 const WASTED_SUSPECT_AGE_HOURS_GS_ = 72;
 const WASTED_SUSPECT_SILENT_HOURS_GS_ = 48;
+const WASTED_FALLBACK_OWNER_GS_ = 'Fallback owner (Snehil)'; // owner, 2026-12-22: no region to give a lead to -> Snehil
 const WASTED_OPP_DAYS_GS_ = 3;
 
 // key, name, and whether the MySQL count includes it under another key ('4n' is counted inside MySQL's 4a: SQL can't read
@@ -114,31 +116,35 @@ function wastedLeadsFindGs_(rows, h, now) {
     };
 
     if (scope === 'meta pool') {
-      add('1b', wastedHoursGs_(createdAt, now), 'Fallback owner (region CH later)', wastedTextGs_(row, h, 'pool_status'));
+      add('1b', wastedHoursGs_(createdAt, now), WASTED_FALLBACK_OWNER_GS_, wastedTextGs_(row, h, 'pool_status'));
       return;
     }
     const closed = isClosedStage_(stage) || !!wastedTextGs_(row, h, 'lead_closing_reason') || !!wastedTextGs_(row, h, 'closing_reason');
     if (closed) return;
-    if (scope === 'unassigned') add('1a', wastedHoursGs_(createdAt, now), 'TL (A1) of the region', 'No owner');
+    // Owner, 2026-12-22: a lead with no owner (row_scope Unassigned) is the region CH's, for every check it is in.
+    const unowned = scope === 'unassigned';
+    const chOf = base.region && base.region !== 'Unassigned' ? 'CH of ' + base.region : WASTED_FALLBACK_OWNER_GS_;
+    const who = function (owned) { return unowned ? chOf : owned; };
+    if (unowned) add('1a', wastedHoursGs_(createdAt, now), chOf, 'No owner');
 
     const st = stage.toLowerCase();
     const firstAt = parseSlaDateGs_(wastedCellGs_(row, h, 'first_assigned_at'));
     if (st === 'not updated' && createdAt && wastedHoursGs_(createdAt, now) * 60 > WASTED_NU_MINUTES_GS_) {
       const tlHours = ((firstAt || now).getTime() - createdAt.getTime()) / 36e5; // creation -> first assignment (or now)
       const rmHours = firstAt ? wastedHoursGs_(firstAt, now) : null;
-      add('2', wastedHoursGs_(createdAt, now), firstAt ? 'RM (TL for the time before assignment)' : 'TL (A1) - not assigned yet',
+      add('2', wastedHoursGs_(createdAt, now), who(firstAt ? 'RM (TL for the time before assignment)' : 'TL (A1) - not assigned yet'),
         'Before assignment ' + wastedHoursTextGs_(Math.max(0, tlHours)) + (rmHours === null ? '' : '; with RM ' + wastedHoursTextGs_(Math.max(0, rmHours))));
     }
     if (st === 'suspect') {
       if (wastedTextGs_(row, h, 'last_visit_intent').toLowerCase() === 'yes' && wastedTextGs_(row, h, 'last_opp_intent').toLowerCase() === 'yes') {
-        add('3a', wastedHoursGs_(createdAt, now), 'RM', 'Newest call: visit and opportunity intent');
+        add('3a', wastedHoursGs_(createdAt, now), who('RM'), 'Newest call: visit and opportunity intent');
       }
       const touches = [parseSlaDateGs_(wastedCellGs_(row, h, 'last_connect_time')), parseSlaDateGs_(wastedCellGs_(row, h, 'current_stage_at'))]
         .filter(function (d) { return !!d; });
       const lastTouch = touches.length ? new Date(Math.max.apply(null, touches.map(function (d) { return d.getTime(); }))) : null;
       const silent = lastTouch ? wastedHoursGs_(lastTouch, now) : null;
       if (createdAt && wastedHoursGs_(createdAt, now) > WASTED_SUSPECT_AGE_HOURS_GS_ && (silent === null || silent > WASTED_SUSPECT_SILENT_HOURS_GS_)) {
-        add('3b', silent, 'RM', silent === null ? 'Nothing logged yet' : 'Nothing logged for ' + wastedHoursTextGs_(silent));
+        add('3b', silent, who('RM'), silent === null ? 'Nothing logged yet' : 'Nothing logged for ' + wastedHoursTextGs_(silent));
       }
     }
     const stageAt = parseSlaDateGs_(wastedCellGs_(row, h, 'current_stage_at'));
@@ -147,13 +153,13 @@ function wastedLeadsFindGs_(rows, h, now) {
         return String(cell || '').split(' | ').some(wastedVisitMentionGs_);
       });
       const inCall = !inComment && String(wastedCellGs_(row, h, 'call_transcripts') || '').split(' || ').some(wastedVisitMentionGs_);
-      if (inComment || inCall) add('4n', wastedHoursGs_(stageAt, now), 'RM', 'Visit mentioned in a ' + (inComment ? 'comment' : 'call') + ' - log the visit status');
-      else add('4a', wastedHoursGs_(stageAt, now), 'RM', 'Opportunity for ' + wastedHoursTextGs_(wastedHoursGs_(stageAt, now)) + ', no visit status');
+      if (inComment || inCall) add('4n', wastedHoursGs_(stageAt, now), who('RM'), 'Visit mentioned in a ' + (inComment ? 'comment' : 'call') + ' - log the visit status');
+      else add('4a', wastedHoursGs_(stageAt, now), who('RM'), 'Opportunity for ' + wastedHoursTextGs_(wastedHoursGs_(stageAt, now)) + ', no visit status');
     }
     const vStatus = wastedTextGs_(row, h, 'last_visit_status');
     const vDate = parseSlaDateGs_(wastedCellGs_(row, h, 'last_visit_date'));
     if (/arranged/i.test(vStatus) && vDate && istDayKeyGs_(vDate) < istDayKeyGs_(now)) {
-      add('4b', wastedHoursGs_(vDate, now), 'RM', vStatus + ' for ' + istDayKeyGs_(vDate) + ', not marked Done');
+      add('4b', wastedHoursGs_(vDate, now), who('RM'), vStatus + ' for ' + istDayKeyGs_(vDate) + ', not marked Done');
     }
   });
   return { items: items };
@@ -291,7 +297,134 @@ function buildWastedLeads_(ss, now) {
     withRetry_(function () { hist.getRange(start, 1, mismatches.length, mismatches[0].length).setValues(mismatches); }, 'buildWastedLeads_: append history');
   }
   Logger.log('Wasted_Leads rebuilt: ' + found.items.length + ' row(s); ' + (mysql ? mismatches.length + ' check(s) differ from MySQL.' : 'no MySQL counts tab (compared daily at 12:00 outside the sheet).'));
-  return { counts: counts, mismatches: mismatches };
+  return { counts: counts, mismatches: mismatches, found: found, tabId: tab.getSheetId ? tab.getSheetId() : null };
 }
 
 function buildWastedLeadsNow() { return buildWastedLeads_(SpreadsheetApp.getActiveSpreadsheet(), new Date()); }
+
+// ============================== The wasted-leads email (owner, 2026-12-22: "Build the email now") ==============================
+// ALL regions in ONE email to the owner (Snehil, CH_LEVEL_NAME_ via chLevelEmailGs_) at 10:00, 13:00 and 17:00 IST. Region CHs
+// get their own emails only once the owner is confident (reminded weekly by the Ops Checklist). The project is at Google's
+// 20-trigger limit, so there is no trigger of its own: emailJobWatchdog (hourly) calls wastedLeadsHourlyNow, which rebuilds the
+// tab and sends the newest slot that is due and not yet sent today. A slot stays sendable until the next one starts (10:00-12:59,
+// 13:00-16:59, 17:00-21:59), so a skipped watchdog hour delays the email instead of losing it. One send per slot per day
+// (Script Properties). No customer names, phones or comment text: lead ids, project, RM / TL and counts only.
+const WASTED_EMAIL_SLOTS_GS_ = [{ hour: 10, until: 13 }, { hour: 13, until: 17 }, { hour: 17, until: 22 }];
+const WASTED_EMAIL_PROP_PREFIX_GS_ = 'WASTED_LEADS_EMAIL_SENT_';
+const WASTED_EMAIL_OLDEST_PER_CHECK_GS_ = 5;
+
+// The slot hour due at `now` (IST), or null outside every window. Pure.
+function wastedEmailSlotGs_(now) {
+  const hour = Number(istFormatGs_(now, 'HH'));
+  const slot = WASTED_EMAIL_SLOTS_GS_.filter(function (s) { return hour >= s.hour && hour < s.until; })[0];
+  return slot ? slot.hour : null;
+}
+
+function wastedEscGs_(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// { subject, text, html } for the one owner email. `found` = wastedLeadsFindGs_'s result; `tabUrl` may be ''. Pure.
+function wastedLeadsEmailGs_(found, now, slotHour, tabUrl) {
+  const items = found.items;
+  const counts = wastedCountsGs_(items);
+  const keys = WASTED_CHECKS_GS_.map(function (c) { return c.key; });
+  const leads = {};
+  items.forEach(function (it) { if (it.check !== '1b') leads[it.id] = true; });
+  const slot = (slotHour < 10 ? '0' : '') + slotHour + ':00';
+  const subject = '[Wasted leads] ' + slot + ' - ' + items.length + ' flags on ' + Object.keys(leads).length + ' leads + ' + counts['1b'] +
+    ' Meta pool - ' + istFormatGs_(now, 'd MMM yyyy');
+
+  const by = function (field) {
+    const m = {};
+    items.forEach(function (it) {
+      const k = it[field] || '(none)';
+      m[k] = m[k] || { total: 0 };
+      m[k][it.check] = (m[k][it.check] || 0) + 1;
+      m[k].total++;
+    });
+    return Object.keys(m).sort(function (a, b) { return m[b].total - m[a].total || (a < b ? -1 : 1); }).map(function (k) { return { key: k, c: m[k] }; });
+  };
+  const regions = by('region');
+  const rms = by('rm').filter(function (r) { return r.key !== '(none)'; }).slice(0, 15);
+
+  const th = 'style="border:1px solid #ccc;padding:3px 6px;background:#f2f2f2;text-align:left"';
+  const td = 'style="border:1px solid #ccc;padding:3px 6px"';
+  const tdn = 'style="border:1px solid #ccc;padding:3px 6px;text-align:right"';
+  const table = function (head, rows) {
+    return '<table style="border-collapse:collapse;font-size:12px;margin:6px 0 14px">' +
+      '<tr>' + head.map(function (x) { return '<th ' + th + '>' + wastedEscGs_(x) + '</th>'; }).join('') + '</tr>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (x) { return '<td ' + (typeof x === 'number' ? tdn : td) + '>' + wastedEscGs_(x) + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</table>';
+  };
+  const cross = function (list, label) {
+    return table([label].concat(keys).concat(['Total']), list.map(function (r) { return [r.key].concat(keys.map(function (k) { return r.c[k] || 0; })).concat([r.c.total]); }));
+  };
+
+  const text = [];
+  const html = [];
+  const intro = 'All regions, sent only to you for now (region CHs once you are confident). Built ' + istFormatGs_(now, 'HH:mm') +
+    ' IST from the leads tab. Definitions: WASTED_LEADS_PLAN.md section 4. Unowned leads are the region CH\'s.';
+  text.push(intro, '');
+  html.push('<div style="font-family:Arial,sans-serif;font-size:13px">', '<p>' + wastedEscGs_(intro) +
+    (tabUrl ? ' Full list: <a href="' + wastedEscGs_(tabUrl) + '">Wasted_Leads tab</a>.' : '') + '</p>');
+
+  html.push('<h3 style="margin:10px 0 2px">By check</h3>', table(['Check', 'What', 'Leads'], WASTED_CHECKS_GS_.map(function (c) { return [c.key, c.name, counts[c.key]]; })));
+  WASTED_CHECKS_GS_.forEach(function (c) { text.push(c.key + '  ' + c.name + ': ' + counts[c.key]); });
+
+  html.push('<h3 style="margin:10px 0 2px">By region</h3>', cross(regions, 'Region'));
+  text.push('', 'By region (total): ' + regions.map(function (r) { return r.key + ' ' + r.c.total; }).join(', '));
+
+  html.push('<h3 style="margin:10px 0 2px">Top ' + rms.length + ' RMs</h3>', cross(rms, 'RM'));
+  text.push('Top RMs (total): ' + rms.map(function (r) { return r.key + ' ' + r.c.total; }).join(', '));
+
+  html.push('<h3 style="margin:10px 0 2px">Longest waiting, per check</h3>');
+  text.push('', 'Longest waiting, per check:');
+  WASTED_CHECKS_GS_.forEach(function (c) {
+    const top = items.filter(function (it) { return it.check === c.key; })
+      .sort(function (a, b) { return (b.waitHours || 0) - (a.waitHours || 0); }).slice(0, WASTED_EMAIL_OLDEST_PER_CHECK_GS_);
+    if (!top.length) return;
+    html.push('<div style="margin-top:6px"><b>' + wastedEscGs_(c.key + ' ' + c.name) + '</b></div>',
+      table(['Lead / pool id', 'Region', 'Project', 'RM', 'Waiting', 'Accountable', 'Detail'],
+        top.map(function (it) { return [it.id, it.region, it.project, it.rm, wastedHoursTextGs_(it.waitHours), it.accountable, it.detail]; })));
+    text.push(c.key + ': ' + top.map(function (it) { return it.id + ' (' + it.region + ', ' + (it.rm || 'no RM') + ', ' + wastedHoursTextGs_(it.waitHours) + ')'; }).join('; '));
+  });
+  if (tabUrl) text.push('', 'Full list: ' + tabUrl);
+  html.push('</div>');
+  return { subject: subject, text: text.join('\n'), html: html.join('') };
+}
+
+// Sends the owner email for `slotHour` (no slot / already-sent checks here). Returns the subject.
+function sendWastedLeadsEmailGs_(ss, built, now, slotHour) {
+  let url = '';
+  try { url = ss.getUrl() + (built.tabId !== null && built.tabId !== undefined ? '#gid=' + built.tabId : ''); } catch (e) { url = ''; }
+  const mail = wastedLeadsEmailGs_(built.found, now, slotHour, url);
+  const to = TEST_MODE_OVERRIDE_EMAIL_ || chLevelEmailGs_();
+  withSendRetry_(function () { GmailApp.sendEmail(to, mail.subject, mail.text, { htmlBody: mail.html }); }, 'wasted-leads email');
+  return mail.subject;
+}
+
+// The hourly step (called by emailJobWatchdog): rebuild the tab, then send the due slot's email once. Returns what it did.
+function wastedLeadsHourly_(ss, now) {
+  const built = buildWastedLeads_(ss, now);
+  const slot = wastedEmailSlotGs_(now);
+  if (slot === null) return { built: built, sent: null };
+  const props = PropertiesService.getScriptProperties();
+  const key = WASTED_EMAIL_PROP_PREFIX_GS_ + istDayKeyGs_(now) + '_' + slot;
+  if (props.getProperty(key)) return { built: built, sent: null };
+  const subject = sendWastedLeadsEmailGs_(ss, built, now, slot);
+  props.setProperty(key, new Date().toISOString());
+  Logger.log('Wasted-leads email sent: ' + subject);
+  return { built: built, sent: subject };
+}
+
+function wastedLeadsHourlyNow() { return wastedLeadsHourly_(SpreadsheetApp.getActiveSpreadsheet(), new Date()); }
+
+// Console: rebuild and send the email NOW (a test send to the owner). Does not mark any slot as sent.
+function sendWastedLeadsEmailNow() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const now = new Date();
+  const built = buildWastedLeads_(ss, now);
+  const slot = wastedEmailSlotGs_(now);
+  Logger.log('Sent: ' + sendWastedLeadsEmailGs_(ss, built, now, slot === null ? Number(istFormatGs_(now, 'HH')) : slot));
+}

@@ -1108,15 +1108,15 @@ function runEmailInfraTests_() {
         TestAssert_(!wdThrew, 'emailJobWatchdog: never throws into the platform');
         TestAssert_(TestGmailLog_.sent.slice(wdBefore).some(function (e) { return /WATCHDOG itself failed/.test(e.subject); }), 'emailJobWatchdog: if the check itself breaks, ops are told');
         // 2026-12-22: the watchdog also rebuilds Wasted_Leads (project at the 20-trigger limit) - after its own check, isolated.
-        const realBuild = buildWastedLeadsNow;
+        const realBuild = wastedLeadsHourlyNow;
         let builds = 0;
-        buildWastedLeadsNow = function () { builds++; };
-        try { emailJobWatchdog(); } finally { buildWastedLeadsNow = realBuild; }
+        wastedLeadsHourlyNow = function () { builds++; };
+        try { emailJobWatchdog(); } finally { wastedLeadsHourlyNow = realBuild; }
         TestAssertEqual_(builds, 1, 'emailJobWatchdog: rebuilds the Wasted_Leads tab once per run');
-        buildWastedLeadsNow = function () { throw new Error('rebuild bug'); };
+        wastedLeadsHourlyNow = function () { throw new Error('rebuild bug'); };
         const wlBefore = TestGmailLog_.sent.length;
         let wlThrew = false;
-        try { emailJobWatchdog(); } catch (e) { wlThrew = true; } finally { buildWastedLeadsNow = realBuild; }
+        try { emailJobWatchdog(); } catch (e) { wlThrew = true; } finally { wastedLeadsHourlyNow = realBuild; }
         TestAssert_(!wlThrew, 'emailJobWatchdog: a failed Wasted_Leads rebuild never throws into the platform');
         TestAssert_(!TestGmailLog_.sent.slice(wlBefore).some(function (e) { return /WATCHDOG itself failed/.test(e.subject); }), 'emailJobWatchdog: a failed Wasted_Leads rebuild is not reported as a watchdog failure');
         emailJobWatchdogNow();

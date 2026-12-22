@@ -65,7 +65,7 @@ function runOpsChecklistRunnerTests_() {
     TestAssertEqual_(cleanSummary.issueCount, 0, 'buildWeeklyOpsChecklistSummary_: issueCount is 0 when RM hierarchy, Manager_Directory, and Movement_Log are all clean');
     TestAssertContains_(cleanSummary.lines.join('\n'), 'No gaps', 'buildWeeklyOpsChecklistSummary_: the clean case reads as "No gaps", not silently blank');
     TestAssertContains_(cleanSummary.lines.join('\n'), 'fresh', 'buildWeeklyOpsChecklistSummary_: a fresh Movement_Log is reported as fresh');
-    TestAssertContains_(cleanSummary.lines.join('\n'), 'Wasted-lead checks in the 10:00 / 13:00 / 17:00 emails', 'buildWeeklyOpsChecklistSummary_: reminds the owner of the wasted-lead email checks still to build (owner request 2026-12-22)');
+    TestAssertContains_(cleanSummary.lines.join('\n'), 'send each region CH their own region', 'buildWeeklyOpsChecklistSummary_: reminds the owner to move the wasted-leads email to the region CHs (owner request 2026-12-22)');
     TestAssertContains_(cleanSummary.lines.join('\n'), 'Dashboard card "Wasted leads"', 'buildWeeklyOpsChecklistSummary_: reminds the owner of the dashboard card still to build');
     TestAssertContains_(cleanSummary.lines.join('\n'), 'reportRmPerformanceNow', 'buildWeeklyOpsChecklistSummary_: always ends with the manual-checks reminder, even on a clean run');
 

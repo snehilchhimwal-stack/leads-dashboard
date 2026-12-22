@@ -57,7 +57,10 @@ function runWastedLeadsTests_() {
     TestAssertEqual_(ids('4b'), 'V1', 'wastedLeadsFindGs_: 4b = arranged visit whose day has ended (not today)');
     const u1 = found.items.filter(function (i) { return i.check === '2' && i.id === 'U1'; })[0];
     const n1 = found.items.filter(function (i) { return i.check === '2' && i.id === 'N1'; })[0];
-    TestAssertContains_(u1.accountable, 'TL', 'wastedLeadsFindGs_: an unassigned Not Updated lead is the TL\'s');
+    TestAssertEqual_(u1.accountable, 'CH of Thane', 'wastedLeadsFindGs_: an unowned lead is the region CH\'s (owner, 2026-12-22)');
+    TestAssertEqual_(found.items.filter(function (i) { return i.check === '1a'; })[0].accountable, 'CH of Thane', 'wastedLeadsFindGs_: 1a names the region CH');
+    TestAssertEqual_(found.items.filter(function (i) { return i.check === '1b'; })[0].accountable, 'Fallback owner (Snehil)', 'wastedLeadsFindGs_: a pool lead with no region goes to the fallback owner');
+    TestAssertEqual_(n1.accountable, 'RM (TL for the time before assignment)', 'wastedLeadsFindGs_: an owned lead stays the RM\'s');
     TestAssertContains_(n1.detail, 'Before assignment 2.0 h; with RM 1.0 h', 'wastedLeadsFindGs_: check 2 splits the wait into TL and RM time');
     TestAssertEqual_(wastedVisitMentionGs_('client not interested in visit'), false, 'wastedVisitMentionGs_: a bare "visit" is not a planned visit');
     TestAssertEqual_(wastedVisitMentionGs_('HPOP arranged for monday'), true, 'wastedVisitMentionGs_: HPOP arranged counts');
@@ -82,6 +85,31 @@ function runWastedLeadsTests_() {
     const r2 = buildWastedLeads_(noSql, now);
     TestAssertEqual_(r2.mismatches.length, 0, 'buildWastedLeads_: without the MySQL tab nothing is compared or logged');
     TestAssertContains_(noSql.getSheetByName('Wasted_Leads')._data.map(function (x) { return x.join('\t'); }).join('\n'), 'compared daily at 12:00', 'buildWastedLeads_: without a MySQL tab, says the comparison runs daily at 12:00');
+
+    // ---- the owner email ----
+    const at = function (hhmm, day) { return new Date('2026-12-' + (day || '22') + 'T' + hhmm + ':00+05:30'); };
+    TestAssertEqual_([wastedEmailSlotGs_(at('09:59')), wastedEmailSlotGs_(at('10:05')), wastedEmailSlotGs_(at('12:59')), wastedEmailSlotGs_(at('13:40')),
+      wastedEmailSlotGs_(at('17:00')), wastedEmailSlotGs_(at('21:59')), wastedEmailSlotGs_(at('22:00'))], [null, 10, 10, 13, 17, 17, null],
+      'wastedEmailSlotGs_: 10 / 13 / 17 slots, each sendable until the next starts, none after 22:00');
+    const mail = wastedLeadsEmailGs_(found, now, 13, 'https://sheet/x#gid=1');
+    TestAssertContains_(mail.subject, '[Wasted leads] 13:00', 'wastedLeadsEmailGs_: subject names the slot');
+    TestAssertContains_(mail.html, 'CH of Thane', 'wastedLeadsEmailGs_: shows who is accountable');
+    TestAssertContains_(mail.html, 'Wasted_Leads tab', 'wastedLeadsEmailGs_: links the full list');
+    TestAssert_(mail.html.indexOf('Customer Name Must Not Show') === -1 && mail.text.indexOf('Customer Name Must Not Show') === -1, 'wastedLeadsEmailGs_: never includes the customer name');
+    TestAssert_(mail.html.indexOf('site visit done with family') === -1, 'wastedLeadsEmailGs_: never copies comment text');
+
+    PropertiesService = TestMockPropertiesService_();
+    OPS_ALERT_EMAIL_ = 'ops@test'; CH_LEVEL_EMAIL_ = 'owner@test'; TEST_MODE_OVERRIDE_EMAIL_ = '';
+    const before = TestGmailLog_.sent.length;
+    TestAssertEqual_(wastedLeadsHourly_(noSql, at('09:30')).sent, null, 'wastedLeadsHourly_: before 10:00 nothing is sent (tab still rebuilt)');
+    const first = wastedLeadsHourly_(noSql, at('10:20'));
+    TestAssertContains_(first.sent || '', '10:00', 'wastedLeadsHourly_: the first run in the 10:00 slot sends');
+    TestAssertEqual_(wastedLeadsHourly_(noSql, at('11:20')).sent, null, 'wastedLeadsHourly_: once per slot per day');
+    TestAssertContains_(wastedLeadsHourly_(noSql, at('14:10')).sent || '', '13:00', 'wastedLeadsHourly_: the 13:00 slot sends separately');
+    TestAssertContains_(wastedLeadsHourly_(noSql, at('10:20', '23')).sent || '', '10:00', 'wastedLeadsHourly_: a new day sends again');
+    const sent = TestGmailLog_.sent.slice(before);
+    TestAssertEqual_(sent.length, 3, 'wastedLeadsHourly_: three emails in all');
+    TestAssert_(sent.every(function (e) { return e.to === 'owner@test'; }), 'wastedLeadsHourly_: every email goes ONLY to the owner, no region CH yet');
   } finally {
     TestEnv_tearDown_();
   }

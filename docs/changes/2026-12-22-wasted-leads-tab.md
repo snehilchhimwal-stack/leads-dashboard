@@ -21,3 +21,13 @@ Deploy: paste `WastedLeads.gs`, `Tests_WastedLeads.gs`, `OpsChecklistRunner.gs`,
 `Tests_RunAll.gs` into the live Apps Script project; run `buildWastedLeadsNow` once (the watchdog rebuilds it hourly after that).
 Owner: add the Coefficient import of `sql/wasted_leads_check_counts_v1.sql` into a new tab `Wasted_Leads_MySQL`, refreshed
 on the same schedule as `leads`.
+
+## Update 2026-12-22 (evening): owner email + CH accountability
+
+- Unowned leads (row_scope Unassigned) are now "CH of <region>" for every check they are in; a lead with no region (Meta pool) is
+  "Fallback owner (Snehil)". Owner: "only the CH of region".
+- The wasted-leads email is built: ALL regions in ONE email to Snehil (`chLevelEmailGs_`) at the 10:00 / 13:00 / 17:00 slots. No
+  trigger of its own (20-trigger limit): `emailJobWatchdog` calls `wastedLeadsHourlyNow`, which rebuilds the tab and sends the
+  newest due slot once per day (Script Properties `WASTED_LEADS_EMAIL_SENT_<day>_<hour>`). A slot stays sendable until the next
+  one starts. `sendWastedLeadsEmailNow` sends one immediately (test). Region CH emails: later, reminded weekly.
+
