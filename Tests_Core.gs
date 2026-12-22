@@ -58,6 +58,16 @@ function runCoreTests_() {
       TestAssertEqual_(splitPipelineRowsGs_(rows, old).rows.length, 4, 'splitPipelineRowsGs_: an import without row_scope keeps every row');
       TestAssert_(isPipelineScopeRowGs_(['2', 'B', 'Opportunity', 'Pipeline'], ci) === true, 'isPipelineScopeRowGs_: Pipeline row');
       TestAssert_(isPipelineScopeRowGs_(['1', 'A', 'Suspect', '7 days'], ci) === false, 'isPipelineScopeRowGs_: 7-day row');
+      // 2026-12-22 (leads import v8): Unassigned / Meta pool rows reach neither the 7-day readers nor the Pipeline readers.
+      const v8 = rows.concat([['5', '', 'Not Updated', 'Unassigned'], ['', '', '', 'Meta pool'], ['7', 'E', 'Suspect', ' 7 Days ']]);
+      const sp8 = splitPipelineRowsGs_(v8, ci);
+      TestAssertEqual_(sp8.rows.map(function (r) { return r[0]; }).join(','), '1,3,7', 'splitPipelineRowsGs_ v8: only 7-day / blank rows kept (case and spaces ignored)');
+      TestAssertEqual_(sp8.pipelineRows.map(function (r) { return r[0]; }).join(','), '2,4', 'splitPipelineRowsGs_ v8: Pipeline rows unchanged');
+      TestAssertEqual_(sp8.otherRows.map(function (r) { return r[3]; }).join(','), 'Unassigned,Meta pool', 'splitPipelineRowsGs_ v8: Unassigned and Meta pool rows set apart');
+      TestAssertEqual_(splitPipelineRowsGs_(v8, old).rows.length, 7, 'splitPipelineRowsGs_ v8: an import without row_scope keeps every row');
+      TestAssert_(isSevenDayScopeRowGs_(['5', '', 'Not Updated', 'Unassigned'], ci) === false, 'isSevenDayScopeRowGs_: Unassigned row');
+      TestAssert_(isSevenDayScopeRowGs_(['3', 'C', 'Suspect', ''], ci) === true, 'isSevenDayScopeRowGs_: blank scope is a 7-day row');
+      TestAssert_(isSevenDayScopeRowGs_(['3', 'C', 'Suspect'], old) === true, 'isSevenDayScopeRowGs_: no row_scope column -> 7-day row');
     })();
     TestAssert_(isOpenLead_('Suspect', 'Not interested', '') === false, 'isOpenLead_: closingReason set -> closed');
     TestAssert_(isOpenLead_('Suspect', '', 'Duplicate') === false, 'isOpenLead_: leadClosingReason set -> closed');

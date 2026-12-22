@@ -158,10 +158,12 @@ async function fetchAndRender(){
 
     // 2026-12-19 (phase A, twin of Core.gs isPipelineScopeRowGs_): the leads import v6/v7 "Pipeline" rows are kept out of every
     // existing figure - they are Opportunity+ leads assigned weeks ago and would inflate counts and ratios.
-    const isPipelineRow = c => String(getVal(c, 'row_scope') || '').trim().toLowerCase() === 'pipeline';
+    // 2026-12-22 (leads import v8, twin of Core.gs isSevenDayScopeRowGs_): only '7 days' (or blank / no column) rows are read -
+    // v8's 'Unassigned' and 'Meta pool' rows (no RM; Meta pool has no lead_id) stay out of every figure, like Pipeline rows.
+    const isSevenDayRow = c => { const v = String(getVal(c, 'row_scope') || '').trim().toLowerCase(); return v === '' || v === '7 days'; };
     const parsedLeadsAll = dataRowsRaw
       .filter(c => String(gvizCellRaw(c[colIndex.lead_id])).trim() !== '')
-      .filter(c => !isPipelineRow(c))
+      .filter(c => isSevenDayRow(c))
       .map(c => {
         const createdDate = getDate(c, 'lead_assigned_at');
         const connectDate = getDate(c, 'last_connect_time');

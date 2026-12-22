@@ -159,11 +159,26 @@ function isPipelineScopeRowGs_(row, colIndex) {
   if (i === undefined || i === null || i === -1) return false;
   return String(row[i] == null ? '' : row[i]).trim().toLowerCase() === 'pipeline';
 }
-// { rows: the 7-day rows, pipelineRows } from the leads tab's data rows. Pure.
+// 2026-12-22 (leads import v8, wasted-lead checks): v8 adds rows of two more scopes, 'Unassigned' (digital CRM leads with no
+// owner) and 'Meta pool' (Meta form leads that never became a CRM lead). Readers built for the 7-day rows must not see them
+// (no RM; Meta pool rows have no lead_id), so a row is a 7-day row only when its row_scope is '7 days' or blank - an import
+// without row_scope, or a blank cell, keeps the pre-v6 behaviour. Twin: js/core-fetch-and-render.js isSevenDayRow. Pure.
+function isSevenDayScopeRowGs_(row, colIndex) {
+  const i = colIndex ? colIndex.row_scope : undefined;
+  if (i === undefined || i === null || i === -1) return true;
+  const v = String(row[i] == null ? '' : row[i]).trim().toLowerCase();
+  return v === '' || v === '7 days';
+}
+// { rows: the 7-day rows, pipelineRows, otherRows: any other scope (v8 Unassigned / Meta pool) } from the leads tab's data
+// rows. Pure.
 function splitPipelineRowsGs_(rows, colIndex) {
-  const keep = [], pipe = [];
-  (rows || []).forEach(function (r) { (isPipelineScopeRowGs_(r, colIndex) ? pipe : keep).push(r); });
-  return { rows: keep, pipelineRows: pipe };
+  const keep = [], pipe = [], other = [];
+  (rows || []).forEach(function (r) {
+    if (isPipelineScopeRowGs_(r, colIndex)) pipe.push(r);
+    else if (isSevenDayScopeRowGs_(r, colIndex)) keep.push(r);
+    else other.push(r);
+  });
+  return { rows: keep, pipelineRows: pipe, otherRows: other };
 }
 
 function isOpenLead_(stage, closingReason, leadClosingReason) {

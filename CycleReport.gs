@@ -302,7 +302,8 @@ function cycleLeadsAssignedAtColumnGs_(ss) {
     // 2026-12-19 (phase A): Pipeline rows (leads import v6/v7) are not counted - the report counts the 7-day rows, as before.
     if (ci.row_scope !== undefined && ci.row_scope !== -1) {
       const scope = src.getRange(3, ci.row_scope + 1, lastRow - 2, 1).getValues();
-      rows = rows.filter(function (r, i) { return String(scope[i][0] == null ? '' : scope[i][0]).trim().toLowerCase() !== 'pipeline'; });
+      // 2026-12-22 (leads import v8): only '7 days' / blank rows - v8's Unassigned and Meta pool rows are not assignments either.
+      rows = rows.filter(function (r, i) { const v = String(scope[i][0] == null ? '' : scope[i][0]).trim().toLowerCase(); return v === '' || v === '7 days'; });
     }
     return { colIndex: { lead_assigned_at: 0 }, dataRows: rows };
   }, 'cycleLeadsAssignedAtColumnGs_');
