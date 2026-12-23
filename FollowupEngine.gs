@@ -1195,6 +1195,15 @@ function historyEntriesGs_(internalComments, stageComments) {
 // only when no keyword matches them does the AI verdict (English: "not interested", "wrong number", "site visit on Sunday")
 // decide the outcome. The AI text is never shown. KEEP IN SYNC with the twin.
 const HISTORY_AI_MARK_GS_ = ' [[AI: ';
+// 2026-12-23 (17:00 alert, user-approved): the AI rated the customer "not interested" (its Intent Level, a verdict item of its own).
+function historyAiSaysNoGs_(ai) { return /(^|;)\s*not\s+interested\s*[.,]?\s*(;|$)/i.test(String(ai || '')); }
+// 2026-12-23 (17:00 alert, user-approved): the AI says the call ended at the greeting, before any conversation. Not when it heard interest.
+function historyAiCallEndedEarlyGs_(ai) {
+  const t = String(ai || '');
+  if (/(^|;)\s*(warm|hot)\b/i.test(t)) return false;
+  return /\b(failed|aborted)\s+opening\b/i.test(t) || /\bno\s+(substantive|meaningful)\s+(conversation|discussion|exchange)\b/i.test(t)
+    || /\bcall\s+(was\s+)?(ended|dropped|disconnected|cut)\b[^.;]{0,60}\b(opening|introduction|greeting|single\s+exchange|seconds)\b/i.test(t);
+}
 function historyEntryOutcomeGs_(e) {
   let text = e.comment || '';
   let ai = '';
@@ -1204,6 +1213,11 @@ function historyEntryOutcomeGs_(e) {
   if (ai && (fromNote === 'Update' || fromNote === 'No Real Update')) {
     const fromAi = inferOutcomeGs_(ai);
     if (fromAi && fromAi !== 'Update' && fromAi !== 'No Real Update') fromNote = fromAi;
+    else if (historyAiCallEndedEarlyGs_(ai)) fromNote = 'Disconnected'; // nobody talked: retry, not "confirm the next step"
+  } else if (fromNote === 'Requirement Noted (No Status)' && historyAiSaysNoGs_(ai)) {
+    // The RM's own question ("may I know your requirement?") read as a requirement while the customer said no (lead 2300344).
+    const aiStop = inferOutcomeGs_(ai);
+    if (HISTORY_STOP_GS_[aiStop]) fromNote = aiStop;
   }
   const fromStatus = e.statusKey ? (CALL_STATUS_OUTCOME_GS_[e.statusKey] || '') : '';
   if (!fromNote) return fromStatus || 'No Real Update';

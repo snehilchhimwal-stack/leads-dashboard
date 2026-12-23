@@ -285,7 +285,16 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
     const text = m[4].replace(/\s+/g, ' ').trim();
     if (!m[3] && text.length < RM_PILOT_TX_MIN_CHARS_) return;
     const t0 = rmPilotMinutesGs_(m[1]);
-    if (noteTimes.some(function (t) { return t >= t0 && t <= t0 + RM_PILOT_SAME_CALL_MINS_; })) return;
+    const sameCall = noteTimes.filter(function (n) { return n.t >= t0 && n.t <= t0 + RM_PILOT_SAME_CALL_MINS_; });
+    if (sameCall.length) {
+      // 2026-12-23 (17:00 alert, user-approved; lead 2301259): the note says nothing the engine knows, but the AI heard a clear no on
+      // this call - the AI verdict alone is added, a minute after the note, so it decides. "Cold" is not enough; the transcript stays out.
+      if (idx === 0 && historyAiSaysNoGs_(aiVerdict) && HISTORY_STOP_GS_[inferOutcomeGs_(aiVerdict)] && sameCall.every(function (n) { return n.unclear; })) {
+        const after = new Date((Math.max.apply(null, sameCall.map(function (n) { return n.t; })) + 1) * 60000).toISOString();
+        added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: .' + HISTORY_AI_MARK_GS_ + aiVerdict + ']] - ' + after.slice(0, 10) + ' ' + after.slice(11, 16));
+      }
+      return;
+    }
     added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') +
       (idx === 0 && aiVerdict ? HISTORY_AI_MARK_GS_ + aiVerdict + ']]' : '') + ' - ' + m[1]);
   });
@@ -303,7 +312,8 @@ function rmPilotMinutesGs_(s) {
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : NaN;
 }
 // The times of the lead's worded comments ("Name: text - YYYY-MM-DD HH:MM", 3+ words once [Ringing]-style tags are removed),
-// from both comment columns. Bare stage changes ("Suspect", "Not Updated") are not worded. Pure.
+// from both comment columns. Bare stage changes ("Suspect", "Not Updated") are not worded. Each is { t: minutes, unclear: no
+// keyword matches it }. Pure.
 function rmPilotWordedNoteTimesGs_(row, colIndex) {
   const out = [];
   ['internal_status_comments', 'stage_comments'].forEach(function (k) {
@@ -311,7 +321,7 @@ function rmPilotWordedNoteTimesGs_(row, colIndex) {
       const m = /^[^:]+:\s*([\s\S]*?)\s-\s(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*$/.exec(e.trim());
       if (!m || /^Call transcript:/.test(m[1])) return;
       const words = m[1].replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean);
-      if (words.length >= 3) out.push(rmPilotMinutesGs_(m[2]));
+      if (words.length >= 3) out.push({ t: rmPilotMinutesGs_(m[2]), unclear: inferOutcomeGs_(m[1]) === 'Update' });
     });
   });
   return out;

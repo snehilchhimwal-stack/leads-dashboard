@@ -2602,6 +2602,14 @@
     (function () { const x = leadSignalLines({ current_stage: 'Suspect' }, B1_NOW, ''); assert('leadSignalLines phase B1: old import without the columns', x.length === 0, JSON.stringify(x)); })();
     assert('historyEntryOutcome phase B2: no keyword in the transcript -> the AI verdict', historyEntryOutcome({ comment: 'Call transcript: नमस्ते जी [[AI: wrong number; not interested]]' }) === 'Wrong Number');
     assert('historyEntryOutcome phase B2: a keyword in the transcript wins', historyEntryOutcome({ comment: 'Call transcript: customer is busy now [[AI: not interested]]' }) === 'Busy');
+    assert('historyEntryOutcome 2026-12-23 (17:00): the AI heard a clear no -> it beats a bare requirement', historyEntryOutcome({ comment: 'Call transcript: customer wants 2 BHK [[AI: cold; not interested; wrong number]]' }) === 'Wrong Number');
+    assert('historyEntryOutcome 2026-12-23 (17:00): not interested beats a bare requirement', historyEntryOutcome({ comment: 'Call transcript: customer wants 2 BHK [[AI: not interested]]' }) === 'Not Interested');
+    assert('historyEntryOutcome 2026-12-23 (17:00): cold alone does not beat a requirement', historyEntryOutcome({ comment: 'Call transcript: customer wants 2 BHK [[AI: cold; call ended after the introduction]]' }) === 'Requirement Noted (No Status)');
+    assert('historyEntryOutcome 2026-12-23 (17:00): "not interested in 1 BHK" is not a clear no', historyEntryOutcome({ comment: 'Call transcript: customer wants 2 BHK [[AI: warm; not interested in 1 BHK]]' }) === 'Requirement Noted (No Status)');
+    assert('historyEntryOutcome 2026-12-23 (17:00): ended at the opening -> call dropped', historyEntryOutcome({ comment: 'Call transcript: hello hello [[AI: cold; The call was a failed opening]]' }) === 'Disconnected');
+    assert('historyEntryOutcome 2026-12-23 (17:00): no real discussion -> call dropped', historyEntryOutcome({ comment: 'Call transcript: hello hello [[AI: cold; Call ended after a brief location confirmation with no substantive discussion]]' }) === 'Disconnected');
+    assert('historyEntryOutcome 2026-12-23 (17:00): a warm customer is never read as a dropped call', historyEntryOutcome({ comment: 'Call transcript: hello hello [[AI: warm; call ended within seconds]]' }) === 'Update');
+    assert('historyEntryOutcome 2026-12-23 (17:00): a normal goodbye is not a dropped call', historyEntryOutcome({ comment: 'Call transcript: hello hello [[AI: cold; call ended politely]]' }) === 'Update');
     assert('inferOutcome 2026-12-18: cidco lottery', fe('asking about cidco lottery flat') === 'Government Housing Enquiry (Out of Scope)', fe('asking about cidco lottery flat'));
     assert('inferOutcome 2026-12-18: pmay', fe('wants PMAY scheme flat') === 'Government Housing Enquiry (Out of Scope)', fe('wants PMAY scheme flat'));
     assert('inferOutcome 2026-12-17 casual: casual enquiry', fe('casual enquiry') === 'Brochure Only', fe('casual enquiry'));

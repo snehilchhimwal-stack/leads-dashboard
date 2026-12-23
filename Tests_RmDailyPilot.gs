@@ -200,6 +200,26 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(historyEntriesGs_(rmPilotRowWithTranscriptsGs_(ai1, bci)[1], '')[0].outcome, 'Booked Elsewhere', 'B2 2026-12-20: a one-line summary decides a no-keyword transcript');
     TestAssertEqual_(twoEnts.map(function (e) { return e.ts + '=' + e.outcome; }).join(', '), '2026-12-15 20:15=Update, 2026-12-17 10:13=Wrong Number',
       'B2: the AI verdict goes on the NEWEST transcript only');
+    TestAssertEqual_(historyEntryOutcomeGs_({ comment: 'Call transcript: customer wants 2 BHK [[AI: cold; not interested; wrong number]]' }), 'Wrong Number', 'AI verdict 2026-12-23 (17:00): the AI heard a clear no -> it beats a bare requirement');
+    TestAssertEqual_(historyEntryOutcomeGs_({ comment: 'Call transcript: customer wants 2 BHK [[AI: not interested]]' }), 'Not Interested', 'AI verdict 2026-12-23 (17:00): not interested beats a bare requirement');
+    TestAssertEqual_(historyEntryOutcomeGs_({ comment: 'Call transcript: customer wants 2 BHK [[AI: cold; call ended after the introduction]]' }), 'Requirement Noted (No Status)', 'AI verdict 2026-12-23 (17:00): cold alone does not beat a requirement');
+    TestAssertEqual_(historyEntryOutcomeGs_({ comment: 'Call transcript: customer wants 2 BHK [[AI: warm; not interested in 1 BHK]]' }), 'Requirement Noted (No Status)', 'AI verdict 2026-12-23 (17:00): "not interested in 1 BHK" is not a clear no');
+    TestAssertEqual_(historyEntryOutcomeGs_({ comment: 'Call transcript: hello hello [[AI: cold; The call was a failed opening]]' }), 'Disconnected', 'AI verdict 2026-12-23 (17:00): ended at the opening -> call dropped');
+    TestAssertEqual_(historyEntryOutcomeGs_({ comment: 'Call transcript: hello hello [[AI: cold; Call ended after a brief location confirmation with no substantive discussion]]' }), 'Disconnected', 'AI verdict 2026-12-23 (17:00): no real discussion -> call dropped');
+    TestAssertEqual_(historyEntryOutcomeGs_({ comment: 'Call transcript: hello hello [[AI: warm; call ended within seconds]]' }), 'Update', 'AI verdict 2026-12-23 (17:00): a warm customer is never read as a dropped call');
+    TestAssertEqual_(historyEntryOutcomeGs_({ comment: 'Call transcript: hello hello [[AI: cold; call ended politely]]' }), 'Update', 'AI verdict 2026-12-23 (17:00): a normal goodbye is not a dropped call');
+    // The note says nothing the engine knows; the AI heard a clear no on the same call -> the verdict decides. "Cold" does not.
+    const noSum = '**Client Summary** - **Intent Level**: not interested *Reason*: quoted words - **Deal Blocker**: Client has already purchased a flat - **Commitments**: None';
+    const saidNo = function (note, sum, at) {
+      return historyEntriesGs_(rmPilotRowWithTranscriptsGs_(['Test RM One', 'Test RM One: ' + note + ' - 2026-12-17 ' + (at || '10:20'), '2026-12-17 10:13 Dialer Test RM One: ' + hindiTalk, sum], bci)[1], '');
+    };
+    const no1 = saidNo('[Call Connected] some words nobody knows', noSum);
+    TestAssertEqual_(no1.map(function (e) { return e.ts + '=' + e.outcome; }).join(', '), '2026-12-17 10:20=Update, 2026-12-17 10:21=' + inferOutcomeGs_(rmPilotAiSummaryVerdictGs_(noSum)), 'unclear note 2026-12-23: the AI no is added a minute after the note');
+    TestAssert_(HISTORY_STOP_GS_[no1[1].outcome] === true, 'unclear note 2026-12-23: and it is a reason to stop');
+    TestAssert_(no1[1].comment.indexOf('Speaker') === -1, 'unclear note 2026-12-23: the transcript itself is still left out');
+    TestAssertEqual_(saidNo('[Call Connected] some words nobody knows', noSum.replace('not interested', 'cold')).length, 1, 'unclear note 2026-12-23: a cold customer changes nothing');
+    TestAssertEqual_(saidNo('customer wants a call back tomorrow', noSum).length, 1, 'unclear note 2026-12-23: a clear RM note still wins');
+    TestAssertEqual_(saidNo('[Call Connected] some words nobody knows', noSum, '23:59').length, 2, 'unclear note 2026-12-23: a note from another time is not the same call (both entries kept)');
     TestAssertContains_(hintOf(withTx), '2 BHK', 'transcripts: facts the customer gave on the call (BHK) reach the suggestion');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a', 'RM', ' Call_Transcripts '] }).call_transcripts, 2, 'quality: the transcripts column is found by its header');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a'] }).call_transcripts, undefined, 'quality: an old-format tab (no transcripts column) still works');

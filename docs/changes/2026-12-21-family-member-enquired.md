@@ -36,3 +36,12 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - **Order:** the rule is deliberately last, so a clearer result in the same note decides instead.
 - **Email text:** "Call to confirm what was discussed on WhatsApp (budget, size, timeline), fix a site-visit date and log what was agreed." with "Last spoke <date> (discussed on WhatsApp)."
 - Tests: headless 5421/0 (also with `--tz UTC`), live 5421/0, harness 514/0.
+
+## 2026-12-23 (17:00 alert, user: "Build all three"): the AI call summary is used where the engine missed it
+- **Why:** none of the 6 listed leads needed a keyword; the AI summary of the call already had the answer.
+- **AI said not interested, engine saw only a requirement:** the AI verdict decides, when the AI's intent level is "not interested" and its verdict gives a reason to stop. The RM's own question ("may I know your requirement?") was read as the customer's requirement.
+- **Unclear RM note, clear no on the same call:** when no keyword matches the note (30 minutes from the call's start), the AI verdict is added a minute after it. Intent "cold" is not enough. A note the engine understands still wins, and the transcript stays out.
+- **Call ended at the greeting:** "failed / aborted opening", "no substantive conversation", "call ended after the introduction / within seconds" -> Disconnected (call dropped), so the advice is to call again. Never when the AI rated the customer warm or hot.
+- The AI text is still never shown in an email.
+- Checked on the 3,555 open leads with a call transcript (23 Dec): 130 suggestions change, generic ones fall from 314 to 230, and none becomes generic.
+- Tests: headless 5513/0 (also with `--tz UTC`), harness 525/0.
