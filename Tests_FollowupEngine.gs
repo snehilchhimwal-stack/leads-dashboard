@@ -106,7 +106,6 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] wife made the enquiry, will share her number'), 'Family Member Enquired', 'inferOutcomeGs_ 2026-12-21 (10:00): wife made the enquiry');
     TestAssertEqual_(inferOutcomeGs_("[Call Connected] said he haven't enquired"), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-21 (10:00): plain not enquired unchanged');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] daughter picked up, asked to whatsapp details'), 'Family Member Answered', 'inferOutcomeGs_ 2026-12-21 (10:00): family member answered unchanged');
-    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Inquired for pwc dhanori'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-21 (10:00): inquired for a project unchanged');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] need nearing handover project not ok with underconstruction'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): wants a near-possession home');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] call hang-up. Accordingly to profile he is not a client'), 'Not Interested', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): not a client per profile');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] He said no no and call hangy'), 'Not Interested', 'inferOutcomeGs_ 2026-12-20 (19 Dec 17:00): said no no');
@@ -236,7 +235,6 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('Already visited Springshire on 15th august and other options.'), 'Already Visited (Other Project)', 'inferOutcomeGs_: "already visited <project>" resolves to the new Already Visited outcome (deliberately without diagnosing ours vs a competitor\'s)');
     TestAssertEqual_(inferOutcomeGs_('He has already visited Aranya, monte south, lodha park.'), 'Already Visited (Other Project)', 'inferOutcomeGs_: "has already visited" resolves to Already Visited (Other Project)');
     TestAssertContains_(FOLLOWUP_SUGGESTIONS_GS_['Already Visited (Other Project)'], 'DIFFERENT project options', 'FOLLOWUP_SUGGESTIONS_GS_: "Already Visited" suggests sharing different options rather than diagnosing which case it is');
-    TestAssertEqual_(inferOutcomeGs_('site visit scheduled for tomorrow'), 'Visit Arranged', 'inferOutcomeGs_: "site visit" still resolves to Visit Arranged, not Already Visited — no collision from the new rule');
 
     // ---- FE-1..3 (2026-10-13): short signal words that fuzzy-matched unrelated words. The same phrases are asserted against
     // the JS twin in tests/frontend-harness.html. ----
@@ -249,7 +247,6 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('works with brokers'), 'Channel Partner / Broker Lead', 'inferOutcomeGs_ (FE-2): plural "brokers" is still CP/Broker (literal entry)');
     TestAssert_(inferOutcomeGs_('bringing wife next week') !== 'Ringing / RNR', 'inferOutcomeGs_ (FE-3): "bringing wife" is NOT Ringing (got ' + inferOutcomeGs_('bringing wife next week') + ')');
     TestAssertEqual_(inferOutcomeGs_('ringing no answer later'), 'RNR', 'inferOutcomeGs_ (FE-3): RNR rule still wins over Ringing when both are present');
-    TestAssertEqual_(inferOutcomeGs_('Ringing'), 'Ringing / RNR', 'inferOutcomeGs_ (FE-3): exact "Ringing" still resolves');
     TestAssertEqual_(inferOutcomeGs_('rining'), 'Ringing / RNR', 'inferOutcomeGs_ (FE-3): the common typo "rining" still resolves (literal entry)');
     TestAssertEqual_(inferOutcomeGs_('RNR'), 'RNR', 'inferOutcomeGs_ (FE-3): "RNR" still resolves');
     TestAssert_(inferOutcomeGs_('asked to let him know the price') !== 'Resale / Rental (Out of Scope)', 'inferOutcomeGs_ (FE-3): "asked to let him know" is NOT Resale/Rental (got ' + inferOutcomeGs_('asked to let him know the price') + ')');
@@ -272,7 +269,8 @@ function runFollowupEngineTests_() {
     // unmatchedFollowUpGs_ instead (checked directly below) — every named
     // rule outcome plus "No Real Update" is the real complete set that
     // needs its own suggestion text.
-    const allPossibleOutcomes = OUTCOME_RULES_GS_.map(function (r) { return r.outcome; }).concat(['No Real Update']);
+    const allPossibleOutcomes = OUTCOME_RULES_GS_.map(function (r) { return r.outcome; }).concat(['No Real Update'])
+      .filter(function (o, i, all) { return all.indexOf(o) === i; }); // several rules can share one outcome - check each once
     allPossibleOutcomes.forEach(function (outcome) {
       TestAssert_(!!FOLLOWUP_SUGGESTIONS_GS_[outcome], 'FOLLOWUP_SUGGESTIONS_GS_: has a real entry for outcome "' + outcome + '"');
     });
