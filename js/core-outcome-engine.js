@@ -816,6 +816,17 @@ const OUTCOME_RULES = [
         'possession', 'ready to move', 'rtmi', 'rtm',
       ]);
     } },
+  // 2026-12-23 (10:00 alert, user-approved): "Disscution on WhatsApp" - they did talk, on WhatsApp, but the note does not say what was
+  // agreed. Deliberately LAST, so any clearer result in the same note decides instead. A plan, a request or a negative ("will
+  // discuss / wants to chat on WhatsApp", "no discussion on WhatsApp", "pending") is not a discussion that happened.
+  { outcome: 'Discussed on WhatsApp', test: function (c) {
+      const talk = '(diss?c[uo](s{1,2}|t)(ions?|ed)|chat|chats|chatted|chatting|talked|spoke|spoken|conversation|convo)';
+      const wa = '(what\'?s\\s*-?\\s*app|whatsup|wps|wp|wa)';
+      if (/\b(pending|tomorrow)\b/.test(c)) return false;
+      if (new RegExp('\\b(to|((will|shall|can|could|would|should|wants?|wanted|needs?|asked|asking|prefers?|please|pls|only|no|not|never|didn\'?t|said|says|told)\\s+([a-z]+\\s+){0,2}))\\s*' + talk + '\\b').test(c)) return false;
+      return new RegExp('\\b' + talk + '\\s+([a-z]+\\s+){0,3}(on|over|in|via|through|by|thru)\\s+(his\\s+|her\\s+|the\\s+)?' + wa + '\\b').test(c)
+        || new RegExp('\\b' + wa + '\\s+(diss?c[uo](s{1,2}|t)(ions?|ed)|chatted|conversation|convo|chat\\s+(done|happened|started))\\b').test(c);
+    } },
 ];
 
 // Real telecalling shorthand repeats enormously — the same exact comment
@@ -905,6 +916,7 @@ const FOLLOWUP_SUGGESTIONS = {
   'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
   'Family Member Answered': 'A family member answered, not the customer - send the WhatsApp they asked for today, then call the customer directly and log what they say.',
+  'Discussed on WhatsApp': "The discussion happened on WhatsApp but the note does not say what was agreed - call to confirm it (budget, size, timeline), fix a site-visit date and log what was agreed.",
   'Family Member Enquired': "The person on this number says a family member made the enquiry - ask for that person's number or a good time to reach them, share the details with them and speak to them directly. Don't close it as Not Enquired.",
   'Requirement Noted (No Status)': "RM logged the customer's stated requirement (budget/BHK/location) but no call outcome — call and pin down where this actually stands, then log a real status, not just the requirement.",
   'No Real Update': "RM logged a placeholder with no real content — there's nothing here to act on from the comment alone. Call and get an actual status update, then log what was actually said.",
@@ -1240,7 +1252,8 @@ const HISTORY_CONV_PHRASE = { 'Interested': 'showed interest', 'Visit Arranged':
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
   'BPCL Not Shared': 'requirement not shared yet', 'Requirement Noted (No Status)': 'shared the requirement',
   'Family Member Answered': 'a family member answered, not the customer',
-  'Family Member Enquired': 'says a family member made the enquiry' };
+  'Family Member Enquired': 'says a family member made the enquiry',
+  'Discussed on WhatsApp': 'discussed on WhatsApp' };
 // Twin of FollowupEngine.gs historyDecideGs_ - KEEP IN SYNC. 2026-11-25 (user request: "make it more readable to sales team ... add whatsapp"): the follow-up reads ACTION FIRST, with a
 // clock deadline and the WhatsApp step, then one short reason - nothing said twice, no system words:
 //   "Call again before 12 pm + send WhatsApp. Line was busy on the only call (24 Nov). Not spoken to yet. No WhatsApp sent yet."
@@ -1274,7 +1287,8 @@ const HISTORY_CONV_ACTION = { 'Interested': 'Share details on WhatsApp and fix a
   'Needs Cross-Team Routing': 'Confirm the hand-off to the other team happened',
   'BPCL Not Shared': 'Get budget, possession, size and location', 'Requirement Noted (No Status)': 'Share 2-3 matching options on WhatsApp and fix a site visit',
   'Family Member Answered': 'Send the WhatsApp they asked for today, then call the customer directly',
-  'Family Member Enquired': "Get the family member's number, share the details with them and speak to them directly" };
+  'Family Member Enquired': "Get the family member's number, share the details with them and speak to them directly",
+  'Discussed on WhatsApp': 'Call to confirm what was discussed on WhatsApp (budget, size, timeline), fix a site-visit date and log what was agreed' };
 
 // 2026-12-14 (user: "call back later at time discussed with client"): the callback day/time the note names ("call me tomorrow at 4 pm",
 // "after 6", "Monday evening"), or '' when it names none. Twin of FollowupEngine.gs historyCallbackWhenGs_ - KEEP IN SYNC.

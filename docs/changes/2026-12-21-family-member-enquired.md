@@ -28,3 +28,11 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - **Not Interested:** "no plan for property now" / "no plans now". A new Considering rule placed after it catches "just exploring" / "not fixed yet for property".
 - **Out of Station:** "coming (back) next month / week", "back next week".
 - Tests: Tests_FollowupEngine.gs and the frontend harness. Headless 5399/0 (also with `--tz UTC`), live 5399/0, harness 496/0.
+
+## 2026-12-23 (10:00 alert, user-approved): new outcome "Discussed on WhatsApp"
+- **Why:** "Disscution on WhatsApp" matched nothing. They did talk, so WhatsApp Sent (customer not reached) and Details Shared were both wrong.
+- **Matches:** discussion / discussed / chat / chatted / talked / spoke ... on (over, via) WhatsApp, "WhatsApp discussion", and common misspellings.
+- **Does not match:** plans, requests and negatives ("will discuss", "wants to chat", "no discussion", "pending").
+- **Order:** the rule is deliberately last, so a clearer result in the same note decides instead.
+- **Email text:** "Call to confirm what was discussed on WhatsApp (budget, size, timeline), fix a site-visit date and log what was agreed." with "Last spoke <date> (discussed on WhatsApp)."
+- Tests: headless 5421/0 (also with `--tz UTC`), live 5421/0, harness 514/0.

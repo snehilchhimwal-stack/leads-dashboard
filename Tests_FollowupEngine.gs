@@ -82,6 +82,24 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Gave open call but said just exploring, no plan for property now'), 'Not Interested', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): just exploring + no plan now');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Said just exploring, not fixed yet for property'), 'Considering', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): just exploring, not fixed yet');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] She is LIC agent  right in Ayodhya coming in next month so will call upfrontly'), 'Out of Station', 'inferOutcomeGs_ 2026-12-22 (22 Dec 17:00): coming next month');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Disscution on WhatsApp'), 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23: [Call Connected] Disscution on WhatsApp');
+    TestAssertEqual_(inferOutcomeGs_('Discussed on whatsapp'), 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23: Discussed on whatsapp');
+    TestAssertEqual_(inferOutcomeGs_('discusion done on wp'), 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23: discusion done on wp');
+    TestAssertEqual_(inferOutcomeGs_('chatted with client on Whats app'), 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23: chatted with client on Whats app');
+    TestAssertEqual_(inferOutcomeGs_('talked over WhatsApp'), 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23: talked over WhatsApp');
+    TestAssertEqual_(inferOutcomeGs_('spoke to him on wa'), 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23: spoke to him on wa');
+    TestAssertEqual_(inferOutcomeGs_('WhatsApp discussion'), 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23: WhatsApp discussion');
+    TestAssertEqual_(inferOutcomeGs_('whatsapp chat done'), 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23: whatsapp chat done');
+    TestAssert_(inferOutcomeGs_('will discuss on WhatsApp') !== 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23 (not a discussion that decides): will discuss on WhatsApp');
+    TestAssert_(inferOutcomeGs_('client will have a discussion on WhatsApp') !== 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23 (not a discussion that decides): client will have a discussion on WhatsApp');
+    TestAssert_(inferOutcomeGs_('wants to chat on whatsapp') !== 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23 (not a discussion that decides): wants to chat on whatsapp');
+    TestAssert_(inferOutcomeGs_('asked for chat on WhatsApp') !== 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23 (not a discussion that decides): asked for chat on WhatsApp');
+    TestAssert_(inferOutcomeGs_('no discussion on WhatsApp') !== 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23 (not a discussion that decides): no discussion on WhatsApp');
+    TestAssert_(inferOutcomeGs_('discussion on WhatsApp pending') !== 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23 (not a discussion that decides): discussion on WhatsApp pending');
+    TestAssert_(inferOutcomeGs_('[Call Connected] details shared after discussion on WhatsApp') !== 'Discussed on WhatsApp', 'inferOutcomeGs_ 2026-12-23 (not a discussion that decides): [Call Connected] details shared after discussion on WhatsApp');
+    TestAssertEqual_(inferOutcomeGs_('discussed on WhatsApp, not interested'), 'Not Interested', 'inferOutcomeGs_ 2026-12-23 (clearer result wins): discussed on WhatsApp, not interested');
+    TestAssertEqual_(inferOutcomeGs_('discussion on whatsapp, site visit on sunday'), 'Visit Arranged', 'inferOutcomeGs_ 2026-12-23 (clearer result wins): discussion on whatsapp, site visit on sunday');
+    TestAssertEqual_(inferOutcomeGs_('discussed on whatsapp, looking for 2bhk in 1.5cr'), 'Requirement Noted (No Status)', 'inferOutcomeGs_ 2026-12-23 (clearer result wins): discussed on whatsapp, looking for 2bhk in 1.5cr');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] need some time to decide'), 'Considering', 'inferOutcomeGs_ 2026-12-21 (20 Dec 17:00): need time still Considering');
     TestAssertEqual_(inferOutcomeGs_("[Call Connected] Said might be my daughter enquired She's aged Stay at andheri She will ask 3 daughter who enquired and let me know"), 'Family Member Enquired', 'inferOutcomeGs_ 2026-12-21 (10:00): the alert note');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] said he did not enquire, his son enquired for 2bhk'), 'Family Member Enquired', 'inferOutcomeGs_ 2026-12-21 (10:00): son enquired, not Not Enquired');
@@ -627,6 +645,12 @@ function runFollowupEngineTests_() {
     TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'Check the number with the source, then close it as Wrong Number.', 'call status: Invalid No + "out of service" is Wrong Number');
     f = buildRow({ internal_status_comments: 'Test RM One: [Invalid No] not interested - 2026-11-11 10:00' });
     TestAssertContains_(overnightFollowupHintGs_(f.row, f.colIndex, now, null), 'Confirm it is final, then close it as Not Interested.', 'call status: Invalid No keeps a stop reason the note gives');
+    // 2026-12-23 (10:00 alert, lead 2301485): the follow-up says what happened and what to do, and is no longer generic.
+    f = buildRow({ internal_status_comments: 'Test RM One: [Call Connected] Disscution on WhatsApp - 2026-11-11 10:00' });
+    h = overnightFollowupHintGs_(f.row, f.colIndex, now, null);
+    TestAssertContains_(h, 'Call to confirm what was discussed on WhatsApp (budget, size, timeline), fix a site-visit date and log what was agreed.', 'discussed on WhatsApp: the action');
+    TestAssertContains_(h, 'Last spoke 11 Nov (discussed on WhatsApp).', 'discussed on WhatsApp: the reason');
+    TestAssert_(h.indexOf('The note does not say what was agreed') === -1, 'discussed on WhatsApp: not the generic text');
     // The classifier: a status with no note maps to the status; the note is classified without the bracket.
     TestAssertEqual_(inferOutcomeGs_('[Ringing]'), 'Ringing / RNR', 'call status: "[Ringing]" alone classifies as Ringing');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] not interested'), inferOutcomeGs_('not interested'), 'call status: the bracket does not change how the note is read');
