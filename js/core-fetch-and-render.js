@@ -79,6 +79,12 @@ async function fetchAndRender(){
       if (err.status === 400) throw new Error('BAD_RANGE');
       throw err;
     }
+    // Leads import v10: the AI intents are in the leads_calls tab. Without it the page still loads, with those columns blank
+    // (the column warning below names them). A2:L leaves out the AI summary in column M, which the page never shows.
+    if (leadsNeedCallsTab(values)) {
+      try { values = joinLeadsCalls(values, await sheetsApiValuesGet(sheetId, `${LEADS_CALLS_TAB_NAME}!A2:L`)); }
+      catch (err) { console.warn('leads_calls tab not read:', err); }
+    }
 
     // Every column read through getDate() below must be listed here: a
     // date-typed cell arrives from the Sheets API as a serial number, and

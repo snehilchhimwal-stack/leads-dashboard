@@ -549,6 +549,7 @@ function TestMockScriptApp_(existingTriggers) {
         timeBased: function () { spec.type = 'timeBased'; return builder; },
         atHour: function (h) { spec.hour = h; return builder; },
         everyHours: function (n) { spec.everyHours = n; return builder; },
+        everyMinutes: function (n) { spec.everyMinutes = n; return builder; },
         after: function (ms) { spec.afterMs = ms; return builder; },
         nearMinute: function (m) { spec.minute = m; return builder; },
         everyDays: function (d) { spec.days = d; return builder; },

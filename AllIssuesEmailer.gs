@@ -268,6 +268,7 @@ function sendAllIssuesEmails() {
   // AllIssues_Log rows that are only written after each send, so an overlapping run would send every bucket twice.
   withEmailJobLockGs_('sendAllIssuesEmails', function () {
     try {
+      if (emailJobMustWaitGs_('17:00 All-Issues emails')) return EMAIL_JOB_WAITING_;
       withGenericSuggestionAlertGs_('17:00 all-issues', function () { sendAllIssuesEmails_(); }); // 2026-12-12: generic-advice alert
     } catch (e) {
       notifyOpsAlertGs_('sendAllIssuesEmails crashed — NO All-Issues emails were sent this run', [

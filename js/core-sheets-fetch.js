@@ -133,6 +133,29 @@ async function sheetsApiValuesGet(sheetId, range){
   return data.values || [];
 }
 
+// Leads import v10 (2026-12-23): the AI call columns live in their own tab, `leads_calls`, one row per lead. Adds them to the
+// `leads` values by lead_id (twin of EmailInfra.gs joinLeadsPartsGs_). A column `leads` already has wins, so the old single
+// import comes back unchanged. Pure: both arguments are Sheets API values with the header first.
+const LEADS_CALLS_TAB_NAME = 'leads_calls';
+const headerNames = row => (row || []).map(h => String(h == null ? '' : h).trim().toLowerCase());
+function leadsNeedCallsTab(values){
+  return values.length > 0 && headerNames(values[0]).indexOf('last_opp_intent') === -1;
+}
+function joinLeadsCalls(values, callValues){
+  if (!leadsNeedCallsTab(values) || !callValues || callValues.length < 2) return values;
+  const heads = headerNames(values[0]), callHeads = headerNames(callValues[0]);
+  const callId = callHeads.indexOf('lead_id');
+  if (callId === -1) return values;
+  const idCol = Math.max(0, heads.indexOf('lead_id'));
+  const cols = callHeads.map((h, i) => i).filter(i => callHeads[i] && callHeads[i] !== 'refreshed_at' && heads.indexOf(callHeads[i]) === -1);
+  const byId = new Map(callValues.slice(1).map(r => [String(r[callId] == null ? '' : r[callId]).trim(), r]));
+  return values.map((row, n) => {
+    const out = heads.map((_, i) => (row[i] == null ? '' : row[i]));
+    const hit = n === 0 ? callHeads : byId.get(String(out[idCol]).trim());
+    return out.concat(cols.map(i => (hit && hit[i] != null ? hit[i] : '')));
+  });
+}
+
 // Reconstructs a Sheets date serial (days since Dec 30, 1899 + time-of-day
 // fraction) into gviz's own "Date(y,mo,d,h,mi,s)" string literal — the
 // EXACT format gvizCellDate already parses. Keeping that shape means every

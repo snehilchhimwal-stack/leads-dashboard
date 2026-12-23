@@ -1142,9 +1142,9 @@ const EMAIL_JOB_DEADLINE_MINUTES_ = 30; // a job should have STARTED by its sche
 const EMAIL_JOB_MAX_RUN_MINUTES_ = 35;  // a run still `running` this long after it started died (Apps Script's cap is 30)
 function emailJobScheduleGs_() {
   const schedule = {
-    sendOvernightMorningEmails: { hour: 10, label: '10:00 Overnight + Checkpoint 1 emails', manual: 'sendOvernightMorningEmailsNow', recover: 'recoverFailedMorningBucketsNow' },
-    sendOvernightFollowupEmails: { hour: 13, label: '13:00 follow-up replies', manual: 'sendOvernightFollowupEmailsNow', recover: 'recoverFailedFollowupBucketsNow' },
-    sendAllIssuesEmails: { hour: ALL_ISSUES_RUN_HOUR_, label: '17:00 All-Issues emails', manual: 'sendAllIssuesEmailsNow', recover: 'recoverFailedAllIssuesBucketsNow' },
+    sendOvernightMorningEmails: { hour: 10, label: '10:00 Overnight + Checkpoint 1 emails', manual: 'sendOvernightMorningEmailsNow', recover: 'recoverFailedMorningBucketsNow', waitUntil: [MORNING_LATE_CUTOFF_HOUR_, MORNING_LATE_CUTOFF_MINUTE_] },
+    sendOvernightFollowupEmails: { hour: 13, label: '13:00 follow-up replies', manual: 'sendOvernightFollowupEmailsNow', recover: 'recoverFailedFollowupBucketsNow', waitUntil: [FOLLOWUP_LATE_CUTOFF_HOUR_, FOLLOWUP_LATE_CUTOFF_MINUTE_] },
+    sendAllIssuesEmails: { hour: ALL_ISSUES_RUN_HOUR_, label: '17:00 All-Issues emails', manual: 'sendAllIssuesEmailsNow', recover: 'recoverFailedAllIssuesBucketsNow', waitUntil: [ALL_ISSUES_LATE_CUTOFF_HOUR_, ALL_ISSUES_LATE_CUTOFF_MINUTE_] },
   };
   // `recover` (2026-10-21): the recovery the watchdog runs by itself when the job died or failed (emailJobAutoRecoverGs_).
   // `manual` (EI-6, audit 2026-10-13): the function a human runs by hand to make up a missed run. The watchdog hint used to say
@@ -1214,18 +1214,19 @@ function runEmailJobTrackedGs_(jobName, fn) {
   const holding = EMAIL_ALERT_HOLD_JOBS_.indexOf(jobName) !== -1; // EO-2: the three email jobs hold their alerts until they have ended
   let failure = null;
   let failed = false;
+  let result;
   try {
     // EI-12 (audit 2026-10-13): inside the try, so a failure here is recorded as `failed` and re-thrown, never a record left
     // `running` for the watchdog to mistake for a killed run.
     if (holding) emailAlertHoldStartGs_(jobName);
-    fn();
+    result = fn();
   } catch (e) {
     failure = e;
     failed = true;
   }
   writeEmailJobRunGs_(jobName, failed
     ? { day: day, startedAt: started.toISOString(), finishedAt: new Date().toISOString(), status: 'failed', error: String((failure && failure.message) || failure).slice(0, 300) }
-    : { day: day, startedAt: started.toISOString(), finishedAt: new Date().toISOString(), status: 'completed' });
+    : { day: day, startedAt: started.toISOString(), finishedAt: new Date().toISOString(), status: result === EMAIL_JOB_WAITING_ ? 'waiting' : 'completed' });
   if (holding) emailAlertHoldFlushGs_(); // never throws; sends the held alerts as one message behind the delivery count
   if (failed) throw failure; // re-thrown unchanged: the Executions list must still show Failed
 }
@@ -1251,6 +1252,12 @@ function emailJobProblemsGs_(now) {
     }
     if (rec.status === 'failed') {
       problems.push({ job: job, kind: 'failed', detail: spec.label + ' ended in an error: ' + (rec.error || '(no message recorded)') });
+    } else if (rec.status === 'waiting') {
+      // Waiting for the leads import is not a problem until the late-send limit has passed.
+      if (spec.waitUntil && emailLateCutoffPassedGs_(now, spec.waitUntil[0], spec.waitUntil[1])) {
+        problems.push({ job: job, kind: 'missed', detail: spec.label + ' waited for the leads import until ' + spec.waitUntil[0] + ':' + pad2Gs_(spec.waitUntil[1]) + ' IST and was NOT sent today.',
+          hint: 'Check the imports in Coefficient (leads, leads_calls, leads_transcripts, leads_unassigned). The next scheduled email goes out once all four are updated.' });
+      }
     } else if (rec.status === 'running') {
       const ageMin = (now.getTime() - new Date(rec.startedAt).getTime()) / 60000;
       if (ageMin > EMAIL_JOB_MAX_RUN_MINUTES_) {
@@ -1298,7 +1305,7 @@ function checkEmailJobsCompletedGs_(now) {
       try { already = PropertiesService.getScriptProperties().getProperty(alertedKey); } catch (e) { already = null; }
       if (already === marker) return;
     }
-    const whatByKind = { never_started: 'did not run', stuck: 'did not finish', failed: 'failed', overdue: 'is overdue', degraded: 'skipped work to stay inside its time limit' };
+    const whatByKind = { never_started: 'did not run', stuck: 'did not finish', failed: 'failed', overdue: 'is overdue', degraded: 'skipped work to stay inside its time limit', missed: 'was NOT sent today - the leads import was late (URGENT)' };
     const what = whatByKind[p.kind] || 'cannot be checked';
     // 2026-12-09: a snapshot the platform killed never reached its own end, where it hands leftover work to a catch-up run - so the
     // watchdog schedules that catch-up here, for every catch-up step (MovementTracker.gs, "Catch-up run"; each step is idempotent).
@@ -1394,8 +1401,11 @@ function emailJobAutoRecoverGs_(job, recoverName) {
   if (typeof fn !== 'function') { Logger.log('watchdog: ' + recoverName + ' is not in this project - no automatic recovery for ' + job); return null; }
   let outcome;
   try {
-    const ran = fn();
-    outcome = ran === false
+    const late = leadsImportProblemGs_(SpreadsheetApp.getActiveSpreadsheet(), new Date());
+    const ran = late ? null : fn();
+    outcome = late
+      ? recoverName + '() ' + EMAIL_AUTO_RECOVER_SKIPPED_ + ' - it waits until every leads import is updated (' + late + '). The watchdog will try again next hour.'
+      : ran === false
       ? recoverName + '() ' + EMAIL_AUTO_RECOVER_SKIPPED_ + ' - another email job held the lock, so nothing was re-sent. The watchdog will alert and try again next hour.'
       : recoverName + '() ran - it re-sent whatever ' + job + ' left PLANNED, FAILED or BLOCKED today (see its Executions log; past the cutoff it sends nothing).';
   } catch (e) {
@@ -1425,10 +1435,19 @@ function emailJobWatchdog() {
   } catch (e) {
     Logger.log('emailJobWatchdog: Stale_Leads rebuild failed (watchdog unaffected): ' + e);
   }
+  // Last, because a whole email job can take many minutes: the jobs that waited for the leads import (2026-12-23).
+  try {
+    resumeWaitingEmailJobsGs_(new Date());
+    if (typeof rmPilotResumeWaitingGs_ === 'function') rmPilotResumeWaitingGs_(new Date());
+  } catch (e) {
+    Logger.log('emailJobWatchdog: could not start the waiting emails: ' + e);
+    notifyOpsAlertGs_('WATCHDOG could not start the waiting emails', [String((e && e.stack) || e)], { immediate: true });
+  }
 }
 function emailJobWatchdogNow() { emailJobWatchdog(); }
 
-// One-time setup — ONE hourly trigger for emailJobWatchdog (safe to re-run: deletes its own earlier trigger first). Hourly,
+// One-time setup — ONE trigger every 30 minutes for emailJobWatchdog (hourly until 2026-12-23; owner: "yes we can run every 30 minutes", so that
+// a waiting email and the 18:30 Meta forms email start sooner). Safe to re-run: deletes its own earlier trigger first. Every 30 minutes,
 // not pinned to a minute: the watchdog only compares the clock with each job's deadline, so loose firing is harmless — it alerts
 // at the first run after a job's hh:30 deadline (about an hour of latency at worst). Run this ONCE after pasting this file
 // (function dropdown -> setupEmailJobWatchdogTrigger -> Run).
@@ -1436,8 +1455,8 @@ function setupEmailJobWatchdogTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'emailJobWatchdog') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('emailJobWatchdog').timeBased().everyHours(1).create();
-  Logger.log('Installed one hourly trigger for emailJobWatchdog. It alerts ' + opsAlertEmailGs_() + ' when an automated email job did not run, did not finish, or failed.');
+  ScriptApp.newTrigger('emailJobWatchdog').timeBased().everyMinutes(30).create();
+  Logger.log('Installed one trigger every 30 minutes for emailJobWatchdog. It alerts ' + opsAlertEmailGs_() + ' when an automated email job did not run, did not finish, or failed.');
 }
 
 // Logs each job's latest run record — for a human checking what the watchdog sees (Executions log).
@@ -1762,6 +1781,227 @@ function logTailFromDayGs_(sheet, lastRow, numCols, startDayKey, label) {
   return { rows: rows, firstRowNo: first + 2 };
 }
 
+// ============ THE LEADS IMPORT IN PARTS (leads import v10, 2026-12-23) ============
+// Owner: "the SQL query v9 is putting too much pressure on metabase, need to break it down". The import is four queries, each with
+// its own tab (header in row 2, like `leads`), refreshed every hour. Readers of the leads tab get the other parts' columns added
+// to each row by lead_id, so everything after the read works as with the single import.
+//   leads_calls        one row per lead: AI summary, intents, call quality       leads_transcripts   the call transcripts
+//   leads_unassigned   leads with no owner + Meta forms: read by WastedLeads.gs only
+// A column the leads tab itself has always wins, and a part whose columns are all there is not even read. So the old single import
+// (v8 / v9) keeps working, before the switch and after a roll-back.
+const LEADS_CALLS_TAB_GS_ = 'leads_calls';
+const LEADS_TRANSCRIPTS_TAB_GS_ = 'leads_transcripts';
+const LEADS_UNASSIGNED_TAB_GS_ = 'leads_unassigned';
+const LEADS_PART_LATE_HOURS_GS_ = 1.5; // refreshed hourly: over 90 minutes = a refresh was missed
+// A column only that part has: when the leads tab has it, the part is not needed.
+const LEADS_PART_MARKER_GS_ = { leads_calls: 'last_call_summary', leads_transcripts: 'call_transcripts', leads_unassigned: 'pool_id' };
+
+function leadsPartHeadsGs_(headerRow) {
+  return (headerRow || []).map(function (h) { return String(h == null ? '' : h).trim().toLowerCase(); });
+}
+
+// One part: { name, level, refreshedAt, text, heads, rows }. level: NOT_NEEDED (the leads tab has its columns, or is an older import), OK, LATE, or
+// MISSING (no tab, no header or no rows - e.g. caught in the middle of a refresh). Never throws; whether emails wait is decided in leadsImportProblemGs_.
+function readLeadsPartGs_(ss, name, leadsHeads, now) {
+  const part = { name: name, level: 'MISSING', refreshedAt: null, text: '', heads: [], rows: [] };
+  if (leadsHeads.indexOf(LEADS_PART_MARKER_GS_[name]) !== -1) { part.level = 'NOT_NEEDED'; return part; }
+  try {
+    const sh = ss.getSheetByName(name);
+    const lastRow = sh ? sh.getLastRow() : 0;
+    // Only the v10 leads tab has refreshed_at: an older import without this tab is not missing anything.
+    if (!sh && leadsHeads.indexOf('refreshed_at') === -1) { part.level = 'NOT_NEEDED'; return part; }
+    if (lastRow < 3) { part.text = name + ': ' + (sh ? 'empty' : 'tab not found'); return part; }
+    const values = withRetry_(function () { return sh.getRange(2, 1, lastRow - 1, sh.getLastColumn()).getValues(); }, 'readLeadsPartGs_ ' + name);
+    const heads = leadsPartHeadsGs_(values[0]);
+    if (heads.indexOf('lead_id') === -1) { part.text = name + ': no lead_id column'; return part; }
+    part.heads = heads;
+    part.rows = values.slice(1);
+    const at = heads.indexOf('refreshed_at');
+    part.refreshedAt = at === -1 ? null : parseSlaDateGs_(part.rows[0][at]);
+    const hours = part.refreshedAt ? (now.getTime() - part.refreshedAt.getTime()) / 3600000 : null;
+    part.level = hours !== null && hours <= LEADS_PART_LATE_HOURS_GS_ ? 'OK' : 'LATE';
+    if (part.level === 'LATE') part.text = name + ': ' + (hours === null ? 'no refresh time' : 'last refreshed ' + istFormatGs_(part.refreshedAt, 'yyyy-MM-dd HH:mm'));
+  } catch (e) {
+    part.level = 'MISSING';
+    part.heads = [];
+    part.rows = [];
+    part.text = name + ': could not be read (' + String((e && e.message) || e).slice(0, 120) + ')';
+  }
+  return part;
+}
+
+// Adds the columns of each named part to `headerRow` and `rows` (as read from the leads tab). A lead a part does not have gets
+// blanks, which every reader already takes as "no transcribed call". Returns { headers, rows, parts: [{ name, level, ... }] }.
+function joinLeadsPartsGs_(ss, headerRow, rows, names, now) {
+  const at = now || new Date();
+  const headers = (headerRow || []).slice();
+  const width = headers.length;
+  const idCol = leadsPartHeadsGs_(headers).indexOf('lead_id');
+  const out = (rows || []).map(function (r) { const c = r.slice(); while (c.length < width) c.push(''); return c; });
+  const parts = names.map(function (name) {
+    const heads = leadsPartHeadsGs_(headers);
+    const part = readLeadsPartGs_(ss, name, heads, at);
+    if (part.rows.length) {
+      const cols = [];
+      part.heads.forEach(function (h, i) { if (h && h !== 'refreshed_at' && heads.indexOf(h) === -1) cols.push(i); });
+      const partId = part.heads.indexOf('lead_id');
+      const byId = {};
+      part.rows.forEach(function (r) { const id = String(r[partId] == null ? '' : r[partId]).trim(); if (id) byId[id] = r; });
+      cols.forEach(function (i) { headers.push(part.heads[i]); });
+      out.forEach(function (row) {
+        const hit = byId[String(row[idCol === -1 ? 0 : idCol]).trim()];
+        cols.forEach(function (i) { row.push(hit ? hit[i] : ''); });
+      });
+    }
+    if (part.text) Logger.log('Leads import part ' + part.level + ' - ' + part.text);
+    return { name: part.name, level: part.level, refreshedAt: part.refreshedAt, text: part.text };
+  });
+  return { headers: headers, rows: out, parts: parts };
+}
+
+// How the leads tab and every part look now, without reading their data: the refresh time comes from the first data row.
+// [{ name, level, refreshedAt, text }], [] for an older single import without the split. Level UNKNOWN = the check itself failed. Never throws.
+function leadsPartsStatusGs_(ss, now) {
+  try {
+    const firstRowOnly = { getSheetByName: function (name) {
+      const sh = ss.getSheetByName(name);
+      return sh && { getLastRow: function () { return Math.min(3, sh.getLastRow()); }, getLastColumn: function () { return sh.getLastColumn(); },
+        getRange: function (r, c, n, w) { return sh.getRange(r, c, n, w); } };
+    } };
+    const brief = function (p) { return { name: p.name, level: p.level, refreshedAt: p.refreshedAt, text: p.text }; };
+    const tab = resolveTabName_(ss);
+    const src = ss.getSheetByName(tab);
+    // An empty leads tab: only an import in parts can be caught like this in the middle of a refresh (the jobs report an empty single import themselves).
+    if (!src || src.getLastRow() < 3) return ss.getSheetByName(LEADS_CALLS_TAB_GS_) ? [{ name: 'leads', level: 'MISSING', refreshedAt: null, text: 'leads: empty or not found' }] : [];
+    const heads = leadsPartHeadsGs_(src.getRange(2, 1, 1, src.getLastColumn()).getValues()[0]);
+    const core = heads.indexOf('refreshed_at') === -1 ? [] : [brief(readLeadsPartGs_(firstRowOnly, tab, [], now))];
+    return core.concat([LEADS_CALLS_TAB_GS_, LEADS_TRANSCRIPTS_TAB_GS_, LEADS_UNASSIGNED_TAB_GS_].map(function (name) { return brief(readLeadsPartGs_(firstRowOnly, name, heads, now)); }));
+  } catch (e) {
+    return [{ name: 'leads', level: 'UNKNOWN', refreshedAt: null, text: 'leads import could not be checked (' + String((e && e.message) || e).slice(0, 120) + ')' }];
+  }
+}
+
+// "leads_calls: last refreshed ...; ..." for the parts that are late or missing, or ''. Pure.
+function leadsPartsProblemGs_(parts) {
+  return (parts || []).filter(function (p) { return p.level === 'LATE' || p.level === 'MISSING'; }).map(function (p) { return p.text; }).join('; ');
+}
+
+// ---- Every email waits until all four queries are updated (owner, 2026-12-23) ----
+// "If a tab is late or missing, email will give me a urgent email, and will wait till all queries are updated." An email job that finds a
+// late or missing tab sends nothing, alerts ops at once and records itself as `waiting`; the watchdog starts it again once every tab is
+// fresh, up to the job's late-send limit (waitUntil in emailJobScheduleGs_). After that it is not sent that day and ops are told.
+// The old single import (no refreshed_at column, no part tabs) never waits.
+const EMAIL_JOB_WAITING_ = 'WAITING_FOR_IMPORT'; // returned by a job body that sent nothing because it waits
+const LEADS_PARTS_ALERT_PROPERTY_ = 'LEADS_PARTS_ALERTED';
+const LEADS_PART_RECHECK_MS_ = 60000;
+
+// The problem that emails must wait for, or ''. An empty tab may only be in the middle of its refresh: it is looked at again after a minute.
+function leadsImportProblemGs_(ss, now) {
+  let parts = leadsPartsStatusGs_(ss, now);
+  if (parts.some(function (p) { return p.level === 'MISSING'; })) {
+    Utilities.sleep(LEADS_PART_RECHECK_MS_);
+    parts = leadsPartsStatusGs_(ss, now);
+  }
+  return leadsPartsProblemGs_(parts);
+}
+
+// One URGENT email to ops when a tab becomes late or missing (again when the set of tabs changes, on a new day, or after it was fine in
+// between). With `held` (the label of an email job that starts waiting now) it is always sent. Returns the problem, or ''.
+function leadsPartsAlertGs_(ss, now, held) {
+  const problem = leadsImportProblemGs_(ss, now);
+  const props = PropertiesService.getScriptProperties();
+  const seen = props.getProperty(LEADS_PARTS_ALERT_PROPERTY_);
+  if (!problem) {
+    if (seen) props.deleteProperty(LEADS_PARTS_ALERT_PROPERTY_);
+    return '';
+  }
+  const marker = istDayKeyGs_(now) + '|' + problem.split('; ').map(function (t) { return t.split(':')[0]; }).join(',');
+  if (held || seen !== marker) {
+    notifyOpsAlertGs_('URGENT: leads import late or missing - ' + (held ? held + ' WAITING' : 'emails will wait'), [
+      'Late or missing: ' + problem,
+      '',
+      held ? 'Nothing was sent for: ' + held + '.' : 'No email is held yet, but every email will wait until all four queries are updated.',
+      'What to do: open Region Wise Leads, refresh that import in Coefficient, and check that its tab fills up.',
+      'Waiting emails start by themselves at the next watchdog run after all tabs are updated. An email that is still waiting at its late-send limit is not sent that day, and you are told.',
+    ], { immediate: true });
+    props.setProperty(LEADS_PARTS_ALERT_PROPERTY_, marker);
+  }
+  return problem;
+}
+
+// First step of an email job: true = a tab is late or missing, ops have been told, send nothing now. A failed check never blocks a job.
+function emailJobMustWaitGs_(held) {
+  try { return !!leadsPartsAlertGs_(SpreadsheetApp.getActiveSpreadsheet(), new Date(), held); }
+  catch (e) { Logger.log(held + ': the import check failed (' + e + ') - not waiting.'); return false; }
+}
+
+// Watchdog: starts the email jobs that wait, once every tab is fresh. Returns the names started. Never throws.
+function resumeWaitingEmailJobsGs_(now) {
+  const schedule = emailJobScheduleGs_();
+  const waiting = Object.keys(schedule).filter(function (job) {
+    const rec = schedule[job].waitUntil && readEmailJobRunGs_(job);
+    return rec && rec.status === 'waiting' && rec.day === istDayKeyGs_(now) && !emailLateCutoffPassedGs_(now, schedule[job].waitUntil[0], schedule[job].waitUntil[1]);
+  });
+  if (!waiting.length || leadsImportProblemGs_(SpreadsheetApp.getActiveSpreadsheet(), now)) return [];
+  waiting.forEach(function (job) {
+    Logger.log('watchdog: all leads imports are updated - starting ' + job + ', which was waiting.');
+    try { globalThis[job](); } catch (e) { Logger.log('watchdog: ' + job + ' failed after its wait (it alerted ops itself): ' + e); }
+  });
+  return waiting;
+}
+
+// ============ CALL QUALITY BY CALLER (owner, 2026-12-23: "Call quality score must go in email, especially highlighting those with poor
+// performance") ============
+// The AI scores each transcribed call 1-5. A call counts for the person who MADE it (leads_calls.scored_calls_7d), not for the RM who
+// has the lead now: on 23 Dec 1,137 of 3,598 scored calls were made by somebody else. Calls of the last 7 days on leads of the import.
+const CALL_QUALITY_MIN_CALLS_GS_ = 5;     // fewer scored calls say too little about a person
+const CALL_QUALITY_POOR_AVG_GS_ = 2.25;   // poor: an average below this (all callers together: 2.35 on 23 Dec) ...
+const CALL_QUALITY_LOW_CALL_GS_ = 2;      // ... or at least a third of the calls below 2
+const CALL_QUALITY_LOW_SHARE_GS_ = 1 / 3;
+const CALL_QUALITY_AREAS_GS_ = { call_opening_cordiality: 'Opening', client_profiling_pitch: 'Profiling / pitch', objection_handling_subject_knowledge: 'Objection handling',
+  client_engagement: 'Engagement', cta_next_step: 'Next step', addressed_requirement: 'Requirement', tone: 'Tone', confidence: 'Confidence', clarity: 'Clarity', client: 'Client' };
+
+// `rows` / `headers` of the leads tab with leads_calls joined. Returns null when the import has no scored_calls_7d, else
+// { callers: [{ name, tl, region, calls, avg, low, weakest, poor }] lowest average first, few: callers with too few calls, calls, avg }. Pure.
+function callQualityByCallerGs_(headers, rows) {
+  const heads = leadsPartHeadsGs_(headers);
+  const col = heads.indexOf('scored_calls_7d'), idCol = heads.indexOf('lead_id');
+  if (col === -1 || idCol === -1) return null;
+  const cell = function (row, name) { const i = heads.indexOf(name); return i === -1 || row[i] == null ? '' : String(row[i]).trim(); };
+  const key = function (n) { return String(n).replace(/\s+/g, ' ').trim().toLowerCase(); };
+  const top = function (m) { return Object.keys(m).sort(function (a, b) { return m[b] - m[a] || (a < b ? -1 : 1); })[0] || ''; };
+  const people = {}, tlOf = {}, seen = {};
+  let calls = 0, sum = 0;
+  (rows || []).forEach(function (row) {
+    const rm = key(cell(row, 'rm'));
+    if (rm && cell(row, 'tl')) tlOf[rm] = cell(row, 'tl');
+    const id = cell(row, 'lead_id');
+    if (!id || seen[id] || !cell(row, 'scored_calls_7d')) return; // a lead held by two RMs has two rows with the same calls
+    seen[id] = true;
+    let list = [];
+    try { list = JSON.parse(cell(row, 'scored_calls_7d')) || []; } catch (e) { list = []; }
+    list.forEach(function (c) {
+      const name = String(c[0] || '').replace(/\s+/g, ' ').trim(), q = Number(c[1]);
+      if (!name || !(q > 0)) return;
+      const p = people[key(name)] = people[key(name)] || { name: name, calls: 0, sum: 0, low: 0, weak: {}, regions: {} };
+      p.calls++; p.sum += q; calls++; sum += q;
+      if (q < CALL_QUALITY_LOW_CALL_GS_) p.low++;
+      const area = CALL_QUALITY_AREAS_GS_[c[2]] || '';
+      if (area) p.weak[area] = (p.weak[area] || 0) + 1;
+      const region = cell(row, 'region');
+      if (region) p.regions[region] = (p.regions[region] || 0) + 1;
+    });
+  });
+  const all = Object.keys(people).map(function (k) {
+    const p = people[k], avg = p.sum / p.calls;
+    return { name: p.name, tl: tlOf[k] || '', region: top(p.regions), calls: p.calls, avg: Math.round(avg * 100) / 100, low: p.low, weakest: top(p.weak),
+      poor: avg < CALL_QUALITY_POOR_AVG_GS_ || p.low / p.calls >= CALL_QUALITY_LOW_SHARE_GS_ };
+  });
+  const enough = all.filter(function (p) { return p.calls >= CALL_QUALITY_MIN_CALLS_GS_; })
+    .sort(function (a, b) { return a.avg - b.avg || b.calls - a.calls || (a.name < b.name ? -1 : 1); });
+  return { callers: enough, few: all.length - enough.length, calls: calls, avg: calls ? Math.round(sum / calls * 100) / 100 : null };
+}
+
 // Reads the leads tab and returns {colIndex, dataRows} — same
 // shape MovementTracker.gs's snapshotOpenLeads_ reads, factored out here
 // so every send path (OvernightEmailer.gs's morning + follow-up runs,
@@ -1778,10 +2018,12 @@ function readLeadsTab_(ss) {
     const lastRow = src.getLastRow();
     const lastCol = src.getLastColumn();
     if (lastRow < 3) return { colIndex: {}, dataRows: [], headers: [] };
-    const headerRow = src.getRange(2, 1, 1, lastCol).getValues()[0];
+    const joined = joinLeadsPartsGs_(ss, src.getRange(2, 1, 1, lastCol).getValues()[0], src.getRange(3, 1, lastRow - 2, lastCol).getValues(),
+      [LEADS_CALLS_TAB_GS_, LEADS_TRANSCRIPTS_TAB_GS_]);
+    const headerRow = joined.headers;
     const colIndex = buildColIndex_(headerRow);
     // 2026-12-19 (phase A): Pipeline rows (leads import v6/v7) are kept apart - every existing email reads the 7-day rows only.
-    const split = splitPipelineRowsGs_(src.getRange(3, 1, lastRow - 2, lastCol).getValues(), colIndex);
+    const split = splitPipelineRowsGs_(joined.rows, colIndex);
     const dataRows = dropTransferredLeadRowsGs_(split.rows, colIndex);
     indexCustomerCallTotalsGs_(dataRows, colIndex); // SlaEngine.gs: the cumulative call rule reads it
     // 2026-12-15 (user: "read all transcripts in all emails"): every email's follow-up reads the call transcripts, so the
@@ -1792,7 +2034,7 @@ function readLeadsTab_(ss) {
     const sumCol = headerRow.map(function (h) { return String(h || '').trim().toLowerCase(); }).indexOf('last_call_summary');
     if (sumCol !== -1 && colIndex.last_call_summary === undefined) colIndex.last_call_summary = sumCol;
     // headers (2026-12-12): the raw header row, so a reader can find a column no shared alias lists (the RM pilot's call_transcripts).
-    return { colIndex: colIndex, dataRows: dataRows, headers: headerRow, pipelineRows: split.pipelineRows };
+    return { colIndex: colIndex, dataRows: dataRows, headers: headerRow, pipelineRows: split.pipelineRows, parts: joined.parts };
   }, 'readLeadsTab_');
 }
 

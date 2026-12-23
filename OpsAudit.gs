@@ -238,9 +238,10 @@ function opsAuditReadOvernightLogGs_(ss, startDay) {
   });
 }
 
-// The state of the job this audit watches: 'deferred' (still running, not yet stuck), 'no_run' (no run record today - the watchdog owns that), else 'ok'.
+// The state of the job this audit watches: 'waiting' (nothing sent yet: it waits for the leads import), 'deferred' (still running, not yet stuck), 'no_run' (no run record today - the watchdog owns that), else 'ok'.
 function opsAuditJobStateGs_(record, day, now) {
   if (!record || record.unreadable || record.day !== day) return 'no_run';
+  if (record.status === 'waiting') return 'waiting';
   if (record.status === 'running') {
     const ageMin = (now.getTime() - new Date(record.startedAt).getTime()) / 60000;
     if (ageMin <= EMAIL_JOB_MAX_RUN_MINUTES_) return 'deferred';
@@ -258,7 +259,7 @@ function opsAuditRun_(spec, opts) {
   const state = opsAuditJobStateGs_(readEmailJobRunGs_(spec.watchJob), day, now);
   if (state !== 'ok') {
     result.status = state === 'deferred' ? 'deferred' : 'skipped';
-    result.reason = state === 'deferred' ? 'the ' + spec.label + ' job was still running' : 'the ' + spec.label + ' job has no run record for today (the hourly watchdog reports that)';
+    result.reason = state === 'waiting' ? 'the ' + spec.label + ' job waits for the leads import, nothing was sent yet' : state === 'deferred' ? 'the ' + spec.label + ' job was still running' : 'the ' + spec.label + ' job has no run record for today (the hourly watchdog reports that)';
   } else {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const prevDay = istDayKeyGs_(new Date(now.getTime() - 24 * 3600 * 1000));

@@ -2033,9 +2033,11 @@ function readSnapshotLeadRowsGs_(ss, who) {
   const lastRow = src.getLastRow();
   const lastCol = src.getLastColumn();
   if (lastRow < 3) return { tabName: tabName, colIndex: {}, dataRows: [] };
-  const colIndex = buildColIndex_(src.getRange(2, 1, 1, lastCol).getValues()[0]);
+  // leads import v10: the AI intents and summary come from the leads_calls tab (EmailInfra.gs); transcripts are not needed here.
+  const joined = joinLeadsPartsGs_(ss, src.getRange(2, 1, 1, lastCol).getValues()[0], src.getRange(3, 1, lastRow - 2, lastCol).getValues(), [LEADS_CALLS_TAB_GS_]);
+  const colIndex = buildColIndex_(joined.headers);
   // 2026-12-19 (phase A): Pipeline rows (leads import v6/v7) are not snapshotted - they would read as thousands of new leads.
-  return { tabName: tabName, colIndex: colIndex, dataRows: splitPipelineRowsGs_(src.getRange(3, 1, lastRow - 2, lastCol).getValues(), colIndex).rows };
+  return { tabName: tabName, colIndex: colIndex, dataRows: splitPipelineRowsGs_(joined.rows, colIndex).rows };
 }
 
 // Trigger handler for the one-time catch-up (never put on a schedule by hand; safe to run by hand - with nothing pending it does nothing).

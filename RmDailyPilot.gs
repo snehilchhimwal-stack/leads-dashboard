@@ -462,6 +462,13 @@ function sendRmDailyPilot(slotArg) {
   if (!people.length) { Logger.log('RM pilot: script property ' + RM_PILOT_PEOPLE_PROP_ + ' is empty - nobody to send to.'); return; }
   const now = new Date();
   const slot = RM_PILOT_SLOTS_[slotArg] ? slotArg : rmPilotSlotOfGs_(now);
+  const waitProps = PropertiesService.getScriptProperties();
+  if (emailJobMustWaitGs_('')) { // the leads import is late or missing: the watchdog sends this slot later (rmPilotResumeWaitingGs_)
+    waitProps.setProperty(RM_PILOT_WAITING_PROP_, istDayKeyGs_(now) + '|' + slot);
+    Logger.log('RM pilot: ' + RM_PILOT_SLOTS_[slot].label + ' waits for the leads import.');
+    return;
+  }
+  waitProps.deleteProperty(RM_PILOT_WAITING_PROP_);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let data, hierarchyData, ledger = null;
   try {
@@ -481,6 +488,21 @@ function sendRmDailyPilot(slotArg) {
       notifyOpsAlertGs_('RM pilot report ' + (e && e.blockedByGuard ? 'BLOCKED' : 'FAILED') + ' - ' + personName, [String((e && e.message) || e)]);
     }
   });
+}
+// Watchdog: sends the slot that waited for the leads import. A slot is given up, with an alert, when the next slot has begun (5 PM: from 18:30).
+const RM_PILOT_WAITING_PROP_ = 'RM_PILOT_WAITING';
+function rmPilotResumeWaitingGs_(now) {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty(RM_PILOT_WAITING_PROP_);
+  if (!raw) return null;
+  const day = raw.split('|')[0], slot = raw.split('|')[1];
+  if (day !== istDayKeyGs_(now) || slot !== rmPilotSlotOfGs_(now) || istFormatGs_(now, 'HH:mm') >= '18:30') {
+    props.deleteProperty(RM_PILOT_WAITING_PROP_);
+    notifyOpsAlertGs_('URGENT: RM pilot report NOT sent - ' + RM_PILOT_SLOTS_[slot].label + ' on ' + day, ['It waited for the leads import, which was not updated in time.'], { immediate: true });
+    return 'missed';
+  }
+  sendRmDailyPilot(slot); // checks the import again; still late = keeps waiting
+  return props.getProperty(RM_PILOT_WAITING_PROP_) ? 'waiting' : 'sent';
 }
 function sendRmDailyPilotNow() { sendRmDailyPilot(); }
 

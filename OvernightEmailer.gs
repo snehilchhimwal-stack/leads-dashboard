@@ -987,6 +987,7 @@ function sendOvernightMorningEmails() {
   // would send everything twice.
   withEmailJobLockGs_('sendOvernightMorningEmails', function () {
     try {
+      if (emailJobMustWaitGs_('10:00 overnight emails')) return EMAIL_JOB_WAITING_;
       withGenericSuggestionAlertGs_('10:00 overnight', function () { sendOvernightMorningEmails_(); }); // 2026-12-12: generic-advice alert
     } catch (e) {
       notifyOpsAlertGs_('sendOvernightMorningEmails crashed — NO overnight morning emails were sent this run', [
@@ -2110,6 +2111,7 @@ function sendOvernightFollowupEmails() {
   // Held for the whole run, same reason as sendOvernightMorningEmails (see withEmailJobLockGs_, EmailInfra.gs; email audit P4).
   withEmailJobLockGs_('sendOvernightFollowupEmails', function () {
     try {
+      if (emailJobMustWaitGs_('13:00 follow-up emails')) return EMAIL_JOB_WAITING_;
       withGenericSuggestionAlertGs_('13:00 follow-up', function () { sendOvernightFollowupEmails_(); }); // 2026-12-12: generic-advice alert
     } catch (e) {
       notifyOpsAlertGs_('sendOvernightFollowupEmails crashed — NO 1pm follow-up emails were sent this run', [

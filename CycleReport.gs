@@ -281,7 +281,13 @@ function cycleReportRenderGs_(data, now) {
 function cycleLeadsFreshnessGs_(ss, now, leadsTab) {
   try {
     const leads = leadsTab || cycleLeadsAssignedAtColumnGs_(ss);
-    return leadsFreshnessFromRowsGs_(leads.colIndex, leads.dataRows, now);
+    const fresh = leadsFreshnessFromRowsGs_(leads.colIndex, leads.dataRows, now);
+    const problem = leadsPartsProblemGs_(leadsPartsStatusGs_(ss, now)); // leads import v10: the other tabs of the import
+    if (problem) {
+      fresh.text += '. Also late or missing: ' + problem;
+      if (fresh.level === 'GREEN') fresh.level = 'AMBER';
+    }
+    return fresh;
   } catch (e) {
     return { level: 'UNKNOWN', ageHours: null, newest: null, text: 'UNKNOWN: the Leads tab could not be read (' + String((e && e.message) || e) + ')' };
   }
@@ -754,7 +760,8 @@ function leadMonitorDataGs_(tab, now) {
       intent: [yes(get(r, 'last_opp_intent')) ? 'buying' : '', yes(get(r, 'last_visit_intent')) ? 'visit' : ''].filter(Boolean).join(' + ') };
   });
 
-  // C2 Call quality by RM (7-day rows with an AI score)
+  // C2 Call quality by RM (7-day rows with an AI score). Leads import v10 names the caller of each call: that list replaces this one.
+  const byCaller = callQualityByCallerGs_(tab.headers, (tab.dataRows || []).concat(tab.pipelineRows || []));
   const q = {};
   rows7.forEach(function (r) {
     const rm = String(get(r, 'rm')).trim();
@@ -794,7 +801,8 @@ function leadMonitorDataGs_(tab, now) {
   }).map(function (r) { return { id: String(get(r, 'lead_id')).trim(), rm: String(get(r, 'rm')).trim(), kind: yes(get(r, 'was_reopened')) ? 'reopened' : 'reactivated' }; });
 
   return { hasColumns: at('row_scope') !== -1, pipelineOpen: pipeOpen.length, noCall: noCall, noCall14: noCall.filter(function (x) { return x.days === null || x.days >= 14; }).length,
-    followupOverdue: followupOverdue, closure: closure, quality: quality, weakAll: weakAll, handover: handover, handoverBefore: before, handoverAfter: after, back: back };
+    followupOverdue: followupOverdue, closure: closure, byCaller: !!byCaller,
+    quality: byCaller ? byCaller.callers.map(function (p) { return { rm: p.name, leads: p.calls, avg: p.avg, low: p.low, weakest: p.weakest, poor: p.poor }; }) : quality, weakAll: weakAll, handover: handover, handoverBefore: before, handoverAfter: after, back: back };
 }
 
 // { plain: [lines], html } for the monitor sections. Pure.
@@ -803,10 +811,10 @@ function leadMonitorRenderGs_(m, fmtDay) {
   const FONT = 'font-family:Arial,Helvetica,sans-serif;';
   const N = LEAD_MONITOR_MAX_ROWS_;
   const more = function (list) { return list.length > N ? ' (first ' + N + ' of ' + list.length + ')' : ''; };
-  const table = function (head, rows) {
+  const table = function (head, rows, rowBg) {
     return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-collapse:collapse; font-size:12px; margin-top:6px;">' +
       '<tr style="background:#eef2ff;">' + head.map(function (c) { return '<td style="padding:4px 6px; color:#4338ca; font-size:10px; text-transform:uppercase; font-weight:700; ' + FONT + '">' + esc_(c) + '</td>'; }).join('') + '</tr>' +
-      rows.map(function (r) { return '<tr style="border-top:1px solid #f3f4f6;">' + r.map(function (c) { return '<td style="padding:3px 6px; color:#1f2937; ' + FONT + '">' + esc_(String(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+      rows.map(function (r, i) { return '<tr style="border-top:1px solid #f3f4f6;' + (rowBg && rowBg[i] ? ' background:' + rowBg[i] + ';' : '') + '">' + r.map(function (c) { return '<td style="padding:3px 6px; color:#1f2937; ' + FONT + '">' + esc_(String(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
   };
   const section = function (title, sub, body) {
     return '<div style="margin-top:22px; border-top:2px solid #4338ca; padding-top:8px; ' + FONT + '"><div style="font-size:14px; font-weight:700; color:#1f2937;">' + esc_(title) + '</div>' +
@@ -830,11 +838,15 @@ function leadMonitorRenderGs_(m, fmtDay) {
     m.closure.slice(0, N).map(function (x) { return [x.id, x.rm, x.reason, x.intent + ' intent']; })) : none('No such closures in the last 24 hours.'));
 
   const weakTop = Object.keys(m.weakAll).sort(function (a, b) { return m.weakAll[b] - m.weakAll[a]; }).slice(0, 3).map(function (k) { return k + ' (' + m.weakAll[k] + ')'; }).join(', ');
-  const qSub = 'AI call score 1-5 over each RM\'s leads from the last 7 days with a scored call (RMs with 5+ such leads), lowest first. Most common weakest areas: ' + (weakTop || 'none') + '.';
+  const unit = m.byCaller ? 'calls' : 'leads';
+  const poorN = m.quality.filter(function (x) { return x.poor; }).length;
+  const qSub = (m.byCaller
+    ? 'AI score 1-5 of the calls each person made in the last 7 days (5+ scored calls), lowest first. ' + poorN + ' need coaching (red): average below ' + CALL_QUALITY_POOR_AVG_GS_ + ', or a third or more of the calls below ' + CALL_QUALITY_LOW_CALL_GS_ + '.'
+    : 'AI call score 1-5 over each RM\'s leads from the last 7 days with a scored call (RMs with 5+ such leads), lowest first.') + ' Most common weakest areas: ' + (weakTop || 'none') + '.';
   plain.push('', 'CALL QUALITY BY RM - ' + qSub);
-  m.quality.slice(0, N).forEach(function (x) { plain.push('  ' + x.rm + ' | avg ' + x.avg + ' | ' + x.leads + ' leads | ' + x.low + ' with a low-quality call | weakest: ' + (x.weakest || '-')); });
-  html += section('Call quality by RM' + more(m.quality), qSub, m.quality.length ? table(['RM', 'Avg score', 'Scored leads', 'Low-quality call', 'Weakest area'],
-    m.quality.slice(0, N).map(function (x) { return [x.rm, x.avg, x.leads, x.low, x.weakest || '-']; })) : none('Not enough scored calls yet.'));
+  m.quality.slice(0, N).forEach(function (x) { plain.push('  ' + x.rm + ' | avg ' + x.avg + ' | ' + x.leads + ' ' + unit + ' | ' + x.low + (m.byCaller ? ' below ' + CALL_QUALITY_LOW_CALL_GS_ : ' with a low-quality call') + ' | weakest: ' + (x.weakest || '-') + (x.poor ? ' | NEEDS COACHING' : '')); });
+  html += section('Call quality by RM' + more(m.quality), qSub, m.quality.length ? table([m.byCaller ? 'Caller' : 'RM', 'Avg score', 'Scored ' + unit, m.byCaller ? 'Below ' + CALL_QUALITY_LOW_CALL_GS_ : 'Low-quality call', 'Weakest area'],
+    m.quality.slice(0, N).map(function (x) { return [x.rm, x.avg, x.leads, x.low, x.weakest || '-']; }), m.quality.slice(0, N).map(function (x) { return x.poor ? '#fecaca' : ''; })) : none('Not enough scored calls yet.'));
 
   const hSub = 'Leads handed from presales to sales in the last 7 days: ' + m.handoverBefore + ' before the site visit, ' + m.handoverAfter + ' after it.';
   plain.push('', 'PRESALES HANDOVER - ' + hSub);

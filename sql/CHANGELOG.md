@@ -7,6 +7,59 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
+## 2026-12-23 - v10: the import split into five queries, each with its own tab (replaces v9, which was never in Coefficient)
+
+```text
+Owner: "the SQL query v9 is putting too much pressure on metabase, need to break it down" -> "write the four queries, but all need to be
+refreshed each hour" -> "ensure that all email and monitoring scripts can read from fragmented queries".
+  v10_1_leads -> leads               v9 without the call-transcript and Meta form columns; visits read from ish_ranked, not a second time
+  v10_2_calls -> leads_calls         one row per lead: summary, intents, quality. Never reads the transcript text
+  v10_3_transcripts -> leads_transcripts   7-day leads only (v9 built the text of Pipeline leads too, then blanked it)
+  v10_4_unassigned -> leads_unassigned     no-owner leads and Meta forms
+  v10_5_check_counts -> leads_check_counts   once a day, 12:00: the noon check ("we can instead run a query and make it part5 in sql 10th version")
+  leads_calls also has scored_calls_7d: who made each scored call of the last 7 days, its score and weakest area ("Call quality score must go
+  in email, especially highlighting those with poor performance"). 1,137 of 3,598 scored calls were not made by the lead's present RM.
+Left out, read by no script: the ten q_* scores, last_call_coaching, visit_intent_reason, opp_intent_reason.
+Metabase, 23 Dec 16:10-16:30, windows cut to today (7-day rows) / 1 day (Pipeline), compared with v9 lead by lead:
+  calls: 283 leads, all 11 columns equal. transcripts: 196 leads, 195 equal, 1 the same length but different text (not traced; probably two
+  calls at the same minute in another order). leads: 747 rows; the first run had 2 differences on leads being edited, the second none.
+  Time at that size: 2.7 s, 0.6 s, 1.1 s, 0.1 s.
+Full size, 23 Dec about 16:30 (owner: "run the full-size test in Metabase now"), one query at a time with an aggregate wrapper:
+  first run: leads 38.2 s, calls 14.5 s, transcripts 6.1 s, unassigned 0.4 s. 13 s of the leads query was one step, pipe_assigned: MySQL
+  started from every assignment the team ever had. Rewritten with STRAIGHT_JOIN (pipeline leads first): the same 682 leads with the
+  same RM and assignment time (checksum equal), 1.3 s instead of 17.1 s in that comparison.
+  after it: leads 3.5 s and 4.8 s, calls 1.2 s, transcripts 1.4 s, unassigned 0.2 s (repeat runs can be quicker than the first of an hour).
+  Rows: leads 9,413 (7 days 7,284, Pipeline 2,129), calls 3,883, transcripts 2,503, unassigned 433 (167 Meta forms).
+  Not done: a lead-by-lead comparison of the whole old and new leads query at full size (it passed the 60 s limit); totals moved only a
+  few rows between the runs, as leads change. The wrapper does not send the rows out, so Coefficient's own refresh will take longer.
+Part 5: 37.5 s at first, because the totals were worked out once per check; with one `totals` step 12.3 s and 11.1 s, counts equal (leads that
+changed in between aside). 1a 0, 1b 70, 2 18, 3a 23, 3b 191, 4a 373, 4b 21 at 16:43. It replaces wasted_leads_check_counts_v2.sql (never committed).
+leads_calls with scored_calls_7d: 17.9 s the first time, then 1.8 s; 3,888 leads, 2,531 scored calls by 157 callers, 118 of them with 5 or more.
+Refresh times: unassigned :20, leads :25, calls :30, transcripts :35 - clear of the email runs at :00 and the watchdog at about :06.
+```
+
+## 2026-12-23 - v9: 7 new columns for the redefined Stale Leads checks (73 -> 80)
+
+```text
+Owner reviewed every stale-leads check on real leads, then: "Yes, skip both" (go-ahead to build).
+Added at the end, in all three parts (blank where not applicable):
+  visit_intent_call_7d, both_intents_call_7d  newest call of the last 7 days with visit intent / with visit AND opportunity intent
+  last_log_updated_at   when the newest log was last edited: the CRM edits a visit-status entry in place, its created time is stale
+  pool_campaign_id, pool_repeat_2min, pool_later_processed, pool_phone_empty   Meta pool rows only
+pool_src compares the last 10 digits of fb_ad_leads.phone to find a repeat form within 2 minutes; the number is never output.
+Metabase, 23 Dec, with aggregate wrapper: v9 36.0 s, v8 50.3 s. 7 days 7,229 rows (4,517 primary), Pipeline 2,134, Unassigned 263,
+Meta pool 167; last_call_summary / last_visit_intent filled on as many leads as in v8. Repeats 98, the same as a hand count.
+Deploy order: paste v9 into Coefficient BEFORE the new WastedLeads.gs is saved (without these columns 3a, 4a and 1b miss leads).
+```
+
+## 2026-12-23 - draft wasted_leads_check_counts_v2.sql, never committed: now part 5 of v10 (v10_5_check_counts)
+
+```text
+Counts for the 12:00 comparison under the new rules; v1 stays until go-live. Compare with the tab's "Comparable with MySQL" column.
+Metabase, 23 Dec, 38 s: 1a 0, 1b 70, 2 13, 3a 23, 3b 171, 4a 313, 4b 17. The script's rules on v9 rows fetched some minutes earlier:
+0, 69, 13, 23, 167, 313, 17.
+```
+
 ## 2026-12-22 - new: wasted_leads_check_counts_v1.sql (not the leads import; same scope)
 
 ```text

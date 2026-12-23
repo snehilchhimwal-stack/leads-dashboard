@@ -2659,6 +2659,19 @@
     assert('inferOutcome is loaded (FE-1..3 checks)', false, 'typeof inferOutcome = ' + typeof inferOutcome);
   }
 
+  // 2026-12-23 (leads import v10): the AI call columns come from the leads_calls tab, joined by lead id.
+  {
+    const leads = [['region', 'lead_id', 'RM', 'refreshed_at'], ['Pune', 11, 'A'], ['Thane', '12', 'B', 1], ['Pune', 11, 'C', 1]];
+    const calls = [['lead_id', 'last_visit_intent', 'last_opp_intent', 'RM', 'refreshed_at'], ['11', 'Yes', 'No', 'wrong', 1]];
+    const joined = joinLeadsCalls(leads, calls);
+    assert('joinLeadsCalls: call columns added by lead id (number or text), short rows padded, no second RM / refreshed_at',
+      JSON.stringify(joined) === JSON.stringify([['region', 'lead_id', 'RM', 'refreshed_at', 'last_visit_intent', 'last_opp_intent'],
+        ['Pune', 11, 'A', '', 'Yes', 'No'], ['Thane', '12', 'B', 1, '', ''], ['Pune', 11, 'C', 1, 'Yes', 'No']]), JSON.stringify(joined));
+    const single = [['lead_id', 'last_opp_intent'], [11, 'Yes']];
+    assert('joinLeadsCalls: the old single import is returned as it is and needs no second read', joinLeadsCalls(single, calls) === single && !leadsNeedCallsTab(single) && leadsNeedCallsTab(leads));
+    assert('joinLeadsCalls: an empty calls tab changes nothing', joinLeadsCalls(leads, []) === leads);
+  }
+
   // 2026-11-13 (lead-check logic audit F4, user decision): snapshotSlaHistory counts PER LEAD COPY, like
   // MovementTracker.gs writeSlaHistorySnapshot_ (the other writer of the same tab), not per merged customer.
   // upsertSlaHistoryRows is stubbed so nothing reaches a sheet; _currentSheetId is set only for this block.

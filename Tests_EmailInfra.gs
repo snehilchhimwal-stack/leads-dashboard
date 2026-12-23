@@ -1137,7 +1137,7 @@ function runEmailInfraTests_() {
         TestAssertEqual_(st.created.length, 1, 'setupEmailJobWatchdogTrigger: installs exactly ONE trigger');
         TestAssertEqual_(st.created[0].fnName, 'emailJobWatchdog', 'setupEmailJobWatchdogTrigger: for emailJobWatchdog');
         TestAssertEqual_(st.created[0].type, 'timeBased', 'setupEmailJobWatchdogTrigger: a time-based trigger');
-        TestAssertEqual_(st.created[0].everyHours, 1, 'setupEmailJobWatchdogTrigger: every hour');
+        TestAssertEqual_(st.created[0].everyMinutes, 30, 'setupEmailJobWatchdogTrigger: every 30 minutes');
         TestAssertEqual_(st.deleted.join(','), 'emailJobWatchdog', 'setupEmailJobWatchdogTrigger: deletes its OWN earlier trigger (so a re-run never leaves two) and nothing else');
       } finally { ScriptApp = realScriptApp; }
 
