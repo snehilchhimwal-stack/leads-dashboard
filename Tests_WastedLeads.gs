@@ -337,9 +337,22 @@ function runWastedLeadsTests_() {
     TestAssertEqual_([metaFormsWaitGs_(new Date('2026-12-22T17:45:00+05:30'), at('18:40')), metaFormsWaitGs_(new Date('2026-12-22T18:10:00+05:30'), at('18:40')),
       metaFormsWaitGs_(new Date('2026-12-22T17:45:00+05:30'), at('21:05')), metaFormsWaitGs_(null, at('18:40'))], [true, false, true, false], 'metaFormsWaitGs_: waits for the refresh after 18:00');
     TestAssertEqual_(metaFormsEmailGs_([forms[4]], at('18:40')), null, 'metaFormsEmailGs_: nothing left to process = no email');
-    const n = TestGmailLog_.sent.length;
-    TestAssertEqual_(metaFormsDaily_(forms, at('18:40')), null, 'metaFormsDaily_: sends nothing until META_FORMS_EMAIL_LIVE_GS_ is switched on');
-    TestAssertEqual_(TestGmailLog_.sent.length, n, 'metaFormsDaily_: no mail left while it is off');
+    // On since 2026-12-23 (owner: "Turn it on"): once a day, to Anirban only, after the first refresh past 18:00.
+    const realResolve = resolvedEmailForNameGs_;
+    try {
+      resolvedEmailForNameGs_ = function (name) { return name === META_FORMS_EMAIL_TO_NAME_GS_ ? 'meta.forms@example.com' : ''; };
+      const fresh = new Date('2026-12-22T18:10:00+05:30');
+      const n = TestGmailLog_.sent.length;
+      TestAssertEqual_(metaFormsDaily_(forms, at('18:20'), fresh), null, 'metaFormsDaily_: not before 18:25');
+      TestAssertEqual_(metaFormsDaily_(forms, at('18:40'), new Date('2026-12-22T17:45:00+05:30')), null, 'metaFormsDaily_: waits for the refresh after 18:00');
+      TestAssertEqual_(metaFormsDaily_(forms, at('18:40'), fresh, 'leads_calls late'), null, 'metaFormsDaily_: waits while a tab is late');
+      TestAssertEqual_(TestGmailLog_.sent.length, n, 'metaFormsDaily_: no mail left while it waits');
+      TestAssertEqual_(metaFormsDaily_(forms, at('18:40'), fresh), mf.subject, 'metaFormsDaily_: sends once the tab is fresh');
+      TestAssertEqual_(metaFormsDaily_(forms, at('19:10'), fresh), null, 'metaFormsDaily_: only once a day');
+      TestAssertEqual_(TestGmailLog_.sent.slice(n).map(function (m) { return m.to; }), ['meta.forms@example.com'], 'metaFormsDaily_: one mail, to the Meta forms owner only');
+    } finally {
+      resolvedEmailForNameGs_ = realResolve;
+    }
   } finally {
     TestEnv_tearDown_();
   }

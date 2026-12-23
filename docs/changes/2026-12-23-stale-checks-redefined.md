@@ -17,6 +17,10 @@ tune the rules, so new wording may be missed.
   Off until `META_FORMS_EMAIL_LIVE_GS_` is true. Sent by the first watchdog run at or after 18:25, once a day.
 
 ## Go-live order (changed with the split import, v10)
+LIVE since 23 Dec, 17:24 IST (cd9accc; all 54 editor files checked by hash after a reload). The owner retired the old import (its tab is now
+called `delete`) and added all five parts at once, so steps 2 to 5 were done together. First live build: 1b 69/70, 2 11/11, 3a 23/23, 3b 185/189,
+4a 366/364, 4b 21/19 (tab/MySQL). The watchdog runs every 30 minutes; the Claude task `wasted-leads-mysql-check` is paused. Step 6 done the same
+evening: the owner saw the preview (37 forms) and said "Turn it on"; the Meta forms email to Anirban is live.
 1. DONE 23 Dec: the four queries timed at full size (sql/CHANGELOG.md).
 2. Add three Coefficient imports into new tabs `leads_calls`, `leads_transcripts`, `leads_unassigned` (header in row 2), hourly: `leads_unassigned` :20,
    `leads` :25, `leads_calls` :30, `leads_transcripts` :35. Not near :00 or :06, when the emails and the watchdog read the tabs.

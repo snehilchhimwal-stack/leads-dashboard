@@ -735,8 +735,8 @@ function sendWastedLeadsEmailNow() {
 // not 18:30: the leads tab is refreshed about once an hour). A form that the same person's form followed within 2 minutes, from any
 // source, is left out; the last copy always stays (import v9, pool_repeat_2min). No form, no email.
 // No trigger of its own (20-trigger limit): the first emailJobWatchdog run at or after 18:25 sends it, once a day.
-// META_FORMS_EMAIL_LIVE_GS_ stays false until the owner says go; previews go to the owner only (sendMetaFormsEmailPreviewNow).
-const META_FORMS_EMAIL_LIVE_GS_ = false;
+// On since 2026-12-23 (owner: "Turn it on"); false stops it. Previews go to the owner only (sendMetaFormsEmailPreviewNow).
+const META_FORMS_EMAIL_LIVE_GS_ = true;
 const META_FORMS_EMAIL_TO_NAME_GS_ = 'Anirban Shee';
 const META_FORMS_CUTOFF_HOUR_GS_ = 18;
 const META_FORMS_SEND_FROM_GS_ = '18:25';
