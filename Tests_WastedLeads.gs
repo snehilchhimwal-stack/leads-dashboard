@@ -75,7 +75,7 @@ function runWastedLeadsTests_() {
     TestAssertEqual_(ids('1a'), 'U1', 'wastedLeadsFindGs_: 1a = nobody was ever given the lead; one an RM closed is in no check');
     TestAssertEqual_(ids('1b'), 'pool 77', 'wastedLeadsFindGs_: 1b leaves out a form the same person repeated within 2 minutes');
     TestAssertEqual_(found.pool.map(function (f) { return f.poolId + ':' + f.repeat; }).join(','), '77:false,78:true', 'wastedLeadsFindGs_: the pool keeps every form, repeats marked');
-    TestAssertContains_(found.items.filter(function (i) { return i.check === '1b'; })[0].detail, 'later forms of this campaign were processed', 'wastedLeadsFindGs_: 1b says why the form is probably stuck');
+    TestAssertContains_(found.items.filter(function (i) { return i.check === '1b'; })[0].detail, 'missed: this form was not processed', 'wastedLeadsFindGs_: 1b says why the form is probably stuck');
     TestAssertEqual_(ids('2'), 'U1,N1', 'wastedLeadsFindGs_: 2 = Not Updated over 30 min, never called by anyone, no clones');
     TestAssertEqual_(ids('3a'), 'S1', 'wastedLeadsFindGs_: 3a = both intents on ANY call of the last 7 days');
     TestAssertEqual_(ids('3b'), 'S3', 'wastedLeadsFindGs_: 3b = worked by the current RM, 48 h silent and follow-up overdue');
@@ -334,19 +334,19 @@ function runWastedLeadsTests_() {
     const win26 = metaFormsWindowGs_(mAt(26, '10:00'), cov);
     const mf = metaFormsEmailGs_(forms, mAt(26, '10:00'), win26);
     TestAssertEqual_(mf.forms, 2, 'metaFormsEmailGs_: 09:00 yesterday to 09:00 today, evening and night included, repeats left out');
-    // Owner, 2026-12-24: skipped forms and forms with a lead for the same project are left out; the email is a summary, the forms are in a CSV.
-    const rules = [form('11', '2026-12-25T10:00', { reason: 'skipped: later forms of this campaign were processed' }), form('12', '2026-12-25T10:01', { sameProjectLead: '501' }),
+    // Owner, 2026-12-24: forms with a lead for the same project are left out, missed forms stay; the email is a summary, the forms are in a CSV.
+    const rules = [form('11', '2026-12-25T10:00', { reason: 'missed: this form was not processed, later forms of its campaign were' }), form('12', '2026-12-25T10:01', { sameProjectLead: '501' }),
       form('13', '2026-12-25T10:02', { otherProjectLead: '502', status: 'In auto-call queue', campaign: '=Camp "B"', campaignId: '120250097624070760' }),
-      form('14', '2026-12-25T10:03', { repeat: true, sameProjectLead: '503' }), form('15', '2026-12-25T10:04', { sameProjectLead: '504', reason: 'skipped: later forms of this campaign were processed' })];
+      form('14', '2026-12-25T10:03', { repeat: true, sameProjectLead: '503' }), form('15', '2026-12-25T10:04', { sameProjectLead: '504', reason: 'missed: this form was not processed, later forms of its campaign were' })];
     const sp = metaFormsSplitGs_(rules, win26);
-    TestAssertEqual_(['list', 'sameProject', 'skipped', 'repeats'].map(function (k) { return sp[k].map(function (f) { return f.poolId; }).join(); }), ['13', '12,15', '11', '14'],
-      'metaFormsSplitGs_: a lead for the same project or a skipped form is left out, a lead for another project stays; each form counted once');
-    const mr = metaFormsEmailGs_(rules, mAt(26, '10:00'), win26);
+    TestAssertEqual_(['list', 'sameProject', 'repeats'].map(function (k) { return sp[k].map(function (f) { return f.poolId; }).join(); }), ['11,13', '12,15', '14'],
+      'metaFormsSplitGs_: a lead for the same project is left out, a missed form and a lead for another project stay; each form counted once');
+    const mr = metaFormsEmailGs_(rules.slice(1), mAt(26, '10:00'), win26);
     TestAssertEqual_(mr.csv, '\ufeff"Form id","Received","Region","Project","Campaign","Source","Status","Likely reason","Lead for another project"\r\n' +
       '"13","2026-12-25 10:02","Unassigned","","\'=Camp ""B"" (120250097624070760)","fb","In auto-call queue","","502"', 'metaFormsCsvGs_: quotes, formulas and the long campaign id are safe in Excel');
     TestAssert_(mr.html.indexOf('Camp') === -1 && mr.text.indexOf('Camp') === -1, 'metaFormsEmailGs_: the body is a summary, without the forms');
-    TestAssertContains_(mr.text, 'Later forms of the same campaign were processed | 1\nSame person already has a lead for the same project | 2\nSame person sent another form within 2 minutes | 1', 'metaFormsEmailGs_: says how many were left out, and why');
-    TestAssertEqual_(metaFormsEmailGs_(rules.slice(0, 2), mAt(26, '10:00'), win26), null, 'metaFormsEmailGs_: only left-out forms = no email');
+    TestAssertContains_(mr.text, 'Same person already has a lead for the same project | 2\nSame person sent another form within 2 minutes | 1', 'metaFormsEmailGs_: says how many were left out, and why');
+    TestAssertEqual_(metaFormsEmailGs_(rules.slice(1, 2), mAt(26, '10:00'), win26), null, 'metaFormsEmailGs_: only left-out forms = no email');
     const poolForm = wastedPoolFormGs_(['9', '601', '602'], { pool_id: 0, pool_same_project_lead: 1, pool_other_project_lead: 2 });
     TestAssertEqual_([poolForm.sameProjectLead, poolForm.otherProjectLead], ['601', '602'], 'wastedPoolFormGs_: reads both lead columns of the import');
     TestAssertEqual_(wastedPoolFormGs_(['9'], { pool_id: 0 }).sameProjectLead, '', 'wastedPoolFormGs_: an import without the columns leaves nothing out');

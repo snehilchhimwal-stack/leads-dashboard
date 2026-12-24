@@ -353,7 +353,7 @@ function wastedPoolFormGs_(row, h) {
   if (/^(wa|an)$/i.test(source)) reasons.push(source.toLowerCase() + ' form');
   if (h.pool_campaign_id !== undefined && !campaignId) reasons.push('no campaign');
   if (yes('pool_phone_empty')) reasons.push('phone field empty');
-  if (!reasons.length && yes('pool_later_processed')) reasons.push('skipped: later forms of this campaign were processed');
+  if (!reasons.length && yes('pool_later_processed')) reasons.push('missed: this form was not processed, later forms of its campaign were');
   return { poolId: wastedTextGs_(row, h, 'pool_id'), source: source, campaign: wastedTextGs_(row, h, 'pool_campaign'), campaignId: campaignId,
     status: wastedTextGs_(row, h, 'pool_status'), repeat: yes('pool_repeat_2min'), reason: reasons.join(', '),
     sameProjectLead: wastedTextGs_(row, h, 'pool_same_project_lead'), otherProjectLead: wastedTextGs_(row, h, 'pool_other_project_lead') };
@@ -760,13 +760,13 @@ function metaFormsCoveredGs_() {
   return PropertiesService.getScriptProperties().getProperty(META_FORMS_COVERED_PROP_GS_) || '';
 }
 
-// The forms of the period, in the group that decides whether they are listed: { list, sameProject, skipped, repeats }. Owner, 2026-12-24: leave out
-// a form whose person already has a lead for the SAME project (another project stays), and a form that later forms of its campaign overtook. Pure.
+// The forms of the period, in the group that decides whether they are listed: { list, sameProject, repeats }. Owner, 2026-12-24: leave out a
+// form whose person already has a lead for the SAME project (another project stays). Missed forms (later forms of the campaign went through) stay. Pure.
 function metaFormsSplitGs_(pool, win) {
-  const out = { list: [], sameProject: [], skipped: [], repeats: [] };
+  const out = { list: [], sameProject: [], repeats: [] };
   (pool || []).filter(function (f) { return f.createdAt && f.createdAt >= win.from && f.createdAt < win.to; })
     .sort(function (a, b) { return a.createdAt - b.createdAt; })
-    .forEach(function (f) { out[f.repeat ? 'repeats' : f.sameProjectLead ? 'sameProject' : /skipped/.test(f.reason) ? 'skipped' : 'list'].push(f); });
+    .forEach(function (f) { out[f.repeat ? 'repeats' : f.sameProjectLead ? 'sameProject' : 'list'].push(f); });
   return out;
 }
 
@@ -812,7 +812,6 @@ function metaFormsEmailGs_(pool, now, win) {
     sections: [
       { heading: 'Likely reason', columns: ['Reason', 'Forms'], rows: tally(function (f) { return f.reason || f.status; }) },
       { heading: 'Not in the file', subheading: 'Also not processed in this period, left out on purpose', columns: ['Why', 'Forms'], rows: [
-        ['Later forms of the same campaign were processed', split.skipped.length],
         ['Same person already has a lead for the same project', split.sameProject.length],
         ['Same person sent another form within 2 minutes', split.repeats.length]] },
     ],

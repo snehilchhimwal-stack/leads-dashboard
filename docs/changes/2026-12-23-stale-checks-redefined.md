@@ -40,10 +40,11 @@ after 09:55, from 25 Dec, with the forms received up to 09:00 that day and still
 (script property `META_FORMS_COVERED_TO`), so a day without an email loses no form. The first one starts at 23 Dec 18:00: the forms before that were
 sent by hand on 24 Dec. `leads_unassigned` must refresh between 09:00 and 10:00; the email waits for it until 13:00.
 
-Same day, second change. Owner: forms marked "skipped: later forms of this campaign were processed" need not be listed; remove a form whose person has an
+Same day, second change. Owner: remove a form whose person has an
 existing lead for the same project, "and only then"; the body holds only a summary, the forms go in a CSV attachment. `metaFormsSplitGs_` decides, the
-email says how many were left out and why. NOTE: "skipped" means OTHER people's later forms of the campaign were processed. The form itself was not: of
-the 12 left out of the 22-23 Dec list, none had a lead through another form. Tab check 1b still counts them.
+email says how many were left out and why. Forms that later forms of their campaign overtook stay in: the owner first asked to
+leave them out, then to put them back, because OTHER people's forms were processed, not these (none of the 12 on the 22-23 Dec list had a lead
+through another form). Their reason now reads "missed: this form was not processed, later forms of its campaign were" (was "skipped: ...").
 Previews to the owner only: `sendMetaFormsEmailPreviewNow` (next email), `sendMetaFormsHandListPreviewNow` (22 Dec 18:00 to 23 Dec 18:00).
 
 ## Reading the split import
