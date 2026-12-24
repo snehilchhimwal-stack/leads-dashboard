@@ -6,6 +6,7 @@
  * ROWS: row_scope '7 days' = the team's claims / current assignments of the last 7 days, one row per lead x RM;
  *   'Pipeline' = the team's open leads in Opportunity+ entered in the last 30 days. Unowned leads and Meta forms are in part 4.
  * COLUMNS: v9's, same names and order, without the call-transcript columns (parts 2 and 3) and the Meta form columns (part 4).
+ *   Last three since 2026-12-24, for the Stale Leads checks: was_passed, rm_last_call_at, other_lead_visit_done_at.
  * No Coefficient parameter tokens (double-curly-brace syntax) anywhere, comments included.
  * Every change gets an entry at the top of sql/CHANGELOG.md in the same commit.
  */
@@ -260,6 +261,42 @@ base AS (
     UNION ALL
     SELECT pa.lead_id, pa.userid, pa.lead_assigned_at, NULL, NULL, '', NULL, 'Pipeline'
     FROM pipe_assigned pa
+),
+
+-- 2026-12-24: rows whose lead somebody else held before this RM got it (the lead was passed on)
+passed AS (
+    SELECT DISTINCT b.lead_id, b.userid, b.lead_assigned_at
+    FROM base b
+    JOIN (
+        SELECT a.lead_id, a.assign_to AS uid, a.created_at AS at FROM assign_leads a JOIN scope s ON s.lead_id = a.lead_id
+        UNION ALL
+        SELECT c.lead_id, c.user_id, c.created_at               FROM lead_claims  c JOIN scope s ON s.lead_id = c.lead_id
+    ) o ON o.lead_id = b.lead_id AND o.uid <> b.userid AND o.at < b.lead_assigned_at
+),
+
+-- 2026-12-24: the RM's own newest outgoing call on the lead (phone or dialer)
+rm_calls AS (
+    SELECT x.lead_id, x.userid, MAX(x.at) AS rm_last_call_at
+    FROM (
+        SELECT cl.object_id AS lead_id, cl.user_id AS userid, cl.created_at AS at
+        FROM scope s JOIN engage.call_logs cl ON cl.object_id = s.lead_id
+        WHERE cl.type IN (1, 4) AND cl.deleted_at IS NULL
+        UNION ALL
+        SELECT d.lead_id, d.user_id, d.call_date_time
+        FROM scope s JOIN engage.device_call_logs d ON d.lead_id = s.lead_id
+        WHERE d.call_type = 'Outgoing' AND d.deleted_at IS NULL
+    ) x
+    GROUP BY x.lead_id, x.userid
+),
+
+-- 2026-12-24: newest visit DONE on ANOTHER lead of the same customer, whoever owns that lead
+other_visit AS (
+    SELECT s.lead_id, MAX(COALESCE(h.action_date, h.created_at)) AS other_lead_visit_done_at
+    FROM scope s
+    JOIN leads l                   ON l.id = s.lead_id
+    JOIN leads l2                  ON l2.client_id = l.client_id AND l2.id <> l.id AND l2.deleted_at IS NULL
+    JOIN internal_status_history h ON h.lead_id = l2.id AND h.deleted_at IS NULL AND h.internal_status_id IN (2, 4, 6, 8)
+    GROUP BY s.lead_id
 )
 
 SELECT
@@ -334,7 +371,10 @@ SELECT
                                  ORDER BY (b.lead_closed_at IS NULL) DESC, b.lead_assigned_at DESC, b.userid) = 1
          THEN 'Yes' ELSE 'No' END                                                  AS is_primary_row,     -- v8
     il.last_log_updated_at,                                                                               -- v9
-    NOW()                                                                          AS refreshed_at        -- v10
+    NOW()                                                                          AS refreshed_at,       -- v10
+    CASE WHEN pd.lead_id IS NOT NULL THEN 'Yes' ELSE 'No' END                      AS was_passed,         -- 2026-12-24
+    rc.rm_last_call_at,                                                                                   -- 2026-12-24
+    ov.other_lead_visit_done_at                                                                           -- 2026-12-24
 FROM base b
 JOIN leads l                     ON l.id = b.lead_id
 LEFT JOIN users u                ON u.id = b.userid
@@ -363,4 +403,7 @@ LEFT JOIN visit_rows vl          ON vl.lead_id = b.lead_id AND vl.rv = 1
 LEFT JOIN lead_flags lf          ON lf.lead_id = b.lead_id
 LEFT JOIN first_owner fo         ON fo.lead_id = b.lead_id
 LEFT JOIN unowned uoj            ON uoj.lead_id = b.lead_id
+LEFT JOIN passed pd              ON pd.lead_id = b.lead_id AND pd.userid = b.userid AND pd.lead_assigned_at = b.lead_assigned_at
+LEFT JOIN rm_calls rc            ON rc.lead_id = b.lead_id AND rc.userid = b.userid
+LEFT JOIN other_visit ov         ON ov.lead_id = b.lead_id
 WHERE (rpu.id IS NULL OR rpu.id NOT IN (16, 25));

@@ -5,8 +5,9 @@
  * leads, counted_at. The script (WastedLeads.gs) compares each new count once with the tab, logs differences in Stale_Leads_History
  * and shows the result in the 13:00 and 17:00 Stale Leads emails. No email waits for this tab. Replaces wasted_leads_check_counts_v2.sql.
  * Rules as redefined with the owner on 2026-12-23 (WastedLeads.gs header). Compare with the tab's column "Comparable with MySQL",
- * NOT with "Leads": groups decided from the wording of an RM's note (4n, and part of 4a / 4b) can't be counted in SQL.
- *   4a here = not started by the current RM, or follow-up overdue and 48 h silent, or visit intent on a call of the last 7 days
+ * NOT with "Leads": groups decided from the wording of an RM's note (4n, and part of 4a / 4b) can't be counted in SQL, and check 5 (passed leads) is not counted here.
+ *   4a here = not started by the current RM, or follow-up overdue and 48 h silent, or visit intent on a call of the last 7 days;
+ *           never when the customer already has a visit done on another lead (2026-12-24)
  *   4b here = arranged day passed, follow-up overdue and nothing updated for 48 h
  * The scope CTEs (TeamCTE .. scope) are copied from coefficient_leads_import_v10_1_leads.sql - change both together.
  * Counts only: no customer data (fb_ad_leads.phone is compared inside the query, never output). Change log: sql/CHANGELOG.md.
@@ -222,8 +223,13 @@ per_lead AS (
             AND COALESCE(f.group_source, '') <> 'Clone')                                               AS c2,
            (f.stage_id = 10 AND f.both_yes)                                                            AS c3a,
            (f.stage_id = 10 AND f.created_at < NOW() - INTERVAL 72 HOUR AND f.started AND f.silent AND f.overdue) AS c3b,
-           (f.stage_id = 3 AND f.stage_at < NOW() - INTERVAL 3 DAY AND f.visit_status IS NULL
-            AND (NOT f.started OR (f.overdue AND f.silent) OR f.visit_yes))                            AS c4a,
+           (f.stage_id = 3 AND f.stage_at < NOW() - INTERVAL 7 DAY AND f.visit_status IS NULL
+            AND (NOT f.started OR (f.overdue AND f.silent) OR f.visit_yes)
+            -- the customer has a visit DONE on another lead: no second one is needed (2026-12-24). As a CTE of its own MySQL failed on a temporary table.
+            AND NOT EXISTS (SELECT 1 FROM leads l
+                            JOIN leads l2 ON l2.client_id = l.client_id AND l2.id <> l.id AND l2.deleted_at IS NULL
+                            JOIN internal_status_history h ON h.lead_id = l2.id AND h.deleted_at IS NULL AND h.internal_status_id IN (2, 4, 6, 8)
+                            WHERE l.id = f.lead_id))                                                   AS c4a,
            (f.visit_status LIKE '%Arranged%' AND DATE(f.action_date) < CURDATE() AND f.overdue
             AND f.last_at < NOW() - INTERVAL 48 HOUR)                                                  AS c4b
     FROM flags f

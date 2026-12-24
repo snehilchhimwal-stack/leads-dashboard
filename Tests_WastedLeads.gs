@@ -10,7 +10,7 @@ function runWastedLeadsTests_() {
     'call_transcripts', 'row_scope', 'last_visit_status', 'last_visit_date', 'current_stage_at', 'is_digital', 'first_assigned_at',
     'is_primary_row', 'pool_id', 'pool_status', 'lead_assigned_at', 'last_comment', 'group_source', 'call_attempts', 'last_call_summary',
     'next_followup_at', 'pool_campaign', 'visit_intent_call_7d', 'both_intents_call_7d', 'last_log_updated_at', 'pool_campaign_id',
-    'pool_repeat_2min', 'pool_later_processed', 'pool_phone_empty'];
+    'pool_repeat_2min', 'pool_later_processed', 'pool_phone_empty', 'was_passed', 'rm_last_call_at', 'other_lead_visit_done_at'];
   const row = function (o) {
     const d = { region: 'Thane', RM: 'Test RM', TL: 'Test TL', project: 'P1', client: 'Customer Name Must Not Show', row_scope: '7 days',
       is_digital: 'Yes', is_primary_row: 'Yes', current_stage: 'Suspect', lead_created_at: ago(10), current_stage_at: ago(10), last_connect_time: ago(1),
@@ -18,7 +18,7 @@ function runWastedLeadsTests_() {
     Object.assign(d, o);
     return HEAD.map(function (k) { return d[k] === undefined ? '' : d[k]; });
   };
-  const opp = function (o) { return row(Object.assign({ current_stage: 'Opportunity', current_stage_at: ago(100) }, o)); };
+  const opp = function (o) { return row(Object.assign({ current_stage: 'Opportunity', current_stage_at: ago(200) }, o)); };
   const pool = function (o) { return row(Object.assign({ region: 'Unassigned', lead_id: '', RM: '', TL: '', row_scope: 'Meta pool', current_stage: '', pool_status: 'Not processed',
     group_source: 'fb', pool_campaign: 'Camp A', pool_campaign_id: '120000000000000001', lead_created_at: ago(3) }, o)); };
   const OVER = { next_followup_at: ago(20) };                             // follow-up date passed
@@ -47,13 +47,20 @@ function runWastedLeadsTests_() {
     opp(Object.assign({ lead_id: 'O8', internal_status_comments: 'Test RM: [Call Connected] plan is dropped for now, will not buy - 2026-12-19 12:00 | Test RM: [Ringing] rnr - 2026-12-22 12:00' }, OVER)), // 4a said no
     opp(Object.assign({ lead_id: 'O9', internal_status_comments: 'Test RM: [Ringing]  - 2026-12-22 12:00' }, OVER)),                           // 4a no conversation
     opp(Object.assign({ lead_id: 'P1', internal_status_comments: 'Test RM: [Call Connected] wants 2 bhk near office, share details - 2026-12-19 12:00' }, OVER)), // positive: no
+    opp(Object.assign({ lead_id: 'W1', other_lead_visit_done_at: ago(400) }, QUIET)),                                                          // visit on another lead: 6, not 4a
+    opp(Object.assign({ lead_id: 'W2', other_lead_visit_done_at: ago(400), internal_status_comments: 'Test RM: [Call Connected] site visit done with family - 2026-12-20 12:00' }, QUIET)), // ... 6, not 4n
+    row({ lead_id: 'O10', current_stage: 'Opportunity', current_stage_at: ago(100), next_followup_at: ago(20), last_connect_time: ago(60) }),  // 4 days: no 4a
+    row({ lead_id: 'O11', current_stage: 'Opportunity', current_stage_at: ago(100), next_followup_at: ago(20), last_connect_time: ago(60), internal_status_comments: 'Test RM: [Call Connected] site visit done with family - 2026-12-20 12:00' }), // 4 days: 4n, not compared
+    opp({ lead_id: 'V7', last_visit_status: 'Video Call Done', last_visit_date: ago(80) }),                                                   // 6, follow-up ahead
+    opp({ lead_id: 'V8', last_visit_status: 'Revisit Done', last_visit_date: ago(80) }),                                                      // revisit done: no
+    opp({ lead_id: 'V9', last_visit_status: 'Revisit Arranged', last_visit_date: ago(-48), other_lead_visit_done_at: ago(400) }),             // arranged: no
     opp({ lead_id: 'P2' }),                                                                                                                   // follow-up ahead: no
     opp(Object.assign({ lead_id: 'V1', last_visit_status: 'Visit Arranged', last_visit_date: ago(80) }, QUIET)),                               // 4b re-arrange
     opp({ lead_id: 'V2', last_visit_status: 'Visit Arranged', last_visit_date: ago(1) }),                                                     // today: no
     opp({ lead_id: 'V3', last_visit_status: 'Visit Arranged', last_visit_date: ago(80), last_connect_time: ago(100), last_log_updated_at: ago(5), last_comment: 'Ringing', next_followup_at: ago(2) }), // edited 5 h ago: no
     opp({ lead_id: 'V4', last_visit_status: 'Visit Arranged', last_visit_date: ago(80), last_log_updated_at: ago(5), last_comment: 'coming on Friday for site visit' }), // 4b new day
     opp({ lead_id: 'V5', last_visit_status: 'Visit Arranged', last_visit_date: ago(80), last_log_updated_at: ago(5), last_comment: 'plan dropped, already bought elsewhere' }), // 4b close
-    opp({ lead_id: 'V6', last_visit_status: 'Visit Done', last_visit_date: ago(80), next_followup_at: ago(20), last_connect_time: ago(60) }), // done: no
+    opp({ lead_id: 'V6', last_visit_status: 'Visit Done', last_visit_date: ago(80), next_followup_at: ago(20), last_connect_time: ago(60) }), // 6, follow-up overdue
     row({ lead_id: 'C1', current_stage: 'Closed', lead_created_at: ago(5) }),                                                                 // closed: no
     row({ lead_id: 'D1', current_stage: 'Not Updated', is_digital: 'No', lead_created_at: ago(5) }),                                           // not digital: no
     row({ lead_id: 'N1', current_stage: 'Not Updated', lead_created_at: ago(3), is_primary_row: 'No', RM: 'Other RM' }),                       // second row of N1: no
@@ -80,7 +87,7 @@ function runWastedLeadsTests_() {
     TestAssertEqual_(ids('3a'), 'S1', 'wastedLeadsFindGs_: 3a = both intents on ANY call of the last 7 days');
     TestAssertEqual_(ids('3b'), 'S3', 'wastedLeadsFindGs_: 3b = worked by the current RM, 48 h silent and follow-up overdue');
     TestAssertEqual_(groups('4a'), 'O1 overdue,O6 notStarted,O7 intent,O8 saidNo,O9 noTalk', 'wastedLeadsFindGs_: 4a lists exactly the five groups; follow-up ahead or a positive last talk is left out');
-    TestAssertEqual_(ids('4n'), 'O2,O3', 'wastedLeadsFindGs_: 4n = a note says done, or fixed for a day that has passed; calls are not read');
+    TestAssertEqual_(ids('4n'), 'O2,O3,O11', 'wastedLeadsFindGs_: 4n = a note says done, or fixed for a day that has passed; calls are not read');
     TestAssertEqual_(groups('4b'), 'V1 rearrange,V4 newDay,V5 close', 'wastedLeadsFindGs_: 4b = re-arrange / new day / close; an entry EDITED 5 h ago is not silent');
     TestAssertContains_(found.items.filter(function (i) { return i.id === 'V1'; })[0].detail, 'Re-arrange needed', 'wastedLeadsFindGs_: 4b tells the RM to re-arrange');
     TestAssertEqual_([wastedCompareCountGs_(found.items, '4a'), wastedCompareCountGs_(found.items, '4b')], [4, 1], 'wastedCompareCountGs_: only what MySQL can work out (4a: O1, O6, O7 and the 4n lead O2 that is overdue; 4b: V1)');
@@ -91,6 +98,41 @@ function runWastedLeadsTests_() {
     TestAssertEqual_(found.items.filter(function (i) { return i.check === '1b'; })[0].accountable, 'Fallback owner (Snehil)', 'wastedLeadsFindGs_: a pool lead with no region goes to the fallback owner');
     TestAssertEqual_(n1.accountable, 'RM (TL for the time before assignment)', 'wastedLeadsFindGs_: an owned lead stays the RM\'s');
     TestAssertContains_(n1.detail, 'Before assignment 2.0 h; with RM 1.0 h', 'wastedLeadsFindGs_: check 2 splits the wait into TL and RM time');
+    TestAssertEqual_(groups('6'), 'W1 revisitLate,W2 revisitLate,V7 revisitNext,V6 revisitLate', 'wastedLeadsFindGs_: 6 = visit done here or on another lead, no revisit done or arranged');
+    TestAssertContains_(found.items.filter(function (i) { return i.id === 'W1'; })[0].detail, 'Visited on another lead on ', 'wastedLeadsFindGs_: 6 says the visit was on another lead');
+    TestAssertContains_(wastedLeadsEmailGs_(found, now, 13, '').html, '6 - Push for a revisit, follow-up overdue (3)', 'wastedLeadsEmailGs_: check 6 has its own lists');
+    const revisits = wastedLeadsEmailGs_(found, now, 13, '').text.split('6 - Push for a revisit, follow-up overdue')[1];
+    TestAssert_(revisits.indexOf('V6 |') !== -1 && revisits.indexOf('V6 |') < revisits.indexOf('W1 |'), 'wastedLeadsEmailGs_: check 6 shows the most recent visit first');
+    // ---- 5: passed to a new RM, 30 working minutes ----
+    [['2026-12-26T12:00', '2026-12-26 12:30'], ['2026-12-26T18:50', '2026-12-27 10:50'], ['2026-12-26T18:30', '2026-12-26 19:00'], ['2026-12-26T08:00', '2026-12-26 11:00'],
+      ['2026-12-26T19:00', '2026-12-27 11:00'], ['2026-12-31T23:30', '2027-01-01 11:00']].forEach(function (c) {
+      TestAssertEqual_(istFormatGs_(wastedWorkingDueGs_(new Date(c[0] + ':00+05:30'), 30), 'yyyy-MM-dd HH:mm'), c[1], 'wastedWorkingDueGs_: passed ' + c[0]);
+    });
+    const now5 = new Date('2026-12-26T15:00:00+05:30');
+    const passed = function (o) { return row(Object.assign({ was_passed: 'Yes', lead_created_at: '2026-12-26 09:00', lead_assigned_at: '2026-12-26 12:00', call_attempts: 3 }, o)); };
+    const five = [
+      passed({ lead_id: 'H1' }),                                                                                   // yes
+      passed({ lead_id: 'H2', rm_last_call_at: '2026-12-25 16:00' }),                                              // the RM's call is from the day before: yes
+      passed({ lead_id: 'H3', rm_last_call_at: '2026-12-26 14:00' }),                                              // called, if late: nothing left to do
+      passed({ lead_id: 'H4', rm_last_call_at: '2026-12-26 11:45' }),                                              // called, then claimed: no
+      passed({ lead_id: 'H5', lead_assigned_at: '2026-12-26 14:40' }),                                             // 30 min not over: no
+      passed({ lead_id: 'H6', was_passed: 'No' }),                                                                 // first RM: no
+      passed({ lead_id: 'H7', lead_assigned_at: '2026-12-24 12:00' }),                                             // passed before the rule started: no
+      passed({ lead_id: 'H8', current_stage: 'Not Updated', call_attempts: 0 }),                                   // already in check 2: once only
+      passed({ lead_id: 'H9', current_stage: 'Opportunity', current_stage_at: '2026-12-15 12:00', last_connect_time: '2026-12-21 12:00' }), // already in 4a not started: once only
+      passed({ lead_id: 'H10', current_stage: 'Closed' }),                                                         // closed: no
+      passed({ lead_id: 'H11', current_stage: 'Not Updated', lead_assigned_at: '2026-12-25 18:50' }),              // over night, due 10:50: yes
+    ];
+    const found5 = wastedLeadsFindGs_(five, h, now5);
+    TestAssertEqual_(found5.items.map(function (i) { return i.check + ' ' + i.id; }).join(','), '5 H1,5 H2,2 H8,4a H9,5 H11', 'wastedLeadsFindGs_: 5 = passed on, 30 working minutes over, no call by the new RM; no lead twice');
+    TestAssertContains_(found5.items[4].detail, 'call was due by 26 Dec 10:50', 'wastedLeadsFindGs_: 5 says by when the call was due');
+    TestAssertEqual_(wastedLeadsFindGs_(five.slice(0, 1), h, now5, { passedFrom: '2026-12-26T13:00:00+05:30' }).items.length, 0, 'wastedLeadsFindGs_: passedFrom moves the start of check 5');
+    const oldHead = Object.assign({}, h);
+    ['was_passed', 'rm_last_call_at', 'other_lead_visit_done_at'].forEach(function (k) { delete oldHead[k]; });
+    TestAssertEqual_(wastedLeadsFindGs_(five, oldHead, now5).items.map(function (i) { return i.id; }).join(','), 'H8,H9', 'wastedLeadsFindGs_: without the new import columns check 5 lists nothing');
+    const mail5 = wastedLeadsEmailGs_(found5, now5, 13, '');
+    TestAssertContains_(mail5.html, '5 - Passed lead, new RM has not called in 30 min (3)', 'wastedLeadsEmailGs_: check 5 has its own list');
+
     // ---- reading notes (wording taken from the kinds of note seen on 2026-12-23, no real note) ----
     const wrote = new Date('2026-12-16T12:00:00+05:30'); // a Wednesday
     const day = function (d) { return d ? istDayKeyGs_(d) : ''; };
