@@ -13,7 +13,8 @@ tune the rules, so new wording may be missed.
 
 ## Emails
 - Stale leads email (owner only): same look as the All-Issues follow-up email. The Top 15 RMs table is removed (owner request).
-- Meta forms email to Anirban Shee: forms of 18:00 yesterday to 18:00 today still not processed, repeats within 2 minutes left out.
+- Meta forms email to Anirban Shee: moved to 10:00 on 24 Dec, see "Meta forms email at 10:00" below. First version: forms of 18:00 yesterday to
+  18:00 today still not processed, repeats within 2 minutes left out.
   Off until `META_FORMS_EMAIL_LIVE_GS_` is true. Sent by the first watchdog run at or after 18:25, once a day.
 
 ## Go-live order (changed with the split import, v10)
@@ -33,6 +34,12 @@ evening: the owner saw the preview (37 forms) and said "Turn it on"; the Meta fo
 6. Send the owner a preview (`sendMetaFormsEmailPreviewNow`), then set `META_FORMS_EMAIL_LIVE_GS_` to true.
 7. For a send close to 18:30, the watchdog runs every 30 minutes (owner agreed 23 Dec): run `setupEmailJobWatchdogTrigger` once after saving, and `leads_unassigned` must refresh just after 18:00.
 
+## Meta forms email at 10:00 (owner, 24 Dec)
+Owner: "sending this email will miss leads un processed after 6, we should send it next day at 10 am". It now goes out at the first watchdog run at or
+after 09:55, from 25 Dec, with the forms received up to 09:00 that day and still not processed. Each email starts where the last one stopped
+(script property `META_FORMS_COVERED_TO`), so a day without an email loses no form. The first one starts at 23 Dec 18:00: the forms before that were
+sent by hand on 24 Dec. `leads_unassigned` must refresh between 09:00 and 10:00; the email waits for it until 13:00.
+
 ## Reading the split import
 `joinLeadsPartsGs_` (EmailInfra.gs) adds the other tabs' columns to each `leads` row by lead id. Used by `readLeadsTab_` (all emails, RM pilot, cycle
 report, comment loggers), `readSnapshotLeadRowsGs_` (snapshot) and `buildWastedLeads_`; the dashboard has `joinLeadsCalls`. The other readers
@@ -46,7 +53,7 @@ Owner, 23 Dec: "If a tab is late or missing, email will give me a urgent email, 
 - The 10:00, 13:00 and 17:00 jobs are recorded as `waiting`; the watchdog starts them once all tabs are fresh, until the existing late-send
   limits 12:45, 16:00 and 18:30. After the limit they are not sent that day and ops are told. Automatic re-sends of failed emails wait too.
 - RM pilot: waits until its next slot begins (5 PM: until 18:30). Stale Leads: the slot is tried again every 30 minutes, until the next slot
-  begins. Meta forms: waits until 22:00.
+  begins. Meta forms: waits until 13:00.
 - The watchdog runs every 30 minutes, so a waiting email starts within about 30 minutes of the tabs being fine.
 - Not held: the 16:30 cycle report (it names the late tab and turns AMBER), the 18:30 lead highlight summary, the snapshot, ops alerts.
 

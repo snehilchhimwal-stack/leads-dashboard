@@ -730,28 +730,38 @@ function sendWastedLeadsEmailNow() {
   Logger.log('Sent: ' + sendWastedLeadsEmailGs_(ss, built, now, slot === null ? Number(istFormatGs_(now, 'HH')) : slot));
 }
 
-// ============================== Meta forms not processed: daily 18:30 email (owner, 2026-12-23) ==============================
-// To Anirban, the same day. Lists the Meta forms received from 18:00 the day before to 18:00 today that are still not processed (18:00,
-// not 18:30: the leads tab is refreshed about once an hour). A form that the same person's form followed within 2 minutes, from any
+// ============================== Meta forms not processed: daily 10:00 email (owner, 2026-12-23) ==============================
+// To Anirban, at 10:00 (owner, 2026-12-24; 18:30 before, which left the evening's and night's forms waiting a day). Lists the forms received
+// up to 09:00 today that are still not processed (09:00: the tab is refreshed about once an hour), starting where the last email stopped, so
+// a day without an email loses no form. A form that the same person's form followed within 2 minutes, from any
 // source, is left out; the last copy always stays (import v9, pool_repeat_2min). No form, no email.
-// No trigger of its own (20-trigger limit): the first emailJobWatchdog run at or after 18:25 sends it, once a day.
+// No trigger of its own (20-trigger limit): the first emailJobWatchdog run at or after 09:55 sends it, once a day.
 // On since 2026-12-23 (owner: "Turn it on"); false stops it. Previews go to the owner only (sendMetaFormsEmailPreviewNow).
 const META_FORMS_EMAIL_LIVE_GS_ = true;
 const META_FORMS_EMAIL_TO_NAME_GS_ = 'Anirban Shee';
-const META_FORMS_CUTOFF_HOUR_GS_ = 18;
-const META_FORMS_SEND_FROM_GS_ = '18:25';
-const META_FORMS_SEND_UNTIL_GS_ = '22:00';
+const META_FORMS_CUTOFF_HOUR_GS_ = 9;
+const META_FORMS_SEND_FROM_GS_ = '09:55';
+const META_FORMS_SEND_UNTIL_GS_ = '13:00';
 const META_FORMS_PROP_PREFIX_GS_ = 'META_FORMS_EMAIL_SENT_';
+const META_FORMS_COVERED_PROP_GS_ = 'META_FORMS_COVERED_TO'; // end of the period of the last email
+// The first 10:00 email, and where it starts: the forms up to 23 Dec 18:00 were sent to Anirban by hand on 24 Dec.
+const META_FORMS_FIRST_DAY_GS_ = '2026-12-25';
+const META_FORMS_FIRST_FROM_GS_ = '2026-12-23T18:00:00+05:30';
 
-// { from, to } of the day `now` is in: 18:00 yesterday to 18:00 today, IST. Pure.
-function metaFormsWindowGs_(now) {
+// { from, to } of the email of the day `now` is in: from the end of the last email's period (`covered`) to 09:00 today, IST. Pure.
+function metaFormsWindowGs_(now, covered) {
   const to = new Date(istDayKeyGs_(now) + 'T' + pad2Gs_(META_FORMS_CUTOFF_HOUR_GS_) + ':00:00+05:30');
-  return { from: new Date(to.getTime() - 864e5), to: to };
+  const from = new Date(covered || META_FORMS_FIRST_FROM_GS_);
+  return { from: from < to ? from : new Date(to.getTime() - 864e5), to: to };
+}
+
+function metaFormsCoveredGs_() {
+  return PropertiesService.getScriptProperties().getProperty(META_FORMS_COVERED_PROP_GS_) || '';
 }
 
 // { subject, text, html, forms, repeats }, or null when no form is left to process. `pool` = wastedLeadsFindGs_().pool. Pure.
-function metaFormsEmailGs_(pool, now) {
-  const win = metaFormsWindowGs_(now);
+function metaFormsEmailGs_(pool, now, covered) {
+  const win = metaFormsWindowGs_(now, covered);
   const all = (pool || []).filter(function (f) { return f.createdAt && f.createdAt >= win.from && f.createdAt < win.to; });
   const forms = all.filter(function (f) { return !f.repeat; }).sort(function (a, b) { return a.createdAt - b.createdAt; });
   if (!forms.length) return null;
@@ -783,7 +793,7 @@ function sendMetaFormsEmailGs_(mail, to) {
   withSendRetry_(function () { GmailApp.sendEmail(TEST_MODE_OVERRIDE_EMAIL_ || to, mail.subject, mail.text, { htmlBody: mail.html }); }, 'meta-forms email');
 }
 
-// True while the forms tab was last refreshed before the 18:00 cut-off (the forms up to 18:00 are not all in it yet).
+// True while the forms tab was last refreshed before the 09:00 cut-off (the forms up to 09:00 are not all in it yet).
 // No refresh time (the old single import) never waits. Pure.
 function metaFormsWaitGs_(refreshedAt, now) {
   return !!refreshedAt && refreshedAt < metaFormsWindowGs_(now).to;
@@ -792,23 +802,24 @@ function metaFormsWaitGs_(refreshedAt, now) {
 // The daily step. Returns the subject sent, or null (not live, not due, still waiting for the refresh, sent already, nothing to list).
 function metaFormsDaily_(pool, now, refreshedAt, problem) {
   const hhmm = istFormatGs_(now, 'HH:mm');
-  if (!META_FORMS_EMAIL_LIVE_GS_ || hhmm < META_FORMS_SEND_FROM_GS_) return null;
+  if (!META_FORMS_EMAIL_LIVE_GS_ || hhmm < META_FORMS_SEND_FROM_GS_ || istDayKeyGs_(now) < META_FORMS_FIRST_DAY_GS_) return null;
   const props = PropertiesService.getScriptProperties();
   const key = META_FORMS_PROP_PREFIX_GS_ + istDayKeyGs_(now);
   if (props.getProperty(key)) return null;
   if (hhmm >= META_FORMS_SEND_UNTIL_GS_) {
-    notifyOpsAlertGs_('URGENT: Meta forms email NOT sent today', ['It waited until ' + META_FORMS_SEND_UNTIL_GS_ + ' for the leads import' + (problem ? ': ' + problem : ' (no refresh of leads_unassigned after 18:00).')], { immediate: true });
+    notifyOpsAlertGs_('URGENT: Meta forms email NOT sent today', ['It waited until ' + META_FORMS_SEND_UNTIL_GS_ + ' for the leads import' + (problem ? ': ' + problem : ' (no refresh of leads_unassigned after 09:00).'), 'Its forms will be in the next email.'], { immediate: true });
     props.setProperty(key, 'missed');
     return null;
   }
-  if (problem || metaFormsWaitGs_(refreshedAt, now)) { Logger.log('Meta forms email: waiting for the leads import' + (problem ? ': ' + problem : ' (first refresh of leads_unassigned after 18:00)')); return null; }
-  const mail = metaFormsEmailGs_(pool, now);
+  if (problem || metaFormsWaitGs_(refreshedAt, now)) { Logger.log('Meta forms email: waiting for the leads import' + (problem ? ': ' + problem : ' (first refresh of leads_unassigned after 09:00)')); return null; }
+  const mail = metaFormsEmailGs_(pool, now, metaFormsCoveredGs_());
   if (mail) {
     const to = resolvedEmailForNameGs_(META_FORMS_EMAIL_TO_NAME_GS_);
     if (!to) throw new Error('no address for ' + META_FORMS_EMAIL_TO_NAME_GS_);
     sendMetaFormsEmailGs_(mail, to);
   }
   props.setProperty(key, new Date().toISOString());
+  props.setProperty(META_FORMS_COVERED_PROP_GS_, metaFormsWindowGs_(now).to.toISOString());
   Logger.log('Meta forms email: ' + (mail ? mail.subject : 'nothing to list'));
   return mail ? mail.subject : null;
 }
@@ -816,7 +827,7 @@ function metaFormsDaily_(pool, now, refreshedAt, problem) {
 // Console: sends the Meta forms email to the OWNER only, as it stands now. Marks nothing as sent.
 function sendMetaFormsEmailPreviewNow() {
   const now = new Date();
-  const mail = metaFormsEmailGs_(buildWastedLeads_(SpreadsheetApp.getActiveSpreadsheet(), now).found.pool, now);
+  const mail = metaFormsEmailGs_(buildWastedLeads_(SpreadsheetApp.getActiveSpreadsheet(), now).found.pool, now, metaFormsCoveredGs_());
   if (mail) sendMetaFormsEmailGs_(mail, chLevelEmailGs_());
   Logger.log(mail ? 'Preview sent to the owner: ' + mail.subject : 'Nothing to list.');
 }

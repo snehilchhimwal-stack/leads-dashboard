@@ -7,6 +7,11 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
+## 2026-12-24 - v10_4_unassigned: header comment only
+
+The Meta forms email moved from 18:30 to 10:00 (owner request), so the header now says which refresh feeds it. The query itself is unchanged:
+nothing to paste into Coefficient, nothing to test in Metabase.
+
 ## 2026-12-23 - v10: the import split into five queries, each with its own tab (replaces v9, which was never in Coefficient)
 
 ```text

@@ -5,7 +5,7 @@
  * (EmailInfra.gs joinLeadsPartsGs_, js/core-sheets-fetch.js joinLeadsCalls) and find columns by header name: keep the names. Header in row 2, as in "leads".
  * ROWS: row_scope 'Unassigned' = open digital CRM leads of the last 7 days with no assignment, presales RM or active claim;
  *   'Meta pool' = Meta forms (fb_ad_leads, is_added 0 / 77) of the last 7 days that never became a CRM lead (pool_id set).
- * Read by the Stale Leads tab and the Meta forms email only. The 18:00 refresh feeds that email.
+ * Read by the Stale Leads tab and the Meta forms email only. The first refresh after 09:00 feeds that email.
  * PRIVACY: fb_ad_leads.phone is compared inside pool_src (repeat form, empty field) and never output. No other customer field is read.
  * No Coefficient parameter tokens (double-curly-brace syntax) anywhere, comments included.
  * Every change gets an entry at the top of sql/CHANGELOG.md in the same commit.

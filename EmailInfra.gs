@@ -1447,7 +1447,7 @@ function emailJobWatchdog() {
 function emailJobWatchdogNow() { emailJobWatchdog(); }
 
 // One-time setup — ONE trigger every 30 minutes for emailJobWatchdog (hourly until 2026-12-23; owner: "yes we can run every 30 minutes", so that
-// a waiting email and the 18:30 Meta forms email start sooner). Safe to re-run: deletes its own earlier trigger first. Every 30 minutes,
+// a waiting email and the 10:00 Meta forms email start sooner). Safe to re-run: deletes its own earlier trigger first. Every 30 minutes,
 // not pinned to a minute: the watchdog only compares the clock with each job's deadline, so loose firing is harmless — it alerts
 // at the first run after a job's hh:30 deadline (about an hour of latency at worst). Run this ONCE after pasting this file
 // (function dropdown -> setupEmailJobWatchdogTrigger -> Run).

@@ -328,30 +328,43 @@ function runWastedLeadsTests_() {
 
     // ---- the Meta forms email ----
     const form = function (id, when, o) { return Object.assign({ poolId: id, createdAt: new Date(when + ':00+05:30'), region: 'Unassigned', project: '', campaign: 'Camp A', campaignId: '1', source: 'fb', status: 'Not processed', reason: '', repeat: false }, o); };
-    const forms = [form('1', '2026-12-21T17:59'), form('2', '2026-12-21T18:00'), form('3', '2026-12-22T17:59', { reason: 'wa form' }), form('4', '2026-12-22T18:00'), form('5', '2026-12-22T12:00', { repeat: true })];
-    const mf = metaFormsEmailGs_(forms, at('18:40'));
-    TestAssertEqual_([mf.forms, mf.repeats], [2, 1], 'metaFormsEmailGs_: 18:00 yesterday to 18:00 today, repeats left out and counted');
+    const mAt = function (day, hhmm) { return new Date('2026-12-' + day + 'T' + hhmm + ':00+05:30'); };
+    const forms = [form('1', '2026-12-25T08:59'), form('2', '2026-12-25T09:00'), form('3', '2026-12-26T08:59', { reason: 'wa form' }), form('4', '2026-12-26T09:00'), form('5', '2026-12-25T21:00', { repeat: true })];
+    const cov = mAt(25, '09:00').toISOString();
+    const mf = metaFormsEmailGs_(forms, mAt(26, '10:00'), cov);
+    TestAssertEqual_([mf.forms, mf.repeats], [2, 1], 'metaFormsEmailGs_: 09:00 yesterday to 09:00 today, evening and night included, repeats left out and counted');
     TestAssertContains_(mf.html, 'Meta Forms Not Processed', 'metaFormsEmailGs_: has its title');
-    TestAssertContains_(metaFormsEmailGs_([form('9', '2026-12-22T12:00', { campaign: 'A_B' })], at('18:40')).html, 'A_<wbr>B', 'metaFormsEmailGs_: long campaign names can wrap');
+    TestAssertContains_(metaFormsEmailGs_([form('9', '2026-12-25T12:00', { campaign: 'A_B' })], mAt(26, '10:00'), cov).html, 'A_<wbr>B', 'metaFormsEmailGs_: long campaign names can wrap');
     TestAssertContains_(mf.html, 'wa form', 'metaFormsEmailGs_: shows the likely reason');
-    TestAssertEqual_([metaFormsWaitGs_(new Date('2026-12-22T17:45:00+05:30'), at('18:40')), metaFormsWaitGs_(new Date('2026-12-22T18:10:00+05:30'), at('18:40')),
-      metaFormsWaitGs_(new Date('2026-12-22T17:45:00+05:30'), at('21:05')), metaFormsWaitGs_(null, at('18:40'))], [true, false, true, false], 'metaFormsWaitGs_: waits for the refresh after 18:00');
-    TestAssertEqual_(metaFormsEmailGs_([forms[4]], at('18:40')), null, 'metaFormsEmailGs_: nothing left to process = no email');
-    // On since 2026-12-23 (owner: "Turn it on"): once a day, to Anirban only, after the first refresh past 18:00.
+    const winKey = function (day, covered) { const w = metaFormsWindowGs_(mAt(day, '10:00'), covered); return [w.from, w.to].map(function (d) { return istFormatGs_(d, 'dd HH:mm'); }).join(' - '); };
+    TestAssertEqual_(winKey(25, ''), '23 18:00 - 25 09:00', 'metaFormsWindowGs_: the first 10:00 email starts where the list sent by hand stopped');
+    TestAssertEqual_(winKey(28, cov), '25 09:00 - 28 09:00', 'metaFormsWindowGs_: days without an email are carried over');
+    TestAssertEqual_(winKey(25, cov), '24 09:00 - 25 09:00', 'metaFormsWindowGs_: a second look on the same day shows the last 24 hours');
+    TestAssertEqual_([metaFormsWaitGs_(mAt(26, '08:45'), mAt(26, '10:00')), metaFormsWaitGs_(mAt(26, '09:20'), mAt(26, '10:00')), metaFormsWaitGs_(null, mAt(26, '10:00'))], [true, false, false], 'metaFormsWaitGs_: waits for the refresh after 09:00');
+    TestAssertEqual_(metaFormsEmailGs_([forms[4]], mAt(26, '10:00'), cov), null, 'metaFormsEmailGs_: nothing left to process = no email');
+    // Once a day, to Anirban only, after the first refresh past 09:00; no form is lost between two emails.
     const realResolve = resolvedEmailForNameGs_;
+    const realAlert = notifyOpsAlertGs_;
     try {
       resolvedEmailForNameGs_ = function (name) { return name === META_FORMS_EMAIL_TO_NAME_GS_ ? 'meta.forms@example.com' : ''; };
-      const fresh = new Date('2026-12-22T18:10:00+05:30');
+      const alerts = [];
+      notifyOpsAlertGs_ = function (title, lines) { alerts.push(title + ' ' + lines.join(' ')); };
+      const fresh = mAt(25, '09:20');
       const n = TestGmailLog_.sent.length;
-      TestAssertEqual_(metaFormsDaily_(forms, at('18:20'), fresh), null, 'metaFormsDaily_: not before 18:25');
-      TestAssertEqual_(metaFormsDaily_(forms, at('18:40'), new Date('2026-12-22T17:45:00+05:30')), null, 'metaFormsDaily_: waits for the refresh after 18:00');
-      TestAssertEqual_(metaFormsDaily_(forms, at('18:40'), fresh, 'leads_calls late'), null, 'metaFormsDaily_: waits while a tab is late');
-      TestAssertEqual_(TestGmailLog_.sent.length, n, 'metaFormsDaily_: no mail left while it waits');
-      TestAssertEqual_(metaFormsDaily_(forms, at('18:40'), fresh), mf.subject, 'metaFormsDaily_: sends once the tab is fresh');
-      TestAssertEqual_(metaFormsDaily_(forms, at('19:10'), fresh), null, 'metaFormsDaily_: only once a day');
-      TestAssertEqual_(TestGmailLog_.sent.slice(n).map(function (m) { return m.to; }), ['meta.forms@example.com'], 'metaFormsDaily_: one mail, to the Meta forms owner only');
+      TestAssertEqual_(metaFormsDaily_(forms, mAt(24, '18:40'), mAt(24, '18:20')), null, 'metaFormsDaily_: nothing on 24 Dec, the first 10:00 email is on 25 Dec');
+      TestAssertEqual_(metaFormsDaily_(forms, mAt(25, '09:50'), fresh), null, 'metaFormsDaily_: not before 09:55');
+      TestAssertEqual_(metaFormsDaily_(forms, mAt(25, '10:00'), mAt(25, '08:45')), null, 'metaFormsDaily_: waits for the refresh after 09:00');
+      TestAssertEqual_(metaFormsDaily_(forms, mAt(25, '10:00'), fresh, 'leads_calls late'), null, 'metaFormsDaily_: waits while a tab is late');
+      TestAssertEqual_([TestGmailLog_.sent.length, alerts.length], [n, 0], 'metaFormsDaily_: no mail left while it waits');
+      TestAssertContains_(metaFormsDaily_(forms, mAt(25, '10:00'), fresh), '[Meta forms] 1 not processed', 'metaFormsDaily_: sends once the tab is fresh');
+      TestAssertEqual_(metaFormsDaily_(forms, mAt(25, '10:30'), fresh), null, 'metaFormsDaily_: only once a day');
+      TestAssertEqual_(metaFormsDaily_(forms, mAt(26, '13:00'), mAt(26, '08:45')), null, 'metaFormsDaily_: gives up at 13:00');
+      TestAssertContains_(alerts.join(), 'Its forms will be in the next email', 'metaFormsDaily_: a missed day tells ops the forms are carried over');
+      TestAssertContains_(metaFormsDaily_(forms, mAt(27, '10:00'), mAt(27, '09:20')), '[Meta forms] 3 not processed', 'metaFormsDaily_: the next email holds the forms of the missed day too');
+      TestAssertEqual_(TestGmailLog_.sent.slice(n).map(function (m) { return m.to; }), ['meta.forms@example.com', 'meta.forms@example.com'], 'metaFormsDaily_: one mail a day, to the Meta forms owner only');
     } finally {
       resolvedEmailForNameGs_ = realResolve;
+      notifyOpsAlertGs_ = realAlert;
     }
   } finally {
     TestEnv_tearDown_();
