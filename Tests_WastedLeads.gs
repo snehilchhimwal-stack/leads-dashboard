@@ -349,6 +349,8 @@ function runWastedLeadsTests_() {
     TestAssertEqual_(metaFormsEmailGs_(rules.slice(1, 2), mAt(26, '10:00'), win26), null, 'metaFormsEmailGs_: only left-out forms = no email');
     const poolForm = wastedPoolFormGs_(['9', '601', '602'], { pool_id: 0, pool_same_project_lead: 1, pool_other_project_lead: 2 });
     TestAssertEqual_([poolForm.sameProjectLead, poolForm.otherProjectLead], ['601', '602'], 'wastedPoolFormGs_: reads both lead columns of the import');
+    TestAssertEqual_(wastedPoolFormGs_(['9', '', new Date('8201-10-31T00:00:00+05:30')], { pool_id: 0, pool_same_project_lead: 1, pool_other_project_lead: 2 }).otherProjectLead, '2301698',
+      'wastedPoolFormGs_: a lead id that Sheets formats as a date comes back as the lead id');
     TestAssertEqual_(wastedPoolFormGs_(['9'], { pool_id: 0 }).sameProjectLead, '', 'wastedPoolFormGs_: an import without the columns leaves nothing out');
     TestAssertContains_(mf.html, 'Meta Forms Not Processed', 'metaFormsEmailGs_: has its title');
     TestAssertContains_(mf.html, 'wa form', 'metaFormsEmailGs_: shows the likely reason');

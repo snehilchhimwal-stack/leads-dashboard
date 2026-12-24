@@ -344,6 +344,13 @@ function wastedLeadsFindGs_(rows, h, now, opts) {
   return { items: items, pool: pool };
 }
 
+// A lead id as text. The import tab can carry a date format on a column, and then Sheets hands the number over as a Date: turn it back. Pure.
+function wastedLeadIdGs_(row, h, name) {
+  const v = h[name] === undefined ? '' : row[h[name]];
+  if (Object.prototype.toString.call(v) !== '[object Date]') return wastedTextGs_(row, h, name);
+  return isNaN(v.getTime()) ? '' : String(Math.round((v.getTime() + 5.5 * 3600000) / 86400000) + 25569); // IST midnight -> Sheets day number
+}
+
 // One Meta pool row as a form: { createdAt etc. come from the caller }. `reason` = why it is probably stuck. Never holds customer data. Pure.
 function wastedPoolFormGs_(row, h) {
   const yes = function (k) { return wastedTextGs_(row, h, k).toLowerCase() === 'yes'; };
@@ -356,7 +363,7 @@ function wastedPoolFormGs_(row, h) {
   if (!reasons.length && yes('pool_later_processed')) reasons.push('missed: this form was not processed, later forms of its campaign were');
   return { poolId: wastedTextGs_(row, h, 'pool_id'), source: source, campaign: wastedTextGs_(row, h, 'pool_campaign'), campaignId: campaignId,
     status: wastedTextGs_(row, h, 'pool_status'), repeat: yes('pool_repeat_2min'), reason: reasons.join(', '),
-    sameProjectLead: wastedTextGs_(row, h, 'pool_same_project_lead'), otherProjectLead: wastedTextGs_(row, h, 'pool_other_project_lead') };
+    sameProjectLead: wastedLeadIdGs_(row, h, 'pool_same_project_lead'), otherProjectLead: wastedLeadIdGs_(row, h, 'pool_other_project_lead') };
 }
 
 // { key: count } over items. Pure.
