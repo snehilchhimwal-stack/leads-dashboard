@@ -355,7 +355,8 @@ function wastedPoolFormGs_(row, h) {
   if (yes('pool_phone_empty')) reasons.push('phone field empty');
   if (!reasons.length && yes('pool_later_processed')) reasons.push('skipped: later forms of this campaign were processed');
   return { poolId: wastedTextGs_(row, h, 'pool_id'), source: source, campaign: wastedTextGs_(row, h, 'pool_campaign'), campaignId: campaignId,
-    status: wastedTextGs_(row, h, 'pool_status'), repeat: yes('pool_repeat_2min'), reason: reasons.join(', ') };
+    status: wastedTextGs_(row, h, 'pool_status'), repeat: yes('pool_repeat_2min'), reason: reasons.join(', '),
+    sameProjectLead: wastedTextGs_(row, h, 'pool_same_project_lead'), otherProjectLead: wastedTextGs_(row, h, 'pool_other_project_lead') };
 }
 
 // { key: count } over items. Pure.
@@ -759,38 +760,69 @@ function metaFormsCoveredGs_() {
   return PropertiesService.getScriptProperties().getProperty(META_FORMS_COVERED_PROP_GS_) || '';
 }
 
-// { subject, text, html, forms, repeats }, or null when no form is left to process. `pool` = wastedLeadsFindGs_().pool. Pure.
-function metaFormsEmailGs_(pool, now, covered) {
-  const win = metaFormsWindowGs_(now, covered);
-  const all = (pool || []).filter(function (f) { return f.createdAt && f.createdAt >= win.from && f.createdAt < win.to; });
-  const forms = all.filter(function (f) { return !f.repeat; }).sort(function (a, b) { return a.createdAt - b.createdAt; });
+// The forms of the period, in the group that decides whether they are listed: { list, sameProject, skipped, repeats }. Owner, 2026-12-24: leave out
+// a form whose person already has a lead for the SAME project (another project stays), and a form that later forms of its campaign overtook. Pure.
+function metaFormsSplitGs_(pool, win) {
+  const out = { list: [], sameProject: [], skipped: [], repeats: [] };
+  (pool || []).filter(function (f) { return f.createdAt && f.createdAt >= win.from && f.createdAt < win.to; })
+    .sort(function (a, b) { return a.createdAt - b.createdAt; })
+    .forEach(function (f) { out[f.repeat ? 'repeats' : f.sameProjectLead ? 'sameProject' : /skipped/.test(f.reason) ? 'skipped' : 'list'].push(f); });
+  return out;
+}
+
+// CSV of the listed forms. Starts with a BOM, so Excel reads it as UTF-8; the 18-digit campaign id stays inside the campaign text, or Excel would
+// round it; a cell that starts like a formula gets a quote. Pure.
+function metaFormsCsvGs_(forms) {
+  const cell = function (v) {
+    const t = String(v === null || v === undefined ? '' : v);
+    return '"' + (/^[=+\-@\t]/.test(t) ? "'" : '') + t.replace(/"/g, '""') + '"';
+  };
+  const rows = forms.map(function (f) {
+    return [f.poolId, istFormatGs_(f.createdAt, 'yyyy-MM-dd HH:mm'), f.region, f.project, (f.campaign || '') + (f.campaignId ? ' (' + f.campaignId + ')' : ''), f.source, f.status, f.reason, f.otherProjectLead];
+  });
+  return '\ufeff' + [['Form id', 'Received', 'Region', 'Project', 'Campaign', 'Source', 'Status', 'Likely reason', 'Lead for another project']].concat(rows)
+    .map(function (r) { return r.map(cell).join(','); }).join('\r\n');
+}
+
+// { subject, text, html, csv, csvName, forms }, or null when no form is left to list. The email holds the summary only, the forms are in the CSV
+// (owner, 2026-12-24). `pool` = wastedLeadsFindGs_().pool, `win` = metaFormsWindowGs_(). Pure.
+function metaFormsEmailGs_(pool, now, win) {
+  const split = metaFormsSplitGs_(pool, win);
+  const forms = split.list;
   if (!forms.length) return null;
-  const repeats = all.length - forms.length;
-  const skipped = forms.filter(function (f) { return /skipped/.test(f.reason); }).length;
   const at = function (d) { return istFormatGs_(d, 'yyyy-MM-dd HH:mm'); };
+  const day = istFormatGs_(now, 'd MMM yyyy');
+  const csvName = 'meta_forms_not_processed_' + istDayKeyGs_(now) + '.csv';
+  const tally = function (keyOf) {
+    const m = {};
+    forms.forEach(function (f) { const k = keyOf(f); m[k] = (m[k] || 0) + 1; });
+    return Object.keys(m).sort(function (a, b) { return m[b] - m[a] || (a < b ? -1 : 1); }).map(function (k) { return [k, m[k]]; });
+  };
+  const queued = forms.filter(function (f) { return /queue/i.test(f.status); }).length;
   const mail = wastedRenderEmailGs_({
     title: 'Meta Forms Not Processed',
     regionLabel: wastedRegionLabelGs_(forms),
     subtitle: 'Forms received ' + at(win.from) + ' to ' + at(win.to) + ' IST',
     kpis: [
-      { value: forms.length, label: forms.length === 1 ? 'Form still not processed' : 'Forms still not processed', bg: '#fee2e2', fg: '#b91c1c' },
-      { value: skipped, label: 'skipped while later forms went through', bg: '#fef2f2', fg: '#dc2626' },
-      { value: repeats, label: 'repeats within 2 minutes, left out', bg: '#f3f4f6', fg: '#4b5563' },
+      { value: forms.length, label: forms.length === 1 ? 'Form to process' : 'Forms to process', bg: '#fee2e2', fg: '#b91c1c' },
+      { value: queued, label: 'in the auto-call queue', bg: '#fffbeb', fg: '#b45309' },
+      { value: forms.length - queued, label: 'not picked up at all', bg: '#fef2f2', fg: '#dc2626' },
     ],
-    action: 'Process these forms today, so that each one becomes a lead and gets a call.',
-    sections: [{ heading: 'Forms to process', subheading: 'Form id = id in fb_ad_leads (Metabase)',
-      columns: ['Form id', 'Received', 'Project', 'Campaign', 'Source', 'Likely reason'],
-      rows: forms.map(function (f) {
-        return [f.poolId, at(f.createdAt).slice(5), f.project || '-', (f.campaign || '-') + (f.campaignId ? ' (' + f.campaignId + ')' : ''), f.source, f.reason || f.status];
-      }) }],
+    action: 'Process these forms today, so that each one becomes a lead and gets a call. The forms are in the attached file ' + csvName + ' (Form id = id in fb_ad_leads, Metabase).',
+    sections: [
+      { heading: 'Likely reason', columns: ['Reason', 'Forms'], rows: tally(function (f) { return f.reason || f.status; }) },
+      { heading: 'Not in the file', subheading: 'Also not processed in this period, left out on purpose', columns: ['Why', 'Forms'], rows: [
+        ['Later forms of the same campaign were processed', split.skipped.length],
+        ['Same person already has a lead for the same project', split.sameProject.length],
+        ['Same person sent another form within 2 minutes', split.repeats.length]] },
+    ],
   });
-  // Campaign names are long words joined by "_": let them wrap there, or the table grows wider than the email.
-  const html = mail.html.replace(/>[^<]+</g, function (t) { return t.replace(/_/g, '_<wbr>'); });
-  return { subject: '[Meta forms] ' + forms.length + ' not processed - ' + istFormatGs_(now, 'd MMM yyyy'), text: mail.text, html: html, forms: forms.length, repeats: repeats };
+  return { subject: '[Meta forms] ' + forms.length + ' not processed - ' + day, text: mail.text, html: mail.html, csv: metaFormsCsvGs_(forms), csvName: csvName, forms: forms.length };
 }
 
 function sendMetaFormsEmailGs_(mail, to) {
-  withSendRetry_(function () { GmailApp.sendEmail(TEST_MODE_OVERRIDE_EMAIL_ || to, mail.subject, mail.text, { htmlBody: mail.html }); }, 'meta-forms email');
+  const file = Utilities.newBlob(mail.csv, 'text/csv', mail.csvName);
+  withSendRetry_(function () { GmailApp.sendEmail(TEST_MODE_OVERRIDE_EMAIL_ || to, mail.subject, mail.text, { htmlBody: mail.html, attachments: [file] }); }, 'meta-forms email');
 }
 
 // True while the forms tab was last refreshed before the 09:00 cut-off (the forms up to 09:00 are not all in it yet).
@@ -812,7 +844,7 @@ function metaFormsDaily_(pool, now, refreshedAt, problem) {
     return null;
   }
   if (problem || metaFormsWaitGs_(refreshedAt, now)) { Logger.log('Meta forms email: waiting for the leads import' + (problem ? ': ' + problem : ' (first refresh of leads_unassigned after 09:00)')); return null; }
-  const mail = metaFormsEmailGs_(pool, now, metaFormsCoveredGs_());
+  const mail = metaFormsEmailGs_(pool, now, metaFormsWindowGs_(now, metaFormsCoveredGs_()));
   if (mail) {
     const to = resolvedEmailForNameGs_(META_FORMS_EMAIL_TO_NAME_GS_);
     if (!to) throw new Error('no address for ' + META_FORMS_EMAIL_TO_NAME_GS_);
@@ -826,8 +858,17 @@ function metaFormsDaily_(pool, now, refreshedAt, problem) {
 
 // Console: sends the Meta forms email to the OWNER only, as it stands now. Marks nothing as sent.
 function sendMetaFormsEmailPreviewNow() {
+  metaFormsPreviewGs_(metaFormsWindowGs_(new Date(), metaFormsCoveredGs_()));
+}
+
+// Console: the same preview for the period of the list sent by hand on 24 Dec (22 Dec 18:00 to 23 Dec 18:00), to compare the two.
+function sendMetaFormsHandListPreviewNow() {
+  metaFormsPreviewGs_({ from: new Date('2026-12-22T18:00:00+05:30'), to: new Date(META_FORMS_FIRST_FROM_GS_) });
+}
+
+function metaFormsPreviewGs_(win) {
   const now = new Date();
-  const mail = metaFormsEmailGs_(buildWastedLeads_(SpreadsheetApp.getActiveSpreadsheet(), now).found.pool, now, metaFormsCoveredGs_());
-  if (mail) sendMetaFormsEmailGs_(mail, chLevelEmailGs_());
+  const mail = metaFormsEmailGs_(buildWastedLeads_(SpreadsheetApp.getActiveSpreadsheet(), now).found.pool, now, win);
+  if (mail) sendMetaFormsEmailGs_(Object.assign({}, mail, { subject: '[Preview] ' + mail.subject }), chLevelEmailGs_());
   Logger.log(mail ? 'Preview sent to the owner: ' + mail.subject : 'Nothing to list.');
 }

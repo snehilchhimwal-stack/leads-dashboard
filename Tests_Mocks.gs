@@ -405,7 +405,7 @@ function TestMockGmailApp_(opts) {
       };
     },
     sendEmail: function (to, subject, body, options) {
-      TestGmailLog_.sent.push({ to: to, subject: subject, body: body, cc: (options && options.cc) || '', htmlBody: options && options.htmlBody });
+      TestGmailLog_.sent.push({ to: to, subject: subject, body: body, cc: (options && options.cc) || '', htmlBody: options && options.htmlBody, attachments: (options && options.attachments) || [] });
     },
   };
 }

@@ -7,6 +7,8 @@
  *   'Meta pool' = Meta forms (fb_ad_leads, is_added 0 / 77) of the last 7 days that never became a CRM lead (pool_id set).
  * Read by the Stale Leads tab and the Meta forms email only. The first refresh after 09:00 feeds that email.
  * PRIVACY: fb_ad_leads.phone is compared inside pool_src (repeat form, empty field) and never output. No other customer field is read.
+ * pool_same_project_lead / pool_other_project_lead: a lead the same person already has through another Meta form of the window. A form without a
+ *   project takes the project of its campaign's leads.
  * No Coefficient parameter tokens (double-curly-brace syntax) anywhere, comments included.
  * Every change gets an entry at the top of sql/CHANGELOG.md in the same commit.
  */
@@ -15,10 +17,15 @@
 WITH pool_src AS (
     SELECT x.id, x.ph = '' AS phone_empty,
            CASE WHEN x.ph <> '' THEN LEAD(x.created_at) OVER (PARTITION BY x.ph ORDER BY x.created_at, x.id) END AS next_same_person_at,
-           CASE WHEN x.cid <> 0 THEN MAX(CASE WHEN x.st IN (1, 2, 78, 79) THEN x.created_at END) OVER (PARTITION BY x.cid) END AS campaign_last_processed_at
+           CASE WHEN x.cid <> 0 THEN MAX(CASE WHEN x.st IN (1, 2, 78, 79) THEN x.created_at END) OVER (PARTITION BY x.cid) END AS campaign_last_processed_at,
+           CASE WHEN x.ph <> '' AND x.fp IS NOT NULL THEN MAX(x.crm_lead_id) OVER (PARTITION BY x.ph, COALESCE(x.lead_project, x.fp)) END AS same_project_lead,
+           CASE WHEN x.ph <> '' THEN MAX(x.crm_lead_id) OVER (PARTITION BY x.ph) END AS any_project_lead
     FROM (SELECT f.id, f.created_at, COALESCE(f.campaign_id, 0) AS cid, CAST(f.is_added AS UNSIGNED) AS st,
-                 RIGHT(REGEXP_REPLACE(COALESCE(f.phone, ''), '[^0-9]', ''), 10) AS ph
+                 RIGHT(REGEXP_REPLACE(COALESCE(f.phone, ''), '[^0-9]', ''), 10) AS ph,
+                 l.id AS crm_lead_id, l.project_id AS lead_project,
+                 COALESCE(f.project_id, CASE WHEN COALESCE(f.campaign_id, 0) <> 0 THEN MAX(l.project_id) OVER (PARTITION BY f.campaign_id) END) AS fp
           FROM fb_ad_leads f
+          LEFT JOIN leads l ON l.id = f.lead_id AND l.deleted_at IS NULL
           WHERE f.deleted_at IS NULL AND f.created_at >= CURDATE() - INTERVAL 6 DAY) x   -- UNOWNED_DAYS
 ),
 
@@ -67,7 +74,9 @@ SELECT
     NULL                                               AS pool_repeat_2min,
     NULL                                               AS pool_later_processed,
     NULL                                               AS pool_phone_empty,
-    NOW()                                              AS refreshed_at
+    NOW()                                              AS refreshed_at,
+    NULL                                               AS pool_same_project_lead,
+    NULL                                               AS pool_other_project_lead
 FROM unowned uo
 JOIN leads l                     ON l.id = uo.lead_id
 JOIN object_stages os            ON os.id = l.lead_stage_id
@@ -89,7 +98,9 @@ SELECT
     CASE WHEN ps.next_same_person_at < f.created_at + INTERVAL 2 MINUTE THEN 'Yes' ELSE 'No' END,              -- repeat form
     CASE WHEN ps.campaign_last_processed_at > f.created_at THEN 'Yes' ELSE 'No' END,                           -- skipped
     CASE WHEN ps.phone_empty THEN 'Yes' ELSE 'No' END,
-    NOW()
+    NOW(),
+    ps.same_project_lead,
+    CASE WHEN ps.same_project_lead IS NULL THEN ps.any_project_lead END
 FROM fb_ad_leads f
 LEFT JOIN pool_src ps            ON ps.id = f.id
 LEFT JOIN projects p             ON p.id = f.project_id

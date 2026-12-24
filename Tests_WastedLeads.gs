@@ -331,17 +331,33 @@ function runWastedLeadsTests_() {
     const mAt = function (day, hhmm) { return new Date('2026-12-' + day + 'T' + hhmm + ':00+05:30'); };
     const forms = [form('1', '2026-12-25T08:59'), form('2', '2026-12-25T09:00'), form('3', '2026-12-26T08:59', { reason: 'wa form' }), form('4', '2026-12-26T09:00'), form('5', '2026-12-25T21:00', { repeat: true })];
     const cov = mAt(25, '09:00').toISOString();
-    const mf = metaFormsEmailGs_(forms, mAt(26, '10:00'), cov);
-    TestAssertEqual_([mf.forms, mf.repeats], [2, 1], 'metaFormsEmailGs_: 09:00 yesterday to 09:00 today, evening and night included, repeats left out and counted');
+    const win26 = metaFormsWindowGs_(mAt(26, '10:00'), cov);
+    const mf = metaFormsEmailGs_(forms, mAt(26, '10:00'), win26);
+    TestAssertEqual_(mf.forms, 2, 'metaFormsEmailGs_: 09:00 yesterday to 09:00 today, evening and night included, repeats left out');
+    // Owner, 2026-12-24: skipped forms and forms with a lead for the same project are left out; the email is a summary, the forms are in a CSV.
+    const rules = [form('11', '2026-12-25T10:00', { reason: 'skipped: later forms of this campaign were processed' }), form('12', '2026-12-25T10:01', { sameProjectLead: '501' }),
+      form('13', '2026-12-25T10:02', { otherProjectLead: '502', status: 'In auto-call queue', campaign: '=Camp "B"', campaignId: '120250097624070760' }),
+      form('14', '2026-12-25T10:03', { repeat: true, sameProjectLead: '503' }), form('15', '2026-12-25T10:04', { sameProjectLead: '504', reason: 'skipped: later forms of this campaign were processed' })];
+    const sp = metaFormsSplitGs_(rules, win26);
+    TestAssertEqual_(['list', 'sameProject', 'skipped', 'repeats'].map(function (k) { return sp[k].map(function (f) { return f.poolId; }).join(); }), ['13', '12,15', '11', '14'],
+      'metaFormsSplitGs_: a lead for the same project or a skipped form is left out, a lead for another project stays; each form counted once');
+    const mr = metaFormsEmailGs_(rules, mAt(26, '10:00'), win26);
+    TestAssertEqual_(mr.csv, '\ufeff"Form id","Received","Region","Project","Campaign","Source","Status","Likely reason","Lead for another project"\r\n' +
+      '"13","2026-12-25 10:02","Unassigned","","\'=Camp ""B"" (120250097624070760)","fb","In auto-call queue","","502"', 'metaFormsCsvGs_: quotes, formulas and the long campaign id are safe in Excel');
+    TestAssert_(mr.html.indexOf('Camp') === -1 && mr.text.indexOf('Camp') === -1, 'metaFormsEmailGs_: the body is a summary, without the forms');
+    TestAssertContains_(mr.text, 'Later forms of the same campaign were processed | 1\nSame person already has a lead for the same project | 2\nSame person sent another form within 2 minutes | 1', 'metaFormsEmailGs_: says how many were left out, and why');
+    TestAssertEqual_(metaFormsEmailGs_(rules.slice(0, 2), mAt(26, '10:00'), win26), null, 'metaFormsEmailGs_: only left-out forms = no email');
+    const poolForm = wastedPoolFormGs_(['9', '601', '602'], { pool_id: 0, pool_same_project_lead: 1, pool_other_project_lead: 2 });
+    TestAssertEqual_([poolForm.sameProjectLead, poolForm.otherProjectLead], ['601', '602'], 'wastedPoolFormGs_: reads both lead columns of the import');
+    TestAssertEqual_(wastedPoolFormGs_(['9'], { pool_id: 0 }).sameProjectLead, '', 'wastedPoolFormGs_: an import without the columns leaves nothing out');
     TestAssertContains_(mf.html, 'Meta Forms Not Processed', 'metaFormsEmailGs_: has its title');
-    TestAssertContains_(metaFormsEmailGs_([form('9', '2026-12-25T12:00', { campaign: 'A_B' })], mAt(26, '10:00'), cov).html, 'A_<wbr>B', 'metaFormsEmailGs_: long campaign names can wrap');
     TestAssertContains_(mf.html, 'wa form', 'metaFormsEmailGs_: shows the likely reason');
     const winKey = function (day, covered) { const w = metaFormsWindowGs_(mAt(day, '10:00'), covered); return [w.from, w.to].map(function (d) { return istFormatGs_(d, 'dd HH:mm'); }).join(' - '); };
     TestAssertEqual_(winKey(25, ''), '23 18:00 - 25 09:00', 'metaFormsWindowGs_: the first 10:00 email starts where the list sent by hand stopped');
     TestAssertEqual_(winKey(28, cov), '25 09:00 - 28 09:00', 'metaFormsWindowGs_: days without an email are carried over');
     TestAssertEqual_(winKey(25, cov), '24 09:00 - 25 09:00', 'metaFormsWindowGs_: a second look on the same day shows the last 24 hours');
     TestAssertEqual_([metaFormsWaitGs_(mAt(26, '08:45'), mAt(26, '10:00')), metaFormsWaitGs_(mAt(26, '09:20'), mAt(26, '10:00')), metaFormsWaitGs_(null, mAt(26, '10:00'))], [true, false, false], 'metaFormsWaitGs_: waits for the refresh after 09:00');
-    TestAssertEqual_(metaFormsEmailGs_([forms[4]], mAt(26, '10:00'), cov), null, 'metaFormsEmailGs_: nothing left to process = no email');
+    TestAssertEqual_(metaFormsEmailGs_([forms[4]], mAt(26, '10:00'), win26), null, 'metaFormsEmailGs_: nothing left to process = no email');
     // Once a day, to Anirban only, after the first refresh past 09:00; no form is lost between two emails.
     const realResolve = resolvedEmailForNameGs_;
     const realAlert = notifyOpsAlertGs_;
@@ -362,6 +378,7 @@ function runWastedLeadsTests_() {
       TestAssertContains_(alerts.join(), 'Its forms will be in the next email', 'metaFormsDaily_: a missed day tells ops the forms are carried over');
       TestAssertContains_(metaFormsDaily_(forms, mAt(27, '10:00'), mAt(27, '09:20')), '[Meta forms] 3 not processed', 'metaFormsDaily_: the next email holds the forms of the missed day too');
       TestAssertEqual_(TestGmailLog_.sent.slice(n).map(function (m) { return m.to; }), ['meta.forms@example.com', 'meta.forms@example.com'], 'metaFormsDaily_: one mail a day, to the Meta forms owner only');
+      TestAssertEqual_(TestGmailLog_.sent.slice(n).map(function (m) { return m.attachments.length; }), [1, 1], 'metaFormsDaily_: each mail carries the CSV');
     } finally {
       resolvedEmailForNameGs_ = realResolve;
       notifyOpsAlertGs_ = realAlert;

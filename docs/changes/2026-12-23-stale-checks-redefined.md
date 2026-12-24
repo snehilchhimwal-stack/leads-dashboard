@@ -40,6 +40,12 @@ after 09:55, from 25 Dec, with the forms received up to 09:00 that day and still
 (script property `META_FORMS_COVERED_TO`), so a day without an email loses no form. The first one starts at 23 Dec 18:00: the forms before that were
 sent by hand on 24 Dec. `leads_unassigned` must refresh between 09:00 and 10:00; the email waits for it until 13:00.
 
+Same day, second change. Owner: forms marked "skipped: later forms of this campaign were processed" need not be listed; remove a form whose person has an
+existing lead for the same project, "and only then"; the body holds only a summary, the forms go in a CSV attachment. `metaFormsSplitGs_` decides, the
+email says how many were left out and why. NOTE: "skipped" means OTHER people's later forms of the campaign were processed. The form itself was not: of
+the 12 left out of the 22-23 Dec list, none had a lead through another form. Tab check 1b still counts them.
+Previews to the owner only: `sendMetaFormsEmailPreviewNow` (next email), `sendMetaFormsHandListPreviewNow` (22 Dec 18:00 to 23 Dec 18:00).
+
 ## Reading the split import
 `joinLeadsPartsGs_` (EmailInfra.gs) adds the other tabs' columns to each `leads` row by lead id. Used by `readLeadsTab_` (all emails, RM pilot, cycle
 report, comment loggers), `readSnapshotLeadRowsGs_` (snapshot) and `buildWastedLeads_`; the dashboard has `joinLeadsCalls`. The other readers

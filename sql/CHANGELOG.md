@@ -7,6 +7,14 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
+## 2026-12-24 - v10_4_unassigned: two new columns at the end, pool_same_project_lead and pool_other_project_lead
+
+Owner: "if the lead has Existing lead with same project, and only then remove from this email". For a Meta form, the id of a lead the same person already
+has through another Meta form of the window: for the same project, or else for another one. A form without a project takes the project of its campaign's
+leads (checked on 22-24 Dec: every campaign had one project). The phone is compared inside the query only. Leads that came in by another route are not seen.
+Tested in Metabase: 0.6 s, 405 rows. Of the 33 forms of 22 Dec 18:00 to 23 Dec 18:00, 5 have a lead for the same project and 1 for another. PASTE into
+Coefficient (tab leads_unassigned). Without the columns the scripts leave nothing out by project.
+
 ## 2026-12-24 - v10_4_unassigned: header comment only
 
 The Meta forms email moved from 18:30 to 10:00 (owner request), so the header now says which refresh feeds it. The query itself is unchanged:
