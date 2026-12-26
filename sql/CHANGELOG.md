@@ -7,14 +7,13 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
-## 2026-12-24 - v10_1_leads: three new columns at the end (was_passed, rm_last_call_at, other_lead_visit_done_at); v10_5_check_counts: 4a follows
+## 2026-12-24 - v10_1_leads: one new column at the end, other_lead_visit_done_at; v10_5_check_counts: 3b gone, 4a narrowed
 
-Owner: a lead passed to a new RM must be called within 30 minutes, 10:30 to 19:00; a customer who already has a visit on another lead is pushed for a revisit (check 6)
-instead of being listed as "no visit" (4a); 4a starts after 7 days in Opportunity, 3 before (v10_5: INTERVAL 7 DAY). was_passed = somebody else held the lead before this RM. rm_last_call_at = the RM's own newest outgoing call on it (phone or dialer).
-other_lead_visit_done_at = newest visit done on another lead of the same client_id. No customer data is output.
-Tested in Metabase: v10_1 gives the same 17,370 rows, primary rows and call totals as before, 44 s against 38 s with both running together. v10_5: 4a 387 -> 357,
-the sheet rules gave 359; 12 s; with 7 days 243 against 247. A CTE for the other visits made v10_5 fail on a temporary table, so it is a NOT EXISTS there.
-PASTE both into Coefficient (tabs leads and leads_check_counts). Without the columns the scripts work as before.
+Owner: the total of all checks must stay under 200 leads. other_lead_visit_done_at = newest visit done on another lead of the same client_id; no customer data is
+output. v10_5: 3b is no longer a check; 4a = Opportunity for more than 7 days, no visit status, visit intent on a call of the last 7 days, no visit done on another
+lead. A CTE for the other visits made v10_5 fail on a temporary table, so it is a NOT EXISTS there. A version of the same day with was_passed and rm_last_call_at
+(commit e929f49) was never pasted: the passed-leads check was dropped again. Tested in Metabase: v10_1 17,417 rows, one per lead x RM, 22 s; v10_5 18 s, 4a 53 and 4b 17, the same as the sheet rules.
+PASTE both into Coefficient (tabs leads and leads_check_counts), once, with the last SQL change for current leads.
 
 ## 2026-12-24 - v10_4_unassigned: two new columns at the end, pool_same_project_lead and pool_other_project_lead
 

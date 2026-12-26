@@ -8,16 +8,18 @@
  *   1a  Unassigned CRM lead nobody was ever given       1b Meta form lead never processed, repeats within 2 minutes left out
  *   2   Not Updated for more than 30 min since creation and never called by anyone; clones left out
  *   3a  Suspect, ANY call of the last 7 days with visit AND opportunity intent
- *   3b  Suspect over 72 h old that the current RM has worked on, nothing logged for 48 h, follow-up date passed
- *   4a  Opportunity for more than 7 days (3 before 2026-12-24) with no visit status, in one of WASTED_GROUPS_GS_'s four groups
- *   4n  Opportunity for more than 3 days, but a note says the visit was done, or fixed for a day that has passed: the RM must log the status
+ *   4a  Opportunity for more than 7 days with no visit status, visit intent on a call of the last 7 days; not when the customer has a visit
+ *       done on another lead
+ *   4n  Opportunity for more than 3 days with no visit status, but a note says the visit was done, or fixed for a day that has passed: the RM must
+ *       log the status. Such a lead is not in 4a; same exception for a visit on another lead
  *   4b  Visit arranged for a day that has passed: no update for 48 h with the follow-up overdue, or a new day agreed
  *       ("Re-arrange needed"), or the customer says no ("Close the lead")
- *   6   Opportunity whose customer has a visit / HPOP / video call DONE, on this lead or on another one, however long ago, and no visit arranged:
- *       push for a revisit (owner, 2026-12-24: "all visits must be pushed for revisit"). A revisit already done is left out. A customer
- *       with a visit on another lead is in 6, not in 4a / 4n
- *   5   Lead passed to a new RM who has not called it within 30 working minutes (10:30 - 19:00, every day; owner, 2026-12-24). Only leads
- *       passed from WASTED_PASSED_FROM_GS_ on; a lead already in check 2 or in 4a "not started" is not listed twice
+ *   6   Opportunity whose customer had a visit / HPOP / video call DONE in the last 14 days, here or on another lead, no visit arranged and no
+ *       revisit done, follow-up overdue and nothing logged for 48 h: push for a revisit
+ *   6b  The same, visit longer than 14 days ago (owner, 2026-12-26): fills the places the other checks leave free, newest visit first
+ * At most WASTED_MAX_LEADS_GS_ leads (owner, 2026-12-24: the total must stay under 200): WASTED_PRIORITY_GS_ says which checks are filled first.
+ * Dropped the same day for that limit, after counting what such leads became (open leads of 10 Oct and 10 Nov 2026, next 30 days): 3b silent
+ * Suspects (1 booking from 18,249), the other 4a groups (2 from 739). docs/changes/2026-12-24-stale-leads-under-200.md
  * The CRM keeps EDITING the log entry that holds a visit status, so "last activity" is last_log_updated_at (v9), not its created time.
  *
  * Comparison with MySQL (owner, 2026-12-22: "keep history when it was not same as metabase"): the optional Coefficient
@@ -44,29 +46,21 @@ const WASTED_NOON_PROPERTY_GS_ = 'STALE_LEADS_NOON_CHECK'; // the last compariso
 const WASTED_NOON_MAX_GAP_MINUTES_GS_ = 90; // an older count is not compared: the leads have moved on
 const WASTED_LEADS_HISTORY_COLUMNS_GS_ = ['run_at', 'check', 'check_name', 'sheet_count', 'mysql_count', 'difference', 'mysql_counted_at', 'note'];
 const WASTED_NU_MINUTES_GS_ = 30;
-const WASTED_SUSPECT_AGE_HOURS_GS_ = 72;
 const WASTED_SILENT_HOURS_GS_ = 48;
 const WASTED_FALLBACK_OWNER_GS_ = 'Fallback owner (Snehil)'; // owner, 2026-12-22: no region to give a lead to -> Snehil
-const WASTED_OPP_DAYS_GS_ = 7;  // 4a (owner, 2026-12-24; 3 before)
-const WASTED_NOTE_DAYS_GS_ = 3; // 4n
-const WASTED_PASSED_MINUTES_GS_ = 30;
-const WASTED_PASSED_FROM_GS_ = '2026-12-25T00:00:00+05:30'; // older passed leads are not listed (owner, 2026-12-24)
-const WASTED_WORK_START_GS_ = 10.5 * 60; // 10:30 and 19:00 IST, in minutes of the day
-const WASTED_WORK_END_GS_ = 19 * 60;
+const WASTED_OPP_DAYS_GS_ = 7;      // 4a (owner, 2026-12-24; 3 before)
+const WASTED_NOTE_DAYS_GS_ = 3;     // 4n
+const WASTED_REVISIT_DAYS_GS_ = 14; // 6: visits of the last 14 days led to a booking in 4.7% of cases, older ones in 1.3%
+const WASTED_MAX_LEADS_GS_ = 200;
+const WASTED_PRIORITY_GS_ = ['6', '4b', '4n', '1a', '2', '3a', '4a', '6b']; // closest to a booking first; the last ones are cut first
+const WASTED_NEWEST_FIRST_GS_ = ['6', '6b']; // newest visit first; the other checks: longest waiting first
 
 // What the RM is told for 4a / 4b, in the order they are shown. `sql: false` = decided from the wording of a note, which MySQL
 // can't read: those leads are not part of the MySQL comparison (item.sql, wastedCompareCountGs_).
 const WASTED_GROUPS_GS_ = {
-  notStarted: { check: '4a', name: 'Current RM has not started' , sql: true },
-  overdue: { check: '4a', name: 'Follow-up overdue, silent 48 h', sql: true },
-  intent: { check: '4a', name: 'Visit intent on a call, none arranged', sql: true },
-  saidNo: { check: '4a', name: 'Follow-up overdue, customer said no', sql: false },
-  noTalk: { check: '4a', name: 'Follow-up overdue, no real conversation', sql: false },
   rearrange: { check: '4b', name: 'Re-arrange needed', sql: true },
   newDay: { check: '4b', name: 'Re-arrange needed: new day agreed', sql: false },
   close: { check: '4b', name: 'Close the lead: customer says no', sql: false },
-  revisitLate: { check: '6', name: 'Push for a revisit, follow-up overdue', sql: false },
-  revisitNext: { check: '6', name: 'Push for a revisit on the next follow-up', sql: false },
 };
 
 // key and name of each check, in the order shown.
@@ -75,14 +69,13 @@ const WASTED_CHECKS_GS_ = [
   { key: '1b', name: 'Meta form lead not processed' },
   { key: '2', name: 'Not Updated > 30 min, never called' },
   { key: '3a', name: 'Suspect - visit + opp intent heard' },
-  { key: '3b', name: 'Suspect going cold (48 h silent, follow-up overdue)' },
-  { key: '4a', name: 'Opportunity > 7 days, no visit' },
+  { key: '4a', name: 'Visit intent on a call, no visit arranged' },
   { key: '4n', name: 'Visit in RM note, not logged' },
   { key: '4b', name: 'Visit day passed, action needed' },
-  { key: '5', name: 'Passed lead, new RM has not called in 30 min' },
-  { key: '6', name: 'Visit done, push for a revisit' },
+  { key: '6', name: 'Visited in the last 14 days, push for a revisit' },
+  { key: '6b', name: 'Older visit, push for a revisit (fills free places)' },
 ];
-const WASTED_COMPARE_KEYS_GS_ = ['1a', '1b', '2', '3a', '3b', '4a', '4b'];
+const WASTED_COMPARE_KEYS_GS_ = ['1a', '1b', '2', '3a', '4a', '4b'];
 
 // ============================== Reading RM notes (owner decisions 2026-12-23) ==============================
 // Phrase rules for 4a / 4n / 4b, tuned on the leads read by hand on 2026-12-23. They read notes only to pick a group: no note text
@@ -185,39 +178,12 @@ function wastedSaysNoGs_(text) {
   return /\bplan\s+(?:is\s+|has\s+been\s+|got\s+)?drop|\bdrop(?:ped)?\s+(?:the\s+|his\s+|her\s+|my\s+)?plan|\bnot\s+(?:looking|interested|required)\b|\bno\s+(?:current\s+)?plans?\b|\bplan\b.{0,40}\bon\s+hold\b|\btoo\s+far\b|\balready\s+(?:bought|purchased|booked)\b|\bexceeds?\s+(?:his\s+|her\s+|their\s+|the\s+)?budget\b|\bbudget\s+(?:is\s+)?(?:not\s+match|mismatch)/.test(t);
 }
 
-// The last REAL conversation: { kind: 'no' | 'none' | 'other' }. Reads the newest connected note that says something, else the AI
-// summary of the newest call. Pure.
-function wastedLastTalkGs_(row, h) {
-  const empty = /^(?:wa|whats?\s?'?s?\s?app|text(?:ed)?|message|msg|sent|connected|voice\s?mail)\b[\w\s'.,-]{0,30}$|\bcall\s+(?:declined|cut|not\s+(?:received|picked))\b/i;
-  const talks = wastedEntriesGs_(wastedCellGs_(row, h, 'internal_status_comments')).filter(function (e) {
-    return /^(?:call connected|connected on whatsapp)$/i.test(e.status) && e.text.length > 12 && !empty.test(e.text);
-  });
-  if (talks.length) return { kind: wastedSaysNoGs_(talks[talks.length - 1].text) ? 'no' : 'other' };
-  const summary = wastedTextGs_(row, h, 'last_call_summary');
-  if (!summary || /no real conversation|voicemail/i.test(summary)) return { kind: 'none' };
-  return { kind: /intent level\W+not interested/i.test(summary) ? 'no' : 'other' };
-}
-
 // 4b: does the visit entry's own note name a NEW day after the arranged one ("coming on Friday")? Pure.
 function wastedNewVisitDayGs_(text, at, visitDate) {
   const t = String(text || '').toLowerCase();
   if (!/\b(?:come|coming|visit|postpone[d]?|reschedule[d]?|available|aaunga|aayega)\b/.test(t) || /\b(?:can'?t|cannot|won'?t|not)\s+(?:come|visit|coming)\b/.test(t)) return null;
   const d = wastedDayInTextGs_(t, at);
   return d && visitDate && istDayKeyGs_(d) > istDayKeyGs_(visitDate) ? d : null;
-}
-
-// When `minutes` of working time (10:30 - 19:00 IST, every day) after `at` are over: 18:50 + 30 min -> 10:50 the next day. Pure.
-function wastedWorkingDueGs_(at, minutes) {
-  const ist = at.getTime() + IST_OFFSET_MS_;
-  let day = Math.floor(ist / 864e5) * 864e5;
-  let start = Math.max((ist - day) / 6e4, WASTED_WORK_START_GS_);
-  let left = minutes;
-  while (start + left > WASTED_WORK_END_GS_) { // not over today: the rest runs from the next morning
-    left -= Math.max(0, WASTED_WORK_END_GS_ - start);
-    day += 864e5;
-    start = WASTED_WORK_START_GS_;
-  }
-  return new Date(day + (start + left) * 6e4 - IST_OFFSET_MS_);
 }
 
 // Header name (lower case) -> column index, from the leads tab's row 2. Exact names: these are v8 columns no shared alias
@@ -245,9 +211,7 @@ function wastedHoursTextGs_(hours) {
 
 // The wasted leads in the leads tab's rows, at `now`. Returns { items: [{ check, region, id, project, rm, tl, stage,
 // createdAt, waitHours, accountable, detail, group, sql }], pool: every Meta pool row (for the Meta forms email) }. Pure.
-function wastedLeadsFindGs_(rows, h, now, opts) {
-  const passedFrom = new Date(opts && opts.passedFrom || WASTED_PASSED_FROM_GS_); // passedFrom: for previews and tests
-  const noCalls = !!(opts && opts.noCalls); // the calls part of the import is missing: 'no real conversation' can't be told
+function wastedLeadsFindGs_(rows, h, now) {
   const items = [];
   const pool = [];
   const seen = {};
@@ -300,8 +264,7 @@ function wastedLeadsFindGs_(rows, h, now, opts) {
     const firstAt = parseSlaDateGs_(wastedCellGs_(row, h, 'first_assigned_at'));
     const neverCalled = !(Number(wastedCellGs_(row, h, 'call_attempts')) > 0);
     const clone = wastedTextGs_(row, h, 'group_source').toLowerCase() === 'clone';
-    let listed = st === 'not updated' && neverCalled && !clone && !!createdAt && wastedHoursGs_(createdAt, now) * 60 > WASTED_NU_MINUTES_GS_;
-    if (listed) {
+    if (st === 'not updated' && neverCalled && !clone && !!createdAt && wastedHoursGs_(createdAt, now) * 60 > WASTED_NU_MINUTES_GS_) {
       const tlHours = ((firstAt || now).getTime() - createdAt.getTime()) / 36e5; // creation -> first assignment (or now)
       const rmHours = firstAt ? wastedHoursGs_(firstAt, now) : null;
       add('2', wastedHoursGs_(createdAt, now), who(firstAt ? 'RM (TL for the time before assignment)' : 'TL (A1) - not assigned yet'),
@@ -313,10 +276,8 @@ function wastedLeadsFindGs_(rows, h, now, opts) {
       return ds.length ? new Date(Math.max.apply(null, ds.map(function (d) { return d.getTime(); }))) : null;
     };
     const stageAt = parseSlaDateGs_(wastedCellGs_(row, h, 'current_stage_at'));
-    const assignedAt = parseSlaDateGs_(wastedCellGs_(row, h, 'lead_assigned_at'));
     const logAt = latest(['last_connect_time', 'last_log_updated_at']);
     const touchAt = latest(['last_connect_time', 'last_log_updated_at', 'current_stage_at']);
-    const started = !!logAt && (!assignedAt || logAt >= assignedAt);
     const silent = touchAt ? wastedHoursGs_(touchAt, now) : null;
     const isSilent = silent === null || silent > WASTED_SILENT_HOURS_GS_;
     const followAt = parseSlaDateGs_(wastedCellGs_(row, h, 'next_followup_at'));
@@ -327,55 +288,24 @@ function wastedLeadsFindGs_(rows, h, now, opts) {
     if (st === 'suspect') {
       const both = parseSlaDateGs_(wastedCellGs_(row, h, 'both_intents_call_7d'));
       if (both) add('3a', wastedHoursGs_(createdAt, now), who('RM'), 'Visit and opportunity intent on the call of ' + istDayKeyGs_(both));
-      if (createdAt && wastedHoursGs_(createdAt, now) > WASTED_SUSPECT_AGE_HOURS_GS_ && started && isSilent && overdue) {
-        add('3b', silent, who('RM'), silentText.charAt(0).toUpperCase() + silentText.slice(1) + ', ' + followText);
-      }
     }
 
     const vStatus = wastedTextGs_(row, h, 'last_visit_status');
-    if (st === 'opportunity' && stageAt && wastedHoursGs_(stageAt, now) > WASTED_NOTE_DAYS_GS_ * 24 && !vStatus && !wastedTextGs_(row, h, 'other_lead_visit_done_at')) {
-      const intentAt = parseSlaDateGs_(wastedCellGs_(row, h, 'visit_intent_call_7d'));
-      const since = 'Opportunity for ' + wastedHoursTextGs_(wastedHoursGs_(stageAt, now));
-      let group = !started ? 'notStarted' : overdue && isSilent ? 'overdue' : intentAt ? 'intent' : '';
-      const old = wastedHoursGs_(stageAt, now) > WASTED_OPP_DAYS_GS_ * 24;
-      const countedBySql = !!group && old;
-      const visit = wastedUnloggedVisitGs_(row, h, now);
-      if (visit) {
-        add('4n', wastedHoursGs_(stageAt, now), who('RM'), visit + ' - log the visit status', '', countedBySql);
-      } else if (old) {
-        if (!group && overdue) {
-          const talk = wastedLastTalkGs_(row, h).kind;
-          group = talk === 'no' ? 'saidNo' : talk === 'none' && !noCalls ? 'noTalk' : '';
-        }
-        const detail = {
-          notStarted: 'nothing logged by the current RM since ' + (assignedAt ? istDayKeyGs_(assignedAt) : 'assignment'),
-          overdue: silentText + ', ' + followText,
-          intent: 'visit intent on the call of ' + (intentAt ? istDayKeyGs_(intentAt) : '') + ', no visit arranged',
-          saidNo: followText + ', customer said no in the last conversation: close or update the stage',
-          noTalk: followText + ', no real conversation on record',
-        }[group];
-        if (group) add('4a', wastedHoursGs_(stageAt, now), who('RM'), since + ', ' + detail, group);
-        if (group === 'notStarted') listed = true;
-      }
-    }
-
-    // No revisit arranged since the visit: the newest visit status is a Done one (not "Revisit Done"), or there is none and the visit was on another lead.
     const elsewhereAt = parseSlaDateGs_(wastedCellGs_(row, h, 'other_lead_visit_done_at'));
-    const doneHere = /done/i.test(vStatus) && !/^revisit/i.test(vStatus);
-    if (st === 'opportunity' && (doneHere || (!vStatus && elsewhereAt))) {
-      const doneAt = doneHere ? parseSlaDateGs_(wastedCellGs_(row, h, 'last_visit_date')) : elsewhereAt;
-      add('6', wastedHoursGs_(doneAt, now), who('RM'), (doneHere ? vStatus : 'Visited on another lead') + (doneAt ? ' on ' + istDayKeyGs_(doneAt) : '') + ', no revisit arranged: push for a revisit' +
-        (overdue ? ' (' + followText + ')' : ''), overdue ? 'revisitLate' : 'revisitNext');
+    const intentAt = parseSlaDateGs_(wastedCellGs_(row, h, 'visit_intent_call_7d'));
+    if (st === 'opportunity' && stageAt && wastedHoursGs_(stageAt, now) > WASTED_NOTE_DAYS_GS_ * 24 && !vStatus && !elsewhereAt) {
+      const noted = wastedUnloggedVisitGs_(row, h, now);
+      const intent = !!intentAt && wastedHoursGs_(stageAt, now) > WASTED_OPP_DAYS_GS_ * 24;
+      if (noted) add('4n', wastedHoursGs_(stageAt, now), who('RM'), noted + ' - log the visit status', '', intent);
+      else if (intent) add('4a', wastedHoursGs_(stageAt, now), who('RM'), 'Visit intent on the call of ' + istDayKeyGs_(intentAt) + ', no visit arranged');
     }
 
-    // Without the columns of 2026-12-24 (was_passed, rm_last_call_at) nothing is listed. A call up to 30 min before the pass counts: some RMs call, then claim.
-    if (!unowned && !listed && assignedAt && assignedAt >= passedFrom && wastedTextGs_(row, h, 'was_passed').toLowerCase() === 'yes' &&
-        ['not updated', 'suspect', 'opportunity'].indexOf(st) !== -1) {
-      const callAt = parseSlaDateGs_(wastedCellGs_(row, h, 'rm_last_call_at'));
-      const due = wastedWorkingDueGs_(assignedAt, WASTED_PASSED_MINUTES_GS_);
-      if (now > due && !(callAt && callAt.getTime() >= assignedAt.getTime() - WASTED_PASSED_MINUTES_GS_ * 6e4)) {
-        add('5', wastedHoursGs_(assignedAt, now), 'RM', 'Passed on ' + istFormatGs_(assignedAt, 'd MMM HH:mm') + ', call was due by ' + istFormatGs_(due, 'd MMM HH:mm') + ', no call by the new RM yet');
-      }
+    // The newest visit status is a Done one (not "Revisit Done"), or there is none and the visit was on another lead.
+    const doneHere = /done/i.test(vStatus) && !/^revisit/i.test(vStatus);
+    const doneAt = doneHere ? parseSlaDateGs_(wastedCellGs_(row, h, 'last_visit_date')) : vStatus ? null : elsewhereAt;
+    if (st === 'opportunity' && doneAt && overdue && isSilent) {
+      add(wastedHoursGs_(doneAt, now) <= WASTED_REVISIT_DAYS_GS_ * 24 ? '6' : '6b', wastedHoursGs_(doneAt, now), who('RM'), (doneHere ? vStatus : 'Visited on another lead') + ' on ' + istDayKeyGs_(doneAt) +
+        ', no revisit arranged: push for a revisit (' + silentText + ', ' + followText + ')');
     }
 
     const vDate = parseSlaDateGs_(wastedCellGs_(row, h, 'last_visit_date'));
@@ -417,6 +347,28 @@ function wastedPoolFormGs_(row, h) {
     sameProjectLead: wastedLeadIdGs_(row, h, 'pool_same_project_lead'), otherProjectLead: wastedLeadIdGs_(row, h, 'pool_other_project_lead') };
 }
 
+// The limit: at most `max` leads, checks filled in the order of WASTED_PRIORITY_GS_ (6 and 6b: newest visit first, the others: longest waiting first).
+// Meta forms (1b) are not leads yet and don't count. Returns { items, left: { check: leads left out } }. Pure.
+function wastedCapGs_(items, max) {
+  const kept = {}, left = {}, drop = [];
+  let n = 0;
+  WASTED_PRIORITY_GS_.forEach(function (key) {
+    const sign = WASTED_NEWEST_FIRST_GS_.indexOf(key) !== -1 ? 1 : -1;
+    items.filter(function (it) { return it.check === key; }).sort(function (a, b) { return sign * ((a.waitHours || 0) - (b.waitHours || 0)); }).forEach(function (it) {
+      if (kept[it.id]) return;
+      if (n < max) { kept[it.id] = true; n++; } else { drop.push(it); left[key] = (left[key] || 0) + 1; }
+    });
+  });
+  return { items: items.filter(function (it) { return drop.indexOf(it) === -1; }), left: left };
+}
+
+// "12 more leads are not listed (4a: 12)", or ''. Pure.
+function wastedLeftTextGs_(left) {
+  const keys = Object.keys(left || {});
+  if (!keys.length) return '';
+  return keys.reduce(function (a, k) { return a + left[k]; }, 0) + ' more leads are not listed, limit ' + WASTED_MAX_LEADS_GS_ + ' (' + keys.map(function (k) { return k + ': ' + left[k]; }).join(', ') + ')';
+}
+
 // { key: count } over items. Pure.
 function wastedCountsGs_(items) {
   const counts = {};
@@ -450,8 +402,8 @@ function readWastedMysqlCountsGs_(ss) {
   return Object.keys(counts).length ? { counts: counts, countedAt: countedAt } : null;
 }
 
-// Leads the MySQL count can be compared with: rows decided from a note's wording are left out, and a 4n lead counts under 4a when it
-// is also in one of 4a's groups that MySQL can work out. Pure.
+// Leads the MySQL count can be compared with: rows decided from a note's wording are left out, and a 4n lead counts
+// under 4a when MySQL counts it there. Pure.
 function wastedCompareCountGs_(items, key) {
   return items.filter(function (it) { return it.sql && (it.check === key || (key === '4a' && it.check === '4n')); }).length;
 }
@@ -512,17 +464,18 @@ function wastedMismatchRowsGs_(items, mysql, now) {
 // check (wastedNoonCheckGs_) or null. Pure.
 function wastedLeadsTabRowsGs_(found, noon, now) {
   const items = found.items;
+  const all = found.all || items; // before the limit: what MySQL counts
   const counts = wastedCountsGs_(items);
   const keys = WASTED_CHECKS_GS_.map(function (c) { return c.key; });
   const out = [];
-  out.push(['Stale leads - built ' + istFormatGs_(now, 'yyyy-MM-dd HH:mm') + ' IST from the leads tab (digital, open, one row per lead). Definitions: WASTED_LEADS_PLAN.md section 4.']);
+  out.push(['Stale leads - built ' + istFormatGs_(now, 'yyyy-MM-dd HH:mm') + ' IST from the leads tab (digital, open, one row per lead). Definitions: header of WastedLeads.gs. ' + wastedLeftTextGs_(found.left)]);
   out.push([noon ? 'MySQL counted ' + istFormatGs_(new Date(noon.countedAt), 'yyyy-MM-dd HH:mm') + ', compared with this tab at ' + istFormatGs_(new Date(noon.comparedAt), 'HH:mm') : '']);
   out.push(['Check', 'Name', 'Leads', 'MySQL count', 'Difference', 'Comparable with MySQL']);
   WASTED_CHECKS_GS_.forEach(function (c) {
     const cmp = WASTED_COMPARE_KEYS_GS_.indexOf(c.key) !== -1;
     const sqlN = noon && cmp && noon.counts[c.key] !== undefined ? noon.counts[c.key] : '';
     out.push([c.key, c.name, counts[c.key], !cmp ? 'not compared' : (sqlN === '' ? (noon ? 'n/a' : 'compared daily at 12:00') : sqlN),
-      sqlN === '' ? '' : noon.sheet[c.key] - sqlN, cmp ? wastedCompareCountGs_(items, c.key) : '']);
+      sqlN === '' ? '' : noon.sheet[c.key] - sqlN, cmp ? wastedCompareCountGs_(all, c.key) : '']);
   });
   out.push(['']);
 
@@ -553,7 +506,7 @@ function wastedLeadsTabRowsGs_(found, noon, now) {
   const order = {};
   keys.forEach(function (k, i) { order[k] = i; });
   items.slice().sort(function (a, b) {
-    return order[a.check] - order[b.check] || (a.region < b.region ? -1 : a.region > b.region ? 1 : 0) || ((b.waitHours || 0) - (a.waitHours || 0));
+    return order[a.check] - order[b.check] || (a.region < b.region ? -1 : a.region > b.region ? 1 : 0) || ((b.waitHours || 0) - (a.waitHours || 0)) * (WASTED_NEWEST_FIRST_GS_.indexOf(a.check) !== -1 ? -1 : 1);
   }).forEach(function (it) {
     out.push([it.check, it.region, it.id, it.project, it.rm, it.tl, it.stage, it.createdAt ? istFormatGs_(it.createdAt, 'yyyy-MM-dd HH:mm') : '',
       wastedHoursTextGs_(it.waitHours), it.accountable, it.detail]);
@@ -564,7 +517,7 @@ function wastedLeadsTabRowsGs_(found, noon, now) {
 
 // The leads tab's rows with the other parts of the import (v10, EmailInfra.gs): leads_calls columns added by lead_id, then the
 // leads_unassigned rows (no owner, Meta forms) put under the same headers. An old single import holds all of it already and comes
-// back unchanged. noCalls: the calls part is missing, so a blank summary does not mean "no conversation".
+// back unchanged. noCalls: the calls part is missing (3a and 4a then list nothing).
 // Returns { headers, rows, parts, noCalls, poolRefreshedAt }.
 function wastedJoinPartsGs_(ss, headerRow, rows, now) {
   const joined = joinLeadsPartsGs_(ss, headerRow, rows, [LEADS_CALLS_TAB_GS_], now);
@@ -587,13 +540,17 @@ function buildWastedLeads_(ss, now) {
   const lastRow = src.getLastRow(), lastCol = src.getLastColumn();
   const values = lastRow >= 3 ? withRetry_(function () { return src.getRange(2, 1, lastRow - 1, lastCol).getValues(); }, 'buildWastedLeads_: read leads') : [[]];
   const read = wastedJoinPartsGs_(ss, values[0], values.slice(1), now);
-  const found = wastedLeadsFindGs_(read.rows, wastedHeaderIndexGs_(read.headers), now, { noCalls: read.noCalls });
+  const found = wastedLeadsFindGs_(read.rows, wastedHeaderIndexGs_(read.headers), now);
   found.partsProblem = leadsPartsProblemGs_(read.parts);
   found.poolRefreshedAt = read.poolRefreshedAt;
   found.quality = callQualityByCallerGs_(read.headers, read.rows);
   const mysql = readWastedMysqlCountsGs_(ss);
   const check = wastedNoonCheckGs_(found.items, mysql, now);
   found.noon = check.noon;
+  found.all = found.items;
+  const cap = wastedCapGs_(found.all, WASTED_MAX_LEADS_GS_);
+  found.items = cap.items;
+  found.left = cap.left;
   found.noonExpected = !!ss.getSheetByName(WASTED_LEADS_MYSQL_SHEET_GS_);
   const rows = wastedLeadsTabRowsGs_(found, check.noon, now);
 
@@ -608,7 +565,7 @@ function buildWastedLeads_(ss, now) {
   withRetry_(function () { tab.getRange(1, 1, rows.length, rows[0].length).setValues(rows); }, 'buildWastedLeads_: write Stale_Leads');
 
   const counts = wastedCountsGs_(found.items);
-  const mismatches = check.fresh ? wastedMismatchRowsGs_(found.items, mysql, now) : [];
+  const mismatches = check.fresh ? wastedMismatchRowsGs_(found.all, mysql, now) : [];
   if (mismatches.length) {
     let hist = ss.getSheetByName(WASTED_LEADS_HISTORY_SHEET_GS_);
     if (!hist) {
@@ -633,7 +590,6 @@ function buildWastedLeadsNow() { return buildWastedLeads_(SpreadsheetApp.getActi
 // (Script Properties). No customer names, phones or comment text: lead ids, project, RM / TL and counts only.
 const WASTED_EMAIL_SLOTS_GS_ = [{ hour: 10, until: 13 }, { hour: 13, until: 17 }, { hour: 17, until: 22 }];
 const WASTED_EMAIL_PROP_PREFIX_GS_ = 'WASTED_LEADS_EMAIL_SENT_';
-const WASTED_EMAIL_OLDEST_PER_CHECK_GS_ = 5;
 
 // The slot hour due at `now` (IST), or null outside every window. Pure.
 function wastedEmailSlotGs_(now) {
@@ -691,56 +647,28 @@ function wastedLeadsEmailGs_(found, now, slotHour, tabUrl) {
     return Object.keys(m).sort(function (a, b) { return m[b].total - m[a].total || (a < b ? -1 : 1); }).map(function (k) { return { key: k, c: m[k] }; });
   };
   const cross = function (list) { return list.map(function (x) { return [x.key].concat(keys.map(function (k) { return x.c[k] || 0; })).concat([x.c.total]); }); };
-  const RED = { fg: '#b91c1c', headerBg: '#fee2e2', bg: '#fef2f2' };
-  const AMBER = { fg: '#b45309', headerBg: '#fef3c7', bg: '#fffbeb' };
-  const sections = [];
-  const list = function (heading, all, accent, newestFirst) { // newestFirst: check 6, a visit of last week is worth more than one of 2021
-    if (!all.length) return;
-    const top = all.slice().sort(function (a, b) { return ((b.waitHours || 0) - (a.waitHours || 0)) * (newestFirst ? -1 : 1); }).slice(0, WASTED_EMAIL_OLDEST_PER_CHECK_GS_);
-    sections.push({ heading: heading + ' (' + all.length + ')', subheading: all.length > top.length ? (newestFirst ? 'Most recent ' : 'Longest waiting ') + top.length + ' shown' : '', accent: accent,
-      columns: ['Lead', 'Region', 'Project', 'RM', 'What is needed'],
-      rows: top.map(function (it) { return [it.id, it.region, it.project, it.rm || it.accountable, it.detail]; }) });
-  };
-
-  sections.push({ heading: 'By check', columns: ['Check', 'What', 'Leads'], rows: WASTED_CHECKS_GS_.map(function (c) { return [c.key, c.name, counts[c.key]]; }) });
-  list('4b - Re-arrange needed', inGroup(['rearrange', 'newDay']), RED);
-  list('4b - Close the lead', inGroup(['close']), RED);
-  Object.keys(WASTED_GROUPS_GS_).filter(function (g) { return WASTED_GROUPS_GS_[g].check === '4a'; }).forEach(function (g) {
-    list('4a - ' + WASTED_GROUPS_GS_[g].name, inGroup([g]), RED);
-  });
-  list('6 - ' + WASTED_GROUPS_GS_.revisitLate.name, inGroup(['revisitLate']), RED, true);
-  WASTED_CHECKS_GS_.filter(function (c) { return ['4a', '4b', '6'].indexOf(c.key) === -1; }).forEach(function (c) {
-    list(c.key + ' - ' + c.name, items.filter(function (it) { return it.check === c.key; }), AMBER);
-  });
-  list('6 - ' + WASTED_GROUPS_GS_.revisitNext.name, inGroup(['revisitNext']), AMBER, true);
-  const q = found.quality;
-  const poor = q ? q.callers.filter(function (p) { return p.poor; }) : [];
-  if (q && q.callers.length) {
-    sections.push({ heading: 'Call quality - needs coaching (' + poor.length + ' of ' + q.callers.length + ' callers)', accent: poor.length ? RED : undefined,
-      subheading: 'AI score 1 to 5 for the calls each person made in the last 7 days (' + CALL_QUALITY_MIN_CALLS_GS_ + '+ scored calls). Listed: average below ' + CALL_QUALITY_POOR_AVG_GS_ +
-        ', or a third or more of the calls below ' + CALL_QUALITY_LOW_CALL_GS_ + '. Average of all ' + q.calls + ' scored calls: ' + q.avg + '. Everyone is in the Stale_Leads tab.',
-      columns: ['Caller', 'TL', 'Region', 'Average', 'Calls below ' + CALL_QUALITY_LOW_CALL_GS_, 'Weakest area'],
-      rows: poor.map(function (p) { return [p.name, p.tl || '-', p.region || '-', p.avg, p.low + ' of ' + p.calls, p.weakest || '-']; }),
-      rowBg: poor.map(function (p) { return p.avg < CALL_QUALITY_LOW_CALL_GS_ || p.low / p.calls >= 0.5 ? '#fecaca' : ''; }) });
-  }
-  sections.push({ heading: 'By region', columns: ['Region'].concat(keys).concat(['Total']), rows: cross(by('region')) });
+  // Owner, 2026-12-24: "no need for leads, only By check and By region". The leads, the call quality list and the noon check are in the Stale_Leads tab.
+  const sections = [
+    { heading: 'By check', columns: ['Check', 'What', 'Leads'], rows: WASTED_CHECKS_GS_.map(function (c) { return [c.key, c.name, counts[c.key]]; }) },
+    { heading: 'By region', columns: ['Region'].concat(keys).concat(['Total']), rows: cross(by('region')) },
+  ];
   const noonSection = slotHour >= 13 ? wastedNoonSectionGs_(found.noon, now) : null;
-  if (noonSection) sections.push(noonSection);
 
   const mail = wastedRenderEmailGs_({
     title: 'Stale Leads - ' + slot + ' Check',
     regionLabel: wastedRegionLabelGs_(items),
     subtitle: 'All regions, built ' + istFormatGs_(now, 'HH:mm') + ' IST on ' + istFormatGs_(now, 'd MMM yyyy') +
+      (wastedLeftTextGs_(found.left) ? '. ' + wastedLeftTextGs_(found.left) : '') +
       (found.partsProblem ? '. Some checks may be incomplete: ' + found.partsProblem : '') +
-      (slotHour >= 13 && found.noonExpected && !noonSection ? '. The noon check did not run today: refresh ' + WASTED_LEADS_MYSQL_SHEET_GS_ + ' in Coefficient' : ''),
+      (slotHour >= 13 && found.noonExpected && !noonSection ? '. The noon check did not run today: refresh ' + WASTED_LEADS_MYSQL_SHEET_GS_ + ' in Coefficient' : '') +
+      (noonSection && noonSection.accent ? '. ' + noonSection.heading : ''),
     kpis: [
       { value: leadCount, label: 'Leads need attention', bg: '#fee2e2', fg: '#b91c1c' },
       { value: inGroup(['rearrange', 'newDay']).length, label: 'Visits to re-arrange', bg: '#fef2f2', fg: '#dc2626' },
-      { value: inGroup(['overdue']).length + counts['3b'], label: 'Follow-up overdue, silent 48 h', bg: '#fef2f2', fg: '#dc2626' },
+      { value: counts['6'], label: 'Recent visits to push for a revisit', bg: '#fef2f2', fg: '#dc2626' },
       { value: counts['1b'], label: 'Meta forms not processed', bg: '#fffbeb', fg: '#b45309' },
-    ].concat(q && q.callers.length ? [{ value: poor.length, label: 'Callers need coaching (call quality)', bg: '#fef2f2', fg: '#dc2626' }] : []),
-    action: 'Start with the visits to re-arrange and the overdue follow-ups. The RM named on each lead should call today and log the outcome.' +
-      (poor.length ? ' TLs: listen to a call of each person under "Call quality" and coach the weakest area.' : ''),
+    ],
+    action: 'Start with the recent visits: push for a revisit. Then re-arrange the visits whose day has passed. The leads are in the Stale_Leads tab: the RM named on each one should call today and log the outcome.',
     sections: sections,
   }, tabUrl, 'Full list: Stale_Leads tab');
   return { subject: '[Stale leads] ' + slot + ' - ' + leadCount + ' leads + ' + counts['1b'] + ' Meta forms - ' + istFormatGs_(now, 'd MMM yyyy'), text: mail.text, html: mail.html };

@@ -5,9 +5,9 @@
  * leads, counted_at. The script (WastedLeads.gs) compares each new count once with the tab, logs differences in Stale_Leads_History
  * and shows the result in the 13:00 and 17:00 Stale Leads emails. No email waits for this tab. Replaces wasted_leads_check_counts_v2.sql.
  * Rules as redefined with the owner on 2026-12-23 (WastedLeads.gs header). Compare with the tab's column "Comparable with MySQL",
- * NOT with "Leads": groups decided from the wording of an RM's note (4n, and part of 4a / 4b) can't be counted in SQL, and check 5 (passed leads) is not counted here.
- *   4a here = not started by the current RM, or follow-up overdue and 48 h silent, or visit intent on a call of the last 7 days;
- *           never when the customer already has a visit done on another lead (2026-12-24)
+ * NOT with "Leads": the tab is limited to 200 leads, 4b groups decided from the wording of an RM's note can't be counted in SQL, and checks 4n and 6 are not counted here.
+ *   4a here = Opportunity for more than 7 days, no visit status, visit intent on a call of the last 7 days, and no visit done on
+ *           another lead of the same customer (2026-12-24)
  *   4b here = arranged day passed, follow-up overdue and nothing updated for 48 h
  * The scope CTEs (TeamCTE .. scope) are copied from coefficient_leads_import_v10_1_leads.sql - change both together.
  * Counts only: no customer data (fb_ad_leads.phone is compared inside the query, never output). Change log: sql/CHANGELOG.md.
@@ -205,8 +205,6 @@ called AS (
 
 flags AS (
     SELECT ls.*, vl.name AS visit_status, vl.action_date, ll.last_at,
-           (ll.last_at IS NOT NULL AND (ls.assigned_at IS NULL OR ll.last_at >= ls.assigned_at))        AS started,
-           (GREATEST(COALESCE(ll.last_at, ls.stage_at), ls.stage_at) < NOW() - INTERVAL 48 HOUR)       AS silent,
            (ll.followup_date IS NULL OR ll.followup_date < NOW())                                      AS overdue,
            COALESCE(i.visit_yes, 0) AS visit_yes, COALESCE(i.both_yes, 0) AS both_yes,
            (c.lead_id IS NOT NULL) AS was_called
@@ -222,9 +220,8 @@ per_lead AS (
            (f.stage_id = 1 AND f.created_at < NOW() - INTERVAL 30 MINUTE AND NOT f.was_called
             AND COALESCE(f.group_source, '') <> 'Clone')                                               AS c2,
            (f.stage_id = 10 AND f.both_yes)                                                            AS c3a,
-           (f.stage_id = 10 AND f.created_at < NOW() - INTERVAL 72 HOUR AND f.started AND f.silent AND f.overdue) AS c3b,
            (f.stage_id = 3 AND f.stage_at < NOW() - INTERVAL 7 DAY AND f.visit_status IS NULL
-            AND (NOT f.started OR (f.overdue AND f.silent) OR f.visit_yes)
+            AND f.visit_yes
             -- the customer has a visit DONE on another lead: no second one is needed (2026-12-24). As a CTE of its own MySQL failed on a temporary table.
             AND NOT EXISTS (SELECT 1 FROM leads l
                             JOIN leads l2 ON l2.client_id = l.client_id AND l2.id <> l.id AND l2.deleted_at IS NULL
@@ -237,7 +234,7 @@ per_lead AS (
 
 -- One pass over the leads for all checks: read check by check, MySQL worked the whole list out again each time (37 s against 12 s)
 totals AS (
-    SELECT COALESCE(SUM(is_unowned), 0) AS n1a, COALESCE(SUM(c2), 0) AS n2, COALESCE(SUM(c3a), 0) AS n3a, COALESCE(SUM(c3b), 0) AS n3b,
+    SELECT COALESCE(SUM(is_unowned), 0) AS n1a, COALESCE(SUM(c2), 0) AS n2, COALESCE(SUM(c3a), 0) AS n3a,
            COALESCE(SUM(c4a), 0) AS n4a, COALESCE(SUM(c4b), 0) AS n4b
     FROM per_lead
 ),
@@ -263,6 +260,5 @@ UNION ALL SELECT '1b', COUNT(*), NOW()
       AND (rpu.id IS NULL OR rpu.id NOT IN (16, 25))
 UNION ALL SELECT '2', n2, NOW() FROM totals
 UNION ALL SELECT '3a', n3a, NOW() FROM totals
-UNION ALL SELECT '3b', n3b, NOW() FROM totals
 UNION ALL SELECT '4a', n4a, NOW() FROM totals
 UNION ALL SELECT '4b', n4b, NOW() FROM totals

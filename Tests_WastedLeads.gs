@@ -10,7 +10,7 @@ function runWastedLeadsTests_() {
     'call_transcripts', 'row_scope', 'last_visit_status', 'last_visit_date', 'current_stage_at', 'is_digital', 'first_assigned_at',
     'is_primary_row', 'pool_id', 'pool_status', 'lead_assigned_at', 'last_comment', 'group_source', 'call_attempts', 'last_call_summary',
     'next_followup_at', 'pool_campaign', 'visit_intent_call_7d', 'both_intents_call_7d', 'last_log_updated_at', 'pool_campaign_id',
-    'pool_repeat_2min', 'pool_later_processed', 'pool_phone_empty', 'was_passed', 'rm_last_call_at', 'other_lead_visit_done_at'];
+    'pool_repeat_2min', 'pool_later_processed', 'pool_phone_empty', 'other_lead_visit_done_at'];
   const row = function (o) {
     const d = { region: 'Thane', RM: 'Test RM', TL: 'Test TL', project: 'P1', client: 'Customer Name Must Not Show', row_scope: '7 days',
       is_digital: 'Yes', is_primary_row: 'Yes', current_stage: 'Suspect', lead_created_at: ago(10), current_stage_at: ago(10), last_connect_time: ago(1),
@@ -34,26 +34,24 @@ function runWastedLeadsTests_() {
     row({ lead_id: 'N4', current_stage: 'Not Updated', lead_created_at: ago(3), group_source: 'Clone' }),                                      // clone: no
     row({ lead_id: 'S1', both_intents_call_7d: ago(70), last_visit_intent: 'No' }),                                                           // 3a: any call, not only the newest
     row({ lead_id: 'S2', last_visit_intent: 'Yes', last_opp_intent: 'No' }),                                                                  // one intent only: no
-    row(Object.assign({ lead_id: 'S3', lead_created_at: ago(100), current_stage_at: ago(90) }, QUIET)),                                        // 3b
+    row(Object.assign({ lead_id: 'S3', lead_created_at: ago(100), current_stage_at: ago(90) }, QUIET)),                                        // silent Suspect: in no check since 2026-12-24
     row({ lead_id: 'S4', lead_created_at: ago(100), current_stage_at: ago(90), last_connect_time: ago(60) }),                                  // follow-up ahead: no
     row(Object.assign({ lead_id: 'S5', lead_created_at: ago(100), current_stage_at: ago(90) }, QUIET, { lead_assigned_at: ago(55) })),         // new RM never started: no
-    opp(Object.assign({ lead_id: 'O1' }, QUIET)),                                                                                             // 4a overdue
-    opp(Object.assign({ lead_id: 'O2', internal_status_comments: 'Test RM: [Call Connected] site visit done with family - 2026-12-20 12:00' }, QUIET)), // 4n done
-    opp({ lead_id: 'O3', internal_status_comments: 'Test RM: [Call Connected] VC scheduled for tomorrow 11 am - 2026-12-19 12:00' }),          // 4n fixed, day passed
-    row({ lead_id: 'O4', current_stage: 'Opportunity', current_stage_at: ago(30), next_followup_at: ago(20), last_connect_time: ago(60) }),    // under 3 days: no
+    opp(Object.assign({ lead_id: 'O1' }, QUIET)),                                                                                             // no visit intent: no
+    opp(Object.assign({ lead_id: 'O2', visit_intent_call_7d: ago(50), internal_status_comments: 'Test RM: [Call Connected] site visit done with family - 2026-12-20 12:00' }, QUIET)), // 4n done
+    opp({ lead_id: 'O3', visit_intent_call_7d: ago(50), internal_status_comments: 'Test RM: [Call Connected] VC scheduled for tomorrow 11 am - 2026-12-19 12:00' }), // 4n fixed, day passed
+    row({ lead_id: 'O4', current_stage: 'Opportunity', current_stage_at: ago(100), visit_intent_call_7d: ago(50) }),                           // 4 days: no
     opp({ lead_id: 'O5', call_transcripts: '2026-12-20 11:00 Phone Test RM: ok so the site visit is scheduled for sunday' }),                  // calls no longer read: no
-    opp({ lead_id: 'O6', lead_assigned_at: ago(5), last_connect_time: ago(30) }),                                                             // 4a not started
+    opp(Object.assign({ lead_id: 'O6', visit_intent_call_7d: ago(70) }, QUIET)),                                                               // 4a, overdue too
     opp({ lead_id: 'O7', visit_intent_call_7d: ago(50) }),                                                                                    // 4a intent
-    opp(Object.assign({ lead_id: 'O8', internal_status_comments: 'Test RM: [Call Connected] plan is dropped for now, will not buy - 2026-12-19 12:00 | Test RM: [Ringing] rnr - 2026-12-22 12:00' }, OVER)), // 4a said no
-    opp(Object.assign({ lead_id: 'O9', internal_status_comments: 'Test RM: [Ringing]  - 2026-12-22 12:00' }, OVER)),                           // 4a no conversation
+    row({ lead_id: 'O11', current_stage: 'Opportunity', current_stage_at: ago(100), internal_status_comments: 'Test RM: [Call Connected] site visit done with family - 2026-12-20 12:00' }), // 4 days: 4n, MySQL does not count it
     opp(Object.assign({ lead_id: 'P1', internal_status_comments: 'Test RM: [Call Connected] wants 2 bhk near office, share details - 2026-12-19 12:00' }, OVER)), // positive: no
-    opp(Object.assign({ lead_id: 'W1', other_lead_visit_done_at: ago(400) }, QUIET)),                                                          // visit on another lead: 6, not 4a
-    opp(Object.assign({ lead_id: 'W2', other_lead_visit_done_at: ago(400), internal_status_comments: 'Test RM: [Call Connected] site visit done with family - 2026-12-20 12:00' }, QUIET)), // ... 6, not 4n
-    row({ lead_id: 'O10', current_stage: 'Opportunity', current_stage_at: ago(100), next_followup_at: ago(20), last_connect_time: ago(60) }),  // 4 days: no 4a
-    row({ lead_id: 'O11', current_stage: 'Opportunity', current_stage_at: ago(100), next_followup_at: ago(20), last_connect_time: ago(60), internal_status_comments: 'Test RM: [Call Connected] site visit done with family - 2026-12-20 12:00' }), // 4 days: 4n, not compared
-    opp({ lead_id: 'V7', last_visit_status: 'Video Call Done', last_visit_date: ago(80) }),                                                   // 6, follow-up ahead
-    opp({ lead_id: 'V8', last_visit_status: 'Revisit Done', last_visit_date: ago(80) }),                                                      // revisit done: no
-    opp({ lead_id: 'V9', last_visit_status: 'Revisit Arranged', last_visit_date: ago(-48), other_lead_visit_done_at: ago(400) }),             // arranged: no
+    opp(Object.assign({ lead_id: 'W1', other_lead_visit_done_at: ago(240), visit_intent_call_7d: ago(50) }, QUIET)),                           // visit on another lead: 6, not 4a
+    opp(Object.assign({ lead_id: 'W2', other_lead_visit_done_at: ago(400), visit_intent_call_7d: ago(50) }, QUIET)),                           // ... over 14 days ago: 6b
+    opp({ lead_id: 'V7', last_visit_status: 'Visit Done', last_visit_date: ago(80), last_connect_time: ago(60) }),                            // follow-up ahead: no
+    opp(Object.assign({ lead_id: 'V8', last_visit_status: 'Revisit Done', last_visit_date: ago(80) }, QUIET)),                                 // revisit done: no
+    opp({ lead_id: 'V9', last_visit_status: 'Revisit Arranged', last_visit_date: ago(-48), other_lead_visit_done_at: ago(80) }),              // arranged: no
+    opp(Object.assign({ lead_id: 'V10', last_visit_status: 'Visit Done', last_visit_date: ago(80), last_log_updated_at: ago(5) }, OVER)),      // overdue, updated 5 h ago: no
     opp({ lead_id: 'P2' }),                                                                                                                   // follow-up ahead: no
     opp(Object.assign({ lead_id: 'V1', last_visit_status: 'Visit Arranged', last_visit_date: ago(80) }, QUIET)),                               // 4b re-arrange
     opp({ lead_id: 'V2', last_visit_status: 'Visit Arranged', last_visit_date: ago(1) }),                                                     // today: no
@@ -61,6 +59,9 @@ function runWastedLeadsTests_() {
     opp({ lead_id: 'V4', last_visit_status: 'Visit Arranged', last_visit_date: ago(80), last_log_updated_at: ago(5), last_comment: 'coming on Friday for site visit' }), // 4b new day
     opp({ lead_id: 'V5', last_visit_status: 'Visit Arranged', last_visit_date: ago(80), last_log_updated_at: ago(5), last_comment: 'plan dropped, already bought elsewhere' }), // 4b close
     opp({ lead_id: 'V6', last_visit_status: 'Visit Done', last_visit_date: ago(80), next_followup_at: ago(20), last_connect_time: ago(60) }), // 6, follow-up overdue
+    opp(Object.assign({ lead_id: 'V11', last_visit_status: 'HPOP Done', last_visit_date: ago(900) }, QUIET)),                                 // 6b
+    opp(Object.assign({ lead_id: 'V12', last_visit_status: 'Revisit Done', last_visit_date: ago(900) }, QUIET)),                              // revisit done: no
+    opp({ lead_id: 'V13', last_visit_status: 'Visit Done', last_visit_date: ago(900), last_connect_time: ago(60) }),                          // follow-up ahead: no
     row({ lead_id: 'C1', current_stage: 'Closed', lead_created_at: ago(5) }),                                                                 // closed: no
     row({ lead_id: 'D1', current_stage: 'Not Updated', is_digital: 'No', lead_created_at: ago(5) }),                                           // not digital: no
     row({ lead_id: 'N1', current_stage: 'Not Updated', lead_created_at: ago(3), is_primary_row: 'No', RM: 'Other RM' }),                       // second row of N1: no
@@ -71,7 +72,7 @@ function runWastedLeadsTests_() {
     'leads': TestMockSheet_('leads', [banner, HEAD].concat(rows)),
     'leads_check_counts': TestMockSheet_('leads_check_counts', [['check', 'leads', 'counted_at'],
       ['1a', 1, '2026-12-22 14:50'], ['1b', 1, '2026-12-22 14:50'], ['2', 3, '2026-12-22 14:50'], ['3a', 1, '2026-12-22 14:50'],
-      ['3b', 1, '2026-12-22 14:50'], ['4a', 4, '2026-12-22 14:50'], ['4b', 1, '2026-12-22 14:50']]),
+      ['4a', 4, '2026-12-22 14:50'], ['4b', 1, '2026-12-22 14:50']]),
   });
   TestEnv_setUp_('Tests_WastedLeads', ss);
   try {
@@ -85,12 +86,16 @@ function runWastedLeadsTests_() {
     TestAssertContains_(found.items.filter(function (i) { return i.check === '1b'; })[0].detail, 'missed: this form was not processed', 'wastedLeadsFindGs_: 1b says why the form is probably stuck');
     TestAssertEqual_(ids('2'), 'U1,N1', 'wastedLeadsFindGs_: 2 = Not Updated over 30 min, never called by anyone, no clones');
     TestAssertEqual_(ids('3a'), 'S1', 'wastedLeadsFindGs_: 3a = both intents on ANY call of the last 7 days');
-    TestAssertEqual_(ids('3b'), 'S3', 'wastedLeadsFindGs_: 3b = worked by the current RM, 48 h silent and follow-up overdue');
-    TestAssertEqual_(groups('4a'), 'O1 overdue,O6 notStarted,O7 intent,O8 saidNo,O9 noTalk', 'wastedLeadsFindGs_: 4a lists exactly the five groups; follow-up ahead or a positive last talk is left out');
-    TestAssertEqual_(ids('4n'), 'O2,O3,O11', 'wastedLeadsFindGs_: 4n = a note says done, or fixed for a day that has passed; calls are not read');
+    TestAssertEqual_(ids('4a'), 'O6,O7', 'wastedLeadsFindGs_: 4a = over 7 days in Opportunity, visit intent on a call, no visit here or on another lead');
+    TestAssertContains_(found.items.filter(function (i) { return i.id === 'O2'; })[0].detail, 'Visit noted as done - log the visit status', 'wastedLeadsFindGs_: 4n asks to log the visit');
+    TestAssertEqual_(ids('4n'), 'O2,O3,O11', 'wastedLeadsFindGs_: 4n = a note says done, or fixed for a day that has passed; over 3 days in Opportunity');
+    TestAssertEqual_(ids('6'), 'W1,V6', 'wastedLeadsFindGs_: 6 = visit in the last 14 days, here or on another lead, follow-up overdue and 48 h silent');
+    TestAssertContains_(found.items.filter(function (i) { return i.id === 'W1'; })[0].detail, 'Visited on another lead on ', 'wastedLeadsFindGs_: 6 says the visit was on another lead');
+    TestAssertEqual_(ids('6b'), 'W2,V11', 'wastedLeadsFindGs_: 6b = the same with a visit over 14 days ago, here or on another lead');
+    TestAssert_(!found.items.some(function (i) { return ['S3', 'O1', 'P1', 'V12', 'V13'].indexOf(i.id) !== -1; }), 'wastedLeadsFindGs_: silent Suspects, other silent Opportunities, older visits with a revisit done or a follow-up ahead are not listed');
     TestAssertEqual_(groups('4b'), 'V1 rearrange,V4 newDay,V5 close', 'wastedLeadsFindGs_: 4b = re-arrange / new day / close; an entry EDITED 5 h ago is not silent');
     TestAssertContains_(found.items.filter(function (i) { return i.id === 'V1'; })[0].detail, 'Re-arrange needed', 'wastedLeadsFindGs_: 4b tells the RM to re-arrange');
-    TestAssertEqual_([wastedCompareCountGs_(found.items, '4a'), wastedCompareCountGs_(found.items, '4b')], [4, 1], 'wastedCompareCountGs_: only what MySQL can work out (4a: O1, O6, O7 and the 4n lead O2 that is overdue; 4b: V1)');
+    TestAssertEqual_([wastedCompareCountGs_(found.items, '4a'), wastedCompareCountGs_(found.items, '4b')], [4, 1], 'wastedCompareCountGs_: only what MySQL can work out (4a: O6, O7 and the 4n leads O2, O3; 4b: V1)');
     const u1 = found.items.filter(function (i) { return i.check === '2' && i.id === 'U1'; })[0];
     const n1 = found.items.filter(function (i) { return i.check === '2' && i.id === 'N1'; })[0];
     TestAssertEqual_(u1.accountable, 'CH of Thane', 'wastedLeadsFindGs_: an unowned lead is the region CH\'s (owner, 2026-12-22)');
@@ -98,40 +103,25 @@ function runWastedLeadsTests_() {
     TestAssertEqual_(found.items.filter(function (i) { return i.check === '1b'; })[0].accountable, 'Fallback owner (Snehil)', 'wastedLeadsFindGs_: a pool lead with no region goes to the fallback owner');
     TestAssertEqual_(n1.accountable, 'RM (TL for the time before assignment)', 'wastedLeadsFindGs_: an owned lead stays the RM\'s');
     TestAssertContains_(n1.detail, 'Before assignment 2.0 h; with RM 1.0 h', 'wastedLeadsFindGs_: check 2 splits the wait into TL and RM time');
-    TestAssertEqual_(groups('6'), 'W1 revisitLate,W2 revisitLate,V7 revisitNext,V6 revisitLate', 'wastedLeadsFindGs_: 6 = visit done here or on another lead, no revisit done or arranged');
-    TestAssertContains_(found.items.filter(function (i) { return i.id === 'W1'; })[0].detail, 'Visited on another lead on ', 'wastedLeadsFindGs_: 6 says the visit was on another lead');
-    TestAssertContains_(wastedLeadsEmailGs_(found, now, 13, '').html, '6 - Push for a revisit, follow-up overdue (3)', 'wastedLeadsEmailGs_: check 6 has its own lists');
-    const revisits = wastedLeadsEmailGs_(found, now, 13, '').text.split('6 - Push for a revisit, follow-up overdue')[1];
-    TestAssert_(revisits.indexOf('V6 |') !== -1 && revisits.indexOf('V6 |') < revisits.indexOf('W1 |'), 'wastedLeadsEmailGs_: check 6 shows the most recent visit first');
-    // ---- 5: passed to a new RM, 30 working minutes ----
-    [['2026-12-26T12:00', '2026-12-26 12:30'], ['2026-12-26T18:50', '2026-12-27 10:50'], ['2026-12-26T18:30', '2026-12-26 19:00'], ['2026-12-26T08:00', '2026-12-26 11:00'],
-      ['2026-12-26T19:00', '2026-12-27 11:00'], ['2026-12-31T23:30', '2027-01-01 11:00']].forEach(function (c) {
-      TestAssertEqual_(istFormatGs_(wastedWorkingDueGs_(new Date(c[0] + ':00+05:30'), 30), 'yyyy-MM-dd HH:mm'), c[1], 'wastedWorkingDueGs_: passed ' + c[0]);
-    });
-    const now5 = new Date('2026-12-26T15:00:00+05:30');
-    const passed = function (o) { return row(Object.assign({ was_passed: 'Yes', lead_created_at: '2026-12-26 09:00', lead_assigned_at: '2026-12-26 12:00', call_attempts: 3 }, o)); };
-    const five = [
-      passed({ lead_id: 'H1' }),                                                                                   // yes
-      passed({ lead_id: 'H2', rm_last_call_at: '2026-12-25 16:00' }),                                              // the RM's call is from the day before: yes
-      passed({ lead_id: 'H3', rm_last_call_at: '2026-12-26 14:00' }),                                              // called, if late: nothing left to do
-      passed({ lead_id: 'H4', rm_last_call_at: '2026-12-26 11:45' }),                                              // called, then claimed: no
-      passed({ lead_id: 'H5', lead_assigned_at: '2026-12-26 14:40' }),                                             // 30 min not over: no
-      passed({ lead_id: 'H6', was_passed: 'No' }),                                                                 // first RM: no
-      passed({ lead_id: 'H7', lead_assigned_at: '2026-12-24 12:00' }),                                             // passed before the rule started: no
-      passed({ lead_id: 'H8', current_stage: 'Not Updated', call_attempts: 0 }),                                   // already in check 2: once only
-      passed({ lead_id: 'H9', current_stage: 'Opportunity', current_stage_at: '2026-12-15 12:00', last_connect_time: '2026-12-21 12:00' }), // already in 4a not started: once only
-      passed({ lead_id: 'H10', current_stage: 'Closed' }),                                                         // closed: no
-      passed({ lead_id: 'H11', current_stage: 'Not Updated', lead_assigned_at: '2026-12-25 18:50' }),              // over night, due 10:50: yes
-    ];
-    const found5 = wastedLeadsFindGs_(five, h, now5);
-    TestAssertEqual_(found5.items.map(function (i) { return i.check + ' ' + i.id; }).join(','), '5 H1,5 H2,2 H8,4a H9,5 H11', 'wastedLeadsFindGs_: 5 = passed on, 30 working minutes over, no call by the new RM; no lead twice');
-    TestAssertContains_(found5.items[4].detail, 'call was due by 26 Dec 10:50', 'wastedLeadsFindGs_: 5 says by when the call was due');
-    TestAssertEqual_(wastedLeadsFindGs_(five.slice(0, 1), h, now5, { passedFrom: '2026-12-26T13:00:00+05:30' }).items.length, 0, 'wastedLeadsFindGs_: passedFrom moves the start of check 5');
-    const oldHead = Object.assign({}, h);
-    ['was_passed', 'rm_last_call_at', 'other_lead_visit_done_at'].forEach(function (k) { delete oldHead[k]; });
-    TestAssertEqual_(wastedLeadsFindGs_(five, oldHead, now5).items.map(function (i) { return i.id; }).join(','), 'H8,H9', 'wastedLeadsFindGs_: without the new import columns check 5 lists nothing');
-    const mail5 = wastedLeadsEmailGs_(found5, now5, 13, '');
-    TestAssertContains_(mail5.html, '5 - Passed lead, new RM has not called in 30 min (3)', 'wastedLeadsEmailGs_: check 5 has its own list');
+    const order6 = wastedLeadsTabRowsGs_(found, null, now).filter(function (x) { return x[0] === '6' && /^[VW]/.test(x[2]); }).map(function (x) { return x[2]; }).join();
+    TestAssertEqual_(order6, 'V6,W1', 'wastedLeadsTabRowsGs_: check 6 lists the most recent visit first');
+
+    // ---- at most 200 leads ----
+    const it = function (check, id, wait) { return { check: check, id: id, waitHours: wait }; };
+    const many = [it('4a', 'a', 10), it('4a', 'b', 99), it('1b', 'pool 1', 1), it('2', 'c', 1), it('6', 'd', 50), it('6', 'e', 5), it('4b', 'e', 7)];
+    const shown = function (max) { return wastedCapGs_(many, max).items.map(function (i) { return i.check + i.id; }).join(' '); };
+    TestAssertEqual_(shown(200), '4aa 4ab 1bpool 1 2c 6d 6e 4be', 'wastedCapGs_: under the limit nothing is cut');
+    TestAssertEqual_(shown(4), '4ab 1bpool 1 2c 6d 6e 4be', 'wastedCapGs_: 4a goes first, the longest waiting stays; a lead in two checks counts once, forms do not count');
+    TestAssertEqual_(shown(1), '1bpool 1 6e 4be', 'wastedCapGs_: the newest visit is kept last');
+    const older = many.concat([it('6b', 'f', 900), it('6b', 'g', 400)]);
+    TestAssertEqual_(wastedCapGs_(older, 6).items.filter(function (i) { return i.check === '6b'; }).map(function (i) { return i.id; }), ['g'], 'wastedCapGs_: older visits only fill free places, the newest of them first');
+    TestAssertEqual_(wastedCapGs_(older, 5).left, { '6b': 2 }, 'wastedCapGs_: older visits are cut before any other check');
+    TestAssertEqual_(wastedLeftTextGs_(wastedCapGs_(many, 2).left), '3 more leads are not listed, limit 200 (2: 1, 4a: 2)', 'wastedLeftTextGs_: says how many are left out');
+    TestAssertEqual_(WASTED_PRIORITY_GS_.concat(['1b']).sort().join(), WASTED_CHECKS_GS_.map(function (c) { return c.key; }).sort().join(), 'every check has a place in the priority list');
+    const crowd = buildWastedLeads_(TestMockSpreadsheet_({ 'leads': TestMockSheet_('leads', [HEAD.map(function () { return ''; }), HEAD].concat(
+      Array.from({ length: 230 }, function (x, k) { return opp({ lead_id: 'X' + k, visit_intent_call_7d: ago(50) }); }))) }), now);
+    TestAssertEqual_([crowd.found.items.length, crowd.found.all.length, crowd.found.left['4a']], [200, 230, 30], 'buildWastedLeads_: lists 200 leads at most');
+    TestAssertContains_(wastedLeadsEmailGs_(crowd.found, now, 10, '').html, '30 more leads are not listed', 'wastedLeadsEmailGs_: says how many are left out');
 
     // ---- reading notes (wording taken from the kinds of note seen on 2026-12-23, no real note) ----
     const wrote = new Date('2026-12-16T12:00:00+05:30'); // a Wednesday
@@ -170,10 +160,12 @@ function runWastedLeadsTests_() {
     TestAssertEqual_([hist.getLastRow(), later.mismatches.length], [2, 0], 'noon check: one MySQL count is compared once, not again every 30 minutes');
     TestAssertContains_(ss.getSheetByName('Stale_Leads')._data[1][0], 'MySQL counted 2026-12-22 14:50', 'noon check: the tab keeps showing the result and its time');
     const noonMail = wastedLeadsEmailGs_(later.found, now, 17, '');
-    TestAssertContains_(noonMail.html, 'Noon check against MySQL - matches', 'noon check: shown in the email, a difference of 1 is no alarm');
+    TestAssert_(noonMail.html.indexOf('Noon check') === -1, 'noon check: a difference of 1 is no alarm, the email does not mention it');
     TestAssert_(wastedLeadsEmailGs_(later.found, now, 10, '').html.indexOf('Noon check') === -1, 'noon check: not in the 10:00 email');
-    const off = wastedNoonSectionGs_({ countedAt: now.toISOString(), comparedAt: now.toISOString(), sheet: { '2': 10, '3b': 95 }, counts: { '2': 20, '3b': 100 } }, now);
+    const off = wastedNoonSectionGs_({ countedAt: now.toISOString(), comparedAt: now.toISOString(), sheet: { '2': 10, '4a': 95 }, counts: { '2': 20, '4a': 100 } }, now);
     TestAssertContains_(off.heading, 'look at 2', 'noon check: only a difference over 10% is pointed out');
+    const offMail = wastedLeadsEmailGs_(Object.assign({}, later.found, { noon: { countedAt: now.toISOString(), comparedAt: now.toISOString(), sheet: { '2': 10 }, counts: { '2': 20 } } }), now, 13, '');
+    TestAssertContains_(offMail.html, 'Noon check against MySQL - look at 2', 'noon check: the email names a check that differs by more than 10%');
     const tomorrow = new Date(now.getTime() + 864e5);
     TestAssertEqual_(wastedNoonSectionGs_(later.found.noon, tomorrow), null, 'noon check: yesterday\'s result is not shown as today\'s');
     TestAssertContains_(wastedLeadsEmailGs_(later.found, tomorrow, 13, '').html, 'noon check did not run today', 'noon check: the email says when it did not run');
@@ -195,8 +187,7 @@ function runWastedLeadsTests_() {
     TestAssertEqual_([quality.few, quality.calls], [1, 19], 'callQualityByCallerGs_: too few calls = counted, not listed');
     TestAssertEqual_(callQualityByCallerGs_(['lead_id'], [['1']]), null, 'callQualityByCallerGs_: an older import has no caller scores');
     const qMail = wastedLeadsEmailGs_(Object.assign({}, found, { quality: quality }), now, 10, '');
-    TestAssertContains_(qMail.html, 'Call quality - needs coaching (2 of 3 callers)', 'call quality: in the Stale Leads email');
-    TestAssert_(qMail.text.indexOf('Weak Caller | TL B') !== -1 && qMail.text.indexOf('Good RM | TL A | Thane | 3') === -1, 'call quality: only the callers who need coaching are listed');
+    TestAssert_(!/Call quality|coaching/.test(qMail.html), 'call quality: in the tab, not in the Stale Leads email (owner, 2026-12-24)');
     TestAssertContains_(wastedLeadsTabRowsGs_(Object.assign({}, found, { quality: quality }), null, now).map(function (x) { return x.join('|'); }).join('\n'), 'Good RM|TL A|Thane|6|3|0|Tone|', 'call quality: the tab lists everyone');
     const mon = leadMonitorDataGs_({ headers: QH.concat('row_scope'), dataRows: [['1', 'Good RM', 'TL B', 'Thane', JSON.stringify(calls(6, 'Weak Caller', 1.5, 'tone')), '7 days']], pipelineRows: [] }, now);
     TestAssertContains_(leadMonitorRenderGs_(mon, String).plain.join('\n'), 'Weak Caller | avg 1.5 | 6 calls | 6 below 2 | weakest: Tone | NEEDS COACHING', 'call quality: the 18:30 summary scores the caller, not the RM of the lead');
@@ -222,10 +213,10 @@ function runWastedLeadsTests_() {
       'wastedEmailSlotGs_: 10 / 13 / 17 slots, each sendable until the next starts, none after 22:00');
     const mail = wastedLeadsEmailGs_(found, now, 13, 'https://sheet/x#gid=1');
     TestAssertContains_(mail.subject, '[Stale leads] 13:00', 'wastedLeadsEmailGs_: subject names the slot');
-    TestAssertContains_(mail.html, 'CH of Thane', 'wastedLeadsEmailGs_: shows who is accountable');
     TestAssert_(!/Top \d+ RMs/.test(mail.html + mail.text), 'wastedLeadsEmailGs_: no Top RMs table (owner, 2026-12-23)');
     TestAssertContains_(mail.html, 'Recommended Action', 'wastedLeadsEmailGs_: uses the shared All-Issues look');
-    TestAssertContains_(mail.html, '4b - Re-arrange needed (2)', 'wastedLeadsEmailGs_: highlights the visits to re-arrange');
+    TestAssert_(mail.html.indexOf('By check') !== -1 && mail.html.indexOf('By region') !== -1, 'wastedLeadsEmailGs_: has the two tables');
+    TestAssert_(!found.items.some(function (i) { return i.detail && mail.text.indexOf(i.detail) !== -1; }) && !/What is needed/.test(mail.html), 'wastedLeadsEmailGs_: lists no leads (owner, 2026-12-24)');
     TestAssertContains_(mail.html, 'Stale_Leads tab', 'wastedLeadsEmailGs_: links the full list');
     TestAssert_(mail.html.indexOf('Customer Name Must Not Show') === -1 && mail.text.indexOf('Customer Name Must Not Show') === -1, 'wastedLeadsEmailGs_: never includes the customer name');
     TestAssert_(mail.html.indexOf('site visit done with family') === -1, 'wastedLeadsEmailGs_: never copies comment text');
@@ -278,8 +269,8 @@ function runWastedLeadsTests_() {
     TestAssertContains_(late.partsProblem, 'leads_calls: last refreshed', 'v10: a part not refreshed for over 3 h is named');
     TestAssertContains_(wastedLeadsEmailGs_(late, nowT, 17, '').html, 'Some checks may be incomplete', 'v10: the email says so');
     const gone = buildWastedLeads_(world(1, ['leads_calls']), nowT).found;
-    TestAssert_(!gone.items.some(function (i) { return i.group === 'noTalk' || i.check === '3a'; }), 'v10: without the calls tab no lead is accused of "no real conversation"');
-    TestAssert_(gone.items.some(function (i) { return i.group === 'overdue'; }), 'v10: ... and the other checks still run');
+    TestAssert_(!gone.items.some(function (i) { return i.check === '4a' || i.check === '3a'; }), 'v10: without the calls tab no intent is claimed');
+    TestAssert_(gone.items.some(function (i) { return i.check === '6'; }), 'v10: ... and the other checks still run');
     const status = leadsPartsStatusGs_(world(9, ['leads_unassigned']), nowT).map(function (x) { return x.level; }).join(',');
     TestAssertEqual_(status, 'OK,LATE,MISSING,MISSING', 'leadsPartsStatusGs_: late, empty and absent parts are told apart from good ones');
     TestAssertEqual_(leadsPartsStatusGs_(ss, nowT).map(function (x) { return x.level; }).join(','), 'NOT_NEEDED,NOT_NEEDED,NOT_NEEDED', 'leadsPartsStatusGs_: the old single import needs no other tab');
