@@ -322,6 +322,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Pre Sales','S1','Nishant Lambe','Rajesh Muni','','Snehil Chhimwal',''],
   ['Pre Sales','S1','Shivani Pathak','Rajesh Muni','','Snehil Chhimwal',''],
   ['Pre Sales','S1','Shivani Pathak Nri','Rajesh Muni','','Snehil Chhimwal',''], // 2026-12-07 (user): leads-sheet alias of Shivani Pathak (same person)
+  ['Pre Sales','S3','Gaurav Lavate','','','Snehil Chhimwal',''], // 2026-12-26 (user): Pre Sales intern, reports to Snehil Chhimwal (HR Live)
   // 2026-12-21 (user-confirmed, HR Live check): Suresh Rajoriya and Priya Chaubey left - rows removed. The same day 16 more people
   // absent from HR Live were confirmed as leavers (names in RMSYNC_CONFIRMED_LEAVERS_, RmHierarchySync.gs).
   // A THIRD spelling of Mohammad Azaz Izhar Ansari, found live in the leads sheet 2026-10-01 -- distinct from both

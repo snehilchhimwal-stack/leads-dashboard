@@ -262,6 +262,8 @@ const HINDI_SCRIPT_PHRASES = [
 const HINDI_SCRIPT_WORDS = {
   'नंबर': 'number', 'नम्बर': 'number',
   'गलत': 'wrong', 'ग़लत': 'wrong', 'रॉन्ग': 'wrong', 'रोंग': 'wrong', 'राँग': 'wrong', 'रांग': 'wrong',
+  // 2026-12-24 (17:00 alert, user-approved): three more ways the transcripts spell "wrong".
+  'राॉंग': 'wrong', 'रॉंग': 'wrong', 'रॉन्ंग': 'wrong',
   'बिजी': 'busy', 'बिज़ी': 'busy', 'व्यस्त': 'busy',
   'कॉल': 'call', 'बैक': 'back', 'करो': 'karo',
 };
@@ -528,7 +530,9 @@ const OUTCOME_RULES = [
       'having word with', 'word with someone', 'already talking', 'already speaking',
       // 2026-12-14: "she is in touch other rm", "already had discussion with some(one) from our team".
       'in touch other', 'touch other rm', 'already had discussion',
-    ], test: (c) => /\bhad\s+(a\s+)?discussion\s+with\s+(some|someone|somebody|other|another|our)\b/.test(c) },
+    ], test: (c) => /\bhad\s+(a\s+)?discussion\s+with\s+(some|someone|somebody|other|another|our)\b/.test(c)
+      // 2026-12-24: "Said had. A word for shapoorji" = the customer already spoke to someone.
+      || /\b(said|says|told)\s+(he\s+|she\s+|they\s+|me\s+)?(has\s+|have\s+)?(already\s+)?had\s*\.?\s*(a\s+)?word\s+(for|with)\b/.test(c) },
   // NEW outcome, added 2026-09-03 — same audit as above: the lead itself
   // is a channel partner/broker calling on a client's behalf, not the end
   // customer — a real, recurring, unambiguous pattern ("He is cp", "Its a
@@ -683,7 +687,9 @@ const OUTCOME_RULES = [
     ],
     // 2026-12-13: the RM's own "CLOSE." / "CLOSE -" at the start of a note (17:00 generic-advice alert). Needs the
     // punctuation so "close to station" never reads as a close request.
-    test: (c) => { return /^closed?\s*[.:,!\/-]/.test(c); } },
+    test: (c) => { return /^closed?\s*[.:,!\/-]/.test(c)
+      // 2026-12-24: "doesnt want to entertain more".
+      || /\b(does\s*n[o'\u2019]?t|doesnt|did\s*n[o'\u2019]?t|didnt|not)\s+(want\s+to|wants\s+to|wanna)\s+entertain\b/.test(c); } },
   // "considering"/"thinking" checked before the bare "interested" match,
   // since a comment like "will think and let us know if interested" should
   // read as still-deciding, not a firm expression of interest.
@@ -758,6 +764,9 @@ const OUTCOME_RULES = [
   { outcome: 'Already Visited (Other Project)', signals: [
       'already visited', 'has already visited', 'has visited', 'visited already', 'already visit',
     ] },
+  // 2026-12-26 (25 Dec 17:00 alert, user-approved): "Looking in Punjab" - wants a home in a city we rarely or never sell in (about 25 such
+  // notes in 60 days). "Nashik road" / "Mysore road" / "Satara road" are areas of our own cities.
+  { outcome: 'Other City (Out of Scope)', test: (c) => { return /\b(?:looking|searching)\s+(?:(?:only|for|at|in|a|an|any|some|the|his|her|their|own|home|house|propert(?:y|ies)|flats?|plots?|villas?|land|options?|\d(?:\.\d)?\s*bhk)\s+){0,6}(?:punjab|chandigarh|mohali|ludhiana|amritsar|jalandhar|haryana|panipat|delhi|gurgaon|gurugram|noida|ghaziabad|faridabad|lucknow|kanpur|varanasi|ayodhya|agra|meerut|dehradun|jaipur|udaipur|jodhpur|rajasthan|gujarat|ahmedabad|surat|vadodara|baroda|rajkot|indore|bhopal|nagpur|nas(?:h)?ik|aurangabad|kolhapur|solapur|satara|goa|kolkata|patna|bihar|ranchi|jharkhand|raipur|bhubaneswar|odisha|guwahati|assam|kerala|kochi|cochin|trivandrum|coimbatore|mysore|mysuru|mangalore|vizag|visakhapatnam|vijayawada|tirupati|jammu|kashmir)\b(?!\s*(?:road|rd|highway|phata|bypass)\b)/.test(c); } },
   // 2026-12-14 (10:00 generic-advice alert, a Pune plot lead): the RM has nothing that matches and/or has already
   // suggested alternatives ("not any option, already suggested 2 options"). The next step is to ask whether a
   // suggested option works, else close - not a fresh requirement call. Before Requirement Noted, which would
@@ -787,6 +796,9 @@ const OUTCOME_RULES = [
     test: (c, w) => {
       // 2026-12-19 (10:00 alert, user-approved): "Inquired for pwc dhanori" - an enquiry about a named project/area.
       if (/\b(inquired|enquired|inquiry|enquiry|inquire|enquire)\s+(for|about|regarding)\s+[a-z0-9]/.test(c)) return true;
+      // 2026-12-26 (25 Dec 10:00 alert, user-approved): the whole note is an area, "near hebbal".
+      if (/^\s*(near|nearby|around)\s+[a-z]{3,}(\s+[a-z]+){0,2}\s*[.,]*\s*$/.test(c) &&
+        !/\b(by|to|him|her|his|me|my|it|the|future|evening|morning|noon|afternoon|night|time|week|month|station|metro|office|home|house|school|hospital|possession|completion|budget)\b/.test(c)) return true;
       // 2026-12-20 (19 Dec 17:00 alert, user-approved): "need nearing handover project not ok with underconstruction" - wants a
       // ready / near-possession home.
       if (/\bnot\s+(ok|okay|fine|comfortable)\s+with\s+under\s*-?\s*construction\b/.test(c) || /\bnearing\s+(handover|possession)\b/.test(c)) return true;
@@ -827,6 +839,9 @@ const OUTCOME_RULES = [
       return new RegExp('\\b' + talk + '\\s+([a-z]+\\s+){0,3}(on|over|in|via|through|by|thru)\\s+(his\\s+|her\\s+|the\\s+)?' + wa + '\\b').test(c)
         || new RegExp('\\b' + wa + '\\s+(diss?c[uo](s{1,2}|t)(ions?|ed)|chatted|conversation|convo|chat\\s+(done|happened|started))\\b').test(c);
     } },
+  // 2026-12-24 (17:00 alert, user-approved): "Client is not in Bangalore" = away. LAST, so a budget, a callback or any other
+  // clearer result in the same note decides instead.
+  { outcome: 'Out of Station', test: (c) => { return /\bnot\s+(currently\s+|right\s+now\s+)?in\s+(bangalore|bengaluru|blr|mumbai|navi\s+mumbai|pune|thane|hyderabad|hyd|delhi|india|the\s+city|city)\b/.test(c); } },
 ];
 
 // Real telecalling shorthand repeats enormously — the same exact comment
@@ -892,6 +907,7 @@ const FOLLOWUP_SUGGESTIONS = {
   'Already With Another RM/CP': "Customer says they're already being worked by a different RM or channel partner — confirm who actually owns this customer and resolve the duplicate before continuing normal follow-up on both copies.",
   'Channel Partner / Broker Lead': "The lead itself is a channel partner/broker calling on a client's behalf, not the end customer — verify quickly and route through the CP process rather than treating this as a direct-customer follow-up.",
   'BPCL Not Shared': "Customer hasn't shared their BPCL (Budget, Possession timeline, Configuration, Location) — keep working to pin these down; without them it's hard to pitch a relevant option.",
+  'Other City (Out of Scope)': "Client wants a home in a city we rarely or never sell in. Check with your TL if we have a project there; if not, ask if they would invest in one of our cities (Mumbai, Thane, Navi Mumbai, Pune, Bangalore, Hyderabad), else close the lead.",
   'Government Housing Enquiry (Out of Scope)': "Client's enquiry is about a government-scheme / lottery flat (MHADA, CIDCO, SRA, PMAY) - not a client for us, as those flats have a lock-in period before they can be sold. Ask if they want to invest more (another property); if yes, profile and pitch, if not, close the lead with this as the reason.",
   'Resale / Rental (Out of Scope)': "Client is looking for resale or rental, not a new first-sale (developer/builder) property — we don't work that segment. Close with this as the reason rather than treating it as lost interest.",
   'RNR': 'No response — retry at a different time of day; consider a WhatsApp follow-up.',
@@ -1104,7 +1120,7 @@ function ownComments(row){
 const HISTORY_NOREACH = { 'Switched Off': true, 'Call Declined': true, 'Busy': true, 'RNR': true, 'Ringing / RNR': true,
   'Disconnected': true, 'Voice Unclear': true, 'WhatsApp Sent': true, 'WhatsApp Unavailable': true, 'Follow-up Missed': true };
 const HISTORY_STOP = { 'Do Not Disturb': true, 'Wrong Number': true, 'Junk / Duplicate Lead': true, 'Booked Elsewhere': true,
-  'Not Interested': true, 'Resale / Rental (Out of Scope)': true, 'Government Housing Enquiry (Out of Scope)': true, 'Channel Partner / Broker Lead': true, 'Already With Another RM/CP': true };
+  'Not Interested': true, 'Resale / Rental (Out of Scope)': true, 'Government Housing Enquiry (Out of Scope)': true, 'Other City (Out of Scope)': true, 'Channel Partner / Broker Lead': true, 'Already With Another RM/CP': true };
 const HISTORY_MILESTONE_RANK = { 'Visit Completed': 6, 'Visit Arranged': 5, 'Loan In Process': 5, 'Interested': 4, 'Details Shared': 3,
   'Requirement Noted (No Status)': 3, 'Budget Concern': 2, 'Considering': 2 };
 const HISTORY_MILESTONE_LABEL = { 'Visit Completed': 'site visit done', 'Visit Arranged': 'visit arranged', 'Loan In Process': 'loan in process',
@@ -1255,6 +1271,7 @@ function historyFacts(entries) {
 const HISTORY_STOP_PHRASE = { 'Do Not Disturb': 'asked not to be called', 'Wrong Number': 'wrong number',
   'Junk / Duplicate Lead': 'not a genuine enquiry', 'Booked Elsewhere': 'already booked elsewhere',
   'Not Interested': 'not interested / not looking', 'Resale / Rental (Out of Scope)': 'wants resale or rental',
+  'Other City (Out of Scope)': 'looking in another city',
   'Government Housing Enquiry (Out of Scope)': 'asked about a government / lottery flat (MHADA etc.)',
   'Channel Partner / Broker Lead': 'a broker / channel partner', 'Already With Another RM/CP': 'already with another RM or CP' };
 // What a conversation outcome means, in plain words, for "Last spoke on ...".
@@ -1286,6 +1303,7 @@ const HISTORY_STOP_ACTION = { 'Do Not Disturb': 'Confirm it is a real do-not-cal
   'Booked Elsewhere': 'Confirm it is final, then close it as Booked Elsewhere',
   'Not Interested': 'Confirm it is final, then close it as Not Interested',
   'Resale / Rental (Out of Scope)': 'Close it as Resale / Rental - we do not handle that',
+  'Other City (Out of Scope)': 'Check with your TL if we have a project in that city; if not, ask if they would invest in one of our cities (Mumbai, Pune, Bangalore, Hyderabad), else close the lead',
   'Government Housing Enquiry (Out of Scope)': 'Not a client for us (lock-in period before a lottery flat can be sold) - ask if they want to invest more; if not, close the lead',
   'Channel Partner / Broker Lead': 'Route it through the channel-partner process',
   'Already With Another RM/CP': 'Confirm with your TL who owns this customer: if another RM/CP has them, close it; if not, keep following up' };

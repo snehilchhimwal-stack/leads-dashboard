@@ -45,3 +45,20 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - The AI text is still never shown in an email.
 - Checked on the 3,555 open leads with a call transcript (23 Dec): 130 suggestions change, generic ones fall from 314 to 230, and none becomes generic.
 - Tests: headless 5513/0 (also with `--tz UTC`), harness 525/0.
+
+## 24 Dec 2026, 17:00 alert (3 leads)
+
+- **Not in <city>** ("Client is not in Bangalore") = Out of Station. Last rule, so any clearer result in the note wins.
+- **Already spoke to someone:** "Said had a word for / with ..." = Already With Another RM/CP. The RM's own "I had a word with him" is unchanged.
+- **"Doesn't want to entertain"** = Not Interested.
+- **Wrong number:** three more Hindi spellings of "wrong".
+- **Preferred calling time:** a greeting ("good morning sir") no longer counts as a preferred time of day. Emails only; the dashboard engine has no such line.
+- Checked on the 2,476 open leads whose text could be affected (24 Dec): generic suggestions 178 to 171, none newly generic; "preferred time of day" lines 1,182 to 210.
+- Known gap: "morning we spoke" (an earlier call, not a preference) still counts as a preferred time (e.g. lead 2300797).
+- Tests: headless 5552/0 (also with `--tz UTC`), harness 536/0.
+
+## 25 Dec 2026 alerts (added 26 Dec)
+
+- **Other City (Out of Scope)**, new outcome: "Looking in Punjab". The RM checks with the TL, offers our cities, else closes. About 25 notes in 60 days.
+- **Requirement noted:** a note that is only an area ("near hebbal").
+- **RM hierarchy:** a Pre Sales intern added with a pin; HR Live files interns under a team of their own, which the nightly sync cannot place.
