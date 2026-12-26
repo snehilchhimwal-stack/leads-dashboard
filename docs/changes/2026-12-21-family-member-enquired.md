@@ -62,3 +62,10 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - **Other City (Out of Scope)**, new outcome: "Looking in Punjab". The RM checks with the TL, offers our cities, else closes. About 25 notes in 60 days.
 - **Requirement noted:** a note that is only an area ("near hebbal").
 - **RM hierarchy:** a Pre Sales intern added with a pin; HR Live files interns under a team of their own, which the nightly sync cannot place.
+
+## 26 Dec 2026: an earlier call is not a preferred time (lead 2300797)
+
+- "Morning we spoke", "morning mein baat hui thi", "enquiry this morning", "calls since morning", "yesterday night": the time of something that already happened no longer counts as a preferred calling time (`withoutPastTimesGs_`). Hindi and Telugu "good morning" count as greetings too.
+- A time next to a request ("evening mein call back karne bola tha") still counts. Emails only.
+- Checked on the 622 open leads that mention a time of day: 13 change (10 lose a false time, 3 now show the right one); nothing else in their suggestions changes.
+- Tests: headless 5581/0 (also with `--tz UTC`), harness 548/0.

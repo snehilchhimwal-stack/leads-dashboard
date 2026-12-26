@@ -218,6 +218,27 @@ function fixSpellingGs_(lowerText) {
     return Object.prototype.hasOwnProperty.call(SPELLING_FIXES_GS_, w) ? SPELLING_FIXES_GS_[w] : w;
   });
 }
+// 2026-12-26 (user-approved, lead 2300797): the text without its greetings ("good morning") and without the times of day that
+// belong to something that already happened: "morning we spoke", "morning mein baat hui thi", "enquiry this morning", "calls since
+// morning". Judged inside one sentence. When the same words also ask for a call ("evening mein call back karne bola tha"), the time stays.
+function withoutPastTimesGs_(c) {
+  const text = String(c).replace(/(?:\bgood|गुड|गुड्|గుడ్)\s+(morning|afternoon|evening|night)\b/g, ' ');
+  const stop = /[।.?!|~\n]|speaker/;
+  const asks = /\b(tomorrow|tmrw|call\s*back|callback|cb|connect|will|shall|can|asked|ask|need|please|pls)\b|करने|करना|करूं|करूँ/;
+  return text.replace(/\b(morning|afternoon|evening|night)\b/g, function (w, _g, at) {
+    const before = text.slice(Math.max(0, at - 60), at).split(stop).pop();
+    const after = text.slice(at + w.length, at + w.length + 60).split(stop)[0];
+    if (/\bsince\s+((this|early|today|yesterday)\s+)?$/.test(before)) return ' ';
+    if (asks.test(before.slice(-30)) || asks.test(after.slice(0, 40))) return w;
+    const past = /\byesterday\s+((in\s+)?the\s+)?$/.test(before) ||
+      /^\s*,?\s*((itself|only)\s+)?(we|i|you)\s+((had|have|just|also)\s+)*(spoke|spoken|talked|called|discussed|connected|enquired|inquired)\b/.test(after) ||
+      /\b(spoke|talked|discussed|called|enquired|inquired|enquiry|inquiry)\s+((to|with|you|him|her|sir|on|in|the|this|today|early|earlier)\s+)*$/.test(before) ||
+      /(बात|discussion|enquiry|inquiry|call)[^,]{0,20}(हुई|हुआ|रहा|रही|गई)\s+(थी|था|है)\s*$/.test(before) ||
+      /^[^,]{0,40}?(बात|discussion|enquiry|inquiry|call|इंक्वायरी)[^,]{0,20}?(हुई|हुआ|थी|था|डाली)/.test(after) ||
+      /^\s*(में|को)?\s*(ही\s+)?(बोला|कहा|बताया)\s+(था|थी)/.test(after);
+    return past ? ' ' : w;
+  });
+}
 function _wordsOfGs_(text) {
   return String(text).toLowerCase().replace(/'/g, '').match(/[a-z0-9]+/g) || [];
 }
@@ -830,7 +851,8 @@ const FOLLOWUP_MODIFIERS_GS_ = [
       // than the domain-specific multi-word signal phrases elsewhere in
       // this file, so this one check stays exact.
       // 2026-12-24: a greeting ("good morning sir") is not a preferred time; it put a false calling time on ~970 open leads.
-      const words = _wordsOfGs_(c.replace(/\bgood\s+(morning|afternoon|evening|night)\b/g, ' '));
+      // 2026-12-26: nor is the time of an EARLIER call or enquiry ("morning we spoke").
+      const words = _wordsOfGs_(withoutPastTimesGs_(c));
       const partOfDay = ['evening', 'morning', 'afternoon', 'night'].find(function (w) { return words.indexOf(w) !== -1; });
       if (partOfDay) return 'They mentioned a preferred time of day (' + partOfDay + ') — target the callback for then, not a random slot.';
       return null;
