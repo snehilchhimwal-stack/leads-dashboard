@@ -1026,6 +1026,7 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Krishna Patil', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   // 2026-12-26 (user, Unmatched RMs alert): Pre Sales intern. HR Live files interns under their own team, which the sync cannot place.
   { name: 'Gaurav Lavate', add: true, team: 'Pre Sales', hrTeam: 'Intern - Pre Sales', role: 'S3', set: { tl: '', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-26', why: 'new joiner, Pre Sales intern (HR Live)' },
+  { name: 'Anmol Sah', add: true, team: 'Central', hrTeam: 'Intern Central', role: 'S1', set: { tl: '', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-12-26', why: 'new joiner, Central intern (HR Live)' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).
 function rmSyncPinnedOverridesGs_() { return RMSYNC_PINNED_OVERRIDES_; }

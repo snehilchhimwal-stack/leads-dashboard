@@ -353,6 +353,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Central','S1','Suryapratap Singh','','Sanket Patil','Rajkumar Ombase','Sanjyota Bhosale'],
   ['Central','S1','Ajay Boharde','','Sanket Patil','Rajkumar Ombase','Sanjyota Bhosale'], // 2026-10-19 HR sync (H6585): new joiner, already added to the live tab by the nightly sync
   ['Central','S1','Vishal Singh','','Sanket Patil','Rajkumar Ombase','Sanjyota Bhosale'],
+  ['Central','S1','Anmol Sah','','Akash A Ugale','','Sanjyota Bhosale'], // 2026-12-26 (user): Central intern, under Akash A Ugale (HR Live)
 ];
 
 // Case/whitespace-normalized name — used to match a person's name in
