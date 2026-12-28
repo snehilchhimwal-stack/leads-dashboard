@@ -83,3 +83,11 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - Checked after every call result and visit, before Requirement Noted: "csop, not interested" stays Not Interested. "No csop", "csop done" and a plain "wants to sell her property" (often a seller, not a buyer) do not count.
 - 7 leads on the live tab mention CSOP (28 Dec), all in this sense.
 - Tests: headless 5605/0 (also with `--tz UTC` and at 00:00:20 IST), harness 567/0.
+
+## 28 Dec 2026 17:00 alert
+
+- **Junk / Duplicate Lead:** "Inquiry by mistek" (spelling fix) and "someone misused my number" / "someone using her number" (lead 2303824).
+- **Location Not Suitable**, new outcome: "location issue" (lead 2270828), "has location concern". The RM asks which areas suit the client and shares options there, else closes. After every call result, before Requirement Noted; "no location issue" and "share location" do not count. 7 leads on the live tab have such a note.
+- Lead 2292446 (generic, not unmatched): no change, its advice fits the note.
+- Open, for Snehil (lead 2301893): `rmPilotRowWithTranscriptsGs_` drops an unscored newest transcript under 300 characters together with the AI's "not interested". 50 of 5,119 open leads on 28 Dec.
+- Tests: headless 5622/0 (also with `--tz UTC` and at 00:00:20 IST), harness 579/0.

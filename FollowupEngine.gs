@@ -171,7 +171,7 @@ const SPELLING_FIXES_GS_ = {
   enequeir: 'enquiry', laon: 'loan', ivaild: 'invalid', dicided: 'decided', cnfrm: 'confirm', bujet: 'budget',
   bget: 'budget', nmbr: 'number', nedd: 'need', newd: 'need', knpow: 'know', knkow: 'know', knoe: 'know',
   wabt: 'want', wiht: 'with', withi: 'with', abck: 'back', bacj: 'back', nack: 'back', prefered: 'prefer',
-  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake'
+  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake', mistek: 'mistake'
 };
 // Whole words only: each run of letters/digits is looked up as a unit, so "wtsapp" is fixed but "awtsapps" is not.
 // 2026-12-19 (user: "Teach the engine common Hindi-script words"): call transcripts are often written partly in Hindi /
@@ -348,7 +348,9 @@ const OUTCOME_RULES_GS_ = [
     ], test: function (c) {
       return /\b(have|has|had|did|do|does)(n'?t|\s+not)\s+(made\s+|make\s+)?(any\s+)?(enquir|inquir)\w*/.test(c) || /\bnever\s+(enquir|inquir)\w*/.test(c)
         // 2026-12-28 (27 Dec 10:00 alert, user-approved): "He is probably looking for job" = not a property enquiry.
-        || /\b(looking|searching)\s+for\s+(a\s+|an\s+|any\s+|some\s+)?(new\s+)?jobs?\b(?!\s+(change|location|transfer|switch))/.test(c) || /\bjob\s+seekers?\b/.test(c);
+        || /\b(looking|searching)\s+for\s+(a\s+|an\s+|any\s+|some\s+)?(new\s+)?jobs?\b(?!\s+(change|location|transfer|switch))/.test(c) || /\bjob\s+seekers?\b/.test(c)
+        // 2026-12-28 (28 Dec 17:00 alert): "she claim someone misuse my number for property inquiry" - somebody else used the number.
+        || /\bmisus(e|ed|es|ing)\s+(my|his|her|their|the)\s+(number|no)\b/.test(c) || /\bsomeone\s+(is\s+|has\s+|was\s+)?us(ed|ing)\s+(my|his|her|their)\s+(number|no)\b/.test(c);
     } },
   // 2026-12-16 (17:00 generic-advice alert): what the customer actually SAID beats the call-handling word in the same note -
   // "not interested and he declined the call", "price is too high ... said busy", "in office, asked to connect evening",
@@ -647,6 +649,10 @@ const OUTCOME_RULES_GS_ = [
   // property before they can buy. After every call result, before Requirement Noted. KEEP IN SYNC with the twin.
   { outcome: 'Own Property Sale First', test: function (c) { return /\b(csop|c\.s\.o\.p|customer\s+sale\s+of\s+property)\b/.test(c)
       && !/\b(no|not\s+a|not|without)\s+(csop|c\.s\.o\.p)\b/.test(c) && !/\bcsop\s+(is\s+)?(done|completed|over)\b/.test(c); } },
+  // 2026-12-28 (28 Dec 17:00 alert): "location issue" (lead 2270828), "has location concern" - the project's area does not suit the client.
+  // The next step is their preferred area, not a general call. After every call result, before Requirement Noted. KEEP IN SYNC with the twin.
+  { outcome: 'Location Not Suitable', test: function (c) { return /\blocation\s+(is\s+)?(an?\s+|the\s+)?(main\s+)?(issues?|problem|concern|mismatch|not\s+suitable)\b/.test(c)
+      && !/\b(no|not\s+an?|without)\s+location\s+(issues?|problem|concern)\b/.test(c); } },
   // NEW outcome, deliberately LAST — only reached once nothing more
   // specific matched anywhere above. RM logged what the customer WANTS
   // (budget/BHK/location — "Looking for 2bhk in 1.5cr", "1bhk in 50L")
@@ -777,6 +783,7 @@ const FOLLOWUP_SUGGESTIONS_GS_ = {
   'Brochure Only': 'Customer only wanted the brochure / made a casual enquiry - tell them prices in this market rise fast, and that a site visit is the best way to understand the project and the market; fix a visit.',
   'Waiting for RERA / Approval': 'Customer is waiting for RERA / an approval - keep the follow-up going to build a good rapport, and help them as soon as it is out.',
   'Own Property Sale First': 'Client has to sell their own property before buying (CSOP). Ask how far the sale is - listed, buyer found, expected amount and date - and fix the next call around that date; keep sharing suitable options meanwhile.',
+  'Location Not Suitable': 'The location of the project does not suit the client. Ask which areas they prefer and share 2-3 options there; if we have nothing in those areas, close the lead with that reason.',
   'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
   'Family Member Answered': 'A family member answered, not the customer - send the WhatsApp they asked for today, then call the customer directly and log what they say.',
@@ -1358,6 +1365,7 @@ const HISTORY_CONV_PHRASE_GS_ = { 'Interested': 'showed interest', 'Visit Arrang
   'Considering': 'still deciding', 'DNP': 'asked for a callback', 'Budget Concern': 'raised a budget concern',
   'Details Shared': 'details shared', 'Loan In Process': 'loan in process', 'Out of Station': 'out of station',
   'Own Property Sale First': 'has to sell their own property first',
+  'Location Not Suitable': 'the location did not suit them',
   'No Matching Option': 'nothing matching, alternatives suggested',
   'Brochure Only': 'casual enquiry / only wanted the brochure', 'Waiting for RERA / Approval': 'waiting for RERA / approval',
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
@@ -1394,6 +1402,7 @@ const HISTORY_CONV_ACTION_GS_ = { 'Interested': 'Share details on WhatsApp and f
   'Details Shared': 'Call within 24 hours for feedback on the details and propose a site visit', 'Loan In Process': 'Check the loan status every 3-4 days until it is sanctioned',
   'Out of Station': 'Ask their return date and call back that day; meanwhile share details on WhatsApp', 'Already Visited (Other Project)': 'Share 2 different project options',
   'Own Property Sale First': 'Ask how far the sale of their own property is (buyer, amount, expected date) and fix the next call around it',
+  'Location Not Suitable': 'Ask which areas suit them and share 2-3 options there; if we have none, close it (location)',
   'No Matching Option': 'Ask if a suggested option works, else close it (nothing matches)',
   'Brochure Only': 'Tell them prices rise fast in this market and that a site visit is the best way to understand the project and the market; fix a visit date',
   'Waiting for RERA / Approval': 'Keep following up every week to build rapport, and help them as soon as RERA / the approval is out',
