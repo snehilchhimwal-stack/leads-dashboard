@@ -267,6 +267,34 @@ function rmPilotAiSummaryVerdictGs_(summary) {
   });
   return out.join('; ').slice(0, 400);
 }
+// 2026-12-28 (28 Dec 17:00 alert, lead 2301893; Snehil: "Ask for one more call"): an unscored call under 300 chars is skipped (mostly network
+// messages), but when it is the NEWEST call and the AI heard "not interested" on it, the refusal was lost and an older call decided the
+// advice. It is now added as "refused on a short call" (never the transcript itself). Earlier short calls where somebody's turn opens with a
+// no are added too, so a second refusal reads as final. The RM's own clear note on the same call still wins. Pure.
+const RM_PILOT_SHORT_NO_RE_ = /Speaker[^:]{0,4}:\s*(?:नहीं|नही|नाही|no\b)|\bnot\s+interested\b/i;
+function rmPilotShortRefusalsGs_(row, colIndex, calls, aiVerdict, noteTimes) {
+  const isShort = function (c) { return c && !c.scored && c.text.length < RM_PILOT_TX_MIN_CHARS_; };
+  if (!isShort(calls[0]) || !historyAiSaysNoGs_(aiVerdict)) return [];
+  const logged = historyEntriesGs_(getVal_(row, colIndex, 'internal_status_comments'), getVal_(row, colIndex, 'stage_comments'));
+  const out = [];
+  let newer = null;
+  calls.forEach(function (c, i) {
+    if (!isShort(c) || (i > 0 && !RM_PILOT_SHORT_NO_RE_.test(c.text))) return;
+    const t0 = rmPilotMinutesGs_(c.at);
+    if (newer != null && newer - t0 <= RM_PILOT_SAME_CALL_MINS_) return; // the same call recorded twice, or a call-back at once
+    const inCall = function (t) { return t >= t0 && t <= t0 + RM_PILOT_SAME_CALL_MINS_; };
+    if (noteTimes.some(function (n) { return inCall(n.t) && !n.unclear; })) return;
+    newer = t0;
+    // A bare "[Call Connected]" or an unclear note logged for this call must not outrank it: the entry goes a minute after them.
+    const at = logged.reduce(function (max, e) {
+      const t = rmPilotMinutesGs_(String(e.ts).slice(0, 16));
+      return e.statusKind !== 'noreach' && inCall(t) ? Math.max(max, t + 1) : max;
+    }, t0);
+    const iso = new Date(at * 60000).toISOString();
+    out.push(c.by + ': Call transcript: client refused on a short call - ' + iso.slice(0, 10) + ' ' + iso.slice(11, 16));
+  });
+  return out;
+}
 function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   const raw = String(getVal_(row, colIndex, 'call_transcripts') || '');
   const ci = colIndex.internal_status_comments;
@@ -298,6 +326,11 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
     added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') +
       (idx === 0 && aiVerdict ? HISTORY_AI_MARK_GS_ + aiVerdict + ']]' : '') + ' - ' + m[1]);
   });
+  const calls = raw.split(' || ').map(function (e) {
+    const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?:Phone|Dialer) (.+?)( \[quality \d+(?:\.\d+)?\/5\])?: ([\s\S]*)$/.exec(e);
+    return m && { at: m[1], by: m[2].replace(/:/g, ' ').trim(), scored: !!m[3], text: m[4].replace(/\s+/g, ' ').trim() };
+  });
+  rmPilotShortRefusalsGs_(row, colIndex, calls, aiVerdict, noteTimes).forEach(function (e) { added.push(e); });
   if (!added.length) return row;
   const copy = row.slice();
   const own = String(row[ci] == null ? '' : row[ci]).trim();

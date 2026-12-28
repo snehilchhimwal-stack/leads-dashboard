@@ -91,3 +91,12 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - Lead 2292446 (generic, not unmatched): no change, its advice fits the note.
 - Open, for Snehil (lead 2301893): `rmPilotRowWithTranscriptsGs_` drops an unscored newest transcript under 300 characters together with the AI's "not interested". 50 of 5,119 open leads on 28 Dec.
 - Tests: headless 5622/0 (also with `--tz UTC` and at 00:00:20 IST), harness 579/0.
+
+### Lead 2301893: refusal on a short call (Snehil, 28 Dec: "Ask for one more call")
+
+- When the newest call is unscored, under 300 characters, and the AI heard "not interested", `rmPilotRowWithTranscriptsGs_` now adds a "refused on a short call" entry (the transcript text itself still stays out).
+- New outcome **Refused On Short Call**: "call once more to confirm, then close it if they still say no". It comes before the requirement shortlist and drops "Earlier: showed interest".
+- No endless loop: if a no was already logged, or an earlier short call (30+ minutes apart) also has a turn that opens with a no, the advice is "Confirm it is final, then close it".
+- The RM's own clear note on that call, or any later talk, still wins. "Cold" changes nothing.
+- 28 Dec: 50 open leads (73 rows) have such a call; 3 have an earlier short no.
+- Tests: headless 5640/0 (also with `--tz UTC` and at 00:00:20 IST), harness 580/0.

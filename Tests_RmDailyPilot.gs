@@ -220,6 +220,31 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(saidNo('[Call Connected] some words nobody knows', noSum.replace('not interested', 'cold')).length, 1, 'unclear note 2026-12-23: a cold customer changes nothing');
     TestAssertEqual_(saidNo('customer wants a call back tomorrow', noSum).length, 1, 'unclear note 2026-12-23: a clear RM note still wins');
     TestAssertEqual_(saidNo('[Call Connected] some words nobody knows', noSum, '23:59').length, 2, 'unclear note 2026-12-23: a note from another time is not the same call (both entries kept)');
+    // 2026-12-28 (lead 2301893): a refusal on a short, unscored newest call -> one more call, then close.
+    const shortNo = 'Speaker-: Hello Speaker-1: calling about a property Speaker-: नहीं नहीं।';
+    const noAi = '**Client Summary** - **Intent Level**: not interested *Reason*: quoted words - **Commitments**: None';
+    const srRow = function (comments, tx, ai) { return ['Test RM One', comments, tx.join(' || '), ai == null ? noAi : ai]; };
+    const srHint = function (r) { return hintOf(rmPilotRowWithTranscriptsGs_(r, bci)); };
+    const oldTalk = '2026-12-09 12:00 Phone Test RM One: ' + longTalk, newNo = '2026-12-11 17:45 Phone Other Person: ' + shortNo;
+    const sr1 = srHint(srRow('', [newNo, oldTalk]));
+    TestAssertContains_(sr1, 'call once more to confirm, then close it if they still say no', 'short refusal: one more call is advised');
+    TestAssertContains_(sr1, 'by Other Person: the client said no.', 'short refusal: says who heard it');
+    TestAssert_(sr1.indexOf('Shortlist') === -1 && sr1.indexOf('continue from there') === -1, 'short refusal: the older interested talk no longer decides: ' + sr1);
+    TestAssert_(rmPilotRowWithTranscriptsGs_(srRow('', [newNo]), bci)[1].indexOf('Speaker') === -1, 'short refusal: the transcript text itself stays out');
+    ['cold', 'warm', 'not interested in 1 BHK'].forEach(function (v) {
+      TestAssertEqual_(rmPilotRowWithTranscriptsGs_(srRow('', [newNo], noAi.replace('not interested', v)), bci)[1], '', 'short refusal: AI "' + v + '" changes nothing');
+    });
+    TestAssertEqual_(rmPilotRowWithTranscriptsGs_(srRow('', [newNo], ''), bci)[1], '', 'short refusal: no AI summary changes nothing');
+    TestAssertContains_(srHint(srRow('Test RM One: [Call Connected] - 2026-12-11 17:50', [newNo])), 'call once more to confirm', 'short refusal: a bare [Call Connected] for that call does not outrank it');
+    TestAssert_(srHint(srRow('Other Person: customer wants a call back tomorrow - 2026-12-11 17:50', [newNo])).indexOf('once more') === -1, 'short refusal: a clear RM note on that call wins');
+    TestAssert_(srHint(srRow('Test RM One: interested, site visit on sunday - 2026-12-11 19:30', [newNo])).indexOf('once more') === -1, 'short refusal: a later talk wins');
+    const srRing = srHint(srRow('Test RM One: [Ringing] - 2026-12-11 19:30', [newNo]));
+    TestAssert_(srRing.indexOf('call once more to confirm') !== -1 && srRing.indexOf('Not answered since') !== -1, 'short refusal: still one more call when the retry was not answered: ' + srRing);
+    const sr2 = srHint(srRow('', [newNo, '2026-12-10 11:00 Phone Test RM One: ' + shortNo]));
+    TestAssert_(sr2.indexOf('Confirm it is final, then close it as Not Interested') === 0 && sr2.indexOf('once more') === -1, 'short refusal: a second short no -> close: ' + sr2);
+    TestAssertContains_(srHint(srRow('', [newNo, '2026-12-11 17:40 Dialer Test RM One: ' + shortNo])), 'call once more to confirm', 'short refusal: the same call recorded twice counts once');
+    const sr3 = srHint(srRow('Test RM One: customer is not interested - 2026-12-10 11:00', [newNo]));
+    TestAssert_(sr3.indexOf('Confirm it is final, then close it as Not Interested') === 0, 'short refusal: a no already logged before -> close: ' + sr3);
     TestAssertContains_(hintOf(withTx), '2 BHK', 'transcripts: facts the customer gave on the call (BHK) reach the suggestion');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a', 'RM', ' Call_Transcripts '] }).call_transcripts, 2, 'quality: the transcripts column is found by its header');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a'] }).call_transcripts, undefined, 'quality: an old-format tab (no transcripts column) still works');

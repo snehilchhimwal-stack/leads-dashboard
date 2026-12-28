@@ -142,6 +142,8 @@ function runFollowupEngineTests_() {
     TestAssert_(inferOutcomeGs_('wants to know the location') !== 'Location Not Suitable', 'inferOutcomeGs_ 2026-12-28 (17:00, not this): wants to know the location');
     TestAssert_(inferOutcomeGs_('someone else picked, using her number later') !== 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-28 (17:00, not this): someone else picked, using her number later');
     TestAssert_(!!(FOLLOWUP_SUGGESTIONS_GS_['Location Not Suitable'] && HISTORY_CONV_PHRASE_GS_['Location Not Suitable'] && HISTORY_CONV_ACTION_GS_['Location Not Suitable']), 'location outcome has its advice in every map');
+    TestAssertEqual_(inferOutcomeGs_('client refused on a short call'), 'Refused On Short Call', 'short refusal 2026-12-28: outcome');
+    TestAssert_(!!(FOLLOWUP_SUGGESTIONS_GS_['Refused On Short Call'] && HISTORY_CONV_PHRASE_GS_['Refused On Short Call'] && HISTORY_CONV_ACTION_GS_['Refused On Short Call']), 'short refusal has its advice in every map');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Looking in Punjab'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: [Call Connected] Looking in Punjab');
     TestAssertEqual_(inferOutcomeGs_('Looking property in kolkata, 3BHK under 1CR'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Looking property in kolkata, 3BHK under 1CR');
     TestAssertEqual_(inferOutcomeGs_('Customer is looking at Patna location'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Customer is looking at Patna location');

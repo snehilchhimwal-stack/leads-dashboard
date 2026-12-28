@@ -2592,6 +2592,7 @@
     assert('inferOutcome 2026-12-28 (17:00, not this): share location on whatsapp', fe('share location on whatsapp') !== 'Location Not Suitable', fe('share location on whatsapp'));
     assert('inferOutcome 2026-12-28 (17:00, not this): wants to know the location', fe('wants to know the location') !== 'Location Not Suitable', fe('wants to know the location'));
     assert('inferOutcome 2026-12-28 (17:00, not this): someone else picked, using her number later', fe('someone else picked, using her number later') !== 'Junk / Duplicate Lead', fe('someone else picked, using her number later'));
+    assert('inferOutcome 2026-12-28: short refusal', fe('client refused on a short call') === 'Refused On Short Call', fe('client refused on a short call'));
     assert('inferOutcome 2026-12-26: [Call Connected] Looking in Punjab', fe('[Call Connected] Looking in Punjab') === 'Other City (Out of Scope)', fe('[Call Connected] Looking in Punjab'));
     assert('inferOutcome 2026-12-26: Looking property in kolkata, 3BHK under 1CR', fe('Looking property in kolkata, 3BHK under 1CR') === 'Other City (Out of Scope)', fe('Looking property in kolkata, 3BHK under 1CR'));
     assert('inferOutcome 2026-12-26: Customer is looking at Patna location', fe('Customer is looking at Patna location') === 'Other City (Out of Scope)', fe('Customer is looking at Patna location'));

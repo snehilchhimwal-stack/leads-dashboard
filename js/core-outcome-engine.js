@@ -351,6 +351,9 @@ function _hasToLetProperty(commentWords){
 // Kept in sync with FollowupEngine.gs's identical OUTCOME_RULES_GS_ —
 // mirror any future change there here too (and vice versa).
 const OUTCOME_RULES = [
+  // 2026-12-28 (Snehil, lead 2301893: "Ask for one more call"): the wording rmPilotRowWithTranscriptsGs_ (RmDailyPilot.gs) writes when the
+  // AI heard "not interested" on a call too short to read. One more call, then close. KEEP IN SYNC with the twin.
+  { outcome: 'Refused On Short Call', signals: ['refused on a short call'] },
   // 2026-11-25 (Snehil, lead 2282154): "don't call again n again, I will check and let you know" asks for FEWER calls, not for
   // no calls - it is still deciding, not Do Not Disturb. Checked BEFORE the DND rule. A plain "don't call again" stays DND.
   { outcome: 'Considering', test: function (c) {
@@ -946,6 +949,7 @@ const FOLLOWUP_SUGGESTIONS = {
   'Waiting for RERA / Approval': 'Customer is waiting for RERA / an approval - keep the follow-up going to build a good rapport, and help them as soon as it is out.',
   'Own Property Sale First': 'Client has to sell their own property before buying (CSOP). Ask how far the sale is - listed, buyer found, expected amount and date - and fix the next call around that date; keep sharing suitable options meanwhile.',
   'Location Not Suitable': 'The location of the project does not suit the client. Ask which areas they prefer and share 2-3 options there; if we have nothing in those areas, close the lead with that reason.',
+  'Refused On Short Call': 'The client said no on a short call. Call once more to confirm it is final; if they still say no, close the lead with that reason.',
   'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
   'Family Member Answered': 'A family member answered, not the customer - send the WhatsApp they asked for today, then call the customer directly and log what they say.',
@@ -1297,6 +1301,7 @@ const HISTORY_CONV_PHRASE = { 'Interested': 'showed interest', 'Visit Arranged':
   'Details Shared': 'details shared', 'Loan In Process': 'loan in process', 'Out of Station': 'out of station',
   'Own Property Sale First': 'has to sell their own property first',
   'Location Not Suitable': 'the location did not suit them',
+  'Refused On Short Call': 'said no on a short call',
   'No Matching Option': 'nothing matching, alternatives suggested',
   'Brochure Only': 'casual enquiry / only wanted the brochure', 'Waiting for RERA / Approval': 'waiting for RERA / approval',
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
@@ -1334,6 +1339,7 @@ const HISTORY_CONV_ACTION = { 'Interested': 'Share details on WhatsApp and fix a
   'Out of Station': 'Ask their return date and call back that day; meanwhile share details on WhatsApp', 'Already Visited (Other Project)': 'Share 2 different project options',
   'Own Property Sale First': 'Ask how far the sale of their own property is (buyer, amount, expected date) and fix the next call around it',
   'Location Not Suitable': 'Ask which areas suit them and share 2-3 options there; if we have none, close it (location)',
+  'Refused On Short Call': 'Client said no on a short call - call once more to confirm, then close it if they still say no',
   'No Matching Option': 'Ask if a suggested option works, else close it (nothing matches)',
   'Brochure Only': 'Tell them prices rise fast in this market and that a site visit is the best way to understand the project and the market; fix a visit date',
   'Waiting for RERA / Approval': 'Keep following up every week to build rapport, and help them as soon as RERA / the approval is out',
@@ -1479,7 +1485,21 @@ function historyDecide(entries, ownerName, dials, connectedCalls, talkSeconds, c
   };
   const spokeVia = function () { return 'Last spoke '; };
 
-  if (lastStop > lastConv) {
+  if (lastConv > lastStop && entries[lastConv].outcome === 'Refused On Short Call') {
+    // Rule 1a (2026-12-28, Snehil) - the newest talk was a short call where the client said no: one more call. If they had already said
+    // no before it (a reason to stop, or another short refusal, with no other talk in between), do not ask again: confirm and close.
+    const shortE = entries[lastConv];
+    let prevConv = -1;
+    for (let i = 0; i < lastConv; i++) if (historyKind(entries[i]) === 'conversation') prevConv = i;
+    const prevStop = lastStop > prevConv ? entries[lastStop] : null;
+    const prevShort = !prevStop && prevConv >= 0 && entries[prevConv].outcome === 'Refused On Short Call' ? entries[prevConv] : null;
+    action = prevStop ? (HISTORY_STOP_ACTION[prevStop.outcome] || 'Confirm the reason, then close it')
+      : prevShort ? HISTORY_STOP_ACTION['Not Interested'] : HISTORY_CONV_ACTION['Refused On Short Call'];
+    why.push('Short call ' + whenWho(shortE) + ': the client said no.');
+    if (prevStop) why.push('Before that, ' + whenWho(prevStop) + ': ' + (HISTORY_STOP_PHRASE[prevStop.outcome] || 'a reason to stop') + '.');
+    if (prevShort) why.push('Also said no on a short call ' + whenWho(prevShort) + '.');
+    if (lastKind === 'noreach' && n > 0) why.push(streak(true));
+  } else if (lastStop > lastConv) {
     // Rule 1 - the newest meaningful thing the customer said was a STOP.
     const stopE = entries[lastStop];
     action = HISTORY_STOP_ACTION[stopE.outcome] || 'Confirm the reason, then close it';
