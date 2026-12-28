@@ -109,6 +109,16 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(inferOutcomeGs_('not in Pune, not interested'), 'Not Interested', 'inferOutcomeGs_ 2026-12-24: not in Pune, not interested');
     TestAssert_(inferOutcomeGs_('I had a word with him, looking for 2bhk') !== 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-24 (unchanged): I had a word with him, looking for 2bhk');
     TestAssert_(inferOutcomeGs_('Not in network') !== 'Out of Station', 'inferOutcomeGs_ 2026-12-24 (unchanged): Not in network');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Client said he is discussed with Rajdeep sir'), 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-28: [Call Connected] Client said he is discussed with Rajdeep sir');
+    TestAssertEqual_(inferOutcomeGs_('customer already spoke to Neha madam'), 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-28: customer already spoke to Neha madam');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Truecaller showing as spam. He is probably looking for job.'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-28: [Call Connected] Truecaller showing as spam. He is probably looking for job.');
+    TestAssertEqual_(inferOutcomeGs_('job seeker, not a buyer'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-28: job seeker, not a buyer');
+    TestAssertEqual_(inferOutcomeGs_('he did not enquire'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-28: he did not enquire');
+    TestAssert_(inferOutcomeGs_('Spoke to Sharma sir, looking for 2bhk') !== 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-28 (not this): Spoke to Sharma sir, looking for 2bhk');
+    TestAssert_(inferOutcomeGs_('he discussed with his father sir') !== 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-28 (not this): he discussed with his father sir');
+    TestAssert_(inferOutcomeGs_('he will discuss with wife and update') !== 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-28 (not this): he will discuss with wife and update');
+    TestAssert_(inferOutcomeGs_('looking for job change, will plan after that') !== 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-28 (not this): looking for job change, will plan after that');
+    TestAssert_(inferOutcomeGs_('looking for 2bhk near his job location') !== 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-28 (not this): looking for 2bhk near his job location');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Looking in Punjab'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: [Call Connected] Looking in Punjab');
     TestAssertEqual_(inferOutcomeGs_('Looking property in kolkata, 3BHK under 1CR'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Looking property in kolkata, 3BHK under 1CR');
     TestAssertEqual_(inferOutcomeGs_('Customer is looking at Patna location'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Customer is looking at Patna location');

@@ -69,3 +69,10 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - A time next to a request ("evening mein call back karne bola tha") still counts. Emails only.
 - Checked on the 622 open leads that mention a time of day: 13 change (10 lose a false time, 3 now show the right one); nothing else in their suggestions changes.
 - Tests: headless 5581/0 (also with `--tz UTC`), harness 548/0.
+
+## 27 Dec 2026 alerts (added 28 Dec)
+
+- **Already With Another RM/CP:** "Client said he is discussed with Rajdeep sir" (lead 2303511). The customer must be the one who spoke, and the name must be followed by sir / madam; the RM's own "spoke to Sharma sir" is unchanged.
+- **Junk / Duplicate Lead:** "He is probably looking for job" (lead 2303178), "job seeker". "Looking for job change / location" is unchanged.
+- Checked on all 17,229 rows of the live leads tab (28 Dec): 1 lead matches the first rule and 4 the second, all correct.
+- Tests: headless 5594/0 (also with `--tz UTC` and at 00:00:20 IST), harness 558/0.

@@ -2561,6 +2561,16 @@
     assert('inferOutcome 2026-12-24: not in Pune, not interested', fe('not in Pune, not interested') === 'Not Interested', fe('not in Pune, not interested'));
     assert('inferOutcome 2026-12-24 (unchanged): I had a word with him, looking for 2bhk', fe('I had a word with him, looking for 2bhk') !== 'Already With Another RM/CP', fe('I had a word with him, looking for 2bhk'));
     assert('inferOutcome 2026-12-24 (unchanged): Not in network', fe('Not in network') !== 'Out of Station', fe('Not in network'));
+    assert('inferOutcome 2026-12-28: [Call Connected] Client said he is discussed with Rajdeep sir', fe('[Call Connected] Client said he is discussed with Rajdeep sir') === 'Already With Another RM/CP', fe('[Call Connected] Client said he is discussed with Rajdeep sir'));
+    assert('inferOutcome 2026-12-28: customer already spoke to Neha madam', fe('customer already spoke to Neha madam') === 'Already With Another RM/CP', fe('customer already spoke to Neha madam'));
+    assert('inferOutcome 2026-12-28: [Call Connected] Truecaller showing as spam. He is probably looking for job.', fe('[Call Connected] Truecaller showing as spam. He is probably looking for job.') === 'Junk / Duplicate Lead', fe('[Call Connected] Truecaller showing as spam. He is probably looking for job.'));
+    assert('inferOutcome 2026-12-28: job seeker, not a buyer', fe('job seeker, not a buyer') === 'Junk / Duplicate Lead', fe('job seeker, not a buyer'));
+    assert('inferOutcome 2026-12-28: he did not enquire', fe('he did not enquire') === 'Junk / Duplicate Lead', fe('he did not enquire'));
+    assert('inferOutcome 2026-12-28 (not this): Spoke to Sharma sir, looking for 2bhk', fe('Spoke to Sharma sir, looking for 2bhk') !== 'Already With Another RM/CP', fe('Spoke to Sharma sir, looking for 2bhk'));
+    assert('inferOutcome 2026-12-28 (not this): he discussed with his father sir', fe('he discussed with his father sir') !== 'Already With Another RM/CP', fe('he discussed with his father sir'));
+    assert('inferOutcome 2026-12-28 (not this): he will discuss with wife and update', fe('he will discuss with wife and update') !== 'Already With Another RM/CP', fe('he will discuss with wife and update'));
+    assert('inferOutcome 2026-12-28 (not this): looking for job change, will plan after that', fe('looking for job change, will plan after that') !== 'Junk / Duplicate Lead', fe('looking for job change, will plan after that'));
+    assert('inferOutcome 2026-12-28 (not this): looking for 2bhk near his job location', fe('looking for 2bhk near his job location') !== 'Junk / Duplicate Lead', fe('looking for 2bhk near his job location'));
     assert('inferOutcome 2026-12-26: [Call Connected] Looking in Punjab', fe('[Call Connected] Looking in Punjab') === 'Other City (Out of Scope)', fe('[Call Connected] Looking in Punjab'));
     assert('inferOutcome 2026-12-26: Looking property in kolkata, 3BHK under 1CR', fe('Looking property in kolkata, 3BHK under 1CR') === 'Other City (Out of Scope)', fe('Looking property in kolkata, 3BHK under 1CR'));
     assert('inferOutcome 2026-12-26: Customer is looking at Patna location', fe('Customer is looking at Patna location') === 'Other City (Out of Scope)', fe('Customer is looking at Patna location'));

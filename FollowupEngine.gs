@@ -346,7 +346,9 @@ const OUTCOME_RULES_GS_ = [
       // 2026-12-17 (17:00 generic-advice alert, user-approved): "said he haven't enquired" - "Not Enquired" is its own CRM closing reason.
       'not enquired', 'not inquired',
     ], test: function (c) {
-      return /\b(have|has|had|did|do|does)(n'?t|\s+not)\s+(made\s+|make\s+)?(any\s+)?(enquir|inquir)\w*/.test(c) || /\bnever\s+(enquir|inquir)\w*/.test(c);
+      return /\b(have|has|had|did|do|does)(n'?t|\s+not)\s+(made\s+|make\s+)?(any\s+)?(enquir|inquir)\w*/.test(c) || /\bnever\s+(enquir|inquir)\w*/.test(c)
+        // 2026-12-28 (27 Dec 10:00 alert, user-approved): "He is probably looking for job" = not a property enquiry.
+        || /\b(looking|searching)\s+for\s+(a\s+|an\s+|any\s+|some\s+)?(new\s+)?jobs?\b(?!\s+(change|location|transfer|switch))/.test(c) || /\bjob\s+seekers?\b/.test(c);
     } },
   // 2026-12-16 (17:00 generic-advice alert): what the customer actually SAID beats the call-handling word in the same note -
   // "not interested and he declined the call", "price is too high ... said busy", "in office, asked to connect evening",
@@ -454,7 +456,10 @@ const OUTCOME_RULES_GS_ = [
       'in touch other', 'touch other rm', 'already had discussion',
     ], test: function (c) { return /\bhad\s+(a\s+)?discussion\s+with\s+(some|someone|somebody|other|another|our)\b/.test(c)
       // 2026-12-24: "Said had. A word for shapoorji" = the customer already spoke to someone.
-      || /\b(said|says|told)\s+(he\s+|she\s+|they\s+|me\s+)?(has\s+|have\s+)?(already\s+)?had\s*\.?\s*(a\s+)?word\s+(for|with)\b/.test(c); } },
+      || /\b(said|says|told)\s+(he\s+|she\s+|they\s+|me\s+)?(has\s+|have\s+)?(already\s+)?had\s*\.?\s*(a\s+)?word\s+(for|with)\b/.test(c)
+      // 2026-12-28 (27 Dec 17:00 alert, user-approved): "Client said he is discussed with Rajdeep sir" = a named colleague already has the customer.
+      // The CUSTOMER must be the one who spoke: the RM's own "spoke to Sharma sir" is about the customer.
+      || /\b(he|she|they|client|customer|cx)\s+(is\s+|has\s+|have\s+|had\s+|was\s+)?(already\s+)?(discussed|discussing|spoke|spoken|talked|talking)\s+(with|to)\s+(?!(my|his|her|their|your|our)\b)[a-z]+(\s+[a-z]+)?\s+(sir|madam|mam|ma'am)\b/.test(c); } },
   // NEW outcome, added 2026-09-03 — same audit as above: the lead itself
   // is a channel partner/broker calling on a client's behalf, not the end
   // customer — a real, recurring, unambiguous pattern ("He is cp", "Its a
