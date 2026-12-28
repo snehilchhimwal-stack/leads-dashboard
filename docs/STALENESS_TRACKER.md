@@ -101,7 +101,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `EmailLedger.gs` | `39eabc2` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `EmailReroute.gs` | `39eabc2` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `EmailSweep.gs` | `79ef725` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
-| `FollowupEngine.gs` | `54cad4b` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
+| `FollowupEngine.gs` | `37c7bd8` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `FollowupTracker.gs` | `7ef68d3` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `InteractionHistoryLogger.gs` | `935d5c2` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
@@ -109,7 +109,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `OpsAudit.gs` | `cd9accc` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `OpsChecklistRunner.gs` | `7b9c414` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `OvernightEmailer.gs` | `cd9accc` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
-| `RmDailyPilot.gs` | `c90564c` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
+| `RmDailyPilot.gs` | `37c7bd8` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `RmHierarchy.gs` | `292afd7` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `RmHierarchySync.gs` | `292afd7` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
 | `SlaEngine.gs` | `7dbe93c` | 2026-12-28 | read directly from the live editor by hash-match (2026-12-28) |
