@@ -119,6 +119,16 @@ function runFollowupEngineTests_() {
     TestAssert_(inferOutcomeGs_('he will discuss with wife and update') !== 'Already With Another RM/CP', 'inferOutcomeGs_ 2026-12-28 (not this): he will discuss with wife and update');
     TestAssert_(inferOutcomeGs_('looking for job change, will plan after that') !== 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-28 (not this): looking for job change, will plan after that');
     TestAssert_(inferOutcomeGs_('looking for 2bhk near his job location') !== 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-28 (not this): looking for 2bhk near his job location');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Csop , no funds as of now'), 'Own Property Sale First', 'inferOutcomeGs_ 2026-12-28 csop: [Call Connected] Csop , no funds as of now');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] he has a csop'), 'Own Property Sale First', 'inferOutcomeGs_ 2026-12-28 csop: [Call Connected] he has a csop');
+    TestAssertEqual_(inferOutcomeGs_('it is a csop case, 2bhk in 1.5cr'), 'Own Property Sale First', 'inferOutcomeGs_ 2026-12-28 csop: it is a csop case, 2bhk in 1.5cr');
+    TestAssertEqual_(inferOutcomeGs_('There is a csop and her plan is on hold'), 'Considering', 'inferOutcomeGs_ 2026-12-28 csop: There is a csop and her plan is on hold');
+    TestAssertEqual_(inferOutcomeGs_('csop, not interested now'), 'Not Interested', 'inferOutcomeGs_ 2026-12-28 csop: csop, not interested now');
+    TestAssertEqual_(inferOutcomeGs_('csop, site visit on sunday'), 'Visit Arranged', 'inferOutcomeGs_ 2026-12-28 csop: csop, site visit on sunday');
+    TestAssert_(inferOutcomeGs_('no csop, looking for 2bhk in 1.5cr') !== 'Own Property Sale First', 'inferOutcomeGs_ 2026-12-28 csop (not this): no csop, looking for 2bhk in 1.5cr');
+    TestAssert_(inferOutcomeGs_('csop done, looking for 2bhk in 1.5cr') !== 'Own Property Sale First', 'inferOutcomeGs_ 2026-12-28 csop (not this): csop done, looking for 2bhk in 1.5cr');
+    TestAssert_(inferOutcomeGs_('said she wanted to sell her property') !== 'Own Property Sale First', 'inferOutcomeGs_ 2026-12-28 csop (not this): said she wanted to sell her property');
+    TestAssert_(!!(FOLLOWUP_SUGGESTIONS_GS_['Own Property Sale First'] && HISTORY_CONV_ACTION_GS_['Own Property Sale First']), 'csop outcome has its advice in both maps');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Looking in Punjab'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: [Call Connected] Looking in Punjab');
     TestAssertEqual_(inferOutcomeGs_('Looking property in kolkata, 3BHK under 1CR'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Looking property in kolkata, 3BHK under 1CR');
     TestAssertEqual_(inferOutcomeGs_('Customer is looking at Patna location'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Customer is looking at Patna location');

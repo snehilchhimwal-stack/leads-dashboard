@@ -76,3 +76,10 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - **Junk / Duplicate Lead:** "He is probably looking for job" (lead 2303178), "job seeker". "Looking for job change / location" is unchanged.
 - Checked on all 17,229 rows of the live leads tab (28 Dec): 1 lead matches the first rule and 4 the second, all correct.
 - Tests: headless 5594/0 (also with `--tz UTC` and at 00:00:20 IST), harness 558/0.
+
+## 28 Dec 2026 10:00 alert
+
+- **Own Property Sale First**, new outcome: "Csop , no funds as of now" (lead 2304181). Snehil: "csop is customer sale of property". The RM asks how far the sale is and fixes the next call around it.
+- Checked after every call result and visit, before Requirement Noted: "csop, not interested" stays Not Interested. "No csop", "csop done" and a plain "wants to sell her property" (often a seller, not a buyer) do not count.
+- 7 leads on the live tab mention CSOP (28 Dec), all in this sense.
+- Tests: headless 5605/0 (also with `--tz UTC` and at 00:00:20 IST), harness 567/0.

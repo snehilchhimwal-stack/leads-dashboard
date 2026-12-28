@@ -2571,6 +2571,15 @@
     assert('inferOutcome 2026-12-28 (not this): he will discuss with wife and update', fe('he will discuss with wife and update') !== 'Already With Another RM/CP', fe('he will discuss with wife and update'));
     assert('inferOutcome 2026-12-28 (not this): looking for job change, will plan after that', fe('looking for job change, will plan after that') !== 'Junk / Duplicate Lead', fe('looking for job change, will plan after that'));
     assert('inferOutcome 2026-12-28 (not this): looking for 2bhk near his job location', fe('looking for 2bhk near his job location') !== 'Junk / Duplicate Lead', fe('looking for 2bhk near his job location'));
+    assert('inferOutcome 2026-12-28 csop: [Call Connected] Csop , no funds as of now', fe('[Call Connected] Csop , no funds as of now') === 'Own Property Sale First', fe('[Call Connected] Csop , no funds as of now'));
+    assert('inferOutcome 2026-12-28 csop: [Call Connected] he has a csop', fe('[Call Connected] he has a csop') === 'Own Property Sale First', fe('[Call Connected] he has a csop'));
+    assert('inferOutcome 2026-12-28 csop: it is a csop case, 2bhk in 1.5cr', fe('it is a csop case, 2bhk in 1.5cr') === 'Own Property Sale First', fe('it is a csop case, 2bhk in 1.5cr'));
+    assert('inferOutcome 2026-12-28 csop: There is a csop and her plan is on hold', fe('There is a csop and her plan is on hold') === 'Considering', fe('There is a csop and her plan is on hold'));
+    assert('inferOutcome 2026-12-28 csop: csop, not interested now', fe('csop, not interested now') === 'Not Interested', fe('csop, not interested now'));
+    assert('inferOutcome 2026-12-28 csop: csop, site visit on sunday', fe('csop, site visit on sunday') === 'Visit Arranged', fe('csop, site visit on sunday'));
+    assert('inferOutcome 2026-12-28 csop (not this): no csop, looking for 2bhk in 1.5cr', fe('no csop, looking for 2bhk in 1.5cr') !== 'Own Property Sale First', fe('no csop, looking for 2bhk in 1.5cr'));
+    assert('inferOutcome 2026-12-28 csop (not this): csop done, looking for 2bhk in 1.5cr', fe('csop done, looking for 2bhk in 1.5cr') !== 'Own Property Sale First', fe('csop done, looking for 2bhk in 1.5cr'));
+    assert('inferOutcome 2026-12-28 csop (not this): said she wanted to sell her property', fe('said she wanted to sell her property') !== 'Own Property Sale First', fe('said she wanted to sell her property'));
     assert('inferOutcome 2026-12-26: [Call Connected] Looking in Punjab', fe('[Call Connected] Looking in Punjab') === 'Other City (Out of Scope)', fe('[Call Connected] Looking in Punjab'));
     assert('inferOutcome 2026-12-26: Looking property in kolkata, 3BHK under 1CR', fe('Looking property in kolkata, 3BHK under 1CR') === 'Other City (Out of Scope)', fe('Looking property in kolkata, 3BHK under 1CR'));
     assert('inferOutcome 2026-12-26: Customer is looking at Patna location', fe('Customer is looking at Patna location') === 'Other City (Out of Scope)', fe('Customer is looking at Patna location'));

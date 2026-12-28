@@ -780,6 +780,10 @@ const OUTCOME_RULES = [
       if (/\b(no|not any|dont have any|do not have any|not having any|no other)\s+(matching\s+|suitable\s+|such\s+)?(option|options|inventory)\b(?!\s+but\b)/.test(c)) return true; // not "no option but to wait"
       return /\b(suggested|pitched|gave|given)\s+(\d+\s*)?(other\s+|alternate\s+|alternative\s+)?options?\b/.test(c);
     } },
+  // 2026-12-28 (28 Dec 10:00 alert; Snehil: "csop is customer sale of property"): "Csop , no funds as of now" - the client must sell their own
+  // property before they can buy. After every call result, before Requirement Noted. KEEP IN SYNC with the twin.
+  { outcome: 'Own Property Sale First', test: (c) => { return /\b(csop|c\.s\.o\.p|customer\s+sale\s+of\s+property)\b/.test(c)
+      && !/\b(no|not\s+a|not|without)\s+(csop|c\.s\.o\.p)\b/.test(c) && !/\bcsop\s+(is\s+)?(done|completed|over)\b/.test(c); } },
   // NEW outcome, deliberately LAST — only reached once nothing more
   // specific matched anywhere above. RM logged what the customer WANTS
   // (budget/BHK/location — "Looking for 2bhk in 1.5cr", "1bhk in 50L")
@@ -934,6 +938,7 @@ const FOLLOWUP_SUGGESTIONS = {
   'Follow-up Missed': 'A scheduled follow-up was missed — reach out right away to catch up before it goes any staler.',
   'Brochure Only': 'Customer only wanted the brochure / made a casual enquiry - tell them prices in this market rise fast, and that a site visit is the best way to understand the project and the market; fix a visit.',
   'Waiting for RERA / Approval': 'Customer is waiting for RERA / an approval - keep the follow-up going to build a good rapport, and help them as soon as it is out.',
+  'Own Property Sale First': 'Client has to sell their own property before buying (CSOP). Ask how far the sale is - listed, buyer found, expected amount and date - and fix the next call around that date; keep sharing suitable options meanwhile.',
   'No Matching Option': "RM has no option that matches what the customer wants, or has already suggested alternatives. Ask whether any suggested option works; if none fits, close the lead with the reason that nothing matches rather than calling again.",
   'Already Visited (Other Project)': "Client mentioned already visiting a project — unclear from the comment whether it's ours or a competitor's. Either way, share details on a couple of DIFFERENT project options to keep them engaged and give them something new to compare, rather than re-pushing the same one.",
   'Family Member Answered': 'A family member answered, not the customer - send the WhatsApp they asked for today, then call the customer directly and log what they say.',
@@ -1283,6 +1288,7 @@ const HISTORY_STOP_PHRASE = { 'Do Not Disturb': 'asked not to be called', 'Wrong
 const HISTORY_CONV_PHRASE = { 'Interested': 'showed interest', 'Visit Arranged': 'visit arranged', 'Visit Completed': 'site visit done',
   'Considering': 'still deciding', 'DNP': 'asked for a callback', 'Budget Concern': 'raised a budget concern',
   'Details Shared': 'details shared', 'Loan In Process': 'loan in process', 'Out of Station': 'out of station',
+  'Own Property Sale First': 'has to sell their own property first',
   'No Matching Option': 'nothing matching, alternatives suggested',
   'Brochure Only': 'casual enquiry / only wanted the brochure', 'Waiting for RERA / Approval': 'waiting for RERA / approval',
   'Already Visited (Other Project)': 'had visited another project', 'Needs Cross-Team Routing': 'needs another team',
@@ -1318,6 +1324,7 @@ const HISTORY_CONV_ACTION = { 'Interested': 'Share details on WhatsApp and fix a
   'DNP': 'Call back at the time agreed with the client; if no time was fixed, call before 12 pm tomorrow and agree one', 'Budget Concern': 'Confirm their real budget, then offer a better-fit option or payment plan',
   'Details Shared': 'Call within 24 hours for feedback on the details and propose a site visit', 'Loan In Process': 'Check the loan status every 3-4 days until it is sanctioned',
   'Out of Station': 'Ask their return date and call back that day; meanwhile share details on WhatsApp', 'Already Visited (Other Project)': 'Share 2 different project options',
+  'Own Property Sale First': 'Ask how far the sale of their own property is (buyer, amount, expected date) and fix the next call around it',
   'No Matching Option': 'Ask if a suggested option works, else close it (nothing matches)',
   'Brochure Only': 'Tell them prices rise fast in this market and that a site visit is the best way to understand the project and the market; fix a visit date',
   'Waiting for RERA / Approval': 'Keep following up every week to build rapport, and help them as soon as RERA / the approval is out',
