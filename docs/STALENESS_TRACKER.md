@@ -113,8 +113,9 @@ snippet text itself is the same every time — only the embedded payload changes
 | `RmHierarchy.gs` | `292afd7` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `RmHierarchySync.gs` | `292afd7` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `SlaEngine.gs` | `7dbe93c` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
+| `SalesAppHistory.gs` | `83007bc` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `SalesAppKpi.gs` | `5ab4b96` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
-| `SalesAppQueue.gs` | `2f821aa` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
+| `SalesAppQueue.gs` | `83007bc` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `UnmatchedCommentLogger.gs` | `935d5c2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 
@@ -393,3 +394,4 @@ H. Raw control characters in .gs sources and .md docs: 0
 - 2026-12-29 - **RM / TL app: "View as" for managers live in the web link (`4c641b6`).** All 22 app files matched by hash after a reload. Checked in the app as an admin viewing as Kumar Babu and as Sanket Patil: each Team tab has only their own RMs. Not yet seen from a manager's own sign-in.
 - 2026-12-29 - **RM / TL app: one person with two spellings shown as one, live in the web link (`ab21dec`).** All 22 app files matched by hash after a reload. The Team tab lists Ajay Boharde only. The new version took a minute or so to reach the link: reload once before calling a deploy missing.
 - 2026-12-29 - **RM / TL app: every number in the Team table opens its leads in a new tab, live in the web link (`fbe3a4b`).** All 23 app files matched by hash after a reload. Clicked live: a team's overdue number, all open leads, and all open leads while viewing as Sanket Patil; each new tab had the same count. No new Google permission was needed for the app's own address.
+- 2026-12-29 - **RM / TL app: client history live (`83007bc`), both projects.** All 24 app files and all backend files matched by hash after a reload. Checked against the raw leads tab: 684 open leads, 107 with closed history (152 closed entries, none open or of another client), 1,740 own notes (none by another person). Viewed as Kumar Babu, Sanket Patil and one RM on shared leads: no other team's open lead shown. Found live: the call count in the next step is per lead and could include another team's calls; fix `1b05aa1` is loaded in the backend editor, NOT saved yet.
