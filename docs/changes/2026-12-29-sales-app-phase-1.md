@@ -35,4 +35,7 @@ CRM follow-up missed / to come, client contact: not connected = called but no ca
 **Team changed the same day (owner):** from Yash Sharma's to Rajkumar Ombase's (RH, Central), so also the TL and TM below and their RMs. Each manager
 sees only the people below them.
 
+**Automatic refresh (owner, same day: "Add hourly refresh"):** the list is rebuilt as the last step of `emailJobWatchdog`, every 30 minutes from 08:00
+to 21:59 IST. No email changes. `setupSalesAppQueueTrigger` / `removeSalesAppQueueTrigger` are gone: never used, and no trigger is free.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

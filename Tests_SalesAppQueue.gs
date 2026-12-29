@@ -169,16 +169,39 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(Object.keys(failed).length + '/' + flaky._sheets[SALES_APP_QUEUE_SHEET_].getLastRow() + '/' + flaky._sheets[SALES_APP_KPI_SHEET_].getLastRow(), '2/2/2',
       'run: a Sheets timeout while creating either tab is retried, with no duplicate rows');
 
-    // ---- the trigger ----
-    ScriptApp = TestMockScriptApp_(['someEmailJob', SALES_APP_QUEUE_TRIGGER_FN_]);
-    setupSalesAppQueueTrigger();
-    TestAssertEqual_(ScriptApp._state.created.length + '/' + ScriptApp._state.created[0].everyHours + '/' + ScriptApp._state.deleted.join(), '1/1/' + SALES_APP_QUEUE_TRIGGER_FN_,
-      'trigger: hourly, replaces its own old one, leaves the email jobs alone');
-    const twenty = [];
-    for (let i = 0; i < 20; i++) twenty.push('job' + i);
-    ScriptApp = TestMockScriptApp_(twenty);
-    TestAssertThrows_(function () { setupSalesAppQueueTrigger(); }, 'trigger: refuses when the project already has 20');
-    TestAssertEqual_(ScriptApp._state.created.length + ScriptApp._state.deleted.length, 0, 'trigger: and changes nothing');
+    // ---- the automatic build (a step of emailJobWatchdog) ----
+    const at = function (hhmm) { return new Date('2026-12-29T' + hhmm + ':00+05:30'); };
+    const three = [1, 2, 3].map(function (n) { return { lead_id: 'A' + n, lead_assigned_at: ago(20), refreshed_at: '2026-12-29 13:45:00', call_transcripts: '', last_call_summary: '' }; });
+    const auto = TestSA_world_(three);
+    const kept = SALES_APP_TLS_.splice(0); // every team, as the made-up people are in none of them
+    try {
+      TestFixture_bind_(auto);
+      const listed = function () { const s = auto._sheets[SALES_APP_QUEUE_SHEET_]; return s ? s.getLastRow() - 1 : 0; };
+      TestAssertEqual_([buildSalesAppQueueScheduled(at('07:59')), buildSalesAppQueueScheduled(at('22:00')), listed()].join(), 'night,night,0', 'automatic: nothing at night');
+      TestAssertEqual_([buildSalesAppQueueScheduled(at('08:00')), listed()].join(), 'built,3', 'automatic: builds from 08:00, also when the import is late');
+      TestAssertEqual_(buildSalesAppQueueScheduled(at('21:59')), 'built', 'automatic: and until 21:59');
+      TestAssertEqual_(buildSalesAppQueueScheduled(at('14:00')), 'built', 'automatic: builds in the day');
+
+      const allRows = auto._sheets['leads']._data.slice();
+      auto._sheets['leads']._data = allRows.slice(0, 3); // one of three leads so far
+      TestAssertEqual_([buildSalesAppQueueScheduled(at('14:30')), listed()].join(), 'kept,3', 'automatic: a leads tab that is still filling up does not replace the list');
+      TestAssertEqual_([buildSalesAppQueueScheduled(at('16:01')), listed()].join(), 'built,1', 'automatic: still short after 2 hours, so it is real');
+      auto._sheets['leads']._data = allRows;
+      buildSalesAppQueueScheduled(at('16:30'));
+      auto._sheets['leads']._data = allRows.slice(0, 3);
+      buildSalesAppQueue_(at('16:31'));
+      TestAssertEqual_(listed(), 1, 'by hand: the list is always replaced');
+
+      // The import in parts: transcripts caught mid-refresh would hide whose call it was.
+      const parts = TestSA_world_(three);
+      ['call_transcripts', 'last_call_summary'].forEach(function (h) { const c = parts._sheets['leads']._data[1].indexOf(h); parts._sheets['leads']._data[1][c] = 'unused_' + h; });
+      parts._sheets['leads_calls'] = TestMockSheet_('leads_calls', [['', '', ''], ['lead_id', 'refreshed_at', 'last_call_summary'], ['A1', '2026-12-29 13:45:00', 'x']]);
+      parts._sheets['leads_transcripts'] = TestMockSheet_('leads_transcripts', [['', '', ''], ['lead_id', 'refreshed_at', 'call_transcripts']]);
+      TestFixture_bind_(parts);
+      TestAssertEqual_(buildSalesAppQueueScheduled(at('14:00')) + '/' + !!parts._sheets[SALES_APP_QUEUE_SHEET_], 'import/false', 'automatic: an empty transcripts tab keeps the last list');
+      parts._sheets['leads_transcripts']._data.push(['A1', '2026-12-29 13:45:00', '']);
+      TestAssertEqual_(buildSalesAppQueueScheduled(at('14:00')), 'built', 'automatic: builds once it is back (leads_unassigned is not needed)');
+    } finally { Array.prototype.push.apply(SALES_APP_TLS_, kept); }
   } finally {
     return TestEnv_tearDown_();
   }

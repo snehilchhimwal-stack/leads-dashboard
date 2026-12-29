@@ -1119,6 +1119,33 @@ function runEmailInfraTests_() {
         try { emailJobWatchdog(); } catch (e) { wlThrew = true; } finally { wastedLeadsHourlyNow = realBuild; }
         TestAssert_(!wlThrew, 'emailJobWatchdog: a failed Wasted_Leads rebuild never throws into the platform');
         TestAssert_(!TestGmailLog_.sent.slice(wlBefore).some(function (e) { return /WATCHDOG itself failed/.test(e.subject); }), 'emailJobWatchdog: a failed Wasted_Leads rebuild is not reported as a watchdog failure');
+        // 2026-12-29: the RM / TL app list is the LAST step, isolated from everything about emails.
+        const realList = buildSalesAppQueueScheduled, realResume = resumeWaitingEmailJobsGs_, realNow = Date.now;
+        const order = [];
+        let skewMs = 0;
+        try {
+          Date.now = function () { return realNow.call(Date) + skewMs; };
+          wastedLeadsHourlyNow = function () { order.push('stale'); };
+          resumeWaitingEmailJobsGs_ = function () { order.push('emails'); };
+          buildSalesAppQueueScheduled = function () { order.push('app'); };
+          emailJobWatchdog();
+          TestAssertEqual_(order.join(), 'stale,emails,app', 'emailJobWatchdog: the app list is built once per run, after the waiting emails');
+          resumeWaitingEmailJobsGs_ = function () { throw new Error('resume bug'); };
+          order.length = 0;
+          emailJobWatchdog();
+          TestAssertEqual_(order.join(), 'stale,app', 'emailJobWatchdog: a problem with the waiting emails does not stop the app list');
+          resumeWaitingEmailJobsGs_ = function () { order.push('emails'); skewMs += 11 * 60000; };
+          order.length = 0;
+          emailJobWatchdog();
+          TestAssertEqual_(order.join(), 'stale,emails', 'emailJobWatchdog: after a long email run the app list waits for the next run');
+          resumeWaitingEmailJobsGs_ = function () {};
+          buildSalesAppQueueScheduled = function () { throw new Error('list bug'); };
+          const appBefore = TestGmailLog_.sent.length;
+          let appThrew = false;
+          try { emailJobWatchdog(); } catch (e) { appThrew = true; }
+          TestAssert_(!appThrew, 'emailJobWatchdog: a failed app list never throws into the platform');
+          TestAssert_(!TestGmailLog_.sent.slice(appBefore).some(function (e) { return /WATCHDOG itself failed|could not start/.test(e.subject); }), 'emailJobWatchdog: a failed app list sends no watchdog alert');
+        } finally { Date.now = realNow; wastedLeadsHourlyNow = realBuild; resumeWaitingEmailJobsGs_ = realResume; buildSalesAppQueueScheduled = realList; }
         emailJobWatchdogNow();
         showEmailJobRunsNow();
         TestAssert_(true, 'emailJobWatchdogNow / showEmailJobRunsNow run without error');

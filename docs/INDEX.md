@@ -244,7 +244,7 @@ Download Lead IDs (`#downloadLeadIdsBtn`) — live on the `DASH-001` record's
 | GS-001 | GS- | AllIssuesEmailer | `AllIssuesEmailer.gs` | Closed + Monitored | DATA-002, DATA-004, EXT-002, GS-002, GS-004, GS-005, GS-008, GS-011, GS-012, GS-015, GS-021, SHEET-001, SHEET-002, SHEET-006, SHEET-007, SHEET-012, SHEET-013, SHEET-019, SHEET-020 | DATA-005, GS-010, GS-022, GS-024, SHEET-013 | 2026-11-18 (`a2988a3`) |
 | GS-002 | GS- | Core | `Core.gs` | Closed + Monitored | EXT-001, GS-004 | DATA-002, DATA-003, DATA-004, GS-001, GS-003, GS-004, GS-005, GS-006, GS-008, GS-009, GS-010, GS-011, GS-012, GS-013, GS-014, GS-015, GS-016, GS-017, GS-018, GS-019, GS-020, GS-021, GS-022, GS-023, GS-024, GS-025 | 2026-10-15 (`1f51394`) |
 | GS-003 | GS- | DailyRmIssueLog | `DailyRmIssueLog.gs` | Closed + Monitored | GS-002, GS-004, GS-008, GS-011, GS-012, SHEET-002 | DATA-002 | 2026-12-11 (`9a7ca62`) |
-| GS-004 | GS- | EmailInfra | `EmailInfra.gs` | Closed + Monitored | EXT-002, GS-002, GS-011, GS-012, GS-014, GS-015, GS-016, GS-017, GS-018, GS-022, SHEET-001, SHEET-006, SHEET-007, SHEET-012 | DATA-002, EXT-002, GS-001, GS-002, GS-003, GS-006, GS-008, GS-009, GS-010, GS-011, GS-012, GS-013, GS-014, GS-015, GS-016, GS-017, GS-018, GS-019, GS-020, GS-022, GS-023, GS-024, SHEET-012 | 2026-11-03 (`d5a8ffa`) |
+| GS-004 | GS- | EmailInfra | `EmailInfra.gs` | Closed + Monitored | EXT-002, GS-002, GS-011, GS-012, GS-014, GS-015, GS-016, GS-017, GS-018, GS-022, GS-024, SHEET-001, SHEET-006, SHEET-007, SHEET-012 | DATA-002, EXT-002, GS-001, GS-002, GS-003, GS-006, GS-008, GS-009, GS-010, GS-011, GS-012, GS-013, GS-014, GS-015, GS-016, GS-017, GS-018, GS-019, GS-020, GS-022, GS-023, GS-024, SHEET-012 | 2026-11-03 (`d5a8ffa`) |
 | GS-005 | GS- | FollowupEngine | `FollowupEngine.gs` | Closed + Monitored | GS-002 | DATA-003, GS-001, GS-006, GS-010, GS-012, GS-013, GS-023, GS-024, SHEET-010 | 2026-10-19 (`94a90c4`) |
 | GS-006 | GS- | InteractionHistoryLogger | `InteractionHistoryLogger.gs` | Closed + Monitored | GS-002, GS-004, GS-005, SHEET-001, SHEET-009 | DATA-003, GS-008, GS-013, SHEET-009 | 2026-10-15 (`1f51394`) |
 | GS-007 | GS- | LeadFollowupsStaleness | `LeadFollowupsStaleness.gs` | Closed + Monitored | SHEET-004 | none | 2026-10-15 (`1f51394`) |
@@ -264,7 +264,7 @@ Download Lead IDs (`#downloadLeadIdsBtn`) — live on the `DASH-001` record's
 | GS-021 | GS- | StaleLeads | `StaleLeads.gs` | Validated | GS-002, GS-008, SHEET-002 | GS-001, GS-010 | 2026-11-03 (`d5a8ffa`) |
 | GS-023 | GS- | RmDailyPilot | `RmDailyPilot.gs` | Draft (pilot) | GS-002, GS-004, GS-005, GS-011, GS-012, GS-015, SHEET-001, SHEET-019 | GS-024 | 2026-12-12 |
 | GS-022 | GS- | EmailReroute | `EmailReroute.gs` | Closed + Monitored | GS-001, GS-002, GS-004, GS-010, GS-011, GS-015, SHEET-019, SHEET-025 | GS-004, GS-010, GS-015, GS-016, GS-017, SHEET-025 | 2026-10-15 (`1f51394`) |
-| GS-024 | GS- | SalesAppQueue | `SalesAppQueue.gs` | Draft | GS-001, GS-002, GS-004, GS-005, GS-011, GS-012, GS-023, GS-025, SHEET-001, SHEET-027 | GS-025, SHEET-027 | 2026-12-29 |
+| GS-024 | GS- | SalesAppQueue | `SalesAppQueue.gs` | Draft | GS-001, GS-002, GS-004, GS-005, GS-011, GS-012, GS-023, GS-025, SHEET-001, SHEET-027 | GS-004, GS-025, SHEET-027 | 2026-12-29 |
 | GS-025 | GS- | SalesAppKpi | `SalesAppKpi.gs` | Draft | GS-002, GS-024, SHEET-028 | GS-024, SHEET-028 | 2026-12-29 |
 
 `RmHierarchy.private.gs` is **not** cataloged — gitignored, real employee

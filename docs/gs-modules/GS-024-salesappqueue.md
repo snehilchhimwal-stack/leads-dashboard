@@ -28,12 +28,14 @@ the result.
 
 ## Trigger schedule
 
-`setupSalesAppQueueTrigger()`: hourly, does nothing outside 08:00-21:59 IST. Refuses when the project already has 20 triggers. Takes no
-script lock, so it can never make an email job skip.
+None of its own (the project is at 20 of 20). `buildSalesAppQueueScheduled()` is the last step of every `emailJobWatchdog` run (`GS-004`, every
+30 minutes), after everything about emails, in its own try/catch, and not started more than 10 minutes into a run. It does nothing outside
+08:00-21:59 IST, and keeps the last list when the import is caught mid-refresh: a leads, calls or transcripts tab is empty, or fewer than half
+of the last list's leads are read (for up to 2 hours). Takes no script lock, so it can never make an email job skip.
 
 ## Failure / error behaviour
 
-An error fails the run (visible in Executions) and leaves the previous list. Suggestions stop after 4 minutes; the leads are still listed.
+An automatic run that fails is only logged (Executions > `emailJobWatchdog`); by hand, the run fails. Either way the previous list stays. Suggestions stop after 4 minutes; the leads are still listed.
 
 ## Not live until pasted
 
@@ -46,7 +48,7 @@ Paste into the live Apps Script project, then follow `sales-app/README.md`.
 ## Relationships
 
 - **Depends On:** `GS-001`, `GS-002`, `GS-004`, `GS-005`, `GS-011`, `GS-012`, `GS-023`, `GS-025`, `SHEET-001`, `SHEET-027`
-- **Used By:** `GS-025`, `SHEET-027`
+- **Used By:** `GS-004`, `GS-025`, `SHEET-027`
 
 ## Version / change reference
 

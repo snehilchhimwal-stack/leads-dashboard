@@ -31,8 +31,7 @@ const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
 const SALES_APP_FOLLOWUP_BUDGET_MS_ = 4 * 60 * 1000; // stop writing suggestions after this long, so the run always finishes
 const SALES_APP_FIRST_HOUR_ = 8, SALES_APP_LAST_HOUR_ = 21; // IST; no builds at night
-const SALES_APP_QUEUE_TRIGGER_FN_ = 'buildSalesAppQueueScheduled';
-const SALES_APP_MAX_TRIGGERS_ = 20; // Apps Script's own limit
+const SALES_APP_SHRINK_WAIT_MS_ = 2 * 36e5; // see salesAppShrunkGs_
 
 // The key both projects use for one person: the RM_Hierarchy name when the lead's RM name resolves to one (same rules as
 // lookupRmChain_), else the name as written. Twin of saKey_ (sales-app/Access.gs) for the normalising. Pure.
@@ -317,11 +316,21 @@ function salesAppWriteQueueGs_(ss, leads, now) {
 }
 
 // ---- Running it ----
+// true when the tab holds more than twice as many leads and is under 2 hours old: the leads import is probably part-way through writing. After
+// 2 hours the short list is taken as real. Automatic builds only.
+function salesAppShrunkGs_(ss, count, now) {
+  const sheet = ss.getSheetByName(SALES_APP_QUEUE_SHEET_);
+  const old = sheet ? sheet.getLastRow() - 1 : 0;
+  if (old <= count * 2) return false;
+  const builtAt = parseSlaDateGs_(sheet.getRange(2, 1, 1, 1).getValues()[0][0]);
+  return !!builtAt && now.getTime() - builtAt.getTime() < SALES_APP_SHRINK_WAIT_MS_;
+}
 function buildSalesAppQueue_(now, opts) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const built = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now, opts);
   // An empty leads tab means the import is part-way through a refresh: keep the last good list.
   if (!built.leads.length) { Logger.log('Sales app: no open leads read - the previous list is kept.'); return null; }
+  if (opts && opts.auto && salesAppShrunkGs_(ss, built.leads.length, now)) { Logger.log('Sales app: only ' + built.leads.length + ' open leads read, less than half of the last list - kept for now.'); return null; }
   salesAppIssueSinceGs_(built.leads, withRetry_(function () { return salesAppPreviousIssuesGs_(ss); }, 'App_Queue (last list)'), now);
   // Both writes give the same result when repeated, so a Sheets timeout (seen on the first live run, 2026-12-29) is simply retried.
   withRetry_(function () { salesAppWriteQueueGs_(ss, built.leads, now); }, 'App_Queue');
@@ -331,21 +340,16 @@ function buildSalesAppQueue_(now, opts) {
 }
 // Builds the list now, whatever the hour. Safe at any time: writes only App_Queue and App_KPI_Daily.
 function buildSalesAppQueueNow() { buildSalesAppQueue_(new Date()); }
-// The hourly trigger. Takes no script lock: holding it could make an email job skip its run.
-function buildSalesAppQueueScheduled() {
-  const now = new Date();
+// The automatic build: the last step of every emailJobWatchdog run (EmailInfra.gs, every 30 minutes), because the project has no trigger to spare.
+// Returns what it did. A leads import caught in the middle of a refresh keeps the last list; a late one is still listed (the app shows its time).
+// Takes no script lock: holding it could make an email job skip its run.
+function buildSalesAppQueueScheduled(at) {
+  const now = at instanceof Date ? at : new Date();
   const hour = Number(istFormatGs_(now, 'yyyy-MM-dd HH:mm').slice(11, 13));
-  if (hour < SALES_APP_FIRST_HOUR_ || hour > SALES_APP_LAST_HOUR_) return;
-  buildSalesAppQueue_(now);
-}
-// Installs the hourly trigger (once; a re-run replaces it). Refuses when the project has no trigger to spare.
-function setupSalesAppQueueTrigger() {
-  removeSalesAppQueueTrigger();
-  const others = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() !== SALES_APP_QUEUE_TRIGGER_FN_; }).length;
-  if (others >= SALES_APP_MAX_TRIGGERS_) throw new Error('This project already has ' + others + ' triggers (the limit is ' + SALES_APP_MAX_TRIGGERS_ + '). Nothing was installed.');
-  ScriptApp.newTrigger(SALES_APP_QUEUE_TRIGGER_FN_).timeBased().everyHours(1).create();
-  Logger.log('Sales app: the list is now rebuilt every hour, ' + SALES_APP_FIRST_HOUR_ + ':00-' + SALES_APP_LAST_HOUR_ + ':59 IST.');
-}
-function removeSalesAppQueueTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === SALES_APP_QUEUE_TRIGGER_FN_) ScriptApp.deleteTrigger(t); });
+  if (hour < SALES_APP_FIRST_HOUR_ || hour > SALES_APP_LAST_HOUR_) return 'night';
+  const missing = leadsPartsStatusGs_(SpreadsheetApp.getActiveSpreadsheet(), now).filter(function (p) {
+    return p.name !== LEADS_UNASSIGNED_TAB_GS_ && (p.level === 'MISSING' || p.level === 'UNKNOWN');
+  });
+  if (missing.length) { Logger.log('Sales app: the last list is kept - ' + missing.map(function (p) { return p.text; }).join('; ')); return 'import'; }
+  return buildSalesAppQueue_(now, { auto: true }) ? 'built' : 'kept';
 }

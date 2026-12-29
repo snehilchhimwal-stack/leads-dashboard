@@ -199,7 +199,7 @@ gaps); `LOGIC_AUDIT.md` Part 1 §4d, Part 3 §3.7, Part 4 §4.3/§4.8, Part
 
 ## Relationships
 
-- **Depends On:** `GS-017` (`EmailSweep.gs` - `EMAIL_SWEEP_HOUR_` / `_MINUTE_`, read by `emailJobScheduleGs_` behind a `typeof` guard), `GS-016` (`CycleReport.gs` - `CYCLE_REPORT_HOUR_` / `_MINUTE_`, read by `emailJobScheduleGs_` behind a `typeof` guard), `GS-015` (`EmailLedger.gs` - `incidentRecordGs_`, `emailLedgerConfirmationLineGs_`, `releaseHeldIncidentsGs_`, all behind `typeof` guards so the file works before it is pasted), `GS-002` (`Core.gs`), `GS-012` (`SlaEngine.gs` — `indexCustomerCallTotalsGs_`, called from `readLeadsTab_` (FN-197) since 2026-11-02), `GS-014` (`RmHierarchySync.gs` — `RMSYNC_RUN_HOUR_`, read by `emailJobScheduleGs_`), `GS-011` (`RmHierarchy.gs` —
+- **Depends On:** `GS-024` (`SalesAppQueue.gs` - `buildSalesAppQueueScheduled`, the last step of `emailJobWatchdog`, behind a `typeof` guard), `GS-017` (`EmailSweep.gs` - `EMAIL_SWEEP_HOUR_` / `_MINUTE_`, read by `emailJobScheduleGs_` behind a `typeof` guard), `GS-016` (`CycleReport.gs` - `CYCLE_REPORT_HOUR_` / `_MINUTE_`, read by `emailJobScheduleGs_` behind a `typeof` guard), `GS-015` (`EmailLedger.gs` - `incidentRecordGs_`, `emailLedgerConfirmationLineGs_`, `releaseHeldIncidentsGs_`, all behind `typeof` guards so the file works before it is pasted), `GS-002` (`Core.gs`), `GS-012` (`SlaEngine.gs` — `indexCustomerCallTotalsGs_`, called from `readLeadsTab_` (FN-197) since 2026-11-02), `GS-014` (`RmHierarchySync.gs` — `RMSYNC_RUN_HOUR_`, read by `emailJobScheduleGs_`), `GS-011` (`RmHierarchy.gs` —
   `resolveRecipientBucketsForRms_`, `ALWAYS_CC_EMAILS_`; a file-level
   circular reference, harmless in Apps Script's single namespace),
   `SHEET-001`, `SHEET-006`, `SHEET-007`, `SHEET-012`, `EXT-002`
@@ -371,3 +371,5 @@ Record committed for DOC-029; `docs/INDEX.md` `GS-004` → `Closed +
 Monitored`, `Last Verified` 2026-09-10, links recorded; `CFG-037`..`040`
 (the backend half of the cross-runtime pairs), `EXC-063`..`065` recorded.
 No `docs/changes/` record (DOC-029).
+
+**2026-12-29** (RM / TL app): the last step of `emailJobWatchdog` rebuilds the app's list (`buildSalesAppQueueScheduled`, `GS-024`), after the waiting emails, in its own try/catch, and not when the run is already over 10 minutes old (`WATCHDOG_APP_LIST_LATEST_MS_`). No email changes.

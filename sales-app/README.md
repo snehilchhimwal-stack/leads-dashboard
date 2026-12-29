@@ -5,7 +5,7 @@ Apps Script project** from the leads backend: a web app lets anyone who can open
 backend's public functions send emails and change tabs.
 
 ```
-leads tab -> SalesAppQueue.gs (backend project, hourly) -> App_Queue -> this app -> App_Log (answers to alerts, reminders)
+leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -> this app -> App_Log (answers to alerts, reminders)
                      \-> SalesAppKpi.gs -> App_KPI_Daily (one row per RM per day, for the Phase 3 trends)
 ```
 
@@ -41,8 +41,8 @@ Serve the repo and open `tests/sales-app-harness.html` (real server files and sc
 ## Go live (private test)
 
 1. **Backend project** (the live one bound to the Sheet): paste `SalesAppQueue.gs`, `SalesAppKpi.gs`, their two `Tests_` files and
-   `Tests_RunAll.gs`. Run `showSalesAppQueueNow` (writes nothing), then `buildSalesAppQueueNow`, then `setupSalesAppQueueTrigger`
-   (hourly; it stops without changing anything if all 20 triggers are used).
+   `Tests_RunAll.gs`. Run `showSalesAppQueueNow` (writes nothing), then `buildSalesAppQueueNow`. After that
+   `emailJobWatchdog` (`EmailInfra.gs`) rebuilds the list every 30 minutes, 08:00-21:59 IST. There is no trigger of its own (20 of 20 are used).
 2. **New standalone project** (script.google.com), owned by a homesfy.in account that can edit the Sheet: add every file of this folder
    (`.gs` as scripts, `.html` as HTML files with the same names) and `appsscript.json` (Project Settings > show the manifest).
 3. Its **script properties**: `SALES_APP_ADMINS` = the tester's email. Leave `SALES_APP_OPEN_TO` empty: only admins get in.
@@ -56,7 +56,7 @@ RMs must **not** be given access to the Google Sheet: anyone with the Sheet can 
 ## Known limits
 
 - Lead data is as fresh as the leads import (hourly) plus the next build of `App_Queue`. The app never writes to the CRM. "Done in CRM" is
-  checked only once both have run after the press, so **nothing is checked until the hourly build is switched on** or run by hand.
+  checked only once both have run after the press: usually within about an hour and a half.
 - The channel-partner sign finds only leads that are in the leads import (the last 7 days and the open pipeline), and only written comments
   and closing reasons. It is a hint for the TL to check, never a fact.
 - A presales note counts as someone else's history: the TL sees it, the RM does not.

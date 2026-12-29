@@ -1139,6 +1139,7 @@ function withEmailJobLockGs_(jobName, fn) {
 // job (every call here is wrapped), and a TEST MODE run writes nothing (test runs must not write production state — see
 // writeUnlessTestModeGs_).
 const EMAIL_JOB_DEADLINE_MINUTES_ = 30; // a job should have STARTED by its scheduled hour + this many minutes
+const WATCHDOG_APP_LIST_LATEST_MS_ = 10 * 60000; // emailJobWatchdog does not start the RM / TL app list later than this into its run
 const EMAIL_JOB_MAX_RUN_MINUTES_ = 35;  // a run still `running` this long after it started died (Apps Script's cap is 30)
 function emailJobScheduleGs_() {
   const schedule = {
@@ -1420,6 +1421,7 @@ function emailJobAutoRecoverGs_(job, recoverName) {
 // The trigger entry point (installed by setupEmailJobWatchdogTrigger). Never throws into the platform — a watchdog that itself
 // fails silently would be the same hole one level up.
 function emailJobWatchdog() {
+  const startedMs = Date.now();
   try {
     checkEmailJobsCompletedGs_(new Date());
   } catch (e) {
@@ -1442,6 +1444,13 @@ function emailJobWatchdog() {
   } catch (e) {
     Logger.log('emailJobWatchdog: could not start the waiting emails: ' + e);
     notifyOpsAlertGs_('WATCHDOG could not start the waiting emails', [String((e && e.stack) || e)], { immediate: true });
+  }
+  // 2026-12-29 (owner: "Add hourly refresh"): the RM / TL app's list, after everything about emails and in its own try/catch, so it can never
+  // stop or delay one. Left to the next run when this one has already been long (a waiting email job was sent).
+  try {
+    if (typeof buildSalesAppQueueScheduled === 'function' && Date.now() - startedMs < WATCHDOG_APP_LIST_LATEST_MS_) buildSalesAppQueueScheduled();
+  } catch (e) {
+    Logger.log('emailJobWatchdog: the RM / TL app list failed (emails unaffected): ' + e);
   }
 }
 function emailJobWatchdogNow() { emailJobWatchdog(); }
