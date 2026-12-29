@@ -11,7 +11,7 @@
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
 const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Share', 'Views', 'Api'];
-const PUBLIC_FUNCTIONS = ['doGet', 'salesAppLoad', 'salesAppLogFollowUp', 'salesAppReminderDone', 'salesAppShareWithDev'];
+const PUBLIC_FUNCTIONS = ['doGet', 'salesAppLoad', 'salesAppLogFollowUp', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
 const text = path => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); });
@@ -45,7 +45,7 @@ const MANAGERS = [['manager_name', 'roles', 'regions', 'email'], ['Chand Head', 
 const PROJECTS = ['Lakeview Heights', 'Palm Court', 'Riverside One'];
 function lead(rmKey, id, o) {
   return Object.assign({ built_at: hoursAgo(0.5) + ':00', rm_key: rmKey, rm: rmKey, lead_id: id, project: PROJECTS[id.length % 3], region: 'North', source: 'Google', stage: 'Suspect', stage_rank: 7,
-    issue: '', issue_rank: 99, due: false, urgent: false, calls: 3, assigned_at: hoursAgo(20), last_touch_at: hoursAgo(6), followup_at: '', suggestion: '' }, o);
+    issue: '', issue_rank: 99, due: false, urgent: false, calls: 3, contact: 'Connected', assigned_at: hoursAgo(20), last_touch_at: hoursAgo(6), followup_at: '', suggestion: '' }, o);
 }
 const URGENT = { issue: 'No follow up in last 4 hours', due: true, urgent: true, suggestion: 'Call now. If there is no answer, send a WhatsApp message and try again this evening.' };
 const LEADS = [
@@ -84,7 +84,7 @@ async function makeServer(queueHeaders) {
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientTodo', 'ClientTeam', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientTodo', 'ClientTeam', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
@@ -144,6 +144,19 @@ function serverTests({ fake, run, source }) {
   eq(ids(load('stranger@example.test')).startsWith('Your email is not in RM_Hierarchy'), true, 'an unknown email opens nothing');
   eq(ids(load('')).startsWith('Sign in'), true, 'no signed-in account opens nothing');
 
+  // A follow-up still to come: no flashing, a reminder after 7 quiet days
+  const planned = (followup_at, last_touch_at) => {
+    fake.reset([lead('asha demo', '1', Object.assign({}, URGENT, { followup_at, last_touch_at }))]);
+    const l = load('asha@example.test').data.leads[0], t = load('tara@example.test').data.team.find(r => r.key === 'asha demo');
+    return [l.urgent, l.quiet, l.due, t.urgent];
+  };
+  eq(planned(hoursAgo(-1), hoursAgo(30)), [false, false, true, 0], 'planned: does not flash, for the RM or in the TL count, and stays listed');
+  eq(planned(hoursAgo(-90), hoursAgo(24 * 7 + 1)), [false, true, true, 0], 'planned: quiet for over 7 days gets the reminder');
+  eq(planned(hoursAgo(-90), hoursAgo(24 * 7 - 1)), [false, false, true, 0], 'planned: contact within 7 days does not');
+  eq(planned(hoursAgo(1), hoursAgo(24 * 9)), [true, false, true, 1], 'planned: once the time has passed it flashes again');
+  eq(planned('', hoursAgo(24 * 9)), [true, false, true, 1], 'planned: no follow-up date, so it flashes');
+  fake.reset();
+
   // Private test and pilot
   fake.props.SALES_APP_OPEN_TO = '';
   eq(ids(load('asha@example.test')).includes('not open to you yet'), true, 'private test: an RM is kept out');
@@ -196,6 +209,32 @@ function serverTests({ fake, run, source }) {
   eq(first().notes[0].by, 'admin@example.test', 'log: an admin in "view as" signs with their own account');
   const tara = load('chand@example.test').data.team.find(t => t.key === 'asha demo');
   eq([tara.open, tara.due, tara.urgent, tara.loggedToday], [4, 3, 2, 3], 'team: counts per RM');
+
+  // A manager stops the flashing
+  const flash = (email, o) => as(email, 'salesAppSetFlashing', Object.assign({ rmKey: 'asha demo' }, o)), ONLY = 'Only a manager can stop or restart the flashing.';
+  const rows = () => fake.sheets.App_Log.rows.length, before = rows();
+  eq(flash('asha@example.test', { leadId: '900001' }).error, ONLY, 'flashing: an RM cannot stop their own');
+  eq(flash('bala@example.test').error, OUT, 'flashing: nor a colleague\'s');
+  eq(flash('other@example.test').error, OUT, 'flashing: a TL cannot touch another team');
+  eq(flash('tara@example.test', { rmKey: 'tara lead' }).error, ONLY, 'flashing: a TL cannot stop it for their own leads');
+  eq(flash('tara@example.test', { rmKey: '' }).error, ONLY, 'flashing: a request without an RM does nothing');
+  eq(flash('tara@example.test', { leadId: '900010' }).ok, false, 'flashing: only a lead that RM has');
+  eq(flash('admin@example.test', { viewAs: 'asha demo' }).error, ONLY, 'flashing: an admin viewing as an RM is limited like the RM');
+  eq(rows(), before, 'flashing: refused requests write nothing');
+  flash('tara@example.test', { leadId: '900001' }); flash('tara@example.test', { leadId: '900001' });
+  eq([rows() - before, first().flashOff.by, first().rmFlashOff, first().urgent], [1, 'Tara Lead', null, true], 'flashing: stopped for one lead, once, signed, and the lead still counts as urgent');
+  flash('tara@example.test', { leadId: '900001', on: true });
+  eq(first().flashOff, null, 'flashing: turned on again for that lead');
+  flash('tara@example.test');
+  eq([load('asha@example.test').data.leads.every(l => l.rmFlashOff), load('asha@example.test').data.rm.flashOff.by, load('bala@example.test').data.rm.flashOff], [true, 'Tara Lead', null], 'flashing: stopped for one RM, not for the others');
+  eq(load('tara@example.test').data.team.filter(t => t.flashOff).map(t => t.name), ['Asha Demo'], 'flashing: the team table shows who it is off for');
+  flash('tara@example.test', { on: true });
+
+  // Every lead of the team at once
+  const everyone = r => r.ok ? [...new Set(r.data.leads.map(l => l.rmKey))].sort() : r.error;
+  eq(everyone(load('tara@example.test', { rmKey: '*' })), ['asha demo', 'bala demo', 'jai spelling', 'tara lead'], 'team leads: the TL\'s own team only');
+  eq(everyone(load('asha@example.test', { rmKey: '*' })), OUT, 'team leads: not for an RM');
+  eq(everyone(load('admin@example.test', { viewAs: 'asha demo', rmKey: '*' })), OUT, 'team leads: nor for an admin viewing as an RM');
 
   // Share a screenshot with the developer
   const JPG = 'data:image/jpeg;base64,/9j/AAAA', share = (email, o) => as(email, 'salesAppShareWithDev', Object.assign({ comment: 'The list is empty', image: JPG, screen: 'To-do' }, o));
@@ -279,7 +318,23 @@ async function screenTests({ fake }) {
   press('Mark reminder done'); await until(() => $$('.card.flash').length === 1);
   eq(fake.sheets.App_Log.rows.length, 3, 'reminder: done is saved');
 
+  // Planned but quiet: a calm reminder with the date
+  const at = hoursAgo(-50);
+  fake.reset([lead('asha demo', '900099', { issue: 'Stuck 48h+', due: true }),
+    lead('asha demo', '900061', Object.assign({}, URGENT, { followup_at: at, last_touch_at: hoursAgo(24 * 20) })), lead('asha demo', '900060', URGENT)]);
+  $('#refresh').click(); await until(() => $('#quiet'));
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][at.slice(5, 7) - 1];
+  const shownDate = Number(at.slice(8, 10)) + ' ' + month + (at.slice(11) === '00:00' ? '' : ', ' + at.slice(11));
+  eq(cardIds(), ['900060', '900061', '900099'], 'quiet: sits below the flashing leads and above the rest');
+  eq([$$('.card')[1].classList.contains('flash'), $('.card .quiet').textContent, $('#quiet').textContent],
+    [false, 'Follow-up is on ' + shownDate + '. No contact in the last 7 days.', '1 lead has a follow-up planned but no contact in the last 7 days.'], 'quiet: says the date, and does not flash');
+  $$('.card')[1].querySelector('.btn.main').click(); $('#comment').value = 'Spoke today';
+  press('Save follow-up'); await until(() => !$('.form'));
+  eq($('.quiet'), null, 'quiet: a follow-up logged here counts as contact');
+  fake.reset(); $('#refresh').click(); await until(() => cardIds().includes('900002'));
+
   // Share a screenshot: the real picture of the real page
+  w.scrollTo(0, 0);
   $('#share').click(); await until(() => $('dialog.share'));
   const shotOf = async src => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
     const x = c.getContext('2d'); x.drawImage(i, 0, 0); return { w: c.width, h: c.height, at: (a, b) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3) }; };
@@ -314,7 +369,49 @@ async function screenTests({ fake }) {
   press('← Back to team');
   eq(teamNames().length, 5, 'team: and back');
 
+  // Stop the flashing
+  eq($('[data-flash="tara lead"]').textContent, '–', 'flashing: no button on the TL\'s own row');
+  $('[data-flash="bala demo"] button').click(); await until(() => /Stopped by Tara Lead/.test($('[data-flash="bala demo"]')?.textContent));
+  eq($('[data-flash="bala demo"] button').textContent, 'Turn on', 'flashing: stopped from the team table');
+  press('Asha Demo'); await until(() => $('.card'));
+  eq($$('.card.flash').length, 2, 'flashing: the other RM still flashes');
+  press('Stop flashing'); // the RM-wide button comes first
+  await until(() => !$('.card.flash'));
+  eq([$('.alarm'), cardIds().length, /Flashing was stopped by Tara Lead/.test($('main').textContent)], [null, 3, true], 'flashing: stopped for one RM; the leads stay listed');
+  press('Turn flashing on for'); await until(() => $$('.card.flash').length === 2);
+  $$('.card')[0].querySelectorAll('.btn')[1].click(); await until(() => $$('.card.flash').length === 1);
+  eq([$('.alarm strong').textContent, $$('button').filter(b => b.textContent === 'Turn flashing on').length], ['1', 1], 'flashing: stopped for a single lead');
+
+  // Filters, over the whole team
+  press('Team leads'); await until(() => $('#filter-rm'));
+  press('All open leads');
+  const choose = (key, value) => { const s = $('#filter-' + key); s.value = value; s.dispatchEvent(new w.Event('change')); };
+  const inTeam = LEADS.filter(l => ['asha demo', 'bala demo', 'jai spelling', 'tara lead'].includes(l.rm_key));
+  eq(cardIds().length, inTeam.length, 'filters: the team leads of every RM together');
+  choose('rm', 'asha demo'); choose('stage', 'Opportunity');
+  eq([cardIds(), $('#filter-stage').value, $$('.chip').find(b => /^All open/.test(b.textContent)).textContent], [['900004'], 'Opportunity', 'All open leads (1)'], 'filters: work together, and the counts follow');
+  choose('issue', 'No issue');
+  eq([...$('#filter-rm').options].map(o => o.textContent), ['All', 'asha demo (1)'], 'filters: each list offers only what is left');
+  press('Clear filters');
+  eq(cardIds().length, inTeam.length, 'filters: cleared');
+  fake.reset([lead('asha demo', '1', Object.assign({}, URGENT, { contact: 'Not connected', followup_at: hoursAgo(3) })), lead('asha demo', '2', { contact: 'Not connected', followup_at: hoursAgo(-30) }),
+    lead('bala demo', '3', { followup_at: hoursAgo(5), source: 'Portal' }), lead('bala demo', '900010', URGENT)]);
+  $('#refresh').click(); await until(() => $$('.card').length === 4);
+  choose('followup', 'Follow-up missed');
+  eq(cardIds().sort(), ['1', '3'], 'filters: follow-up missed');
+  press('Clear filters'); choose('contact', 'Not connected');
+  eq(cardIds().sort(), ['1', '2'], 'filters: not connected');
+  press('To do');
+  eq([cardIds(), [...$('#filter-contact').options].map(o => o.textContent)], [['1'], ['All', 'Connected (1)', 'Not connected (1)']], 'filters: the counts match the tab');
+  press('Clear filters'); press('All open leads'); choose('source', 'Portal');
+  eq(cardIds(), ['3'], 'filters: source');
+  press('Clear filters');
+  const bala = $$('.card').find(c => c.dataset.lead === '900010');
+  bala.querySelector('.btn.main').click(); $('#comment').value = 'From the team view'; press('Save follow-up'); await until(() => !$('.form'));
+  eq(fake.sheets.App_Log.rows.at(-1).slice(2, 5), ['note', 'bala demo', '900010'], 'team leads: a follow-up is saved on the right RM\'s lead');
+
   // Admin
+  fake.reset();
   w = await openApp('admin@example.test'); d = w.document;
   eq([$('#viewAsWrap').hidden, $('#tabTeam').getAttribute('aria-current')], [false, 'true'], 'admin: "view as" is there, and the team opens first');
   $('#viewAs').value = 'asha demo'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => $('.card'));

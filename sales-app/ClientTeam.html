@@ -4,6 +4,7 @@ const TEAM_COLUMNS = [
   { key: 'name', label: 'RM' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
   { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'loggedToday', label: 'Logged today' }, { key: 'lastLogAt', label: 'Last logged' },
 ];
+const flashCell = r => !canSetFlashing(r.key) ? '–' : flashButton(r.key, '', r.flashOff, r.flashOff ? 'Turn on' : 'Stop');
 
 function renderTeam(){
   const words = App.search.trim().toLowerCase();
@@ -18,10 +19,10 @@ function renderTeam(){
       oninput: e => { const at = e.target.selectionStart; App.search = e.target.value; render(); $('search').focus(); $('search').setSelectionRange(at, at); } })),
     rows.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, TEAM_COLUMNS.map(c => h('th', { scope: 'col', 'aria-sort': by === c.key && (dir === 1 ? 'ascending' : 'descending') },
-        h('button', { type: 'button', onclick: () => sortTeam(c.key) }, c.label + (by === c.key ? (dir === 1 ? ' ▲' : ' ▼') : '')))))),
+        h('button', { type: 'button', onclick: () => sortTeam(c.key) }, c.label + (by === c.key ? (dir === 1 ? ' ▲' : ' ▼') : '')))), h('th', { scope: 'col' }, 'Flashing'))),
       h('tbody', {}, rows.map(r => h('tr', {}, TEAM_COLUMNS.map(c => c.key === 'name'
         ? h('td', {}, h('button', { class: 'open', type: 'button', onclick: () => openRm(r.key) }, r.name), h('small', {}, [r.role, r.team].filter(Boolean).join(' · ')))
-        : h('td', { class: c.hot && r[c.key] > 0 && 'hot' }, c.key === 'lastLogAt' ? niceTime(r.lastLogAt) || '–' : String(r[c.key]))))))))
+        : h('td', { class: c.hot && r[c.key] > 0 && 'hot' }, c.key === 'lastLogAt' ? niceTime(r.lastLogAt) || '–' : String(r[c.key]))), h('td', { 'data-flash': r.key }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)))))))
       : h('p', { class: 'empty' }, 'Nobody matches "' + App.search.trim() + '".'));
 }
 function sortTeam(key){

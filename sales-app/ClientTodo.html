@@ -4,9 +4,19 @@ const CALM_HOURS = 4; // after a follow-up is logged here, the lead stops flashi
 
 const reminderDue = l => !!l.reminder && l.reminder.at <= istNow();
 const loggedLately = l => l.notes.length > 0 && l.notes[0].at >= istText(Date.now() - CALM_HOURS * 36e5);
-const isOverdue = l => reminderDue(l) || (l.urgent && !loggedLately(l));
+/* A manager can stop the flashing of a lead or of all of an RM's leads; a reminder the RM set still flashes when it is due. */
+const flashOff = l => l.rmFlashOff || l.flashOff;
+const isOverdue = l => reminderDue(l) || (l.urgent && !loggedLately(l) && !flashOff(l));
+const cardKey = l => l.rmKey + '|' + l.leadId;
+const canSetFlashing = rmKey => App.data.me.isManager && rmKey !== '*' && rmKey !== App.data.me.key;
+function flashButton(rmKey, leadId, off, text){
+  return h('button', { class: 'btn', type: 'button', onclick: e => save(e.target, 'salesAppSetFlashing', { rmKey, leadId, on: !!off }, off ? 'Flashing is on again' : 'Flashing stopped') }, text);
+}
+/* Planned in the CRM, but nobody has been in touch for QUIET_DAYS (SA_QUIET_DAYS_ on the server); a follow-up logged here counts as contact. */
+const QUIET_DAYS = 7;
+const isQuiet = l => l.quiet && !(l.notes.length && l.notes[0].at >= istText(Date.now() - QUIET_DAYS * 864e5));
 const FILTERS = {
-  due: { label: 'To do', test: l => l.due || reminderDue(l) },
+  due: { label: 'To do', test: l => l.due || reminderDue(l) || isQuiet(l) },
   reminders: { label: 'Reminders', test: l => !!l.reminder },
   all: { label: 'All open leads', test: () => true },
 };
@@ -14,33 +24,38 @@ const FILTERS = {
 function renderTodo(){
   const d = App.data;
   if (!d.rm) return h('p', { class: 'empty' }, 'You have no leads of your own. Open the Team tab, or choose a person in "View as".');
-  const overdue = d.leads.filter(isOverdue);
+  const overdue = d.leads.filter(isOverdue), quiet = d.leads.filter(l => isQuiet(l) && !isOverdue(l));
   return h('section', {},
-    App.rmKey && h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: () => showTeam() }, '← Back to team'), h('h2', {}, d.rm.name)),
+    App.rmKey && App.rmKey !== '*' && h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: () => showTeam() }, '← Back to team'), h('h2', {}, d.rm.name),
+      canSetFlashing(d.rm.key) && flashButton(d.rm.key, '', d.rm.flashOff, d.rm.flashOff ? 'Turn flashing on for ' + d.rm.name : 'Stop flashing for ' + d.rm.name)),
+    d.rm.flashOff && h('p', { class: 'notice' }, 'Flashing was stopped by ' + d.rm.flashOff.by + ', ' + niceTime(d.rm.flashOff.at) + '. The leads below still need action.'),
     overdue.length > 0 && h('div', { class: 'alarm flash', role: 'alert' },
       h('strong', {}, String(overdue.length)), h('span', {}, overdue.length === 1 ? 'lead is overdue. Contact this client now.' : 'leads are overdue. Start with the ones at the top.')),
+    quiet.length > 0 && h('p', { class: 'notice', id: 'quiet' }, (quiet.length === 1 ? '1 lead has' : quiet.length + ' leads have')
+      + ' a follow-up planned but no contact in the last ' + QUIET_DAYS + ' days.'),
     h('div', { class: 'bar' },
       Object.entries(FILTERS).map(([key, f]) => h('button', {
         class: 'chip', type: 'button', 'aria-pressed': String(App.filter === key), onclick: () => { App.filter = key; render(); },
-      }, f.label + ' (' + d.leads.filter(f.test).length + ')')),
+      }, f.label + ' (' + d.leads.filter(l => f.test(l) && passesFilters(l)).length + ')')),
       h('input', { type: 'search', id: 'search', 'aria-label': 'Search by lead ID, project or stage', placeholder: 'Search lead ID, project or stage', value: App.search,
         oninput: e => { App.search = e.target.value; $('cards').replaceWith(renderCards()); } })),
+    renderFilters(),
     renderCards());
 }
 
 function renderCards(){
   const words = App.search.trim().toLowerCase();
   const list = App.data.leads
-    .filter(l => words ? [l.leadId, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l)) // a search looks through every open lead
-    .sort((a, b) => isOverdue(b) - isOverdue(a) || reminderDue(b) - reminderDue(a)); // the server's order otherwise
-  const nothing = words ? 'No open lead matches "' + App.search.trim() + '".'
+    .filter(l => passesFilters(l) && (words ? [l.leadId, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l))) // a search looks through every open lead
+    .sort((a, b) => isOverdue(b) - isOverdue(a) || reminderDue(b) - reminderDue(a) || isQuiet(b) - isQuiet(a)); // the server's order otherwise
+  const nothing = Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + App.search.trim() + '".'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Add one when you log a follow-up.', all: 'No open leads.' }[App.filter];
   return h('div', { class: 'cards', id: 'cards' }, list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
 }
 
 function renderCard(l){
   const overdue = isOverdue(l);
-  const facts = [l.project, l.source, l.calls + (l.calls === 1 ? ' call' : ' calls'), l.assignedAt && 'assigned ' + niceTime(l.assignedAt),
+  const facts = [App.rmKey === '*' && l.rm, l.project, l.source, l.calls + (l.calls === 1 ? ' call' : ' calls'), l.assignedAt && 'assigned ' + niceTime(l.assignedAt),
     l.lastTouchAt && 'last activity ' + niceTime(l.lastTouchAt), l.followupAt && 'CRM follow-up ' + niceTime(l.followupAt)];
   return h('article', { class: 'card' + (overdue ? ' urgent flash' : ''), 'data-lead': l.leadId, title: 'Double-click to copy the lead ID' },
     h('div', { class: 'card-head' },
@@ -48,13 +63,16 @@ function renderCard(l){
       l.stage !== l.issue && h('span', { class: 'pill' }, l.stage),
       l.issue && h('span', { class: 'pill ' + (l.urgent ? 'alert' : 'wait') }, l.issue),
       l.reminder && h('span', { class: 'pill ' + (reminderDue(l) ? 'alert' : 'wait') }, 'Reminder ' + niceTime(l.reminder.at)),
+      l.urgent && flashOff(l) && h('span', { class: 'pill' }, 'Flashing stopped by ' + flashOff(l).by),
       l.due && loggedLately(l) && h('span', { class: 'pill' }, 'Logged here, waiting for CRM')),
     h('p', { class: 'facts' }, facts.filter(Boolean).join(' · ')),
+    isQuiet(l) && h('p', { class: 'notice quiet' }, 'Follow-up is on ' + dateTime(l.followupAt) + '. No contact in the last ' + QUIET_DAYS + ' days.'),
     l.suggestion && h('p', { class: 'next' }, h('b', {}, 'Next step: '), l.suggestion),
     l.notes.length > 0 && h('ul', { class: 'notes' }, l.notes.map(n => h('li', {}, h('b', {}, n.by + ', ' + niceTime(n.at) + ': '), n.comment))),
-    App.openForm === l.leadId ? renderForm(l) : h('div', { class: 'actions' },
-      h('button', { class: 'btn main', type: 'button', onclick: () => { App.openForm = l.leadId; render(); $('comment').focus(); } }, 'Log follow-up'),
-      l.reminder && h('button', { class: 'btn', type: 'button', onclick: e => save(e.target, 'salesAppReminderDone', { leadId: l.leadId, reminderId: l.reminder.id }, 'Reminder done') }, 'Mark reminder done')));
+    App.openForm === cardKey(l) ? renderForm(l) : h('div', { class: 'actions' },
+      h('button', { class: 'btn main', type: 'button', onclick: () => { App.openForm = cardKey(l); render(); $('comment').focus(); } }, 'Log follow-up'),
+      l.reminder && h('button', { class: 'btn', type: 'button', onclick: e => save(e.target, 'salesAppReminderDone', { rmKey: l.rmKey, leadId: l.leadId, reminderId: l.reminder.id }, 'Reminder done') }, 'Mark reminder done'),
+      (l.urgent || l.flashOff) && !l.rmFlashOff && canSetFlashing(l.rmKey) && flashButton(l.rmKey, l.leadId, l.flashOff, l.flashOff ? 'Turn flashing on' : 'Stop flashing')));
 }
 
 function renderForm(l){
@@ -66,7 +84,7 @@ function renderForm(l){
   return h('form', { class: 'form', onsubmit: e => {
     e.preventDefault();
     error.textContent = '';
-    save(e.submitter, 'salesAppLogFollowUp', { leadId: l.leadId, comment: comment.value, remindAt: remind.value }, 'Follow-up saved', () => { App.openForm = ''; }, error);
+    save(e.submitter, 'salesAppLogFollowUp', { rmKey: l.rmKey, leadId: l.leadId, comment: comment.value, remindAt: remind.value }, 'Follow-up saved', () => { App.openForm = ''; }, error);
   } },
     h('label', {}, 'What happened?', comment),
     h('label', {}, 'Remind me (optional, India time)', remind),
@@ -82,7 +100,7 @@ function renderForm(l){
 async function save(button, fn, req, doneText, onDone, errorEl){
   if (button) button.disabled = true;
   try {
-    await callServer(fn, Object.assign({ rmKey: App.data.rm.key }, req));
+    await callServer(fn, req);
     if (onDone) onDone();
     toast(doneText);
     await load();

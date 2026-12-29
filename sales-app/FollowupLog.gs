@@ -1,7 +1,8 @@
 /**
  * FollowupLog.gs - what people record in the app (tab App_Log): follow-up comments and reminders.
  * Rows are only ever ADDED, never changed, so two people saving at once cannot overwrite each other. A lead's state is worked out
- * from its rows (saLogState_). Kinds: note (a comment, maybe with a reminder) | reminder_done (ref = the note that set it).
+ * from its rows (saLogState_). Kinds: note (a comment, maybe with a reminder) | reminder_done (ref = the note that set it) |
+ * flash_off / flash_on (a manager; no lead_id = every lead of that RM).
  */
 function saReadLog_(ss) {
   return saReadTab_(ss, SA_TABS_.log).filter(function (r) { return r.id; }).map(function (r) {
@@ -12,12 +13,14 @@ function saReadLog_(ss) {
   });
 }
 
-// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null } }. The newest reminder replaces an older one; a
+// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null, flashOff: { by, at } | null } }; 'rmKey|' is the RM as a whole. The newest reminder replaces an older one; a
 // comment added once a reminder is due also completes it. Pure.
 function saLogState_(entries) {
   const out = {};
   entries.forEach(function (e) {
-    const s = out[e.rmKey + '|' + e.leadId] = out[e.rmKey + '|' + e.leadId] || { notes: [], reminder: null };
+    const s = out[e.rmKey + '|' + e.leadId] = out[e.rmKey + '|' + e.leadId] || { notes: [], reminder: null, flashOff: null };
+    if (e.kind === 'flash_off') { s.flashOff = { by: e.by, at: e.at }; return; }
+    if (e.kind === 'flash_on') { s.flashOff = null; return; }
     if (e.kind === 'reminder_done') { if (s.reminder && s.reminder.id === e.ref) s.reminder = null; return; }
     if (e.kind !== 'note') return;
     s.notes.unshift({ at: e.at, by: e.by, comment: e.comment });

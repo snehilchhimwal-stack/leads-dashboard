@@ -23,6 +23,7 @@ button{cursor:pointer}
 .tabs button[aria-current=true]{color:var(--ink);border-color:var(--go)}
 main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
 .notice{margin-bottom:14px;padding:10px 14px;border-radius:8px;background:var(--wait-bg);color:var(--wait)}
+.card .notice{margin:10px 0 0;font-weight:600}
 .empty{padding:34px 0;color:var(--soft)}
 
 /* The big alert. It pulses under once a second; "reduce motion" turns the pulse off and keeps the colour. */
@@ -39,6 +40,11 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
 .bar input{flex:1 1 200px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fff}
 .chip{padding:8px 13px;border:1px solid var(--line);border-radius:6px;background:#fff;font-weight:600}
 .chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;margin-bottom:14px}
+.filters label{display:grid;gap:3px;min-width:0;font-size:13px;font-weight:600;color:var(--soft)}
+.filters select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-size:14px}
+th{font-size:13px;font-weight:650;color:var(--soft)}
 
 .cards{display:grid;gap:12px}
 .card{padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}

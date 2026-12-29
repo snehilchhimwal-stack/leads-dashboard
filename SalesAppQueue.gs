@@ -22,7 +22,7 @@ const SALES_APP_QUEUE_SHEET_ = 'App_Queue';
 // Same list as SA_TLS_ in sales-app/Config.gs.
 const SALES_APP_TLS_ = ['Yash Sharma'];
 const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'project', 'region', 'source', 'stage', 'stage_rank', 'issue', 'issue_rank',
-  'due', 'urgent', 'calls', 'assigned_at', 'last_touch_at', 'followup_at', 'suggestion'];
+  'due', 'urgent', 'calls', 'contact', 'assigned_at', 'last_touch_at', 'followup_at', 'suggestion'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 // Listed, but not flashed: these are not one missed action the RM can clear at once.
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
@@ -60,6 +60,14 @@ function salesAppLastTouchGs_(row, colIndex) {
     parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at')),
   ].filter(function (d) { return d instanceof Date && !isNaN(d.getTime()); }).map(function (d) { return d.getTime(); });
   return times.length ? new Date(Math.max.apply(null, times)) : null;
+}
+
+// Has anyone reached the client? call_count = calls on this lead that connected (leads import). A blank count is Unknown, never a guess. Pure.
+function salesAppContactGs_(row, colIndex, calls) {
+  if (!calls) return 'Not called';
+  const connected = getVal_(row, colIndex, 'call_count');
+  if (connected === '' || connected === null || connected === undefined || isNaN(Number(connected))) return 'Unknown';
+  return Number(connected) > 0 ? 'Connected' : 'Not connected';
 }
 
 // Why an OPEN lead is on the to-do list, or null: { label, rank }. Below Opportunity: the emails' own checks and priority
@@ -118,23 +126,27 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
     const flags = computeSlaFlags_(c.row, colIndex, now, null);
     const reason = open ? salesAppDueReasonGs_(c.row, colIndex, now, flags) : null;
     const urgent = !!reason && SALES_APP_NOT_URGENT_.indexOf(reason.label) === -1;
+    const nextAt = parseSlaDateGs_(getVal_(c.row, colIndex, 'next_followup_at'));
     const visits = {};
     rmPilotActivitiesOfRowGs_(c.row, colIndex, dayStart).forEach(function (a) { visits[a.activity] = true; });
     facts.push({
-      rm_key: c.rmKey, rm: c.rm, open: open, due: !!reason, urgent: urgent, opp: isOpp, sevenDay: c.sevenDay,
+      rm_key: c.rmKey, rm: c.rm, open: open, due: !!reason,
+      urgent: urgent && !(nextAt && nextAt > now), // as the app counts it: a follow-up still to come does not flash (saPlanned_, sales-app/Queue.gs)
+      opp: isOpp, sevenDay: c.sevenDay,
       notUpdated: flags.isNotUpdated, followupPassed: open && salesAppFollowupPassedGs_(c.row, colIndex, now),
       callsJudged: flags.isOpenLead && !!c.at && now.getTime() - c.at.getTime() >= LEAD_GRACE_HOURS_ * 36e5, callsBehind: flags.underCalledToday,
       visitsToday: Object.keys(visits).length,
     });
     if (!open) return;
     const lastTouch = salesAppLastTouchGs_(c.row, colIndex);
+    const calls = Math.max((SLA_CALL_GROUP_BY_ROW_.get(c.row) || { total: 0 }).total, Number(getVal_(c.row, colIndex, 'call_attempts')) || 0);
     leads.push({
       row: c.row, rm_key: c.rmKey, rm: c.rm, lead_id: c.id,
       project: String(getVal_(c.row, colIndex, 'project') || '').trim(), region: String(getVal_(c.row, colIndex, 'region') || '').trim(),
       source: teamOtherSourceLabelGs_(String(getVal_(c.row, colIndex, 'group_source') || '').trim(), ''),
       stage: overnightStatusLabelGs_(String(stage || '').trim()), stage_rank: rmPilotStageRankGs_(stage),
       issue: reason ? reason.label : '', issue_rank: reason ? reason.rank : 99, due: !!reason, urgent: urgent,
-      calls: Math.max((SLA_CALL_GROUP_BY_ROW_.get(c.row) || { total: 0 }).total, Number(getVal_(c.row, colIndex, 'call_attempts')) || 0),
+      calls: calls, contact: salesAppContactGs_(c.row, colIndex, calls),
       assigned_at: c.at, last_touch_at: lastTouch, followup_at: parseSlaDateGs_(getVal_(c.row, colIndex, 'next_followup_at')), suggestion: '',
     });
   });

@@ -7,8 +7,9 @@ function render(){
   $('title').textContent = d.me.viewAs ? 'Viewing as ' + d.me.name : d.me.name;
   $('subtitle').textContent = d.me.role + (d.builtAt ? ' · lead data from ' + niceTime(d.builtAt) : '');
   $('tabs').hidden = !d.me.isManager;
-  $('tabTodo').setAttribute('aria-current', String(App.screen === 'todo'));
-  $('tabTeam').setAttribute('aria-current', String(App.screen === 'team'));
+  $('tabTodo').setAttribute('aria-current', String(App.screen === 'todo' && !App.rmKey));
+  $('tabTeam').setAttribute('aria-current', String(App.screen === 'team' || (!!App.rmKey && App.rmKey !== '*')));
+  $('tabLeads').setAttribute('aria-current', String(App.screen === 'todo' && App.rmKey === '*'));
   App.remindersShown = remindersDueNow();
   renderViewAs();
   const old = d.builtAt && d.builtAt < istText(Date.now() - STALE_MINUTES * 6e4);
@@ -45,7 +46,7 @@ async function load(first){
     if (mine === loadNo) $('refresh').disabled = false;
   }
 }
-function go(change){ Object.assign(App, { search: '', openForm: '' }, change); }
+function go(change){ Object.assign(App, { search: '', openForm: '', filters: {} }, change); }
 /* Clears the screen before another person's leads load, so nobody's list is ever shown under someone else's name. */
 function loadFresh(first){
   App.data = null;
@@ -58,6 +59,7 @@ function showMine(){ go({ screen: 'todo' }); if (App.data && !App.rmKey) render(
 
 $('tabTodo').addEventListener('click', showMine);
 $('tabTeam').addEventListener('click', showTeam);
+$('tabLeads').addEventListener('click', () => openRm('*'));
 $('refresh').addEventListener('click', () => load());
 $('viewAs').addEventListener('change', e => {
   go({ viewAs: e.target.value, rmKey: '', screen: 'todo' });

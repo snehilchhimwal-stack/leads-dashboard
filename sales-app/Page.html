@@ -16,10 +16,12 @@
 <nav class="tabs" id="tabs" hidden>
   <button type="button" id="tabTodo">My to-do</button>
   <button type="button" id="tabTeam">Team</button>
+  <button type="button" id="tabLeads">Team leads</button>
 </nav>
 <main id="main"><p class="empty">Loading your leads…</p></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <?!= saInclude_('ClientCore') ?>
+<?!= saInclude_('ClientFilters') ?>
 <?!= saInclude_('ClientTodo') ?>
 <?!= saInclude_('ClientTeam') ?>
 <?!= saInclude_('ClientShare') ?>

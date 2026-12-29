@@ -2,7 +2,7 @@
 /* ClientCore - shared by every screen: state, server calls, element building, times, copying. No screen code here. */
 const App = {
   data: null, screen: 'todo', viewAs: '', rmKey: '',
-  filter: 'due', search: '', openForm: '', sort: { by: 'urgent', dir: -1 },
+  filter: 'due', filters: {}, search: '', openForm: '', sort: { by: 'urgent', dir: -1 },
 };
 const $ = id => document.getElementById(id);
 
@@ -32,14 +32,19 @@ function callServer(name, req){
 /* Times travel as "YYYY-MM-DD HH:mm" in IST, so they compare as text and never depend on the phone's own time zone. */
 const istText = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const istNow = () => istText(Date.now());
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const withClock = (day, time) => time && time !== '00:00' ? day + ', ' + time : day;
+/* Always the date itself, e.g. "29 Dec, 19:59". */
+function dateTime(text){
+  const [day, time] = text.split(' '), [, m, d] = day.split('-').map(Number);
+  return withClock(d + ' ' + MONTHS[m - 1], time);
+}
 function niceTime(text){
   if (!text) return '';
   const [day, time] = text.split(' ');
   const today = istNow().slice(0, 10), next = istText(Date.now() + 864e5).slice(0, 10), prev = istText(Date.now() - 864e5).slice(0, 10);
-  const [, m, d] = day.split('-').map(Number);
-  const name = day === today ? 'today' : day === next ? 'tomorrow' : day === prev ? 'yesterday'
-    : d + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m - 1];
-  return time && time !== '00:00' ? name + ', ' + time : name;
+  const name = day === today ? 'today' : day === next ? 'tomorrow' : day === prev ? 'yesterday' : '';
+  return name ? withClock(name, time) : dateTime(text);
 }
 
 let toastTimer = 0;

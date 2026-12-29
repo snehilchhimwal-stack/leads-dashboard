@@ -16,4 +16,12 @@ functions send emails and change tabs.
 sign-in (`SALES_APP_TLS_` / `SA_TLS_`); and "Share screenshot with dev" - the page takes its own picture, the person adds a comment, and it
 is emailed to the developer (new permission: send email as the app's owner; at most 10 a day each, 40 in all).
 
-**Status:** not live. Steps in `sales-app/README.md`.
+**After the first private test (owner decision):** 42 of the 52 flashing leads already had a CRM follow-up still to come. Such a lead no longer
+flashes until that time passes; with no contact for 7 days its card says "Follow-up is on <date>. No contact in the last 7 days." The emails
+are unchanged.
+
+**Also asked for by the owner:** the TL can stop the flashing of one RM or one lead (it stays off until a manager turns it on; the leads stay
+listed and still count as overdue; the RM sees who stopped it), a "Team leads" tab with every lead of the team, and filters (RM, stage, issue,
+CRM follow-up missed / to come, client contact: not connected = called but no call connected, project, source).
+
+**Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

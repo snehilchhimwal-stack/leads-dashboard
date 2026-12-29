@@ -10,12 +10,13 @@ function doGet() {
 function saInclude_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 function saOpen_() { return SpreadsheetApp.openById(SA_SHEET_ID_); }
 
-// Everything one screen needs. req: { viewAs, rmKey } - rmKey empty = my own list.
+// Everything one screen needs. req: { viewAs, rmKey } - rmKey empty = my own list, '*' = everyone I may see.
 function salesAppLoad(req) {
   return saRespond_(function () {
     const r = req || {}, ss = saOpen_(), now = new Date();
     const session = saSession_(ss, r.viewAs);
-    const rmKey = r.rmKey ? saKey_(r.rmKey) : session.selfKeys[0] || '';
+    const all = r.rmKey === '*' && session.isManager;
+    const rmKey = all ? '' : r.rmKey ? saKey_(r.rmKey) : session.selfKeys[0] || '';
     if (rmKey) saRequireRm_(session, rmKey);
 
     const queue = saReadQueue_(ss), entries = saReadLog_(ss), logState = saLogState_(entries);
@@ -27,8 +28,9 @@ function salesAppLoad(req) {
     return {
       now: saStamp_(now), builtAt: queue.builtAt,
       me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs },
-      rm: rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey } : null,
-      leads: rmKey ? saTodoView_(queue.leads, logState, rmKey) : [],
+      rm: all ? { key: '*', name: 'All RMs', flashOff: null }
+        : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey, flashOff: saRmFlashOff_(logState, rmKey) } : null,
+      leads: saTodoView_(queue.leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}),
       team: team,
       everyone: session.isAdmin ? session.people.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }) : [],
     };
@@ -56,6 +58,21 @@ function salesAppReminderDone(req) {
     const state = saLogState_(saReadLog_(ss))[lead.rmKey + '|' + lead.leadId];
     if (!state || !state.reminder || state.reminder.id !== String(r.reminderId)) return true; // already done, or replaced
     saAppendLog_(ss, session, { kind: 'reminder_done', rm_key: lead.rmKey, lead_id: lead.leadId, ref: state.reminder.id });
+    return true;
+  });
+}
+
+// A manager stops or restarts the flashing of one lead, or (no leadId) of every lead of one RM. The leads stay listed.
+// req: { viewAs, rmKey, leadId, on }.
+function salesAppSetFlashing(req) {
+  return saRespond_(function () {
+    const r = req || {}, ss = saOpen_();
+    const session = saSession_(ss, r.viewAs), rmKey = saKey_(r.rmKey);
+    saRequireManagerOf_(session, rmKey);
+    const leadId = r.leadId ? saRequireLead_(ss, session, r).leadId : '';
+    const state = saLogState_(saReadLog_(ss))[rmKey + '|' + leadId];
+    if (!!(state && state.flashOff) === !r.on) return true; // already so
+    saAppendLog_(ss, session, { kind: r.on ? 'flash_on' : 'flash_off', rm_key: rmKey, lead_id: leadId });
     return true;
   });
 }

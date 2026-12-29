@@ -18,13 +18,15 @@ leads tab -> SalesAppQueue.gs (backend project, hourly) -> App_Queue -> this app
 | **Which teams use the app** (now: Yash Sharma's) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
 | Settings, tab names, limits | `Config.gs` |
 | Sign-in and who sees whom | `Access.gs` |
-| Reading the list | `Queue.gs` |
+| Reading the list; when a planned follow-up stops the flashing | `Queue.gs` (`saPlanned_`) |
 | Follow-ups and reminders | `FollowupLog.gs` |
 | "Share screenshot with dev" | `Share.gs` (the email, limits) / `ClientShare.html` (the picture and form) |
 | What each screen receives | `Views.gs` |
 | What the page may call | `Api.gs` - the only file with public functions; all others end in `_` |
 | Colours, layout, flashing | `Styles.html` |
 | Copying, times, server calls | `ClientCore.html` |
+| The filters above a list | `ClientFilters.html` |
+| Who may stop the flashing | `saRequireManagerOf_` in `Access.gs`; the buttons: `flashButton` in `ClientTodo.html` |
 | The to-do screen / the team table | `ClientTodo.html` / `ClientTeam.html` |
 | Loading, refresh, "view as" | `ClientMain.html` |
 

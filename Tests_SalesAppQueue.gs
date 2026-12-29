@@ -4,6 +4,7 @@
  */
 function TestSA_world_(rows) {
   const header = TestFixture_leadsHeader_().concat(['row_scope', 'next_followup_at']);
+  if (header.indexOf('call_count') === -1) header.push('call_count');
   const ss = TestMockSpreadsheet_({
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
@@ -39,6 +40,9 @@ function runSalesAppQueueTests_() {
     const l1 = TestFixture_leadsHeader_();
     const emailRow = TestFixture_leadRow_(l1, { lead_assigned_at: ago(5), call_attempts: 4 });
     TestAssertEqual_(one({ lead_assigned_at: ago(5), call_attempts: 4 }).issue, primaryIssueGs_(computeSlaFlags_(emailRow, buildColIndex_(l1), now, null)).label, 'reason: the same issue the emails give the same lead');
+
+    const contact = function (attempts, connected) { return one({ lead_assigned_at: ago(5), call_attempts: attempts, call_count: connected }).contact; };
+    TestAssertEqual_([contact(0, 0), contact(3, 0), contact(3, 1), contact(3, '')].join(), 'Not called,Not connected,Connected,Unknown', 'contact: called but never connected is told apart from never called and from no data');
 
     // ---- whose lead it is ----
     TestAssertEqual_(one({ RM: 'Test  RM One .', lead_assigned_at: ago(5) }).rm_key, 'test rm one', 'key: extra spaces and a trailing dot are the same person');
@@ -80,6 +84,10 @@ function runSalesAppQueueTests_() {
     const visit = build([{ lead_id: 'V', current_stage: 'Closed', lead_assigned_at: ago(60), internal_status_comments:
       'Test RM One: Site visit done - ' + stamp(2) + ' | Test RM One: site visit done, liked it - ' + stamp(1) + ' | Test RM One: Revisit done - ' + stamp(30) }]).facts[0];
     TestAssertEqual_(visit.visitsToday + '/' + visit.open, '1/false', 'facts: a visit counts once, only on its own day, even when the lead is closed');
+
+    const factUrgent = function (at) { return build([{ lead_id: 'U', current_stage: 'Not Updated', lead_assigned_at: ago(5), next_followup_at: at }]).facts[0].urgent; };
+    TestAssertEqual_([factUrgent(''), factUrgent('2026-12-29 13:59:00'), factUrgent('2026-12-29 14:01:00'), factUrgent('2026-12-31 10:00:00')].join(), 'true,true,false,false',
+      'facts: a lead with a follow-up still to come is not counted as urgent, the same as in the app');
 
     // ---- the tab ----
     const ss = TestSA_world_([]);

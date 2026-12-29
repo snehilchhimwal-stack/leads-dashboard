@@ -1,0 +1,29 @@
+<script>
+/* ClientFilters - the dropdown filters above a lead list. To add one: a line in LEAD_FILTERS. */
+const followupGroup = l => !l.followupAt ? 'None set' : l.followupAt <= istNow() ? 'Follow-up missed' : l.followupAt.slice(0, 10) === istNow().slice(0, 10) ? 'Later today' : 'Another day';
+const LEAD_FILTERS = {
+  rm: { label: 'RM', of: l => l.rm, only: () => App.rmKey === '*' },
+  stage: { label: 'Stage', of: l => l.stage },
+  issue: { label: 'Issue', of: l => !l.issue ? 'No issue' : l.issue.startsWith('No update for') ? 'No update for 24 hours or more' : l.issue },
+  followup: { label: 'CRM follow-up', of: followupGroup },
+  contact: { label: 'Client contact', of: l => l.contact },
+  project: { label: 'Project', of: l => l.project || 'No project' },
+  source: { label: 'Source', of: l => l.source || 'No source' },
+};
+const passesFilters = (l, except) => Object.entries(LEAD_FILTERS).every(([key, f]) => key === except || !App.filters[key] || f.of(l) === App.filters[key]);
+
+function renderFilters(){
+  const set = (key, value) => { App.filters = Object.assign({}, App.filters, { [key]: value }); render(); const el = $('filter-' + key); if (el) el.focus(); };
+  const pick = ([key, f]) => {
+    const counts = {};
+    const inTab = App.search.trim() ? () => true : FILTERS[App.filter].test; // the counts match what choosing it will show
+    App.data.leads.filter(l => inTab(l) && passesFilters(l, key)).forEach(l => { counts[f.of(l)] = (counts[f.of(l)] || 0) + 1; });
+    if (App.filters[key] && !counts[App.filters[key]]) counts[App.filters[key]] = 0; // the chosen one stays visible
+    const names = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+    return h('label', {}, f.label, h('select', { id: 'filter-' + key, onchange: e => set(key, e.target.value) },
+      h('option', { value: '' }, 'All'), names.map(n => h('option', { value: n, selected: n === App.filters[key] }, n + ' (' + counts[n] + ')'))));
+  };
+  return h('div', { class: 'filters' }, Object.entries(LEAD_FILTERS).filter(([, f]) => !f.only || f.only()).map(pick),
+    Object.values(App.filters).some(Boolean) && h('button', { class: 'btn', type: 'button', onclick: () => { App.filters = {}; render(); } }, 'Clear filters'));
+}
+</script>

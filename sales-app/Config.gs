@@ -15,6 +15,7 @@ const SA_TLS_ = ['Yash Sharma'];
 const SA_COMMENT_MAX_ = 1000;
 const SA_REMINDER_MAX_DAYS_ = 365;
 const SA_NOTES_PER_LEAD_ = 5; // newest notes sent to the page for each lead
+const SA_QUIET_DAYS_ = 7; // a planned lead with no contact for this long shows a reminder; same as QUIET_DAYS in ClientTodo.html
 const SA_SHOT_MAX_CHARS_ = 6e6; // about 4.5 MB of picture
 const SA_SHARES_PER_DAY_ = { person: 10, all: 40 }; // these emails share the owner's daily Gmail limit with the leads emails
 
