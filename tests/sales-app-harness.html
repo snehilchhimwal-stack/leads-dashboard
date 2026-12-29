@@ -742,6 +742,19 @@ async function screenTests({ fake }) {
   eq(d.activeElement.id, '', 'share: nor is the file button left chosen after adding a file');
   press('Cancel'); await until(() => !$('dialog.share')); w.matchMedia = realMedia;
 
+  // The Team table on a computer: the last column stays inside the box
+  fake.reset([lead('asha demo', '1', URGENT), lead('bala demo', '3', URGENT)]); fake.sheets.App_Log = undefined;
+  fake.email = 'chand@example.test'; __server.run.salesAppSetFlashing({ rmKey: 'asha demo', on: false });
+  w = await openApp('chand@example.test'); d = w.document; press('Team'); await until(() => $('.pick'));
+  eq(/Stopped by/.test($('[data-flash="asha demo"]').textContent), true, 'team table: with the longest content of the last column');
+  for (const [px, big] of [[1366], [1024], [1100, true]]) {
+    w.frameElement.style.width = px + 'px'; d.body.style.fontFamily = big ? 'Verdana, "DejaVu Sans", monospace' : '';
+    const wrap = $('.table-wrap'), edge = wrap.getBoundingClientRect().right;
+    eq([$$('.table-wrap thead th').length, wrap.scrollWidth <= wrap.clientWidth, $$('.table-wrap [data-flash] button').filter(b => b.getBoundingClientRect().right > edge - 8).length], [9, true, 0], 'team table: everything fits at ' + px + (big ? ' with wide letters' : ''));
+  }
+  w.frameElement.style.width = ''; d.body.style.fontFamily = '';
+  fake.reset(); fake.sheets.App_Log = undefined;
+
   // The Team table on a phone
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT), lead('bala demo', '3', URGENT), lead('bala demo', '5', URGENT), lead('tara lead', '4', {})]); fake.sheets.App_Log = undefined;
   fake.email = 'asha@example.test'; __server.run.salesAppDisagree({ rmKey: 'asha demo', leadId: '1', text: 'Client is abroad' });

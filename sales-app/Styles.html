@@ -108,6 +108,11 @@ th{font-size:13px;font-weight:650;color:var(--soft)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
+/* Long headings, names and "Stopped by ..." go on a second line when there is no room, so the last column stays inside. */
+thead th{white-space:normal;vertical-align:bottom}
+thead th button{text-align:inherit}
+tbody tr>:first-child{white-space:normal;min-width:190px}
+[data-flash] small{white-space:normal}
 tr:last-child td{border-bottom:0}
 th button{padding:0;border:0;background:none;font-size:13px;font-weight:650;color:var(--soft)}
 th[aria-sort] button{color:var(--ink);text-decoration:underline}
@@ -145,7 +150,7 @@ tr>.in4{padding-left:126px;background-position:104px 0}
 .table-wrap tr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
 .table-wrap tr:last-child{border-bottom:0}
 .table-wrap tr>*,.table-wrap tr.team-title>*{padding:0;border:0;background:none;white-space:normal}
-.table-wrap tr>:first-child{flex:1 1 0;min-width:55%;overflow-wrap:anywhere}
+.table-wrap tbody tr>:first-child{flex:1 1 0;min-width:55%;overflow-wrap:anywhere}
 .table-wrap tr>:last-child{order:1;min-width:22%;max-width:38%}
 .table-wrap tr>.none{visibility:hidden}
 .table-wrap td .open,.table-wrap .team-title th button{min-height:32px}
