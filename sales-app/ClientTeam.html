@@ -1,6 +1,6 @@
 <script>
 /* ClientTeam - the manager's table, one block per manager with that team below it. Click a heading to sort inside each team, a name to open that
-   person's list, a team's name to fold it. */
+   person's list, a team's name to fold it. On a phone Styles.html shows each row as a block: the first three numbers large, the others only above zero. */
 const TEAM_COLUMNS = [
   { key: 'name', label: 'Name' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
   { key: 'failed', label: 'Still not done', hot: true }, { key: 'disputed', label: 'To decide', hot: true }, { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'doneToday', label: 'Marked done today' },
@@ -40,10 +40,10 @@ function renderTeam(){
   const { by, dir } = App.sort;
   const tree = teamMatch(teamTree(App.data.team), words), people = tree.flatMap(teamPeople);
   const order = (a, b) => (by === 'name' ? a.name.localeCompare(b.name) : a.total(by) - b.total(by)) * dir || a.name.localeCompare(b.name);
-  const numbers = (value, whose) => TEAM_COLUMNS.slice(1).map(c => h('td', { class: c.hot && value(c.key) > 0 && 'hot' }, numberLink(Object.assign({ show: c.key }, whose), value(c.key))));
-  const personRow = (r, depth, own) => h('tr', { 'data-person': r.key }, h('td', { class: 'in' + Math.min(depth, 4) },
+  const numbers = (value, whose) => TEAM_COLUMNS.slice(1).map(c => h('td', { class: value(c.key) > 0 ? c.hot && 'hot' : 'zero' }, numberLink(Object.assign({ show: c.key }, whose), value(c.key))));
+  const personRow = (r, depth, own) => h('tr', { 'data-person': r.key, class: 'd' + Math.min(depth, 4) }, h('td', { class: 'in' + Math.min(depth, 4) },
     h('button', { class: 'open', type: 'button', onclick: () => openRm(r.key) }, r.name), h('small', {}, own ? 'Own leads' : [roleName(r), r.team].filter(Boolean).join(' · '))),
-    numbers(key => r[key], { person: r.key }), h('td', { 'data-flash': r.key }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)));
+    numbers(key => r[key], { person: r.key }), h('td', { 'data-flash': r.key, class: !isManagerOf(r.key) && 'none' }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)));
   // One team: its title with the team's totals, then the manager's own leads and the RMs, then the teams below.
   const block = (n, depth) => {
     if (!n.kids.length) return [personRow(n.row, depth)];
@@ -53,7 +53,7 @@ function renderTeam(){
     if (n.own !== false) direct.push({ ...single(n.row), row: n.row, own: true });
     const teams = n.kids.filter(k => k.kids.length).map(k => ({ name: k.row.name, total: key => teamSum(teamPeople(k), key), node: k }));
     return [
-      h('tr', { class: 'team-title t' + Math.min(depth, 2), 'data-team': n.row.key }, h('th', { scope: 'row', class: 'in' + Math.min(depth, 4) },
+      h('tr', { class: 'team-title t' + Math.min(depth, 2) + ' d' + Math.min(depth, 4), 'data-team': n.row.key }, h('th', { scope: 'row', class: 'in' + Math.min(depth, 4) },
         h('button', { type: 'button', 'aria-expanded': String(!folded), onclick: () => foldTeam(n.row.key) }, h('span', { class: 'fold' }, folded ? '▸' : '▾'), n.row.name + "'s team"),
         h('small', {}, [roleName(n.row), teamSize(n)].filter(Boolean).join(' · '))),
         numbers(key => teamSum(all, key), { team: n.row.key }), h('td', {})),
@@ -67,7 +67,9 @@ function renderTeam(){
     h('div', { class: 'totals' }, ['urgent', 'due', 'open', 'failed', 'disputed', 'doneToday'].map(key =>
       h('div', {}, h('b', {}, numberLink({ show: key }, teamSum(people, key))), TEAM_COLUMNS.find(c => c.key === key).label))),
     h('div', { class: 'bar' }, h('input', { type: 'search', id: 'search', 'aria-label': 'Search by name, role or team', placeholder: 'Search name, role or team. A manager\'s name shows the whole team.', value: App.search,
-      oninput: e => { const at = e.target.selectionStart; App.search = e.target.value; render(); $('search').focus(); $('search').setSelectionRange(at, at); } })),
+      oninput: e => { const at = e.target.selectionStart; App.search = e.target.value; render(); $('search').focus(); $('search').setSelectionRange(at, at); } }),
+      h('label', { class: 'sort-phone' }, 'Sort by ', h('select', { id: 'sortBy', onchange: e => { sortTeam(e.target.value); $('sortBy').focus(); } },
+        TEAM_COLUMNS.map(c => h('option', { value: c.key, selected: by === c.key }, c.label))))),
     people.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, TEAM_COLUMNS.map(c => h('th', { scope: 'col', 'aria-sort': by === c.key && (dir === 1 ? 'ascending' : 'descending') },
         h('button', { type: 'button', onclick: () => sortTeam(c.key) }, c.label + (by === c.key ? (dir === 1 ? ' ▲' : ' ▼') : '')))), h('th', { scope: 'col' }, 'Flashing'))),

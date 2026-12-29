@@ -44,6 +44,9 @@ stepped in below, each under the nearest manager above them in the app. Blocks f
 **Filters that fit together (owner, same day):** each filter offers only values that still have leads with the other filters, the tab and the search; the rest are
 greyed out. A clash (also by pressing a tab) is not applied: a message says what it clashes with.
 
+**Team table on a phone (owner, same day):** the table needed about 1,000 pixels, a phone has about 350. On a phone or tablet each person is now a block:
+Overdue, To do and Open leads as large buttons, the other four numbers only when above zero, "Sort by" instead of the headings. The computer view is unchanged.
+
 **Pop-up alerts (owner, same day):** in the corner, while the app is open. RM: reminder due, message from a manager, still not done, disagreement not accepted, overdue.
 Manager, for the team: disagreement to decide, missed reminder, still not done, overdue. Never more than two on the screen; when more than two leads need one,
 they become a pop-up with the number, which opens the matching filter (new filter "Overdue"). A closed one stays closed, only something new opens another.

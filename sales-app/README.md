@@ -36,7 +36,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | The filters above a list: they offer only what fits together, and a clash is not applied but explained (on a phone, folded behind one button) | `ClientFilters.html` |
 | The pop-up alerts: who is told what / how many at once, the words, what they open | `Popups.gs` / `ClientPopups.html` |
 | Who may stop the flashing | `saRequireManagerOf_` in `Access.gs`; the buttons: `flashButton` in `ClientTodo.html` |
-| The to-do screen / the team table | `ClientTodo.html` / `ClientTeam.html` |
+| The to-do screen / the team table (on a phone: a block per person, only by `Styles.html`) | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |
 | Loading, refresh, "view as" | `ClientMain.html` |
 

@@ -43,10 +43,11 @@ const PEOPLE = [ // team, role, name, tl, tm, rh, ch, excluded, note, email
 ];
 const MANAGERS = [['manager_name', 'roles', 'regions', 'email'], ['Chand Head', 'CH', 'All', 'chand@example.test'], ['Other Lead', 'TL', 'South', 'other@example.test']];
 const PROJECTS = ['Lakeview Heights', 'Palm Court', 'Riverside One'];
+const BUILT_AT = hoursAgo(0.5) + ':00', ISSUE_SINCE = hoursAgo(5); // fixed: one list has one build time, also when the minute changes during a run
 function lead(rmKey, id, o) {
-  return Object.assign({ built_at: hoursAgo(0.5) + ':00', rm_key: rmKey, rm: rmKey, lead_id: id, project: PROJECTS[id.length % 3], region: 'North', source: 'Google', stage: 'Suspect', stage_rank: 7,
+  return Object.assign({ built_at: BUILT_AT, rm_key: rmKey, rm: rmKey, lead_id: id, project: PROJECTS[id.length % 3], region: 'North', source: 'Google', stage: 'Suspect', stage_rank: 7,
     issue: '', issue_rank: 99, due: false, urgent: false, calls: 3, contact: 'Connected', assigned_at: hoursAgo(20), last_touch_at: hoursAgo(6), followup_at: '', suggestion: '',
-    data_at: hoursAgo(0.6), issue_since: hoursAgo(5), own_updates: 2, own_last_at: hoursAgo(6), shared: false, team_suggestion: '', cp_flag: '', client_key: 'c' + id, hide_totals: false, own_history: '', closed_history: '' }, o);
+    data_at: hoursAgo(0.6), issue_since: ISSUE_SINCE, own_updates: 2, own_last_at: hoursAgo(6), shared: false, team_suggestion: '', cp_flag: '', client_key: 'c' + id, hide_totals: false, own_history: '', closed_history: '' }, o);
 }
 const URGENT = { issue: 'No follow up in last 4 hours', due: true, urgent: true, suggestion: 'Call now. If there is no answer, send a WhatsApp message and try again this evening.' };
 const LEADS = [
@@ -668,6 +669,32 @@ async function screenTests({ fake }) {
   $('#viewAs').value = 'bala demo'; $('#viewAs').dispatchEvent(new w.Event('change'));
   eq($$('.popup').length, 0, 'pop-ups: "view as" clears them at once'); await until(() => /Bala/i.test($('#title').textContent));
   eq(popped().length, 2, 'pop-ups: and shows that person\'s');
+  fake.reset(); fake.sheets.App_Log = undefined;
+
+  // The Team table on a phone
+  fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT), lead('bala demo', '3', URGENT), lead('bala demo', '5', URGENT), lead('tara lead', '4', {})]); fake.sheets.App_Log = undefined;
+  fake.email = 'asha@example.test'; __server.run.salesAppDisagree({ rmKey: 'asha demo', leadId: '1', text: 'Client is abroad' });
+  w = await openApp('tara@example.test'); d = w.document; press('Team');
+  const seen = sel => $$(sel).filter(e => e.getClientRects().length && w.getComputedStyle(e).visibility === 'visible');
+  const shows = who => seen('[data-person="' + who + '"] .num').map(e => e.textContent + ' ' + e.dataset.label);
+  const wide = () => [seen('.table-wrap thead th').length, seen('.sort-phone').length, seen('[data-person="bala demo"] .num').length];
+  eq(wide(), [9, 0, 7], 'phone: a computer still shows the full table');
+  for (const px of [390, 320]) {
+    w.frameElement.style.width = px + 'px';
+    eq([$('.table-wrap').scrollWidth <= $('.table-wrap').clientWidth, d.documentElement.scrollWidth <= w.innerWidth], [true, true], 'phone: nothing is off the screen at ' + px);
+    const box = $('.table-wrap').getBoundingClientRect();
+    eq(seen('.table-wrap button, .table-wrap a').filter(e => { const r = e.getBoundingClientRect(); return r.right > box.right || r.left < box.left; }).length, 0, 'phone: no button is cut off at ' + px);
+    eq(seen('.table-wrap .num').filter(e => { const r = e.getBoundingClientRect(); return r.height < 44 || r.width < 44; }).length, 0, 'phone: every number is large enough to tap at ' + px);
+    const tops = seen('[data-person="asha demo"] .num').map(e => Math.round(e.getBoundingClientRect().top));
+    eq([new Set(tops.slice(0, 3)).size, tops[3] > tops[0]], [1, true], 'phone: the three large numbers side by side, the rest below, at ' + px);
+  }
+  eq([shows('asha demo'), shows('bala demo')], [['1 Overdue', '2 To do', '2 Open leads', '1 To decide'], ['2 Overdue', '2 To do', '2 Open leads']], 'phone: three numbers always, the others only above zero');
+  eq([seen('[data-flash="asha demo"] button').length, seen('[data-flash="tara lead"]').length], [1, 0], 'phone: flashing can be stopped for an RM, nothing on the own row');
+  eq([$('#sortBy').value, teamNames()[0]], ['urgent', 'Bala Demo'], 'phone: "Sort by" says how it is sorted');
+  $('#sortBy').value = 'name'; $('#sortBy').dispatchEvent(new w.Event('change'));
+  eq([teamNames(), $('#sortBy').value, d.activeElement.id], [['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'name', 'sortBy'], 'phone: and sorts');
+  w.frameElement.style.width = '';
+  eq(wide(), [9, 0, 7], 'phone: back to the full table on a wide screen');
   fake.reset(); fake.sheets.App_Log = undefined;
 
   // Client history on the card

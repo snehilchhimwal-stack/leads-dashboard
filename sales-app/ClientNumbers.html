@@ -40,8 +40,8 @@ function numberLink(n, count){
   const whose = numberWhose(n), label = numberColumn(n) + ', ' + whose + ': ' + count + '. Opens the leads' + (App.data.appUrl ? ' in a new tab' : '');
   const mine = Object.assign({ find: App.search.trim().toLowerCase() }, n);
   return App.data.appUrl
-    ? h('a', { class: 'num', href: App.data.appUrl + numberHash(mine), target: '_blank', rel: 'noopener', 'aria-label': label, title: 'Open these leads in a new tab' }, String(count))
-    : h('button', { class: 'num', type: 'button', 'aria-label': label, onclick: () => { showNumber(numberFromHash(numberHash(mine))); loadFresh(); } }, String(count));
+    ? h('a', { class: 'num', 'data-label': numberColumn(n), href: App.data.appUrl + numberHash(mine), target: '_blank', rel: 'noopener', 'aria-label': label, title: 'Open these leads in a new tab' }, String(count))
+    : h('button', { class: 'num', 'data-label': numberColumn(n), type: 'button', 'aria-label': label, onclick: () => { showNumber(numberFromHash(numberHash(mine))); loadFresh(); } }, String(count));
 }
 function numberWhose(n){
   const key = n.team || n.person, row = App.data.team.find(r => r.key === key);
