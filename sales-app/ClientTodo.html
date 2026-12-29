@@ -13,7 +13,7 @@ function flashButton(rmKey, leadId, off, text){
 /* Planned in the CRM, but nobody has been in touch for QUIET_DAYS (SA_QUIET_DAYS_ on the server). */
 const QUIET_DAYS = 7;
 const FILTERS = {
-  due: { label: 'To do', test: l => l.due || reminderDue(l) || l.quiet },
+  due: { label: 'To do', test: l => l.due || reminderDue(l) || l.quiet || !!l.important },
   reminders: { label: 'Reminders', test: l => !!l.reminder },
   all: { label: 'All open leads', test: () => true },
 };
@@ -55,12 +55,12 @@ function renderCards(){
   const words = App.search.trim(), chosen = chosenFilters();
   const list = App.data.leads
     .filter(l => passesFilters(l) && inList(l))
-    .sort((a, b) => isOverdue(b) - isOverdue(a) || reminderDue(b) - reminderDue(a) || b.quiet - a.quiet); // the server's order otherwise
+    .sort((a, b) => !!b.important - !!a.important || isOverdue(b) - isOverdue(a) || reminderDue(b) - reminderDue(a) || b.quiet - a.quiet); // the server's order otherwise
   const without = chosen.length ? App.data.leads.filter(inList).length : 0; // leads the filters keep out
   const nothing = chosen.length ? 'No lead ' + (words ? 'found for "' + words + '"' : 'here') + ' has ' + chosen.join(', ') + '.' + (without ? ' Without the filters: ' + plural(without, 'lead') + '.' : '')
     : Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + words + '".'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Use "Remind me" on a lead to add one.', all: 'No open leads.' }[App.filter];
-  return h('div', { class: 'cards', id: 'cards' }, remindButton(list), list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
+  return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
 }
 
 const byWhom = l => l.rmKey === App.data.me.key ? ' by you' : ' by ' + l.rm;
@@ -69,9 +69,10 @@ function renderCard(l){
   const facts = [App.rmKey === '*' && l.rm, l.project, l.source,
     l.calls !== undefined && l.calls + (l.calls === 1 ? ' call' : ' calls'), l.calls === undefined && (l.ownUpdates ? l.ownUpdates + (l.ownUpdates === 1 ? ' CRM update' : ' CRM updates') + byWhom(l) + ', last ' + niceTime(l.ownLastAt) : 'no CRM update' + byWhom(l) + ' yet'), l.assignedAt && 'assigned ' + niceTime(l.assignedAt),
     l.calls !== undefined && l.lastTouchAt && 'last activity ' + niceTime(l.lastTouchAt), l.followupAt && 'CRM follow-up ' + niceTime(l.followupAt)];
-  return h('article', { class: 'card' + (overdue ? ' urgent flash' : ''), 'data-lead': l.leadId, title: 'Double-click to copy the lead ID' },
+  return h('article', { class: 'card' + (l.important ? ' marked' : '') + (overdue ? ' urgent flash' : ''), 'data-lead': l.leadId, title: 'Double-click to copy the lead ID' },
     h('div', { class: 'card-head' },
       h('button', { class: 'lead-id', type: 'button', title: 'Copy lead ID', 'aria-label': 'Copy lead ID ' + l.leadId, onclick: () => copyLeadId(l.leadId) }, l.leadId),
+      l.important && h('span', { class: 'pill marked' }, '★ Important'),
       l.stage !== l.issue && h('span', { class: 'pill' }, l.stage),
       l.issue && h('span', { class: 'pill ' + (l.urgent ? 'alert' : 'wait') }, l.issue),
       l.reminder && h('span', { class: 'pill ' + (reminderDue(l) ? 'alert' : 'wait') }, 'Reminder ' + niceTime(l.reminder.at)),

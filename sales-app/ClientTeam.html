@@ -26,6 +26,24 @@ function teamMatch(nodes, words){
     return kids.length ? { row: n.row, kids, own: false } : null;
   }).filter(Boolean);
 }
+/* With filters on: the same rows, counting only the leads that match. */
+function teamRows(){
+  const rows = App.data.team;
+  if (!hasList('*') || !chosenFilters().length) return rows;
+  const byKey = new Map(rows.map(r => [r.key, Object.assign({}, r, Object.fromEntries(TEAM_COLUMNS.slice(1).map(c => [c.key, 0])))]));
+  App.data.leads.filter(l => matches(l, App.filters)).forEach(l => {
+    const r = byKey.get(l.rmKey);
+    if (r) TEAM_COLUMNS.slice(1).forEach(c => { if (NUMBER_TESTS[c.key](l, r)) r[c.key]++; });
+  });
+  return [...byKey.values()];
+}
+let shownSet = { data: null }; // asked for every lead by every filter, so worked out once
+/* The keys of the people the search leaves in the table. */
+function teamShown(){
+  const words = App.search.trim().toLowerCase();
+  if (shownSet.data !== App.data || shownSet.words !== words) shownSet = { data: App.data, words, keys: new Set(teamMatch(teamTree(App.data.team), words).flatMap(teamPeople).map(r => r.key)) };
+  return shownSet.keys;
+}
 const teamPeople = n => (n.own === false ? [] : [n.row]).concat(...n.kids.map(teamPeople));
 const teamSum = (people, key) => people.reduce((sum, r) => sum + r[key], 0);
 function teamSize(n){
@@ -38,11 +56,11 @@ function teamSize(n){
 function renderTeam(){
   const words = App.search.trim().toLowerCase();
   const { by, dir } = App.sort;
-  const tree = teamMatch(teamTree(App.data.team), words), people = tree.flatMap(teamPeople);
+  const tree = teamMatch(teamTree(teamRows()), words), people = tree.flatMap(teamPeople);
   const order = (a, b) => (by === 'name' ? a.name.localeCompare(b.name) : a.total(by) - b.total(by)) * dir || a.name.localeCompare(b.name);
   const numbers = (value, whose) => TEAM_COLUMNS.slice(1).map(c => h('td', { class: value(c.key) > 0 ? c.hot && 'hot' : 'zero' }, numberLink(Object.assign({ show: c.key }, whose), value(c.key))));
   const personRow = (r, depth, own) => h('tr', { 'data-person': r.key, class: 'd' + Math.min(depth, 4) }, h('td', { class: 'in' + Math.min(depth, 4) },
-    h('button', { class: 'open', type: 'button', onclick: () => openRm(r.key) }, r.name), h('small', {}, own ? 'Own leads' : [roleName(r), r.team].filter(Boolean).join(' · '))),
+    pickBox([r.key], r.name + (own ? ' (own leads)' : '')), h('button', { class: 'open', type: 'button', onclick: () => openRm(r.key, App.filters) }, r.name), h('small', {}, own ? 'Own leads' : [roleName(r), r.team].filter(Boolean).join(' · '))),
     numbers(key => r[key], { person: r.key }), h('td', { 'data-flash': r.key, class: !isManagerOf(r.key) && 'none' }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)));
   // One team: its title with the team's totals, then the manager's own leads and the RMs, then the teams below.
   const block = (n, depth) => {
@@ -54,7 +72,7 @@ function renderTeam(){
     const teams = n.kids.filter(k => k.kids.length).map(k => ({ name: k.row.name, total: key => teamSum(teamPeople(k), key), node: k }));
     return [
       h('tr', { class: 'team-title t' + Math.min(depth, 2) + ' d' + Math.min(depth, 4), 'data-team': n.row.key }, h('th', { scope: 'row', class: 'in' + Math.min(depth, 4) },
-        h('button', { type: 'button', 'aria-expanded': String(!folded), onclick: () => foldTeam(n.row.key) }, h('span', { class: 'fold' }, folded ? '▸' : '▾'), n.row.name + "'s team"),
+        pickBox(all.map(r => r.key), 'everyone in ' + n.row.name + "'s team"), h('button', { type: 'button', 'aria-expanded': String(!folded), onclick: () => foldTeam(n.row.key) }, h('span', { class: 'fold' }, folded ? '▸' : '▾'), n.row.name + "'s team"),
         h('small', {}, [roleName(n.row), teamSize(n)].filter(Boolean).join(' · '))),
         numbers(key => teamSum(all, key), { team: n.row.key }), h('td', {})),
       ...(folded ? [] : [...direct.sort(order).map(p => personRow(p.row, depth + 1, p.own)), ...teams.sort(order).flatMap(t => block(t.node, depth + 1))]),
@@ -70,6 +88,9 @@ function renderTeam(){
       oninput: e => { const at = e.target.selectionStart; App.search = e.target.value; render(); $('search').focus(); $('search').setSelectionRange(at, at); } }),
       h('label', { class: 'sort-phone' }, 'Sort by ', h('select', { id: 'sortBy', onchange: e => { sortTeam(e.target.value); $('sortBy').focus(); } },
         TEAM_COLUMNS.map(c => h('option', { value: c.key, selected: by === c.key }, c.label))))),
+    hasList('*') ? renderFilters() : h('p', { class: 'hint', id: 'filtersWait' }, 'Loading the filters…'),
+    chosenFilters().length > 0 && h('p', { class: 'notice', id: 'teamFiltered' }, 'The numbers count only leads with ' + chosenFilters().join(', ') + '.'),
+    renderPicked(),
     people.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, TEAM_COLUMNS.map(c => h('th', { scope: 'col', 'aria-sort': by === c.key && (dir === 1 ? 'ascending' : 'descending') },
         h('button', { type: 'button', onclick: () => sortTeam(c.key) }, c.label + (by === c.key ? (dir === 1 ? ' ▲' : ' ▼') : '')))), h('th', { scope: 'col' }, 'Flashing'))),

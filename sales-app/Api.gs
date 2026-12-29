@@ -24,7 +24,7 @@ function salesAppLoad(req) {
     if (rmKey) saRequireRm_(session, rmKey);
 
     const queue = saReadQueue_(ss), entries = saReadLog_(ss), logState = saLogState_(entries);
-    saMarkSeen_(ss, session, rmKey, queue.leads, logState, now);
+    saMarkSeen_(ss, session, all ? session.selfKeys[0] || '' : rmKey, queue.leads, logState, now); // the pop-up shows it on every screen
     const people = Object.assign({}, session.visible);
     if (session.seesAll) queue.leads.forEach(function (l) { // RMs with leads but no RM_Hierarchy row
       if (!people[l.rmKey]) people[l.rmKey] = { key: l.rmKey, name: l.rm, role: 'Not in RM_Hierarchy', team: '' };
@@ -127,6 +127,15 @@ function salesAppSetFlashing(req) {
     const state = saLogState_(saReadLog_(ss))[rmKey + '|' + leadId];
     if (!!(state && state.flashOff) === !r.on) return true; // already so
     saAppendLog_(ss, session, { kind: r.on ? 'flash_on' : 'flash_off', rm_key: rmKey, lead_id: leadId });
+    return true;
+  });
+}
+
+// A manager marks leads as important for their RMs, or takes the mark off (Important.gs). req: { viewAs, leads: [{ rmKey, leadId }], on, text }.
+function salesAppSetImportant(req) {
+  return saRespond_(function () {
+    const r = req || {}, ss = saOpen_();
+    saSetImportant_(ss, saSession_(ss, r.viewAs), r);
     return true;
   });
 }

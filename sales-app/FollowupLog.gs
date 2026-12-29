@@ -4,6 +4,7 @@
  * from its rows (saLogState_). Kinds: done ("Done in CRM"; own_last_at = the RM's newest CRM entry at that moment) | dispute (comment = the
  * reason; facts = what the alert was based on, for the AI check of accepted ones) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder | reminder_done / reminder_seen (ref = the reminder; seen = the RM's own app showed it once it was due) |
  * flash_off / flash_on (a manager; no lead_id = every lead of that RM) | cp_yes / cp_no (a manager checked the CP sign; comment = the sign) |
+ * important / important_off (Important.gs: a manager marks leads for an RM; leads = which, comment = why) |
  * team_reminder / team_reminder_end (TeamReminders.gs) | note (follow-ups typed here before 2026-12-29's change; still shown).
  */
 function saReadLog_(ss) {
@@ -17,12 +18,20 @@ function saReadLog_(ss) {
 }
 
 // { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null, flashOff: { by, at } | null, done: [{ at, issue, ownLastAt }] oldest
-// first, dispute: { id, at, issue, reason, by, decision: { ok, by, at, note } | null } | null, cp: { yes, by, sign } | null } }.
+// first, dispute: { id, at, issue, reason, by, decision: { ok, by, at, note } | null } | null, cp: { yes, by, sign } | null, important: { id, by, at, note } | null } }.
 // 'rmKey|' is the RM as a whole. The newest reminder replaces an older one; answering an alert completes a reminder that is due. Pure.
 function saLogState_(entries) {
   const out = {};
+  const of = function (e, leadId) {
+    const key = e.rmKey + '|' + leadId;
+    return out[key] = out[key] || { notes: [], reminder: null, flashOff: null, done: [], dispute: null, cp: null, important: null };
+  };
   entries.forEach(function (e) {
-    const s = out[e.rmKey + '|' + e.leadId] = out[e.rmKey + '|' + e.leadId] || { notes: [], reminder: null, flashOff: null, done: [], dispute: null, cp: null };
+    if (e.kind === 'important' || e.kind === 'important_off') {
+      e.leadIds.forEach(function (id) { of(e, id).important = e.kind === 'important' ? { id: e.id, by: e.by, at: e.at, note: e.comment } : null; });
+      return;
+    }
+    const s = of(e, e.leadId);
     const answered = function () { if (s.reminder && s.reminder.at <= e.at) s.reminder = null; };
     if (e.kind === 'flash_off') s.flashOff = { by: e.by, at: e.at };
     else if (e.kind === 'flash_on') s.flashOff = null;

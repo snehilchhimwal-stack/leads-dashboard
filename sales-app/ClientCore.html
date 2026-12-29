@@ -1,8 +1,8 @@
 <script>
 /* ClientCore - shared by every screen: state, server calls, element building, times, copying. No screen code here. */
 const App = {
-  data: null, screen: 'todo', viewAs: '', rmKey: '',
-  filter: 'due', filters: {}, filterAlert: '', filtersOpen: false, search: '', openForm: '', sort: { by: 'urgent', dir: -1 }, folded: new Set(), openReminders: new Set(), openHistory: new Set(), // filtersOpen: on a phone, folded: the teams closed in the Team tab
+  data: null, listOf: null, screen: 'todo', viewAs: '', rmKey: '',
+  filter: 'due', filters: {}, filterAlert: '', filtersOpen: false, search: '', openForm: '', sort: { by: 'urgent', dir: -1 }, folded: new Set(), picked: new Set(), openReminders: new Set(), openHistory: new Set(), // listOf: whose leads data holds (an rmKey); filtersOpen: on a phone, folded: the teams closed in the Team tab, picked: the RMs chosen there
 };
 const $ = id => document.getElementById(id);
 

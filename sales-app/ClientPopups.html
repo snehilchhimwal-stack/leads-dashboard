@@ -7,6 +7,7 @@ const POPUPS_SHOWN = 2;
 const POPUP_KINDS = [
   { kind: 'reminder', show: { filter: 'reminders' }, one: i => 'Reminder: contact lead ' + i.leadId + ' now.' + (i.note ? ' ' + i.note : ''), many: n => n + ' of your reminders are due.' },
   { kind: 'message', many: (n, g) => 'Message from ' + g.by + ': ' + g.text + ' ' + plural(n, 'lead') + ', finish by ' + niceTime(g.until) + '.' },
+  { kind: 'important', show: { filters: { important: 'Yes' } }, one: i => i.by + ' marked lead ' + i.leadId + ' as important' + (i.note ? ': ' + i.note : '.'), many: n => n + ' of your leads ' + (n === 1 ? 'is' : 'are') + ' marked important.' },
   { kind: 'disputed', team: true, show: { filters: { status: ALERT_STATUS.disputed } }, one: i => i.rm + ' disagrees with the alert on lead ' + i.leadId + ': ' + i.note, many: n => plural(n, 'disagreement') + (n === 1 ? ' waits' : ' wait') + ' for your decision.' },
   { kind: 'missed', team: true, show: { filter: 'reminders' }, one: i => i.rm + ' has not opened the app for a reminder on lead ' + i.leadId + '.', many: n => plural(n, 'reminder') + (n === 1 ? ' was' : ' were') + ' missed in your team.' },
   { kind: 'failed', show: { filters: { status: ALERT_STATUS.failed } }, one: i => 'Lead ' + i.leadId + ' is still not done. ' + issueNeed(i.issue), many: n => plural(n, 'lead') + ' you marked done ' + (n === 1 ? 'is' : 'are') + ' still not done.' },
@@ -47,14 +48,14 @@ function closePopup(x){
 }
 function openPopup(x){
   const show = x.lead ? { search: x.lead.leadId, filters: x.k.team ? { rm: x.lead.rm } : {} } : x.k.show || { filters: { reminder: x.group.ref } };
-  const rmKey = x.k.team ? '*' : '', here = App.data && App.rmKey === rmKey;
+  const rmKey = x.k.team ? '*' : '', here = hasList(rmKey);
   closePopup(x);
   go(Object.assign({ rmKey, screen: 'todo', filter: 'all' }, show));
   if (here) render(); else loadFresh();
 }
 function renderPopups(){
   const list = popupList(), more = list.length - POPUPS_SHOWN;
-  $('popups').replaceChildren(...list.slice(0, POPUPS_SHOWN).map(x => h('div', { class: 'popup', role: 'alert' },
+  $('popups').replaceChildren(...list.slice(0, POPUPS_SHOWN).map(x => h('div', { class: 'popup' + (x.k.kind === 'important' ? ' marked' : ''), role: 'alert' },
     h('p', {}, x.text),
     h('div', { class: 'actions' }, btn(x.lead || x.count === 1 ? 'Open lead' : 'Open ' + x.count + ' leads', () => openPopup(x), true), btn('Close', () => closePopup(x))))),
     ...(more > 0 ? [h('p', { class: 'popup-more' }, plural(more, 'more alert') + ' after ' + (POPUPS_SHOWN === 1 ? 'this' : 'these'))] : []));

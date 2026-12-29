@@ -44,6 +44,15 @@ stepped in below, each under the nearest manager above them in the app. Blocks f
 **Filters that fit together (owner, same day):** each filter offers only values that still have leads with the other filters, the tab and the search; the rest are
 greyed out. A clash (also by pressing a tab) is not applied: a message says what it clashes with.
 
+**Filters in the Team tab (owner, same day):** the same filters as above a lead list. The table's numbers and totals then count only the matching leads, a number opens exactly
+those, and a name opens that person's list with the same filters. The Team tab now loads everybody's leads in the background for this. "Marked done today" with a filter counts open leads only.
+
+**Mark as important (owner, same day):** a manager marks one lead of an RM below them, with an optional reason. It goes on top of the RM's list (above overdue ones), is always
+in "To do", and the RM gets a pop-up. It stays until a manager above the RM removes the mark, or the lead leaves the RM's open list; the RM cannot remove it. The manager sees on the card
+whether the RM updated the CRM since. New filter "Important". Saved in `App_Log` as `important` / `important_off`, one row per RM.
+**Many at once (owner, same day):** above a filtered list, or in the Team tab by choosing RMs (or a whole team) with the boxes before the names; with filters on, only their matching leads. Colours: a
+manager's mark is golden, the app's own alert red, both together go from gold to red.
+
 **Team table on a phone (owner, same day):** the table needed about 1,000 pixels, a phone has about 350. On a phone or tablet each person is now a block:
 Overdue, To do and Open leads as large buttons, the other four numbers only when above zero, "Sort by" instead of the headings. The computer view is unchanged.
 

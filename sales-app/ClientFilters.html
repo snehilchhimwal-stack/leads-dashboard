@@ -1,13 +1,15 @@
 <script>
-/* ClientFilters - the dropdown filters above a lead list. To add one: a line in LEAD_FILTERS.
+/* ClientFilters - the dropdown filters above a lead list and above the Team table (there they decide which leads its numbers count).
+   To add one: a line in LEAD_FILTERS.
    They work together, with the tab and with the search: a list offers only what still has leads. A choice that would leave nothing is not applied;
    a message says what it clashes with. */
 const followupGroup = l => !l.followupAt ? 'None set' : l.followupAt <= istNow() ? 'Follow-up missed' : l.followupAt.slice(0, 10) === istNow().slice(0, 10) ? 'Later today' : 'Another day';
 const LEAD_FILTERS = {
-  rm: { label: 'RM', of: l => l.rm, only: () => App.rmKey === '*' },
+  rm: { label: 'RM', of: l => l.rm, only: () => App.rmKey === '*' && App.screen !== 'team' },
   stage: { label: 'Stage', of: l => l.stage },
   issue: { label: 'Issue', of: l => !l.issue ? 'No issue' : l.issue.startsWith('No update for') ? 'No update for 24 hours or more' : l.issue },
   overdue: { label: 'Overdue', of: l => l.urgent && !flashOff(l) ? 'Yes' : 'No' }, // twin of the rule in Popups.gs
+  important: { label: 'Important', of: l => l.important ? 'Yes' : 'No', only: () => !!App.filters.important || App.data.leads.some(l => l.important) },
   status: { label: 'Alert status', of: l => alertStatus(l) },
   followup: { label: 'CRM follow-up', of: followupGroup },
   contact: { label: 'Client contact', of: l => l.contact },
@@ -15,15 +17,17 @@ const LEAD_FILTERS = {
   cp: { label: 'Channel partner', of: l => !l.cp ? 'No sign' : l.cp.confirmedBy ? 'Confirmed' : 'Possible', only: () => !!App.filters.cp || App.data.leads.some(l => l.cp) },
   source: { label: 'Source', of: l => l.source || 'No source' },
 };
-const passesFilters = (l, except) => (!App.filters.number || numberLeads(App.filters.number).has(cardKey(l))) && (!App.filters.reminder || reminderLeads(App.filters.reminder).has(cardKey(l))) && Object.entries(LEAD_FILTERS).every(([key, f]) => key === except || !App.filters[key] || f.of(l) === App.filters[key]);
+const matches = (l, filters, except) => Object.entries(LEAD_FILTERS).every(([key, f]) => key === except || !filters[key] || f.of(l) === filters[key]);
+const passesFilters = (l, except) => (!App.filters.number || numberLeads(App.filters.number).has(cardKey(l))) && (!App.filters.reminder || reminderLeads(App.filters.reminder).has(cardKey(l))) && (!App.filters.people || App.filters.people.includes(l.rmKey)) && matches(l, App.filters, except);
 
-/* The leads of the open tab, or, while searching, every open lead that has the words. */
+/* The leads of the open tab, or, while searching, every open lead that has the words. In the Team tab: those of the people in the table. */
 function inList(l){
+  if (App.screen === 'team') return teamShown().has(l.rmKey);
   const words = App.search.trim().toLowerCase();
   return words ? [l.leadId, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l);
 }
 /* What is chosen now, in words: ['Stage: Opportunity', ...]. */
-const chosenFilters = except => Object.entries(LEAD_FILTERS).filter(([key]) => key !== except && App.filters[key]).map(([key, f]) => f.label + ': ' + App.filters[key]);
+const chosenFilters = except => (App.filters.people ? ['RMs chosen: ' + App.filters.people.length] : []).concat(Object.entries(LEAD_FILTERS).filter(([key]) => key !== except && App.filters[key]).map(([key, f]) => f.label + ': ' + App.filters[key]));
 /* Makes the change only if it leaves at least one lead; otherwise everything stays as it was, and the message is shown. */
 function changeList(change, message){
   const before = { filters: App.filters, filter: App.filter };
@@ -36,7 +40,7 @@ function setFilter(key, value){
   if (!value) { Object.assign(App, change); render(); }
   else {
     const others = chosenFilters(key);
-    if (App.search.trim()) others.push('the search "' + App.search.trim() + '"'); else if (App.filter !== 'all') others.push('the tab "' + FILTERS[App.filter].label + '"');
+    if (App.search.trim()) others.push('the search "' + App.search.trim() + '"'); else if (App.screen !== 'team' && App.filter !== 'all') others.push('the tab "' + FILTERS[App.filter].label + '"');
     changeList(change, 'Not applied: no lead has "' + LEAD_FILTERS[key].label + ': ' + value + '"' + (others.length ? ' together with ' + others.join(', ') : '') + '.');
   }
   const el = $('filter-' + key);

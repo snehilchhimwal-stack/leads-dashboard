@@ -1,0 +1,60 @@
+<script>
+/* ClientImportant - marking many leads at once: the buttons above a list, the RMs chosen in the Team tab, and the form. The rules are in Important.gs.
+   Marking a single lead is on its card (ClientAlerts). */
+
+/* The buttons for the leads given, minus the manager's own. */
+function markButtons(list, done){
+  const leads = App.data.me.readOnly ? [] : list.filter(l => isManagerOf(l.rmKey)), marked = leads.filter(l => l.important), rest = leads.filter(l => !l.important);
+  return [
+    rest.length > 0 && h('button', { class: 'btn', id: 'markMany', type: 'button', onclick: () => openMark(rest, true, done) }, 'Mark ' + plural(rest.length, 'lead') + ' as important'),
+    marked.length > 0 && h('button', { class: 'btn', id: 'unmarkMany', type: 'button', onclick: () => openMark(marked, false, done) }, 'Remove ' + plural(marked.length, 'important mark'))];
+}
+function openMark(leads, on, done){
+  const counts = {}, n = plural(leads.length, 'lead');
+  leads.forEach(l => { counts[l.rm] = (counts[l.rm] || 0) + 1; });
+  const text = h('textarea', { id: 'markText', rows: 2, maxlength: 1000 }), error = h('p', { class: 'error', role: 'alert' });
+  const box = h('dialog', { class: 'share', 'aria-labelledby': 'markTitle', onclose: () => box.remove() },
+    h('form', { class: 'form', onsubmit: e => {
+      e.preventDefault();
+      error.textContent = '';
+      save(e.submitter, 'salesAppSetImportant', { on, text: text.value, leads: leads.map(l => ({ rmKey: l.rmKey, leadId: l.leadId })) },
+        on ? n + ' marked important' : n + ' no longer marked', () => { box.close(); if (done) done(); }, error);
+    } },
+      h('h2', { id: 'markTitle' }, on ? 'Mark ' + n + ' as important' : 'Remove the important mark from ' + n),
+      h('p', { class: 'hint', id: 'markWho' }, Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b)).map(name => name + ' (' + counts[name] + ')').join(', ')),
+      on && h('label', {}, 'Why are they important? (optional)', text),
+      on && h('p', { class: 'hint' }, 'Each RM gets a pop-up. The leads turn golden and stay on top of their list until a manager removes the mark.'),
+      error,
+      h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, on ? 'Mark ' + n : 'Remove'), btn('Cancel', () => box.close()))));
+  document.body.append(box);
+  box.showModal();
+  if (on) startIn(text);
+}
+
+/* Choosing RMs in the Team tab: a box before each name, and one before a team's name for everyone in it. */
+const mayPick = key => !App.data.me.readOnly && hasList('*') && isManagerOf(key);
+function pickBox(keys, name){
+  const all = keys.filter(mayPick), chosen = all.filter(k => App.picked.has(k));
+  if (!all.length) return null;
+  const box = h('input', { type: 'checkbox', 'aria-label': 'Choose ' + name, checked: chosen.length === all.length, onchange: e => {
+    all.forEach(k => { if (e.target.checked) App.picked.add(k); else App.picked.delete(k); });
+    render();
+    [...document.querySelectorAll('.pick input')].find(x => x.getAttribute('aria-label') === 'Choose ' + name)?.focus();
+  } });
+  box.indeterminate = chosen.length > 0 && chosen.length < all.length;
+  return h('label', { class: 'pick' }, box);
+}
+/* What can be done with the leads of the RMs chosen; with filters on, only the matching ones. */
+function renderPicked(){
+  const people = App.data.team.filter(r => App.picked.has(r.key) && mayPick(r.key));
+  if (!people.length) return null;
+  const keys = people.map(r => r.key), leads = App.data.leads.filter(l => keys.includes(l.rmKey) && matches(l, App.filters)), words = chosenFilters();
+  const clear = () => { App.picked.clear(); };
+  return h('div', { class: 'ask sent', id: 'picked', role: 'status' },
+    h('p', {}, h('b', {}, plural(people.length, 'person', 'people') + ' chosen, ' + plural(leads.length, 'lead')), (words.length ? ' with ' + words.join(', ') : '') + ': ' + people.map(r => r.name).join(', ')),
+    h('div', { class: 'actions' },
+      markButtons(leads, clear), remindButton(leads),
+      leads.length > 0 && btn('Show ' + plural(leads.length, 'lead'), () => { go({ rmKey: '*', screen: 'todo', filter: 'all', filters: Object.assign({}, App.filters, { people: keys }) }); render(); }),
+      btn('Clear choice', () => { clear(); render(); })));
+}
+</script>

@@ -5,8 +5,8 @@
 function saTodoView_(leads, logState, rmKeys, session) {
   const byClient = saHistoryIndex_(leads);
   return leads.filter(function (l) { return Object.prototype.hasOwnProperty.call(rmKeys, l.rmKey); }).map(function (l) {
-    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, flashOff: null, cp: null };
-    return Object.assign(saForViewer_(l, s.cp, session), { history: saHistory_(l, byClient, session), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) });
+    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, flashOff: null, cp: null, important: null };
+    return Object.assign(saForViewer_(l, s.cp, session), { history: saHistory_(l, byClient, session), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, important: s.important, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) });
   });
 }
 // An RM gets only what they did themselves (owner, 2026-12-29). What others in the team did, and a possible CP, go to the managers above. Totals that

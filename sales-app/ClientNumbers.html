@@ -11,11 +11,14 @@ const NUMBER_TESTS = {
 };
 const numberColumn = n => TEAM_COLUMNS.find(c => c.key === n.show).label;
 
-/* A number: { show: column, team or person: whose (neither = everyone in the table), find: the words in the table's search box, as: "view as" }. */
-const numberHash = n => '#' + new URLSearchParams(Object.entries(Object.assign({ as: App.viewAs }, n)).filter(([, v]) => v));
+/* A number: { show: column, team or person: whose (neither = everyone in the table), find: the words in the table's search box, as: "view as",
+   filters: the table's filters }. In the link a filter is "f." and its key. */
+const numberHash = n => '#' + new URLSearchParams(Object.entries(Object.assign({ as: App.viewAs }, n, { filters: '' })).concat(Object.entries(n.filters || {}).map(([k, v]) => ['f.' + k, v])).filter(([, v]) => v));
 function numberFromHash(hash){
   const p = new URLSearchParams(String(hash || '').replace(/^#/, '')), n = {};
   ['show', 'team', 'person', 'find', 'as'].forEach(k => { n[k] = p.get(k) || ''; });
+  n.filters = {};
+  Object.keys(LEAD_FILTERS).forEach(k => { if (p.get('f.' + k)) n.filters[k] = p.get('f.' + k); });
   return Object.prototype.hasOwnProperty.call(NUMBER_TESTS, n.show) ? n : null;
 }
 
@@ -30,7 +33,7 @@ let numberSet = { data: null }; // worked out once per load, as every filter ask
 function numberLeads(n){
   if (numberSet.data === App.data && numberSet.n === n) return numberSet.keys;
   const rows = new Map((numberPeople(n) || []).map(r => [r.key, r]));
-  const keys = new Set(App.data.leads.filter(l => rows.has(l.rmKey) && NUMBER_TESTS[n.show](l, rows.get(l.rmKey))).map(cardKey));
+  const keys = new Set(App.data.leads.filter(l => rows.has(l.rmKey) && NUMBER_TESTS[n.show](l, rows.get(l.rmKey)) && matches(l, n.filters)).map(cardKey));
   numberSet = { data: App.data, n, keys };
   return keys;
 }
@@ -38,7 +41,7 @@ function numberLeads(n){
 /* The number itself. Without the app's address (it could not be read) it opens in this tab. */
 function numberLink(n, count){
   const whose = numberWhose(n), label = numberColumn(n) + ', ' + whose + ': ' + count + '. Opens the leads' + (App.data.appUrl ? ' in a new tab' : '');
-  const mine = Object.assign({ find: App.search.trim().toLowerCase() }, n);
+  const mine = Object.assign({ find: App.search.trim().toLowerCase(), filters: App.filters }, n);
   return App.data.appUrl
     ? h('a', { class: 'num', 'data-label': numberColumn(n), href: App.data.appUrl + numberHash(mine), target: '_blank', rel: 'noopener', 'aria-label': label, title: 'Open these leads in a new tab' }, String(count))
     : h('button', { class: 'num', 'data-label': numberColumn(n), type: 'button', 'aria-label': label, onclick: () => { showNumber(numberFromHash(numberHash(mine))); loadFresh(); } }, String(count));
@@ -54,9 +57,10 @@ function renderNumberTitle(n){
   const people = numberPeople(n);
   if (!people) return h('p', { class: 'notice', id: 'numberTitle' }, 'You can only open the leads of people in your team.');
   const count = numberLeads(n).size, open = new Set(App.data.leads.map(cardKey));
-  const gone = n.show !== 'doneToday' ? [] : people.flatMap(r => r.doneLeads.filter(id => !open.has(r.key + '|' + id)));
+  const chosen = Object.entries(n.filters).map(([k, v]) => LEAD_FILTERS[k].label + ': ' + v);
+  const gone = n.show !== 'doneToday' || chosen.length ? [] : people.flatMap(r => r.doneLeads.filter(id => !open.has(r.key + '|' + id)));
   return h('div', { id: 'numberTitle' },
-    h('div', { class: 'bar' }, h('h2', {}, numberColumn(n) + ': ' + numberWhose(n)), h('span', { class: 'pill' }, count + (count === 1 ? ' lead' : ' leads') + ' now')),
+    h('div', { class: 'bar' }, h('h2', {}, [numberColumn(n) + ': ' + numberWhose(n), ...chosen].join(' · ')), h('span', { class: 'pill' }, count + (count === 1 ? ' lead' : ' leads') + ' now')),
     gone.length > 0 && h('p', { class: 'notice' }, 'Also marked done today, but no longer an open lead: ' + gone.join(', ') + '.'));
 }
 </script>

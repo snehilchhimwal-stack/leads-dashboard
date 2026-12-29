@@ -33,8 +33,9 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | What the page may call | `Api.gs` - the only file with public functions; all others end in `_` |
 | Colours, layout, flashing | `Styles.html` |
 | Copying, times, server calls | `ClientCore.html` |
-| The filters above a list: they offer only what fits together, and a clash is not applied but explained (on a phone, folded behind one button) | `ClientFilters.html` |
+| The filters above a list and above the Team table (its numbers then count only the matching leads: `teamRows` in `ClientTeam.html`): they offer only what fits together, and a clash is not applied but explained (on a phone, folded behind one button) | `ClientFilters.html` |
 | The pop-up alerts: who is told what / how many at once, the words, what they open | `Popups.gs` / `ClientPopups.html` |
+| "Mark as important": golden, on top of the RM's list until a manager removes the mark | `Important.gs` (the rules) / `ClientImportant.html` (many leads, choosing RMs in the Team tab), `ClientAlerts.html` (one lead), `ClientTodo.html` (the order), `Styles.html` (gold, and gold to red when also overdue) |
 | Who may stop the flashing | `saRequireManagerOf_` in `Access.gs`; the buttons: `flashButton` in `ClientTodo.html` |
 | The to-do screen / the team table (on a phone: a block per person, only by `Styles.html`) | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |

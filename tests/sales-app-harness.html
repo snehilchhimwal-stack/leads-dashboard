@@ -10,8 +10,8 @@
  *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
-const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Popups', 'TeamReminders', 'MissedReminders', 'Api'];
-const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetReminder', 'salesAppShareWithDev'];
+const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Popups', 'Important', 'TeamReminders', 'MissedReminders', 'Api'];
+const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetImportant', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
 const text = path => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); });
@@ -87,7 +87,7 @@ async function makeServer(queueHeaders) {
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientHistory', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientPopups', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientImportant', 'ClientHistory', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientPopups', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
@@ -152,6 +152,23 @@ function serverTests({ fake, run, source }) {
   eq([pops('asha@example.test'), load('asha@example.test').data.popups.find(g => g.kind === 'rejected').items[0].note], [['overdue 2', 'rejected 2'], 'Please call'], 'pop-ups: not accepted, with the TL\'s words, back to the RM');
   as('tara@example.test', 'salesAppRemindTeam', { leads: [{ rmKey: 'asha demo', leadId: '1' }, { rmKey: 'asha demo', leadId: '3' }], remindAt: ist(Date.now() + 36e5), text: 'Call these' });
   eq([pops('asha@example.test').includes('message 2'), pops('bala@example.test')], [true, ['overdue 4']], 'pop-ups: a message from the manager, only to the RMs it is for');
+  fake.reset(); fake.sheets.App_Log = undefined;
+
+  // "Mark as important"
+  fake.reset([lead('asha demo', '1', {}), lead('asha demo', '2', URGENT), lead('bala demo', '4', {}), lead('cyrus demo', '5', {})]); fake.sheets.App_Log = undefined;
+  const mark = (email, o) => as(email, 'salesAppSetImportant', Object.assign({ leads: [{ rmKey: 'asha demo', leadId: '1' }], on: true, text: 'Hot client' }, o));
+  const marked = (email, o) => load(email, o).data.leads.filter(l => l.important).map(l => [l.leadId, l.important.by, l.important.note]);
+  eq([mark('asha@example.test').ok, mark('bala@example.test').ok, mark('other@example.test').ok, mark('tara@example.test', { leads: [{ rmKey: 'asha demo', leadId: '1' }, { rmKey: 'cyrus demo', leadId: '5' }] }).ok, mark('chand@example.test', { viewAs: 'tara lead' }).ok, !!fake.sheets.App_Log],
+    [false, false, false, false, false, false], 'important: not by the RM, a colleague, another team\'s TL, for another team, or while looking as somebody else');
+  eq([mark('tara@example.test').ok, marked('asha@example.test'), marked('bala@example.test'), marked('tara@example.test', { rmKey: 'asha demo' })], [true, [['1', 'Tara Lead', 'Hot client']], [], [['1', 'Tara Lead', 'Hot client']]], 'important: the RM and the manager see the mark and the reason, a colleague does not');
+  eq(pops('asha@example.test'), ['important 1', 'overdue 2'], 'important: the RM gets a pop-up');
+  eq([mark('tara@example.test').ok, mark('chand@example.test', { text: 'x' }).error], [false, 'Already marked important. Refresh to see it.'], 'important: marked once');
+  eq([mark('asha@example.test', { on: false }).ok, marked('asha@example.test').length], [false, 1], 'important: the RM cannot take it off');
+  eq([mark('chand@example.test', { on: false }).ok, marked('asha@example.test'), mark('tara@example.test', { on: false }).ok], [true, [], true], 'important: any manager above can');
+  eq([mark('tara@example.test', { text: '' }).ok, marked('asha@example.test')[0][2]], [true, ''], 'important: the reason may be empty, and it can be marked again');
+  const many = { leads: [['asha demo', '1'], ['asha demo', '2'], ['asha demo', '2'], ['bala demo', '4'], ['bala demo', '999']].map(([rmKey, leadId]) => ({ rmKey, leadId })), text: 'This week' };
+  eq([mark('tara@example.test', many).ok, marked('asha@example.test').map(m => m[0] + ' ' + m[2]), marked('bala@example.test').map(m => m[0])], [true, ['1 ', '2 This week'], ['4']], 'important: many at once; one that was marked keeps its reason, one that left the list is skipped');
+  eq([mark('tara@example.test', Object.assign({}, many, { on: false })).ok, marked('asha@example.test'), marked('bala@example.test')], [true, [], []], 'important: and off again at once');
   fake.reset(); fake.sheets.App_Log = undefined;
 
   // One client, several leads and RMs: whose history is shown to whom
@@ -671,6 +688,48 @@ async function screenTests({ fake }) {
   eq(popped().length, 2, 'pop-ups: and shows that person\'s');
   fake.reset(); fake.sheets.App_Log = undefined;
 
+  // "Mark as important" on the page
+  fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', {}), lead('asha demo', '3', URGENT)]); fake.sheets.App_Log = undefined;
+  w = await openApp('tara@example.test'); d = w.document; press('Team'); press('Asha Demo'); await until(() => $('.card')); press('All open leads');
+  eq([cardIds()[2], $('#filter-important')], ['2', null], 'important: before, the overdue ones are on top');
+  on('2', 'Mark as important').click(); $('#comment').value = 'Buyer flies in on Friday';
+  $('.form').requestSubmit($('.form .btn.main')); await until(() => $('.card.marked'));
+  eq([cardIds()[0], /★ Important/.test($('.card.marked').textContent), /Marked important by Tara Lead, .*: Buyer flies in on Friday\. No CRM update from the RM since\./.test($('.notice.important').textContent)], ['2', true, true], 'important: on top, with the reason and what the RM did since');
+  w = await openApp('asha@example.test'); d = w.document;
+  eq([cardIds(), $$('.card.marked').length, /RM/.test($('.notice.important').textContent), $$('button').filter(b => /important/i.test(b.textContent)).length], [['2', '1', '3'], 1, false, 0], 'important: on top of the RM\'s to-do, though it has no alert; no button to remove it');
+  eq($('.popup p').textContent, 'Tara Lead marked lead 2 as important: Buyer flies in on Friday', 'important: the pop-up comes first');
+  $('#filter-important').value = 'Yes'; $('#filter-important').dispatchEvent(new w.Event('change'));
+  eq(cardIds(), ['2'], 'important: can be filtered');
+  w = await openApp('tara@example.test'); d = w.document; press('Team'); press('Asha Demo'); await until(() => $('.card'));
+  on('2', 'Remove important mark').click(); await until(() => !$('.card.marked'));
+  eq(cardIds().includes('2'), false, 'important: removed, so it leaves the to-do again');
+  fake.reset(); fake.sheets.App_Log = undefined;
+
+  // Marking many leads from the Team tab
+  fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', { stage: 'Opportunity' }), lead('bala demo', '3', Object.assign({}, URGENT, { stage: 'Opportunity' })), lead('bala demo', '4', {}), lead('tara lead', '5', { stage: 'Opportunity' })]); fake.sheets.App_Log = undefined;
+  w = await openApp('tara@example.test'); d = w.document; press('Team'); await until(() => $('.pick'));
+  const tick = name => $('.pick input[aria-label="Choose ' + name + '"]').click(), shades = id => { const s = w.getComputedStyle($$('.card').find(c => c.dataset.lead === id)); return [s.backgroundImage.includes('gradient'), s.backgroundColor]; };
+  eq([$$('.pick input[aria-label*="Tara Lead (own"]').length, $('#picked')], [0, null], 'mark many: no box for the manager\'s own leads');
+  tick('Asha Demo'); tick('Bala Demo');
+  eq(/^2 people chosen, 4 leads: Asha Demo, Bala Demo/.test($('#picked').textContent), true, 'mark many: several RMs can be chosen');
+  $('#filter-stage').value = 'Opportunity'; $('#filter-stage').dispatchEvent(new w.Event('change'));
+  eq([/^2 people chosen, 2 leads with Stage: Opportunity/.test($('#picked').textContent), $('#markMany').textContent], [true, 'Mark 2 leads as important'], 'mark many: with a filter, only the matching leads');
+  press('Show 2 leads'); eq([cardIds().sort(), $('#markMany').textContent], [['2', '3'], 'Mark 2 leads as important'], 'mark many: they can be looked at first');
+  press('Team'); await until(() => $('.pick'));
+  $('#filter-stage').value = 'Opportunity'; $('#filter-stage').dispatchEvent(new w.Event('change'));
+  $('#markMany').click(); eq($('#markWho').textContent, 'asha demo (1), bala demo (1)', 'mark many: the form says whose');
+  $('#markText').value = 'Close this week'; $('dialog .btn.main').click(); await until(() => !$('dialog.share') && !$('#picked'));
+  tick("everyone in Tara Lead's team"); eq(/^\d+ people chosen/.test($('#picked').textContent) && !/Tara Lead/.test($('#picked p').textContent), true, 'mark many: a whole team at once, without the manager'); press('Clear choice');
+  w = await openApp('bala@example.test'); d = w.document;
+  eq([cardIds()[0], $('.popup.marked p').textContent], ['3', 'Tara Lead marked lead 3 as important: Close this week'], 'mark many: each RM gets their own');
+  eq(shades('3')[0], true, 'colours: marked and overdue, gold to red');
+  w = await openApp('asha@example.test'); d = w.document;
+  eq([shades('2'), shades('1')], [[false, 'rgb(255, 249, 227)'], [false, 'rgb(255, 255, 255)']], 'colours: only marked is golden, only overdue is not');
+  w = await openApp('tara@example.test'); d = w.document; press('Team leads'); await until(() => $('#unmarkMany')); press('All open leads');
+  $('#unmarkMany').click(); $('dialog .btn.main').click(); await until(() => !$('dialog.share') && !$('.card.marked'));
+  eq($('#unmarkMany'), null, 'mark many: the marks can be removed together too');
+  fake.reset(); fake.sheets.App_Log = undefined;
+
   // Typing in the share form on a phone (owner, 2026-12-29: the text box could not be typed in after adding a file)
   w = await openApp('asha@example.test'); d = w.document;
   const share = async () => { $('#share').click(); await until(() => $('dialog.share')); return d.activeElement.id; };
@@ -773,6 +832,32 @@ async function screenTests({ fake }) {
   link('[data-team="tara lead"]', 0).click(); await until(() => $('#numberTitle'));
   eq($('#numberTitle h2').textContent, "Overdue: Tara Lead's team", 'numbers: that open in the same tab');
   fake.noUrl = false; fake.reset(); fake.sheets.App_Log = undefined;
+
+  // Filters in the Team tab
+  fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', { stage: 'Opportunity' }), lead('bala demo', '3', Object.assign({}, URGENT, { stage: 'Opportunity' })), lead('bala demo', '4', { source: 'Meta' }), lead('tara lead', '5', { stage: 'Opportunity' }), lead('cyrus demo', '6', { stage: 'Visit done' })]); fake.sheets.App_Log = undefined;
+  w = await openApp('tara@example.test'); d = w.document; press('Team');
+  eq([!!$('#filtersWait'), teamNames().length > 3], [true, true], 'team filters: the table is there at once, the filters follow');
+  await until(() => $('#filter-stage'));
+  const rowOf = key => [...$('[data-person="' + key + '"], [data-team="' + key + '"]').cells].slice(1, 4).map(c => Number(c.textContent));
+  const pickT = (key, value) => { $('#filter-' + key).value = value; $('#filter-' + key).dispatchEvent(new w.Event('change')); };
+  const before3 = [rowOf('asha demo'), rowOf('bala demo')];
+  eq([before3, $('#filter-rm'), [...$('#filter-stage').options].map(o => o.value).includes('Visit done')], [[[1, 1, 2], [1, 1, 2]], null, false], 'team filters: another team\'s leads are not offered, and there is no RM filter');
+  pickT('stage', 'Opportunity');
+  eq([rowOf('asha demo'), rowOf('bala demo'), $$('.totals b').slice(0, 3).map(b => b.textContent), $('#teamFiltered').textContent], [[0, 0, 1], [1, 1, 1], ['1', '1', '3'], 'The numbers count only leads with Stage: Opportunity.'], 'team filters: rows and totals count only the matching leads');
+  const sum3 = [...$('[data-team="tara lead"]').cells].slice(1, 4).map(c => Number(c.textContent));
+  eq(sum3, [1, 1, 3], 'team filters: and so do the team titles');
+  eq([$('#filter-source').querySelector('option[value="Meta"]').disabled, wrongNumbers()], [true, [wrongNumbers()[0], []]], 'team filters: choices that do not fit cannot be picked, and every number opens exactly its leads');
+  pickT('source', 'Meta');
+  eq([$('#filterAlert').textContent, $('#filter-source').value], ['Not applied: no lead has "Source: Meta" together with Stage: Opportunity.', ''], 'team filters: a clash is explained, not applied');
+  const boundLink = hashOf($('[data-person="bala demo"] a.num'));
+  search('asha'); eq([$('#filter-issue').querySelector('option[value^="No follow up"]')?.disabled ?? true, rowOf('asha demo')], [true, [0, 0, 1]], 'team filters: work together with the search'); search('');
+  press('Bala Demo'); await until(() => $('.card'));
+  eq([cardIds(), $('#filter-stage').value], [['3'], 'Opportunity'], 'team filters: a name opens the person\'s list with the same filters');
+  press('← Back to team'); eq([rowOf('asha demo'), !!$('#teamFiltered')], [before3[0], false], 'team filters: gone after coming back');
+  await until(() => $('#filter-stage')); press('Team leads'); eq(cardIds().length > 0, true, 'team filters: Team leads opens at once, its leads are already here');
+  w = await openApp('tara@example.test', boundLink); d = w.document; await until(() => $('.card'));
+  eq([cardIds(), $('#numberTitle h2').textContent], [['3'], 'Overdue: Bala Demo · Stage: Opportunity'], 'team filters: the new tab shows those leads and says which filter');
+  fake.reset(); fake.sheets.App_Log = undefined;
 
   // Filters, over the whole team
   w = await openApp('tara@example.test'); d = w.document;

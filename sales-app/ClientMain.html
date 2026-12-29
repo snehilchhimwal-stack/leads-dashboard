@@ -33,16 +33,20 @@ function renderViewAs(){
 
 let loadNo = 0;
 async function load(first){
-  const mine = ++loadNo; // only the newest request may draw, so a slow old answer can't show the wrong person
+  const asked = App.rmKey, mine = ++loadNo; // only the newest request may draw, so a slow old answer can't show the wrong person
   $('refresh').disabled = true;
   try {
-    const data = await callServer('salesAppLoad', { rmKey: App.rmKey });
+    const data = await callServer('salesAppLoad', { rmKey: asked });
     if (mine !== loadNo) return;
     App.data = data;
+    App.listOf = asked;
     if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
     if (first && data.me.isManager && !data.leads.length) App.screen = 'team';
+    const typing = document.activeElement === $('search') && $('search').selectionStart;
     render();
+    if (typing !== false && $('search')) { $('search').focus(); $('search').setSelectionRange(typing, typing); }
     updatePopups(first === false); // false: this tab was opened from a number (start)
+    if (App.screen === 'team') needTeamLeads();
   } catch (e) {
     if (mine !== loadNo) return;
     if (App.data && !first) toast(e.message);
@@ -58,9 +62,17 @@ function loadFresh(first){
   $('main').replaceChildren(h('p', { class: 'empty' }, 'Loading…'));
   load(first);
 }
-function openRm(key){ go({ rmKey: key, screen: 'todo', filter: 'due' }); loadFresh(); }
-function showTeam(){ go({ screen: 'team' }); if (App.data) render(); else loadFresh(); }
-function showMine(){ go({ screen: 'todo' }); if (App.data && !App.rmKey) render(); else { App.rmKey = ''; loadFresh(); } }
+const hasList = key => !!App.data && App.rmKey === key && App.listOf === key;
+/* filters: from the Team table, so that the person's list opens with the same ones. */
+function openRm(key, filters){
+  const ready = key === '*' && hasList(key);
+  go(Object.assign({ rmKey: key, screen: 'todo', filter: 'due' }, filters && Object.values(filters).some(Boolean) && { filter: 'all', filters: Object.assign({}, filters) }));
+  if (ready) render(); else loadFresh();
+}
+/* The table itself comes with every load; its filters need everybody's leads, which follow in the background. */
+function needTeamLeads(){ if (!hasList('*')) { App.rmKey = '*'; load(); } }
+function showTeam(){ go({ screen: 'team' }); if (App.data) { render(); needTeamLeads(); } else { App.rmKey = '*'; loadFresh(); } }
+function showMine(){ go({ screen: 'todo' }); if (hasList('')) render(); else { App.rmKey = ''; loadFresh(); } }
 
 $('tabTodo').addEventListener('click', showMine);
 $('tabTeam').addEventListener('click', showTeam);
@@ -69,6 +81,7 @@ $('refresh').addEventListener('click', () => load());
 $('viewAs').addEventListener('change', e => {
   go({ viewAs: e.target.value, rmKey: '', screen: 'todo' });
   $('popups').replaceChildren(); // they were about somebody else
+  App.picked.clear();
   loadFresh(true);
 });
 const busy = () => !App.data || App.openForm || document.hidden || document.activeElement === $('search');

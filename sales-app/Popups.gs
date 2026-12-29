@@ -10,13 +10,14 @@ function saPopups_(leads, logState, session, messages, missed, now) {
   const add = function (kind, team, l, ref, note) {
     const key = (team ? 'team ' : '') + kind;
     if (!groups[key]) order.push(groups[key] = { kind: kind, team: team, items: [] });
-    groups[key].items.push({ id: [key, l.rmKey, l.leadId, ref].join('|'), rmKey: l.rmKey, rm: l.rm, leadId: l.leadId, issue: l.issue, note: note || '' });
+    groups[key].items.push({ id: [key, l.rmKey, l.leadId, ref].join('|'), rmKey: l.rmKey, rm: l.rm, leadId: l.leadId, issue: l.issue, note: note || '', by: l.by });
   };
   leads.forEach(function (l) {
     const s = logState[l.rmKey + '|' + l.leadId] || {}, a = l.alert;
     const overdue = l.urgent && !s.flashOff && !saRmFlashOff_(logState, l.rmKey); // a manager who stopped the flashing also stopped the pop-up
     if (self && l.rmKey === self) {
       if (s.reminder && s.reminder.at <= nowText) add('reminder', false, l, s.reminder.id, s.reminder.comment);
+      if (s.important) add('important', false, Object.assign({}, l, { by: s.important.by }), s.important.id, s.important.note);
       if (a.state === 'failed') add('failed', false, l, a.at);
       if (a.state === 'rejected') add('rejected', false, l, a.id, a.decision.note);
       if (overdue) add('overdue', false, l, l.issueSince);
