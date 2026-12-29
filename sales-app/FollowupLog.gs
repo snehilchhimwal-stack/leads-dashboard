@@ -9,7 +9,7 @@
 function saReadLog_(ss) {
   return saReadTab_(ss, SA_TABS_.log).filter(function (r) { return r.id; }).map(function (r) {
     return {
-      id: String(r.id), at: saStamp_(r.at), kind: String(r.kind), rmKey: String(r.rm_key), leadId: saUncell_(r.lead_id),
+      id: String(r.id), at: saStamp_(r.at), kind: String(r.kind), rmKey: saPersonKey_(r.rm_key), leadId: saUncell_(r.lead_id),
       comment: saUncell_(r.comment), remindAt: saStamp_(r.remind_at), by: saUncell_(r.by_name), byEmail: String(r.by_email || ''), ref: String(r.ref || ''),
       issue: saUncell_(r.issue), ownLastAt: saStamp_(r.own_last_at), leadIds: saUncell_(r.leads).split('|').filter(Boolean),
     };

@@ -13,11 +13,11 @@ const SA_CHAIN_ = ['tl', 'tm', 'rh', 'ch'];
 // [{ key, name, role, team, email, chain: [keys] }] from RM_Hierarchy, plus managers who are only in Manager_Directory.
 function saReadPeople_(ss) {
   const people = [], byKey = {};
-  const add = function (p) { if (p.key && !byKey[p.key]) { byKey[p.key] = p; people.push(p); } };
+  const add = function (p) { if (p.key && p.key === saPersonKey_(p.key) && !byKey[p.key]) { byKey[p.key] = p; people.push(p); } };
   saReadTab_(ss, SA_TABS_.people).forEach(function (r) {
     add({
       key: saKey_(r.name), name: String(r.name || '').trim(), role: String(r.role || '').trim(), team: String(r.team || '').trim(),
-      email: String(r.email || '').trim().toLowerCase(), chain: SA_CHAIN_.map(function (c) { return saKey_(r[c]); }).filter(Boolean),
+      email: String(r.email || '').trim().toLowerCase(), chain: SA_CHAIN_.map(function (c) { return saPersonKey_(r[c]); }).filter(Boolean),
     });
   });
   saReadTab_(ss, SA_TABS_.managers).forEach(function (r) {

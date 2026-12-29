@@ -125,6 +125,15 @@ function serverTests({ fake, run, source }) {
 
   eq([...source.matchAll(/^function (\w+)/gm)].map(m => m[1]).filter(n => !n.endsWith('_')).sort(), PUBLIC_FUNCTIONS, 'only the listed functions can be called from the page');
 
+  // One person under two spellings (SA_SAME_PERSON_)
+  fake.reset(LEADS.concat([lead('ajay boharde', '700001', URGENT), lead('ajay borhade', '700002', Object.assign({}, URGENT, { rm: 'Ajay Borhade' }))]));
+  fake.sheets.RM_Hierarchy.rows.push(['North', 'S1', 'Ajay Boharde', 'Tara Lead', '', '', '', false, '', 'ajay@example.test'], ['North', 'S1', 'Ajay Borhade', 'Tara Lead', '', '', '', false, '', '']);
+  eq([names(load('tara@example.test')).filter(n => /Ajay/.test(n)), load('tara@example.test').data.everyone.map(p => p.name).filter(n => /Ajay/.test(n)), load('tara@example.test').data.team.find(t => t.key === 'ajay boharde').open], [['Ajay Boharde'], ['Ajay Boharde'], 2],
+    'two spellings: one row with the leads of both');
+  eq([ids(load('ajay@example.test')), load('ajay@example.test').data.leads[1].rm], [['700001', '700002'], 'Ajay Boharde'], 'two spellings: the RM sees the leads of both');
+  eq([as('ajay@example.test', 'salesAppMarkDone', { rmKey: 'ajay boharde', leadId: '700002' }).ok, load('ajay@example.test').data.leads[1].alert.state], [true, 'waiting'], 'two spellings: and can answer them');
+  fake.reset(); fake.sheets.App_Log = undefined;
+
   // Who sees what
   eq(ids(load('asha@example.test')), ['900001', '900002', '900003', '900004'], 'RM: own leads, in the list order');
   eq(load('asha@example.test').data.team, [], 'RM: no team table');

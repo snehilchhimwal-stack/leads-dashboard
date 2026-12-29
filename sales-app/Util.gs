@@ -3,6 +3,13 @@
 // One person's key. Twin of normPersonName_ (RmHierarchy.gs), which writes rm_key in App_Queue - keep the two the same.
 function saKey_(name) { return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\s.]+$/, ''); }
 
+// The name to use for a person who has two spellings (SA_SAME_PERSON_), else the name itself; and that person's key.
+function saOneName_(name) {
+  const key = saKey_(name), other = Object.keys(SA_SAME_PERSON_).filter(function (n) { return saKey_(n) === key; })[0];
+  return other ? SA_SAME_PERSON_[other] : name;
+}
+function saPersonKey_(name) { return saKey_(saOneName_(name)); }
+
 // "YYYY-MM-DD HH:mm" (IST) from a Date, or from the text already in a cell.
 function saStamp_(v) {
   if (v instanceof Date) return isNaN(v.getTime()) ? '' : Utilities.formatDate(v, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm');

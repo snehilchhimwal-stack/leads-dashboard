@@ -12,6 +12,9 @@ const SA_LOG_HEADERS_ = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 're
 // The managers (TL, TM, RH or CH) whose teams use the app, everyone below them included. Nobody outside them can open it, whatever SALES_APP_OPEN_TO says. [] = every team.
 // Same list as SALES_APP_TLS_ in SalesAppQueue.gs.
 const SA_TLS_ = ['Rajkumar Ombase'];
+// One person under two spellings: { other spelling: the name to use }. Their leads are shown together and the other name is not listed.
+// The RM_Hierarchy row of the other spelling must stay: the lead emails need it.
+const SA_SAME_PERSON_ = { 'Ajay Borhade': 'Ajay Boharde' };
 const SA_COMMENT_MAX_ = 1000;
 const SA_REMINDER_MINUTES_ = 60; // "Remind me" on a lead: the only choice (owner, 2026-12-29); the words are in ClientAlerts.html
 const SA_MISSED_MINUTES_ = 5; // a due reminder the RM's app has not shown by then goes to their manager
