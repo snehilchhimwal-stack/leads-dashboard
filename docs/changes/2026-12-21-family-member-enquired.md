@@ -100,3 +100,8 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - The RM's own clear note on that call, or any later talk, still wins. "Cold" changes nothing.
 - 28 Dec: 50 open leads (73 rows) have such a call; 3 have an earlier short no.
 - Tests: headless 5640/0 (also with `--tz UTC` and at 00:00:20 IST), harness 580/0.
+
+## 29 Dec 2026 10:00 alert
+
+- **Budget Concern** now also covers a client asking for a lower price ("Expecting lesser price", lead 2304794), "pricing issue", "price is concern" and "pricing feel higher" / "on the higher side". "Pricing is not a concern" and "no price issue" do not count.
+- Tests: headless 5654/0 (also with `--tz UTC` and at 00:00:20 IST), harness 594/0.

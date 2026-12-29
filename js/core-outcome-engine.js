@@ -716,7 +716,12 @@ const OUTCOME_RULES = [
     // A call put on hold is not a decision on hold.
     test: function (c) { return /\bwill\s+([a-z]+\s+){1,3}get\s+back\b/.test(c)
       || ((/\bon\s+hold\b/.test(c) || /\bhold\s+(it\s+)?(for|till|until)\s+(this|next|a|the|some|few|\d)/.test(c)) && !/\bcall\s+(is\s+|was\s+)?(put\s+)?on\s+hold\b/.test(c)); } },
-  { outcome: 'Budget Concern', signals: ['budget', 'expensive', 'too high', 'high price', 'costly', 'cant afford', 'cannot afford', 'out of budget'] },
+  // 2026-12-29 (29 Dec 10:00 alert, lead 2304794): "Expecting lesser price", "Pricing issue", "Price is concern", "Pricing feel higher" - not
+  // "pricing is not a concern" / "no price issue". KEEP IN SYNC with the twin.
+  { outcome: 'Budget Concern', signals: ['budget', 'expensive', 'too high', 'high price', 'costly', 'cant afford', 'cannot afford', 'out of budget'],
+    test: (c) => { return /\b(expect\w*|want\w*|need\w*|ask\w*\s+for|looking\s+for)\s+(?:\w+\s+){0,3}(less|lesser|lower|low|reduced|cheaper)\s+(price|pricing|rate|cost)s?\b/.test(c)
+      || (/\b(price|pricing)\s+(is\s+)?(an?\s+)?(issue|concern|problem)s?\b/.test(c) && !/\b(no|not\s+an?|without)\s+(any\s+)?(price|pricing)\s+(issue|concern|problem)/.test(c))
+      || /\b(price|pricing)\s+(is\s+|are\s+)?(feels?\s+|seems?\s+|looks?\s+)?(quite\s+|bit\s+|little\s+)?(on\s+the\s+)?higher\b/.test(c); } },
   // 2026-12-14: "He asked for the details" (17:00 generic-advice alert).
   { outcome: 'Interested', signals: ['interested', 'asked for details', 'asked for the details', 'asked details', 'wants details', 'want details'] },
   { outcome: 'DNP', signals: [
