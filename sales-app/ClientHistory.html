@@ -1,0 +1,22 @@
+<script>
+/* ClientHistory - "Client history" on a card: the client's closed leads, then the open ones under each RM's name. Who gets what: History.gs. */
+function historyNotes(notes, by){
+  return notes.length > 0 && h('ul', { class: 'notes' }, notes.map(n => h('li', {}, h('b', {}, (by && n.by !== by ? n.by + ', ' : '') + niceTime(n.at) + ': '), n.text)));
+}
+function renderHistory(l){
+  const { closed, open } = l.history, key = cardKey(l), mine = open[0] || { leads: [] };
+  const others = open.slice(1).map(p => p.rm), more = mine.leads.length - 1;
+  if (!closed.length && !others.length && !more && !mine.leads.some(x => x.notes.length)) return null;
+  const words = [closed.length > 0 && plural(closed.length, 'closed lead'), others.length > 0 && 'also open with ' + others.join(', '), more > 0 && plural(more, 'more open lead') + ' with ' + mine.rm].filter(Boolean);
+  const leadLine = x => [x.leadId, x.project, x.stage].filter(Boolean).join(' · ');
+  return h('details', { class: 'history', open: App.openHistory.has(key), ontoggle: e => { e.target.open ? App.openHistory.add(key) : App.openHistory.delete(key); } },
+    h('summary', {}, 'Client history' + (words.length ? ': ' + words.join(', ') : '')),
+    closed.length > 0 && h('section', { class: 'past' }, h('h3', {}, 'Closed leads of this client'), closed.map(c => h('div', { class: 'past-lead' },
+      h('p', { class: 'facts' }, h('b', {}, c.rm), ' · ' + leadLine(c) + (c.at ? ' · closed ' + niceTime(c.at) : '')),
+      (c.reason || c.comment) && h('p', {}, [c.reason, c.comment].filter(Boolean).join(' - ')),
+      historyNotes(c.notes, c.rm)))),
+    open.map(p => h('section', { class: 'with-rm' }, h('h3', {}, p.rm), p.leads.map(x => h('div', { class: 'past-lead' },
+      h('p', { class: 'facts' }, leadLine(x)),
+      historyNotes(x.notes) || h('p', {}, 'Nothing logged in the CRM yet.'))))));
+}
+</script>

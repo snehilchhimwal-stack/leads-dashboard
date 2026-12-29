@@ -27,5 +27,6 @@ function saLeadOfRow_(r) {
     suggestion: saUncell_(r.suggestion), dataAt: saStamp_(r.data_at) || saStamp_(r.built_at), issueSince: saStamp_(r.issue_since),
     ownUpdates: Number(r.own_updates) || 0, ownLastAt: saStamp_(r.own_last_at), shared: saBool_(r.shared),
     teamSuggestion: saUncell_(r.team_suggestion), cpFlag: saUncell_(r.cp_flag), // managers only: saForViewer_ (Views.gs)
+    hideTotals: saBool_(r.hide_totals), clientKey: saUncell_(r.client_key), ownHistory: saUncell_(r.own_history), closedHistory: saUncell_(r.closed_history), // only through History.gs
   };
 }

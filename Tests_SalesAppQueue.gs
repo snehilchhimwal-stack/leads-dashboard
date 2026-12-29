@@ -87,7 +87,9 @@ function runSalesAppQueueTests_() {
     const both = withLog({ internal_status_comments: OTHER + ' | ' + MINE });
     const mineOnly = withLog({ internal_status_comments: MINE });
     TestAssertEqual_([both.shared, both.own_updates, both.own_last_at].join('/'), 'true/1/' + stamp(20), 'own history: only the RM\'s own entries are counted');
-    TestAssertEqual_(/Zubin|booked/i.test(both.suggestion) + '/' + /Zubin|booked/i.test(both.team_suggestion), 'false/true', 'own history: another person\'s note reaches the manager\'s advice only');
+    TestAssertEqual_(/Zubin|booked/i.test(both.suggestion) + '/' + /Zubin|booked/i.test(both.team_suggestion), 'false/false', 'own history: a note by somebody outside the team reaches neither the RM nor the manager');
+    const mate = withLog({ internal_status_comments: OTHER.replace('Zubin Other', 'Test RM Two') + ' | ' + MINE });
+    TestAssertEqual_(/booked/i.test(mate.suggestion) + '/' + (mate.team_suggestion !== mate.suggestion) + '/' + mate.hide_totals, 'false/true/false', 'own history: a teammate\'s note reaches the manager\'s advice only');
     TestAssertEqual_(mineOnly.shared + '/' + (mineOnly.suggestion === mineOnly.team_suggestion), 'false/true', 'own history: with nobody else on the lead both read the same');
     const notMine = withLog({ internal_status_comments: OTHER });
     TestAssertEqual_(notMine.suggestion, SALES_APP_NOTHING_OWN_, 'own history: nothing of their own logged - says to call, claims nothing about calls');
@@ -96,8 +98,8 @@ function runSalesAppQueueTests_() {
     const said = 'the client said he has already booked a flat with another builder last month and does not want any more calls from us at all, he is not interested in any project now and asked us to stop calling';
     const tx = function (who) { return withLog({ internal_status_comments: MINE, call_transcripts: stamp(4) + ' Phone ' + who + ' [quality 3/5]: ' + said, last_call_summary: 'Not interested, booked elsewhere' }); };
     const otherCall = tx('Zubin Other'), ownCall = tx('Test RM One');
-    TestAssertEqual_(otherCall.shared + '/' + (otherCall.suggestion === mineOnly.suggestion || !/booked/i.test(otherCall.suggestion)) + '/' + (otherCall.team_suggestion !== otherCall.suggestion), 'true/true/true',
-      'own history: another person\'s call is not used for the RM');
+    TestAssertEqual_(otherCall.shared + '/' + (otherCall.suggestion === mineOnly.suggestion || !/booked/i.test(otherCall.suggestion)) + '/' + /booked/i.test(otherCall.team_suggestion) + '/' + otherCall.hide_totals, 'true/true/false/true',
+      'own history: a call by somebody outside the team is used for neither');
     TestAssertEqual_(ownCall.shared + '/' + (ownCall.suggestion === ownCall.team_suggestion), 'false/true', 'own history: the RM\'s own call is');
 
     // ---- possible channel partner ----
@@ -107,6 +109,35 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(cpOf([old({ client_id: 'SOMEONE', internal_status_comments: 'Zubin Other: He is cp - 2026-12-25 10:00' })]), '', 'CP: another client\'s note is not used');
     TestAssertEqual_(cpOf([old({ internal_status_comments: 'Zubin Other: he is not a cp - 2026-12-25 10:00 | Zubin Other: Ringing - 2026-12-25 11:00' })]), '', 'CP: "not a cp" is not a sign');
     TestAssertEqual_(cpOf([old({ lead_closing_reason: 'Channel Partner' })]), 'Closing reason of lead OLD (Zubin Other).', 'CP: a closing reason counts');
+
+    TestAssertEqual_([cpOf([old({ current_stage: 'Suspect', internal_status_comments: 'Zubin Other: He is cp - 2026-12-25 10:00' })]),
+      cpOf([old({ current_stage: 'Suspect', RM: 'Test RM Two', internal_status_comments: 'Test RM Two: He is cp - 2026-12-25 10:00' })]) !== ''].join('/'), '/true', 'CP: a sign on another team\'s open lead is kept from the manager, a teammate\'s is not');
+
+    // ---- whose history on a client may be shown to whom (SalesAppHistory.gs) ----
+    const same = { client_id: 'S', lead_assigned_at: ago(30), current_stage: 'Suspect', call_attempts: 4, call_count: 1 };
+    const note = function (who, text, h) { return who + ': ' + text + ' - ' + stamp(h); };
+    const LOG = [note('Test RM One', 'wants 2BHK', 20), note('Test RM Two', 'budget 90 L', 18), note('Test RM Three', 'offered a discount', 16), note('Unknown', 'Suspect', 30)].join(' | ');
+    const shared = function (rows) { return build(rows.map(function (o) { return Object.assign({}, same, { lead_id: 'S1', internal_status_comments: LOG }, o); })); };
+    const of = function (b, rmKey) { return b.leads.filter(function (l) { return l.rm_key === rmKey; })[0]; };
+    const texts = function (json) { return JSON.parse(json).map(function (n) { return n[2]; }).join(); };
+    // RM One and Two are both under Test A1 One; RM Three is under Test TM One.
+    const trio = shared([{}, { RM: 'Test RM Two' }, { RM: 'Test RM Three' }]);
+    TestAssertEqual_(['test rm one', 'test rm two', 'test rm three'].map(function (k) { return texts(of(trio, k).own_history); }).join('/'), 'wants 2BHK/budget 90 L/offered a discount', 'history: each open lead carries only its own RM\'s notes');
+    TestAssertEqual_(trio.leads.map(function (l) { return l.closed_history; }).join(''), '[][][]', 'history: nothing open is passed off as closed');
+    const mgrText = function (l) { return JSON.stringify(l.managerRow); };
+    TestAssertEqual_([/2BHK/, /90 L/, /discount/].map(function (re) { return re.test(mgrText(of(trio, 'test rm one'))); }).join(), 'true,true,false', 'history: the manager\'s advice reads both of their RMs, not the other team\'s open lead');
+    TestAssertEqual_([of(trio, 'test rm one').hide_totals, of(shared([{}, { RM: 'Test RM Two' }].map(function (o) { return Object.assign({ internal_status_comments: note('Test RM One', 'x', 9) + ' | ' + note('Test RM Two', 'y', 8) }, o); })), 'test rm one').hide_totals].join(), 'true,false', 'history: totals are hidden only when another team is in them');
+    const closedOne = of(shared([{}, { RM: 'Test RM Three', lead_closing_reason: 'Not interested' }]), 'test rm one'), c1 = JSON.parse(closedOne.closed_history);
+    TestAssertEqual_([c1.length, c1[0].rm, c1[0].reason, texts(JSON.stringify(c1[0].notes)), /discount/.test(mgrText(closedOne))].join('/'), '1/Test RM Three/Not interested/offered a discount/true', 'history: another team\'s CLOSED claim is for everyone, with only that RM\'s notes');
+    const again = of(shared([{}, { RM: 'Test RM Three', lead_closing_reason: 'Moved claim', lead_assigned_at: ago(90) }, { RM: 'Test RM Three' }]), 'test rm one');
+    TestAssertEqual_(again.closed_history + /discount/.test(mgrText(again)), '[]false', 'history: a closed claim of somebody who has the lead open again stays private');
+    const other = shared([{}, { lead_id: 'S0', RM: 'Test RM Three', current_stage: 'Closed', project: 'Elsewhere', lead_assigned_at: ago(100), internal_status_comments: note('Test RM Three', 'bought in Thane', 99) + ' | ' + note('Zubin Other', 'asked for a loan', 98) }]);
+    TestAssertEqual_(JSON.parse(of(other, 'test rm one').closed_history).map(function (c) { return c.lead + c.project + ':' + texts(JSON.stringify(c.notes)); }).join(), 'S0Elsewhere:asked for a loan,bought in Thane', 'history: another lead of the client that is closed is shown in full, newest first');
+    TestAssertEqual_(JSON.parse(of(shared([{}, { lead_id: 'S0', client_id: 'NOBODY', current_stage: 'Closed' }]), 'test rm one').closed_history).length, 0, 'history: another client\'s closed lead is not');
+    const away = of(shared([{ internal_status_comments: note('Test RM One', 'x', 9), call_attempts: 3 }, { lead_id: 'S9', RM: 'Test RM Three', internal_status_comments: '', call_attempts: 7 }]), 'test rm one');
+    TestAssertEqual_(away.calls + '/' + away.hide_totals, '3/false', 'history: calls of another team on another open lead are not added to the total');
+    const unknown = salesAppMayReadGs_([{ id: 'S1', rmKey: 'test rm one', open: true }], 'S1', 'somebody', { 'test rm one': true }, '');
+    TestAssertEqual_([unknown, salesAppMayReadGs_([{ id: 'S1', rmKey: 'test rm one', open: true }], 'S1', 'somebody', { 'test rm one': true }, 'somebody')].join(), 'false,true', 'history: somebody nobody can place is left out; the presales handover is not');
 
     // ---- when the data is from, and since when an issue is there ----
     TestAssertEqual_(istFormatGs_(one({ lead_assigned_at: ago(5), refreshed_at: '2026-12-29 13:20:00' }).data_at, 'HH:mm') + '/' + istFormatGs_(one({ lead_assigned_at: ago(5) }).data_at, 'HH:mm'), '13:20/14:00',

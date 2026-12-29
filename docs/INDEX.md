@@ -264,8 +264,9 @@ Download Lead IDs (`#downloadLeadIdsBtn`) — live on the `DASH-001` record's
 | GS-021 | GS- | StaleLeads | `StaleLeads.gs` | Validated | GS-002, GS-008, SHEET-002 | GS-001, GS-010 | 2026-11-03 (`d5a8ffa`) |
 | GS-023 | GS- | RmDailyPilot | `RmDailyPilot.gs` | Draft (pilot) | GS-002, GS-004, GS-005, GS-011, GS-012, GS-015, SHEET-001, SHEET-019 | GS-024 | 2026-12-12 |
 | GS-022 | GS- | EmailReroute | `EmailReroute.gs` | Closed + Monitored | GS-001, GS-002, GS-004, GS-010, GS-011, GS-015, SHEET-019, SHEET-025 | GS-004, GS-010, GS-015, GS-016, GS-017, SHEET-025 | 2026-10-15 (`1f51394`) |
-| GS-024 | GS- | SalesAppQueue | `SalesAppQueue.gs` | Draft | GS-001, GS-002, GS-004, GS-005, GS-011, GS-012, GS-023, GS-025, SHEET-001, SHEET-027 | GS-004, GS-025, SHEET-027 | 2026-12-29 |
+| GS-024 | GS- | SalesAppQueue | `SalesAppQueue.gs` | Draft | GS-001, GS-002, GS-004, GS-005, GS-011, GS-012, GS-023, GS-025, GS-026, SHEET-001, SHEET-027 | GS-004, GS-025, GS-026, SHEET-027 | 2026-12-29 |
 | GS-025 | GS- | SalesAppKpi | `SalesAppKpi.gs` | Draft | GS-002, GS-024, SHEET-028 | GS-024, SHEET-028 | 2026-12-29 |
+| GS-026 | GS- | SalesAppHistory | `SalesAppHistory.gs` | Draft | GS-024 | GS-024 | 2026-12-29 |
 
 `RmHierarchy.private.gs` is **not** cataloged — gitignored, real employee
 emails, never in this repo (`DOC-007`).

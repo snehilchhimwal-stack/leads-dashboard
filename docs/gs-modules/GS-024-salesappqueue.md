@@ -47,8 +47,8 @@ Paste into the live Apps Script project, then follow `sales-app/README.md`.
 
 ## Relationships
 
-- **Depends On:** `GS-001`, `GS-002`, `GS-004`, `GS-005`, `GS-011`, `GS-012`, `GS-023`, `GS-025`, `SHEET-001`, `SHEET-027`
-- **Used By:** `GS-004`, `GS-025`, `SHEET-027`
+- **Depends On:** `GS-001`, `GS-002`, `GS-004`, `GS-005`, `GS-011`, `GS-012`, `GS-023`, `GS-025`, `GS-026`, `SHEET-001`, `SHEET-027`
+- **Used By:** `GS-004`, `GS-025`, `GS-026`, `SHEET-027`
 
 ## Version / change reference
 

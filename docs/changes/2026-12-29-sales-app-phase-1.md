@@ -59,4 +59,9 @@ alias row stays in `RM_Hierarchy`: the emails need it.
 **Every number in the Team table is a link (owner, same day):** it opens the leads it counts in a new tab, for whoever sees the table (`ClientNumbers.html`). The link
 only names the number; the new tab asks the server again, so a link passed to someone else shows their own team or nothing. "Marked done today" counts a lead once.
 
+**Whose history on a client (owner, same day):** a client can have several leads, and one lead several RMs. Closed leads are history for everybody who has the client.
+An open lead's history is only for its RM and the managers above that RM: a TL sees it under each of their RMs' names, never another team's. The manager's next step,
+call totals, last activity and possible-CP sign follow the same rule. Backend: `SalesAppHistory.gs`; app: `History.gs`, `ClientHistory.html`. Tests: `Tests_SalesAppQueue.gs`,
+`tests/sales-app-harness.html`.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

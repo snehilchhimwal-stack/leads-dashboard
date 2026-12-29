@@ -3,18 +3,21 @@
 // The leads of the RMs in rmKeys ({ key: anything }) with their notes, reminder and whether a manager stopped the flashing (for the lead,
 // or for the whole RM: rmFlashOff), in the queue's order (most urgent first).
 function saTodoView_(leads, logState, rmKeys, session) {
+  const byClient = saHistoryIndex_(leads);
   return leads.filter(function (l) { return Object.prototype.hasOwnProperty.call(rmKeys, l.rmKey); }).map(function (l) {
     const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, flashOff: null, cp: null };
-    return Object.assign(saForViewer_(l, s.cp, session), { notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) });
+    return Object.assign(saForViewer_(l, s.cp, session), { history: saHistory_(l, byClient, session), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) });
   });
 }
-// An RM gets only what they did themselves (owner, 2026-12-29). What others did, and a possible CP, go to the managers above.
+// An RM gets only what they did themselves (owner, 2026-12-29). What others in the team did, and a possible CP, go to the managers above. Totals that
+// include another team's work are for neither.
 function saForViewer_(lead, cp, session) {
   const l = Object.assign({}, lead), flag = l.cpFlag, all = l.teamSuggestion;
-  delete l.cpFlag; delete l.teamSuggestion;
+  ['cpFlag', 'teamSuggestion', 'clientKey', 'ownHistory', 'closedHistory', 'hideTotals'].forEach(function (k) { delete l[k]; });
   if (saIsManagerOf_(session, l.rmKey)) {
     const checked = cp && cp.sign === flag ? cp : null; // a new sign is asked about again
     if (all) l.suggestion = all;
+    if (lead.hideTotals) { delete l.calls; l.contact = 'Unknown'; l.lastTouchAt = ''; }
     if (flag && !(checked && !checked.yes)) l.cp = { sign: flag, confirmedBy: checked ? checked.by : '' };
     return l;
   }

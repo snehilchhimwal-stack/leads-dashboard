@@ -22,7 +22,8 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Reading the list; when a planned follow-up stops the flashing | `Queue.gs` (`saPlanned_`) |
 | What happens after "Done in CRM" or "Disagree" | `Alerts.gs` (the rules) / `ClientAlerts.html` (words, buttons, forms) |
 | What an RM may see of others' work | `saForViewer_` in `Views.gs`; the RM's own advice: `salesAppOwnHistoryGs_` in `SalesAppQueue.gs` |
-| The "possible channel partner" sign | `salesAppCpFlagsGs_` in `SalesAppQueue.gs` |
+| Whose history on a client is shown to whom (closed: everybody with the client; open: the RM and the managers above) | `SalesAppHistory.gs` (repo root) and `History.gs`; the box on the card: `ClientHistory.html` |
+| The "possible channel partner" sign | `salesAppCpSignsGs_` in `SalesAppQueue.gs` |
 | "Remind team": who may send, what counts as done, how long it stays | `TeamReminders.gs` (the rules) / `ClientRemind.html` (button, form, message, progress) |
 | "Remind me" on a lead (1 hour, the only choice) | `SA_REMINDER_MINUTES_` in `Config.gs` / `ClientAlerts.html` (words, the flashing alert) |
 | A reminder that comes due while the RM's app is not open: the alert to their direct manager | `MissedReminders.gs` / `renderMissed` in `ClientAlerts.html` |
@@ -65,5 +66,7 @@ RMs must **not** be given access to the Google Sheet: anyone with the Sheet can 
 - The channel-partner sign finds only leads that are in the leads import (the last 7 days and the open pipeline), and only written comments
   and closing reasons. It is a hint for the TL to check, never a fact.
 - A presales note counts as someone else's history: the TL sees it, the RM does not.
+- "Client history" knows only leads in the leads import: closed leads of the last 7 days and the open pipeline. An older closed lead is not shown.
+  Somebody who worked on a lead but has no row in the import is left out, because nobody can tell whether it is closed for them.
 - Alerts, reminders and team reminders show only while the page is open; nothing is emailed or sent to WhatsApp.
 - `App_Log` and `App_KPI_Daily` have no clean-up yet (roughly one KPI row per RM per day).

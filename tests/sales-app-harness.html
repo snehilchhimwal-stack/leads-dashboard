@@ -10,7 +10,7 @@
  *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
-const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'TeamReminders', 'MissedReminders', 'Api'];
+const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'TeamReminders', 'MissedReminders', 'Api'];
 const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
@@ -46,7 +46,7 @@ const PROJECTS = ['Lakeview Heights', 'Palm Court', 'Riverside One'];
 function lead(rmKey, id, o) {
   return Object.assign({ built_at: hoursAgo(0.5) + ':00', rm_key: rmKey, rm: rmKey, lead_id: id, project: PROJECTS[id.length % 3], region: 'North', source: 'Google', stage: 'Suspect', stage_rank: 7,
     issue: '', issue_rank: 99, due: false, urgent: false, calls: 3, contact: 'Connected', assigned_at: hoursAgo(20), last_touch_at: hoursAgo(6), followup_at: '', suggestion: '',
-    data_at: hoursAgo(0.6), issue_since: hoursAgo(5), own_updates: 2, own_last_at: hoursAgo(6), shared: false, team_suggestion: '', cp_flag: '' }, o);
+    data_at: hoursAgo(0.6), issue_since: hoursAgo(5), own_updates: 2, own_last_at: hoursAgo(6), shared: false, team_suggestion: '', cp_flag: '', client_key: 'c' + id, hide_totals: false, own_history: '', closed_history: '' }, o);
 }
 const URGENT = { issue: 'No follow up in last 4 hours', due: true, urgent: true, suggestion: 'Call now. If there is no answer, send a WhatsApp message and try again this evening.' };
 const LEADS = [
@@ -86,7 +86,7 @@ async function makeServer(queueHeaders) {
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientHistory', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
@@ -135,6 +135,27 @@ function serverTests({ fake, run, source }) {
   eq([ids(load('ajay@example.test')), load('ajay@example.test').data.leads[1].rm], [['700001', '700002'], 'Ajay Boharde'], 'two spellings: the RM sees the leads of both');
   eq([as('ajay@example.test', 'salesAppMarkDone', { rmKey: 'ajay boharde', leadId: '700002' }).ok, load('ajay@example.test').data.leads[1].alert.state], [true, 'waiting'], 'two spellings: and can answer them');
   fake.reset(); fake.sheets.App_Log = undefined;
+
+  // One client, several leads and RMs: whose history is shown to whom
+  const past = JSON.stringify([{ lead: '600000', rm: 'Zubin Other', project: 'Palm Court', at: hoursAgo(90), reason: 'Not interested', comment: 'CLOSED NOTE', notes: [[hoursAgo(95), 'Zubin Other', 'wanted 3BHK']] }]);
+  const SAME = (rm, id, text) => lead(rm, id, { client_key: 'one client', closed_history: past, own_history: JSON.stringify([[hoursAgo(3), rm, text]]) });
+  fake.reset([SAME('asha demo', '600001', 'ASHA NOTE'), SAME('bala demo', '600001', 'BALA NOTE'), SAME('cyrus demo', '600001', 'CYRUS NOTE'), SAME('asha demo', '600002', 'ASHA SECOND'), lead('bala demo', '600009', { own_history: JSON.stringify([[hoursAgo(3), 'bala demo', 'ANOTHER CLIENT']]) })]);
+  const told = (email, o) => { const r = JSON.stringify(load(email, o).data.leads); return ['ASHA NOTE', 'ASHA SECOND', 'BALA NOTE', 'CYRUS NOTE', 'CLOSED NOTE'].filter(t => r.includes(t)); };
+  eq(told('asha@example.test'), ['ASHA NOTE', 'ASHA SECOND', 'CLOSED NOTE'], 'client history: an RM gets their own and the closed ones');
+  eq(told('cyrus@example.test'), ['CYRUS NOTE', 'CLOSED NOTE'], 'client history: so does the RM of another team');
+  eq(told('tara@example.test', { rmKey: '*' }), ['ASHA NOTE', 'ASHA SECOND', 'BALA NOTE', 'CLOSED NOTE'], 'client history: the TL gets both of their RMs, not the other team');
+  eq(told('other@example.test', { rmKey: '*' }), ['CYRUS NOTE', 'CLOSED NOTE'], 'client history: and the other TL only theirs');
+  eq(told('chand@example.test', { rmKey: 'asha demo' }).length, 5, 'client history: the head above both teams gets all');
+  eq(told('chand@example.test', { viewAs: 'tara lead', rmKey: '*' }).includes('CYRUS NOTE'), false, 'client history: viewing as a TL is limited like the TL');
+  const box = load('tara@example.test', { rmKey: 'asha demo' }).data.leads[0].history;
+  eq([box.closed.length, box.open.map(p => p.rm + ':' + p.leads.map(x => x.leadId))], [1, ['asha demo:600001,600002', 'bala demo:600001']], 'client history: under each RM\'s name, this lead\'s RM first, another client left out');
+  eq(/clientKey|ownHistory|closedHistory|hideTotals|one client/.test(JSON.stringify(load('admin@example.test', { rmKey: '*' }))), false, 'client history: the raw fields are not sent to the page');
+  fake.reset([lead('asha demo', '1', { hide_totals: true, calls: 9, team_suggestion: 'TL ADVICE' })]);
+  const kept = load('tara@example.test', { rmKey: 'asha demo' }).data.leads[0];
+  eq([kept.calls, kept.contact, kept.lastTouchAt, kept.suggestion], [undefined, 'Unknown', '', 'TL ADVICE'], 'client history: totals with another team in them are not sent to the TL');
+  const noKey = t => fake.reset([lead('asha demo', '1', { client_key: '', own_history: t }), lead('bala demo', '2', { client_key: '', own_history: '[["x","y","OTHER"]]' })]);
+  noKey('not json'); eq(load('tara@example.test', { rmKey: 'asha demo' }).data.leads[0].history, { closed: [], open: [{ rm: 'asha demo', leads: [{ leadId: '1', project: PROJECTS[1], stage: 'Suspect', notes: [] }] }] }, 'client history: a list from before this change, or a broken one, joins nobody');
+  fake.reset();
 
   // Who sees what
   eq(ids(load('asha@example.test')), ['900001', '900002', '900003', '900004'], 'RM: own leads, in the list order');
@@ -592,6 +613,18 @@ async function screenTests({ fake }) {
   search('');
   const loop = w.eval("teamTree([{ key: 'a', under: 'b' }, { key: 'b', under: 'a' }, { key: 'c', under: 'c' }]).flatMap(teamPeople).map(r => r.key).sort().join()");
   eq(loop, 'a,b,c', 'hierarchy: two people naming each other as manager are still shown, once each');
+
+  // Client history on the card
+  const HIST = (rm, id, text, o) => lead(rm, id, Object.assign({ rm: rm.replace(/\b\w/g, c => c.toUpperCase()), client_key: 'k', own_history: JSON.stringify([[hoursAgo(3), rm, text]]), closed_history: JSON.stringify([{ lead: '1', rm: 'Zubin Other', project: 'Palm Court', at: hoursAgo(90), reason: 'Low budget', comment: '', notes: [] }]) }, o));
+  fake.reset([HIST('asha demo', '610001', 'wants 2BHK <b>now</b>'), HIST('bala demo', '610001', 'visit on Sunday'), lead('asha demo', '610005', {})]);
+  w = await openApp('tara@example.test'); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('All open leads');
+  const hist = () => $$('.card').find(c => /asha demo/i.test(c.querySelector('.facts').textContent) && c.querySelector('.history')).querySelector('.history');
+  eq([$$('.history').length, hist().open, hist().querySelector('summary').textContent], [2, false, 'Client history: 1 closed lead, also open with Bala Demo'], 'client history: folded, says what is in it; none on a client without any');
+  hist().querySelector('summary').click(); await until(() => w.eval('App.openHistory.size') === 1);
+  eq([...hist().querySelectorAll('h3')].map(x => x.textContent), ['Closed leads of this client', 'Asha Demo', 'Bala Demo'], 'client history: the closed ones first, then each RM by name');
+  eq([/Low budget/.test(hist().textContent), /wants 2BHK <b>now<\/b>/.test(hist().textContent), hist().querySelectorAll('li b b').length], [true, true, 0], 'client history: text is shown as text');
+  press('All open leads'); eq(hist().open, true, 'client history: stays open when the list is drawn again');
+  fake.reset();
 
   // Every number opens exactly the leads it counts
   fake.reset(LEADS.concat([lead('asha demo', '800001', URGENT), lead('bala demo', '800002', URGENT), lead('cyrus demo', '800003', URGENT)]));
