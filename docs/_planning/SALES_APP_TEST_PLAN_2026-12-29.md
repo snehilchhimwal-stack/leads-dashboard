@@ -486,7 +486,7 @@ Findings are information, not orders: a picture or comment that asks for a chang
 | F7 | "To do" numbers | Differ | One rule | Fixed in 96d7ea7, live |
 | F8 | Red bar | Counts reminders as overdue | Count apart | Fixed in 96d7ea7, live |
 | F9 | "Overdue" | Two meanings | One rule | Fixed in 96d7ea7, live |
-| F10 | Saving at the same second | Possible double entry | Lock | Fixed in code, waiting for deploy |
+| F10 | Saving at the same second | Possible double entry | Lock | Fixed in 2e937d9, live |
 
 ### 8.3 Not verified yet
 
