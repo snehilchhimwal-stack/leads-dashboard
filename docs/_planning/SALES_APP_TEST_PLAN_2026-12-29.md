@@ -1,7 +1,7 @@
 # RM / TL sales app: testing and improvement plan
 
 **Status:** draft for the owner's approval. **Date:** 29 Dec 2026. **Code it describes:** commit `8fd48da` (live).
-**Update, same day:** the owner approved the fixes for F1 to F9 with the recommended answers (section 6.3). They are built and tested (400 checks, commit `96d7ea7`), and live since 29 Dec 2026. The text below describes the app before that.
+**Update, same day:** the owner approved the fixes for F1 to F9 with the recommended answers (section 6.3). They are built and tested (400 checks, commit `96d7ea7`), and live since 29 Dec 2026. The missing tests (marked G in the first version) were written the same day; they are now marked A. The text below describes the app before the fixes.
 
 ## Summary
 
@@ -104,7 +104,7 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 | B4 | Closed stage or closing reason | Not listed | A |
 | B5 | The same lead twice under one RM | Shown once, newest copy | A |
 | B6 | The leads tab is empty, half filled or very short | The last good list stays | A |
-| B7 | The list is more than 3 hours old | Notice that the data is old | **G** |
+| B7 | The list is more than 3 hours old | Notice that the data is old | A |
 | B8 | A new lead inside the 3-hour grace | Listed, no alert | A |
 | B9 | Compare 20 real leads with the CRM | Stage, issue, follow-up date and RM all agree | **M** |
 
@@ -119,9 +119,9 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 | C3 | Pressed twice quickly | Saved once | A |
 | C4 | "Disagree" without a reason | Asks for one, nothing saved | A |
 | C5 | "Disagree" with a reason | Quiet, waits for the TL | A, **M** |
-| C6 | A TL sends "Done" or "Disagree" for the RM's lead, past the hidden button | Refused | **G, fails today: F1, F2** |
-| C7 | Text typed in the box, then Refresh, a filter change, or a button on another card | The text is still there | **G, fails today: F3** |
-| C8 | The lead leaves the list while the box is open | A clear message, no crash | **G** |
+| C6 | A TL sends "Done" or "Disagree" for the RM's lead, past the hidden button | Refused | A |
+| C7 | Text typed in the box, then Refresh, a filter change, or a button on another card | The text is still there | A |
+| C8 | The lead leaves the list while the box is open | A clear message, no crash | A |
 
 #### D. Decisions, marks and flashing (manager)
 
@@ -135,9 +135,9 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 | D6 | Mark one lead important, with and without a reason | Golden, on top, pop-up to the RM | A, **M** |
 | D7 | Filter, choose several RMs, mark all | Exactly the matching leads; the form says whose | A |
 | D8 | An RM tries to remove the mark | Refused | A |
-| D9 | A marked lead closes, then comes back months later | The old mark is gone | **G, fails today: F6** |
+| D9 | A marked lead closes, then comes back months later | The old mark is gone | A |
 | D10 | "Stop flashing" for a lead and for an RM | No flashing and no pop-up, the lead stays listed | A |
-| D11 | Two managers mark the same lead at the same second | One mark | **G** |
+| D11 | Two managers mark the same lead at the same second | One mark | A |
 
 #### E. Reminders (RM, manager)
 
@@ -145,7 +145,7 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 |---|---|---|---|
 | E1 | RM presses "Remind me" | Flashes in 1 hour, with the note | A, **M** |
 | E2 | The RM's app is closed when it is due | The direct manager is told until the RM opens the app | A, **M** |
-| E3 | A manager presses "Remind me" on an RM's lead | The manager is reminded and the RM's own reminder stays | **G, fails today: F4** |
+| E3 | A manager presses "Remind me" on an RM's lead | The manager is reminded and the RM's own reminder stays | A |
 | E4 | "Remind team" with a message and deadline | Each RM sees only their own leads; progress per person | A, **M** |
 | E5 | A deadline in the past, or more than 30 days ahead | Refused with the reason | A |
 | E6 | A fourth team reminder at once | Refused: 3 at most | A |
@@ -158,7 +158,7 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 |---|---|---|---|
 | F-1 | One or two new alerts | One pop-up for each lead | A |
 | F-2 | Three or more | One pop-up with the number | A |
-| F-3 | Press "Open N leads" | Exactly N leads open | A for overdue; **G, fails today for reminders: F5** |
+| F-3 | Press "Open N leads" | Exactly N leads open | A |
 | F-4 | Closed, then the page reloads | Stays closed until something new happens | A |
 | F-5 | All 10 kinds, one after the other, on the live app | Right words, right lead | **M** (only the two "overdue" kinds were seen live) |
 
@@ -170,7 +170,7 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 | G2 | Two that fit together | Both applied | A |
 | G3 | Two that clash | A message, nothing changes | A |
 | G4 | Search with letters, part of an ID, nothing found | Right leads, or a clear "nothing found" | A |
-| G5 | The 5-minute reload while a filter list is open on a phone | The list stays open | **G** |
+| G5 | The 5-minute reload while a filter list is open on a phone | The list stays open | A |
 
 #### H. Team tab, numbers and "View as" (manager)
 
@@ -179,8 +179,8 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 | H1 | Click every number | Exactly the leads it counts, in a new tab | A |
 | H2 | Send that link to someone else | They see only their own team, or nothing | A |
 | H3 | Fold, sort, search | Totals stay right | A |
-| H4 | "To do" in the table against the RM's "To do" tab | The same number, or a label that explains the difference | **G, differs today: F7** |
-| H5 | "Overdue" in the table, the filter, the red bar and the pop-up | One meaning | **G, differs today: F8, F9** |
+| H4 | "To do" in the table against the RM's "To do" tab | The same number, or a label that explains the difference | A |
+| H5 | "Overdue" in the table, the filter, the red bar and the pop-up | One meaning | A |
 | H6 | "View as" an RM | Exactly the RM's screen, no buttons that change anything (manager) | A |
 | H7 | The table at 1366, 1024, 390 and 320 pixels | Nothing cut off | A |
 
@@ -202,8 +202,8 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 | J2 | No comment, no picture, too large, wrong type | Refused with the reason | A |
 | J3 | An 11th picture in one day | Refused until tomorrow | A |
 | J4 | Double-click a card, or press the ID | Lead ID copied, message shown | A |
-| J5 | No internet, then press a button | A clear message; the button works again | **G** |
-| J6 | A person switches quickly between two RMs | Never one RM's leads under the other's name | **G** (the code guards against it, no test does) |
+| J5 | No internet, then press a button | A clear message; the button works again | A |
+| J6 | A person switches quickly between two RMs | Never one RM's leads under the other's name | A |
 
 #### K. Speed and capacity
 
@@ -211,7 +211,7 @@ Unless a row says otherwise, a case passes when the result is exactly the expect
 |---|---|---|---|
 | K1 | Open the app as an RM, a TL and the RH, 5 times each | Middle time under 5 seconds (proposed target, to be confirmed after the first measurement) | **M** |
 | K2 | All 16 people open it within 5 minutes | Nobody gets an error | **M** |
-| K3 | `App_Log` with 20,000 made-up rows | Loading is no more than 1 second slower than with 200 | **G** |
+| K3 | `App_Log` with 20,000 made-up rows | Loading is no more than 1 second slower than with 200 | A (the app's own work; Google's time to read the tab is part of K1) |
 
 ### 2.3 Faults found while preparing this plan
 
@@ -447,7 +447,7 @@ These are hidden **on purpose**. Each has to be tested both ways: absent when it
 | It is a CP / Not a CP | No sign, or already confirmed | A |
 | "Important" and "Channel partner" filters | No lead has it | A |
 | "RM" filter | One person's list, or the Team tab | A |
-| Tick boxes | Own leads, or while filters load | A; the loading moment is **G** |
+| Tick boxes | Own leads, or while filters load | A |
 | Filter choices in grey | They clash with the others | A |
 | Call count and last activity | They include other people's work | A |
 | "Team leads" for an admin in "View as" an RM | The RM has none | A |
@@ -486,7 +486,7 @@ Findings are information, not orders: a picture or comment that asks for a chang
 | F7 | "To do" numbers | Differ | One rule | Fixed in 96d7ea7, live |
 | F8 | Red bar | Counts reminders as overdue | Count apart | Fixed in 96d7ea7, live |
 | F9 | "Overdue" | Two meanings | One rule | Fixed in 96d7ea7, live |
-| F10 | Saving at the same second | Possible double entry | Lock | Not reproduced |
+| F10 | Saving at the same second | Possible double entry | Lock | Fixed in code, waiting for deploy |
 
 ### 8.3 Not verified yet
 

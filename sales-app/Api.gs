@@ -52,7 +52,7 @@ function salesAppLoad(req) {
 
 // "Done in CRM" on a lead's alert. Checked against the next CRM data (Alerts.gs). req: { viewAs, rmKey, leadId }.
 function salesAppMarkDone(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const c = saAlertCall_(req);
     saRequireSelf_(c.session, c.lead.rmKey);
     if (c.lead.alert.state === 'waiting') return true; // pressed twice
@@ -64,7 +64,7 @@ function salesAppMarkDone(req) {
 
 // The RM disagrees with an alert; a manager decides. req: { viewAs, rmKey, leadId, text }.
 function salesAppDisagree(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const c = saAlertCall_(req);
     saRequireSelf_(c.session, c.lead.rmKey);
     const reason = saCheckText_(c.req.text, 'Write why you disagree.');
@@ -77,7 +77,7 @@ function salesAppDisagree(req) {
 
 // A manager's decision on it, always with a comment. req: { viewAs, rmKey, leadId, disputeId, accept, text }.
 function salesAppDecide(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const c = saAlertCall_(req);
     saRequireManagerOf_(c.session, c.lead.rmKey);
     const note = saCheckText_(c.req.text, 'Write a comment for your decision.');
@@ -89,7 +89,7 @@ function salesAppDecide(req) {
 
 // A manager checked the "possible channel partner" sign. req: { viewAs, rmKey, leadId, sign, yes }.
 function salesAppCheckCp(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const c = saAlertCall_(req);
     saRequireManagerOf_(c.session, c.lead.rmKey);
     if (!c.lead.cpFlag || c.lead.cpFlag !== c.req.sign) throw saFail_('This sign has changed. Refresh and look again.');
@@ -100,7 +100,7 @@ function salesAppCheckCp(req) {
 
 // "Remind me": reminds the person who pressed it, in SA_REMINDER_MINUTES_ (whose it is: saMyReminder_). req: { viewAs, rmKey, leadId, text }.
 function salesAppSetReminder(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const c = saAlertCall_(req);
     const at = saStamp_(new Date(Date.now() + SA_REMINDER_MINUTES_ * 6e4)), note = saCheckText_(c.req.text, '');
     saAppendLog_(c.ss, c.session, { kind: 'reminder', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: note, remind_at: at, ref: saReminderFor_(c.session, c.lead.rmKey) });
@@ -110,7 +110,7 @@ function salesAppSetReminder(req) {
 
 // Marks the person's own reminder on a lead as done. req: { viewAs, rmKey, leadId, reminderId }.
 function salesAppReminderDone(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const r = req || {}, ss = saOpen_();
     const session = saSession_(ss, r.viewAs);
     const lead = saRequireLead_(ss, session, r);
@@ -124,7 +124,7 @@ function salesAppReminderDone(req) {
 // A manager stops or restarts the flashing of one lead, or (no leadId) of every lead of one RM. The leads stay listed.
 // req: { viewAs, rmKey, leadId, on }.
 function salesAppSetFlashing(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const r = req || {}, ss = saOpen_();
     const session = saSession_(ss, r.viewAs), rmKey = saKey_(r.rmKey);
     saRequireManagerOf_(session, rmKey);
@@ -138,7 +138,7 @@ function salesAppSetFlashing(req) {
 
 // A manager marks leads as important for their RMs, or takes the mark off (Important.gs). req: { viewAs, leads: [{ rmKey, leadId }], on, text }.
 function salesAppSetImportant(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const r = req || {}, ss = saOpen_();
     saSetImportant_(ss, saSession_(ss, r.viewAs), r);
     return true;
@@ -147,7 +147,7 @@ function salesAppSetImportant(req) {
 
 // A manager's message to the RMs about some of their leads (TeamReminders.gs). req: { viewAs, leads: [{ rmKey, leadId }], remindAt, text }.
 function salesAppRemindTeam(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const r = req || {}, ss = saOpen_();
     saRemindTeam_(ss, saSession_(ss, r.viewAs), r);
     return true;
@@ -156,7 +156,7 @@ function salesAppRemindTeam(req) {
 
 // Takes a team reminder down. req: { viewAs, id }.
 function salesAppEndTeamReminder(req) {
-  return saRespond_(function () {
+  return saSave_(function () {
     const r = req || {}, ss = saOpen_();
     saEndTeamReminder_(ss, saSession_(ss, r.viewAs), String(r.id || ''));
     return true;

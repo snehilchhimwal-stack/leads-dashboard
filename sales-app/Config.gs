@@ -16,6 +16,7 @@ const SA_TLS_ = ['Rajkumar Ombase'];
 // The RM_Hierarchy row of the other spelling must stay: the lead emails need it.
 const SA_SAME_PERSON_ = { 'Ajay Borhade': 'Ajay Boharde' };
 const SA_COMMENT_MAX_ = 1000;
+const SA_SAVE_WAIT_SECONDS_ = 20; // how long a save waits for another person's save (saSave_)
 const SA_REMINDER_MINUTES_ = 60; // "Remind me" on a lead: the only choice (owner, 2026-12-29); the words are in ClientAlerts.html
 const SA_MISSED_MINUTES_ = 5; // a due reminder the RM's app has not shown by then goes to their manager
 const SA_DEADLINE_MAX_DAYS_ = 30; // of a team reminder

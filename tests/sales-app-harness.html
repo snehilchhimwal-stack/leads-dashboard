@@ -25,7 +25,7 @@ function fakeSheet(name, rows) {
       getValues: () => Array.from({ length: n }, (_, i) => Array.from({ length: w }, (_, j) => (sheet.rows[r - 1 + i] || [])[c - 1 + j] ?? '')),
       setValues: v => v.forEach((row, i) => { sheet.rows[r - 1 + i] = row.slice(); }), setNumberFormat() {},
     }),
-    appendRow: v => sheet.rows.push(v.slice()),
+    appendRow: v => { if (window.__server && !__server.fake.lock.held) __server.fake.lock.unsafe++; sheet.rows.push(v.slice()); },
   };
   return sheet;
 }
@@ -65,6 +65,7 @@ async function makeServer(queueHeaders) {
   const source = real.replace(/^const SA_TLS_ = (.*);$/m, (_, list) => { tls.real = JSON.parse(list.replace(/'/g, '"')); return 'const SA_TLS_ = __tls;'; });
   if (!tls.real) throw new Error('SA_TLS_ not found in Config.gs');
   const fake = {
+    lock: { held: false, busy: false, unsafe: 0, flushed: false }, // unsafe: rows written without the lock
     email: '', tls, headers: queueHeaders, mail: [], props: { SALES_APP_ADMINS: 'admin@example.test', SALES_APP_OPEN_TO: 'everyone' }, sheets: {},
     reset(leads) {
       fake.sheets = { RM_Hierarchy: fakeSheet('RM_Hierarchy', PEOPLE), Manager_Directory: fakeSheet('Manager_Directory', MANAGERS),
@@ -74,14 +75,16 @@ async function makeServer(queueHeaders) {
   fake.reset();
   const ss = { getSheetByName: n => fake.sheets[n] || null, insertSheet: n => (fake.sheets[n] = fakeSheet(n, [])) };
   let uuid = 0;
-  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console', '__tls', 'MailApp', 'ScriptApp',
+  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console', '__tls', 'MailApp', 'ScriptApp', 'LockService',
     source + '\nreturn { saLogHeaders_: () => SA_LOG_HEADERS_, ' + [...source.matchAll(/^function (\w+)/gm)].map(m => m[1]).join(', ') + ' };')(
-    { openById: () => ss },
+    { openById: () => ss, flush: () => { fake.lock.flushed = true; } },
     { getScriptProperties: () => ({ getProperty: k => fake.props[k] ?? null }) },
     { getActiveUser: () => ({ getEmail: () => fake.email }) },
     { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()), base64Decode: t => atob(t), newBlob: (data, type, name) => ({ data, type, name }) }, {},
     { error: m => { fake.lastError = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } },
-    { getService: () => ({ getUrl: () => { if (fake.noUrl) throw new Error('no permission'); return 'https://app.example.test/exec'; } }) });
+    { getService: () => ({ getUrl: () => { if (fake.noUrl) throw new Error('no permission'); return 'https://app.example.test/exec'; } }) },
+    { getScriptLock: () => ({ tryLock: ms => { if (!(ms >= 5000)) throw new Error('waits too short'); if (fake.lock.busy) return false; fake.lock.held = true; fake.lock.flushed = false; return true; },
+      releaseLock: () => { if (!fake.lock.flushed) throw new Error('released before the row was written'); fake.lock.held = false; } }) });
   return { fake, run, source };
 }
 
@@ -91,8 +94,9 @@ async function pageHtml() {
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
-    : req => { const p = JSON.parse(JSON.stringify(req)); setTimeout(() => { try { if (String(k).endsWith('_') || !parent.__server.run[k]) throw new Error('not callable');
-      ok(JSON.parse(JSON.stringify(parent.__server.run[k](p)))); } catch (e) { bad(e); } }, 20); } }); window.google = { script: { url: { getLocation: f => setTimeout(() => f({ hash: parent.__hash || '', parameter: {}, parameters: {} }), 5) }, run: make(() => {}, () => {}) } }; })();<\/script>`;
+    : req => { const p = JSON.parse(JSON.stringify(req)); setTimeout(() => { if (parent.__offline) return bad(new Error('offline')); try { if (String(k).endsWith('_') || !parent.__server.run[k]) throw new Error('not callable');
+      ok(JSON.parse(JSON.stringify(parent.__server.run[k](p)))); } catch (e) { bad(e); } }, parent.__delay ? parent.__delay(k, p) : 20); } });
+    const every = window.setInterval; window.__timers = []; window.setInterval = (f, ms) => { window.__timers.push({ f, ms }); return every(f, ms); }; window.google = { script: { url: { getLocation: f => setTimeout(() => f({ hash: parent.__hash || '', parameter: {}, parameters: {} }), 5) }, run: make(() => {}, () => {}) } }; })();<\/script>`;
   return html.replace('<head>', () => '<head>' + shim).replace('<base target="_top">', '');
 }
 async function openApp(email, hash) {
@@ -756,6 +760,7 @@ async function screenTests({ fake }) {
   fake.reset(); fake.sheets.App_Log = undefined;
 
   await faultTests();
+  await gapTests();
 
   // The Team table on a phone
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT), lead('bala demo', '3', URGENT), lead('bala demo', '5', URGENT), lead('tara lead', '4', {})]); fake.sheets.App_Log = undefined;
@@ -999,6 +1004,87 @@ async function screenTests({ fake }) {
   eq(cardIds(), ['4'], 'remind team: the manager can open what is left');
   press('End reminder'); await until(() => !$('.ask'));
   eq(cardIds(), ['1'], 'remind team: ended, and the normal list is back');
+
+  // The gaps of the test plan: old data, saving at the same time, no internet, slow answers, a long log
+  async function gapTests() {
+    const as = (email, fn, req) => { fake.email = email; return __server.run[fn](req); };
+    const A = id => ({ rmKey: 'asha demo', leadId: id }), RM = 'asha@example.test', TL = 'tara@example.test';
+    const begin = rows => { fake.reset(rows); fake.sheets.App_Log = undefined; };
+    const open = async email => { w = await openApp(email); d = w.document; };
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+
+    // B7: old data
+    const notice = async hours => { begin([lead('asha demo', '1', { data_at: hoursAgo(hours) })]); await open(RM); return /more than 3 hours old/.test($('main').textContent); };
+    eq([await notice(2.9), await notice(3.1)], [false, true], 'B7: data older than 3 hours is said to be old');
+
+    // F10, D11: one save at a time
+    begin([lead('asha demo', '1', Object.assign({ cp_flag: 'SIGN' }, URGENT)), lead('asha demo', '2', URGENT), lead('asha demo', '3', URGENT)]);
+    const lock = fake.lock, saves = [
+      [RM, 'salesAppMarkDone', A('1')], [RM, 'salesAppDisagree', Object.assign({ text: 'x' }, A('2'))], [RM, 'salesAppSetReminder', A('3')], [TL, 'salesAppSetFlashing', Object.assign({ on: false }, A('3'))], [TL, 'salesAppCheckCp', Object.assign({ sign: 'SIGN', yes: true }, A('1'))],
+      [TL, 'salesAppSetImportant', { on: true, leads: [A('1')] }], [TL, 'salesAppRemindTeam', { leads: [A('1')], text: 'x', remindAt: hoursAgo(-5) }],
+      [TL, 'salesAppDecide', () => Object.assign({ accept: true, text: 'x', disputeId: as(TL, 'salesAppLoad', A('')).data.leads.find(l => l.leadId === '2').alert.id }, A('2'))],
+      [RM, 'salesAppReminderDone', () => Object.assign({ reminderId: as(RM, 'salesAppLoad', {}).data.leads.find(l => l.leadId === '3').reminder.id }, A('3'))],
+      [TL, 'salesAppEndTeamReminder', () => ({ id: as(TL, 'salesAppLoad', {}).data.reminders.sent[0].id })]];
+    eq(saves.map(s => s[1]).concat('doGet', 'salesAppLoad', 'salesAppShareWithDev').sort(), PUBLIC_FUNCTIONS, 'F10: this list has every function that saves');
+    const size = () => fake.sheets.App_Log ? fake.sheets.App_Log.rows.length : 1;
+    eq(saves.map(([who, fn, req]) => {
+      const r = typeof req === 'function' ? req() : req, before = size();
+      lock.busy = true; const refused = as(who, fn, r); lock.busy = false;
+      const quiet = size() === before; lock.unsafe = 0; lock.flushed = false;
+      const ok = as(who, fn, r).ok;
+      return [fn, refused.error, quiet, ok, size() - before, lock.unsafe, lock.held];
+    }), saves.map(([, fn]) => [fn, 'The app is busy. Nothing was saved. Try again.', true, true, 1, 0, false]), 'F10: every save waits for its turn; when it does not come, nothing is written and the person is told');
+    begin([lead('asha demo', '1', URGENT)]);
+    as(TL, 'salesAppDecide', Object.assign({ accept: true, text: 'x', disputeId: 'none' }, A('1')));
+    eq([lock.held, as(RM, 'salesAppMarkDone', A('1')).ok], [false, true], 'F10: a refused request lets the next one through');
+    begin([lead('asha demo', '1', URGENT)]);
+    lock.busy = true; eq(as(RM, 'salesAppLoad', {}).ok, true, 'F10: looking at the list never waits'); lock.busy = false;
+    const marked = ['tara@example.test', 'chand@example.test'].map(who => as(who, 'salesAppSetImportant', { on: true, leads: [A('1')] }).ok);
+    eq([marked, size()], [[true, false], 2], 'D11: two managers mark the same lead: one mark');
+
+    // G5: the 5-minute reload
+    begin([lead('asha demo', '1', URGENT), lead('asha demo', '2', {})]); await open(RM);
+    const tick = async () => { w.__timers.find(t => t.ms === 3e5).f(); const loads = $('#refresh').disabled; await until(() => !$('#refresh').disabled); return loads; };
+    const ticks = [await tick()]; $('#filter-overdue').focus(); ticks.push(await tick());
+    d.activeElement.blur(); on('1', 'Disagree').click(); ticks.push(await tick());
+    eq(ticks, [true, false, false], 'G5: the page reloads every 5 minutes, but not while a filter or a form is open');
+
+    // J5: no internet
+    begin([lead('asha demo', '1', URGENT)]); await open(RM);
+    window.__offline = true; on('1', 'Done in CRM').click(); await until(() => $('#toast').classList.contains('on'));
+    eq([$('#toast').textContent, on('1', 'Done in CRM').disabled, size()], ["Can't reach the server. Check your connection and refresh.", false, 1], 'J5: no internet: a clear message, and the button works again');
+    on('1', 'Disagree').click(); $('#comment').value = 'my reason'; $('#comment').dispatchEvent(new w.Event('input')); $('.form').requestSubmit($('.form .btn.main'));
+    await until(() => $('.form .error').textContent);
+    eq([$('.form .error').textContent, $('#comment').value, $('.form .btn.main').disabled], ["Can't reach the server. Check your connection and refresh.", 'my reason', false], 'J5: a form stays open with its text');
+    window.__offline = false; $('.form').requestSubmit($('.form .btn.main')); await until(() => !$('.form'));
+    eq(size(), 2, 'J5: and goes through once the connection is back');
+
+    // J6: a slow answer about one person after another was chosen
+    begin([lead('asha demo', '1', URGENT), lead('bala demo', '2', URGENT)]); await open('admin@example.test');
+    window.__delay = (fn, req) => req.viewAs === 'asha demo' ? 400 : 20;
+    const viewAs = key => { $('#viewAs').value = key; $('#viewAs').dispatchEvent(new w.Event('change')); };
+    viewAs('asha demo'); viewAs('bala demo'); await until(() => $('.card')); await wait(500);
+    eq([$('#title').textContent, cardIds()], ['Viewing as Bala Demo', ['2']], 'J6: a slow old answer never replaces the person chosen last');
+
+    // The Team tab while its filters are still loading
+    begin([lead('asha demo', '1', URGENT), lead('tara lead', '2', URGENT)]);
+    window.__delay = (fn, req) => req.rmKey === '*' ? 400 : 20;
+    await open(TL); press('Team');
+    const early = [!!$('#filtersWait'), $$('tbody input[type=checkbox]').length, !!$('#filters')];
+    await until(() => $('#filters'));
+    eq([early, !!$('#filtersWait'), $$('tbody input[type=checkbox]').length > 0], [[true, 0, false], false, true], 'Team tab: no tick boxes until the leads they act on are there');
+    window.__delay = null;
+
+    // K3: a long log. Measures the app's own work, not Google's time to read the tab.
+    begin(LEADS); as(RM, 'salesAppMarkDone', { rmKey: 'asha demo', leadId: '900001' });
+    const took = () => { const t = performance.now(); as('admin@example.test', 'salesAppLoad', { rmKey: '*' }); return performance.now() - t; };
+    const best = () => Math.min(took(), took(), took());
+    const rows = fake.sheets.App_Log.rows, one = rows[1], short = best();
+    for (let i = 0; i < 2e4; i++) { const r = one.slice(); r[0] = 'old-' + i; r[4] = String(500000 + i % 3000); rows.push(r); }
+    const long = best();
+    eq(long - short < 1000 || Math.round(long - short), true, 'K3: 20,000 saved entries add less than a second');
+    begin();
+  }
 
   // The nine faults found while writing the test plan (F1 to F9)
   async function faultTests() {

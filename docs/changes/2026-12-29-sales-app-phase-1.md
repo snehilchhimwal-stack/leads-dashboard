@@ -53,6 +53,8 @@ greyed out. A clash (also by pressing a tab) is not applied: a message says what
 - "To do" in the Team table counts what the RM's "To do" tab shows: alerts, due reminders, quiet planned leads and important ones. The numbers rise once because of this.
 - "Overdue" means the same in the table, the filter and the red bar, also when flashing is stopped (the bar then does not flash, and there is no pop-up). A due reminder is no longer counted as overdue.
 
+**One save at a time (F10, same day):** everything a button saves goes through `saSave_` (Util.gs), a script lock around "look at the log, then write". It waits up to `SA_SAVE_WAIT_SECONDS_`; after that nothing is saved and the person is told. Loading and "Share screenshot with dev" do not wait.
+
 **Filters in the Team tab (owner, same day):** the same filters as above a lead list. The table's numbers and totals then count only the matching leads, a number opens exactly
 those, and a name opens that person's list with the same filters. The Team tab now loads everybody's leads in the background for this. "Marked done today" with a filter counts open leads only.
 

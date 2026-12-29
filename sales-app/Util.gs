@@ -38,6 +38,16 @@ function saRespond_(fn) {
   }
 }
 
+// For everything a button saves: "look at the log, then write" runs for one person at a time, so two people pressing at the same second can't both
+// write. What a load writes by itself (reminder_seen, a mark that ended) does not wait: written twice, it means the same.
+function saSave_(fn) {
+  return saRespond_(function () {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(SA_SAVE_WAIT_SECONDS_ * 1000)) throw saFail_('The app is busy. Nothing was saved. Try again.');
+    try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); } // flush: the next one must see this row
+  });
+}
+
 // A tab as objects keyed by its header row; [] when the tab is missing or empty.
 function saReadTab_(ss, name) {
   const sheet = ss.getSheetByName(name);
