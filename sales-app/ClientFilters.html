@@ -25,7 +25,13 @@ function renderFilters(){
     return h('label', {}, f.label, h('select', { id: 'filter-' + key, onchange: e => set(key, e.target.value) },
       h('option', { value: '' }, 'All'), names.map(n => h('option', { value: n, selected: n === App.filters[key] }, n + ' (' + counts[n] + ')'))));
   };
-  return h('div', { class: 'filters' }, Object.entries(LEAD_FILTERS).filter(([, f]) => !f.only || f.only()).map(pick),
-    Object.values(App.filters).some(Boolean) && h('button', { class: 'btn', type: 'button', onclick: () => { App.filters = {}; render(); } }, 'Clear filters'));
+  const active = Object.values(App.filters).filter(Boolean).length;
+  const toggle = () => { App.filtersOpen = !App.filtersOpen; render(); $('filtersToggle').focus(); };
+  // On a phone the filters are folded behind this button (Styles.html); a wider screen hides the button and always shows them.
+  return h('div', { class: 'filter-box' + (App.filtersOpen ? ' open' : '') },
+    h('button', { class: 'chip', id: 'filtersToggle', type: 'button', 'aria-expanded': String(App.filtersOpen), 'aria-controls': 'filters', onclick: toggle },
+      (App.filtersOpen ? 'Hide filters' : 'Filters') + (active ? ' (' + active + ' on)' : '')),
+    h('div', { class: 'filters', id: 'filters' }, Object.entries(LEAD_FILTERS).filter(([, f]) => !f.only || f.only()).map(pick),
+      active > 0 && h('button', { class: 'btn', type: 'button', onclick: () => { App.filters = {}; render(); } }, 'Clear filters')));
 }
 </script>

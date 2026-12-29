@@ -45,6 +45,10 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
 .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;margin-bottom:14px}
 .filters label{display:grid;gap:3px;min-width:0;font-size:13px;font-weight:600;color:var(--soft)}
 .filters select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-size:14px}
+#filtersToggle{display:none;margin-bottom:14px}
+@media (max-width:600px){#filtersToggle{display:block}.filter-box:not(.open) .filters{display:none}}
+/* An iPhone zooms the page in when a box with text under 16px is tapped. */
+@media (max-width:600px),(pointer:coarse){input,select,textarea{font-size:16px!important}}
 th{font-size:13px;font-weight:650;color:var(--soft)}
 
 .cards{display:grid;gap:12px}

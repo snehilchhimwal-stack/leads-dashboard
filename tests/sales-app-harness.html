@@ -526,7 +526,22 @@ async function screenTests({ fake }) {
   eq([cardIds(), [...$('#filter-contact').options].map(o => o.textContent)], [['1'], ['All', 'Connected (1)', 'Not connected (1)']], 'filters: the counts match the tab');
   press('Clear filters'); press('All open leads'); choose('source', 'Portal');
   eq(cardIds(), ['3'], 'filters: source');
-  press('Clear filters');
+  const width = async px => { w.frameElement.style.width = px + 'px'; await until(() => w.innerWidth === px, 'the width'); };
+  const shown = sel => w.getComputedStyle($(sel)).display !== 'none';
+  const look = () => [shown('#filtersToggle'), shown('#filters'), $('#filtersToggle').textContent, $('#filtersToggle').getAttribute('aria-expanded')];
+  await width(1000);
+  eq(look().slice(0, 2), [false, true], 'filters: always shown on a wide screen');
+  await width(375);
+  eq(look(), [true, false, 'Filters (1 on)', 'false'], 'phone: the filters are folded, and the button says one is on');
+  $('#filtersToggle').click();
+  eq([look(), d.activeElement.id], [[true, true, 'Hide filters (1 on)', 'true'], 'filtersToggle'], 'phone: one press opens them');
+  choose('source', '');
+  eq([look(), cardIds().length], [[true, true, 'Hide filters', 'true'], 4], 'phone: they stay open while choosing');
+  on('900010', 'Remind me').click(); $('#share').click(); await until(() => $('dialog.share'));
+  eq($$('input,select,textarea').filter(e => parseFloat(w.getComputedStyle(e).fontSize) < 16).map(e => e.id || e.type), [], 'phone: no box is small enough for an iPhone to zoom in');
+  $('dialog.share').close(); on('900010', 'Cancel').click(); $('#filtersToggle').click();
+  eq(look(), [true, false, 'Filters', 'false'], 'phone: and folds them again');
+  w.frameElement.style.width = '';
   on('900010', 'Remind me').click(); press('Tomorrow'); press('Save reminder'); await until(() => !$('.form'));
   eq(fake.sheets.App_Log.rows.at(-1).slice(2, 5), ['reminder', 'bala demo', '900010'], 'team leads: a reminder is saved on the right RM\'s lead');
 
