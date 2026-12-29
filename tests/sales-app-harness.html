@@ -10,7 +10,7 @@
  *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
-const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'TeamReminders', 'Api'];
+const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'TeamReminders', 'MissedReminders', 'Api'];
 const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
@@ -224,9 +224,10 @@ function serverTests({ fake, run, source }) {
   eq(fake.sheets.App_Log.rows[1][5], '\'=HYPERLINK("x")', 'disagree: a reason that looks like a formula is stored as text');
   eq([state(), count().slice(0, 4), first().alert.reason], [['disputed', false, true], [0, 1, 0, 1], '=HYPERLINK("x")'], 'disagree: quiet, and waiting for the TL');
   eq(act('asha@example.test', 'salesAppDisagree', { text: 'again' }).ok, false, 'disagree: one at a time');
-  const disputeId = first().alert.id, decide = (email, o) => act(email, 'salesAppDecide', Object.assign({ disputeId, accept: true }, o)), NOT_MANAGER = 'Only a manager can do this.';
+  const disputeId = first().alert.id, decide = (email, o) => act(email, 'salesAppDecide', Object.assign({ disputeId, accept: true, text: 'Client is abroad' }, o)), NOT_MANAGER = 'Only a manager can do this.';
   eq([decide('asha@example.test').error, decide('bala@example.test').error, decide('other@example.test').error, decide('admin@example.test', { viewAs: 'asha demo' }).error, decide('tara@example.test', { disputeId: 'x' }).ok],
     [NOT_MANAGER, OUT, OUT, NOT_MANAGER, false], 'decide: only by a manager above the RM, and only the one that is open');
+  eq([decide('tara@example.test', { text: ' ' }).error, decide('tara@example.test', { accept: false, text: '' }).error], Array(2).fill('Write a comment for your decision.'), 'decide: a comment is needed for both answers');
   eq(decide('tara@example.test', { accept: false, text: 'Call once more' }).ok, true, 'decide: not accepted');
   eq([state(), first().alert.decision.by, first().alert.decision.note], [['rejected', true, true], 'Tara Lead', 'Call once more'], 'decide: the alert comes back, with who and why');
   eq(decide('tara@example.test').ok, false, 'decide: not twice');
@@ -363,9 +364,34 @@ function serverTests({ fake, run, source }) {
     eq(left([q({ ownLastAt: '2026-12-29 09:59' }), q({ leadId: '2', ownLastAt: '2026-12-29 10:01' }), q({ leadId: '3', rmKey: 'b' })], '2026-12-29 12:00'), [['1']], 'remind team: done = updated after it was sent, or no longer with this RM');
     eq(left([], '2026-12-29 12:00'), [['1', '2', '3']], 'remind team: an unreadable list never counts as done');
     eq([left([q()], '2026-12-31 18:00').length, left([q()], '2026-12-31 18:01').length], [1, 0], 'remind team: stays 2 days after the deadline');
-    fake.sheets.App_Log.rows[0].pop(); fake.sheets.App_Log.rows.forEach(x => { x.length = 12; }); // made before the leads column
+    fake.sheets.App_Log.rows.forEach(x => { x.length = 12; }); // made before the leads and facts columns
     ask('tara@example.test', L('bala demo', '900010'));
-    eq([fake.sheets.App_Log.rows[0].at(-1), mine('bala@example.test').length], ['leads', 1], 'remind team: an older log gets the new column');
+    eq([fake.sheets.App_Log.rows[0].slice(12), mine('bala@example.test').length], [['leads', 'facts'], 1], 'remind team: an older log gets the new column');
+    fake.reset(); delete fake.sheets.App_Log;
+    act('asha@example.test', 'salesAppDisagree', { text: 'Client is abroad' });
+    const row = fake.sheets.App_Log.rows[1], facts = JSON.parse(row[13]);
+    eq([facts.issue, facts.stage, facts.calls, facts.dataAt], [URGENT.issue, 'Suspect', 3, LEADS[0].data_at], 'disagree: what the alert was based on is kept for the check');
+    eq(/facts/.test(JSON.stringify(load('asha@example.test'))), false, 'disagree: the facts (everybody\'s calls) are not sent to the RM');
+
+    // A reminder that comes due while the RM's app is not open goes to the direct manager
+    delete fake.sheets.App_Log;
+    const missed = (email, o) => load(email, o).data.missed.map(p => [p.name, p.leads.map(l => l.leadId)]), kinds = () => fake.sheets.App_Log.rows.slice(1).map(x => x[2]);
+    act('asha@example.test', 'salesAppSetReminder', { text: 'Ask about Sunday' });
+    load('asha@example.test');
+    eq([missed('tara@example.test'), kinds()], [[], ['reminder']], 'missed: nothing before it is due');
+    fake.sheets.App_Log.rows[1][6] = hoursAgo(0.05); // due 3 minutes ago
+    eq(missed('tara@example.test'), [], 'missed: the RM\'s app gets 5 minutes to show it');
+    fake.sheets.App_Log.rows[1][6] = hoursAgo(0.2);
+    load('admin@example.test', { viewAs: 'asha demo' }); load('tara@example.test', { rmKey: 'asha demo' });
+    eq([missed('tara@example.test'), missed('chand@example.test'), missed('other@example.test'), missed('admin@example.test'), missed('asha@example.test')], [[['Asha Demo', ['900001']]], [], [], [['Asha Demo', ['900001']]], []],
+      'missed: only the direct manager is alerted, and somebody else looking at the list does not count as the RM');
+    load('asha@example.test'); load('asha@example.test');
+    eq([missed('tara@example.test'), kinds()], [[], ['reminder', 'reminder_seen']], 'missed: cleared once the RM opens the app, and noted only once');
+    act('asha@example.test', 'salesAppSetReminder');
+    fake.sheets.App_Log.rows.at(-1)[6] = hoursAgo(0.2);
+    eq(missed('tara@example.test'), [['Asha Demo', ['900001']]], 'missed: a new reminder is new');
+    act('asha@example.test', 'salesAppMarkDone');
+    eq(missed('tara@example.test'), [], 'missed: not once the RM has answered the alert');
     fake.reset(); delete fake.sheets.App_Log;
   }
 }
@@ -445,6 +471,11 @@ async function screenTests({ fake }) {
   eq([cardIds(), $('#filter-status').value], [['900002'], 'Disagreement to decide'], 'decide: and taken to it');
   eq([/Possible channel partner\. Noted on lead 5 by Zubin Other, 12 Dec\. This may be wrong, please check\./.test(cardOf('900002').textContent), /Ask Zubin first/.test(cardOf('900002').textContent)], [true, true], 'CP: the TL sees the sign as something to check, and everybody\'s history');
   on('900002', 'Not a CP').click(); await until(() => !/channel partner/i.test(cardOf('900002').textContent));
+  on('900002', 'Accept').click();
+  eq([/Why was this alert wrong\?/.test($('.form').textContent), !!$('#comment')], [true, true], 'decide: accepting asks for a comment too');
+  $('.form button[type=submit]').click(); await until(() => $('.form .error').textContent);
+  eq($('.form .error').textContent, 'Write a comment for your decision.', 'decide: and does not go without one');
+  press('Cancel');
   on('900002', 'Do not accept').click(); $('#comment').value = 'Call once more';
   $('.form button[type=submit]').click(); await until(() => !$('.form') && !$('.card'));
   w = await openApp('asha@example.test'); d = w.document;
@@ -580,6 +611,19 @@ async function screenTests({ fake }) {
   w.frameElement.style.width = '';
   on('900010', 'Remind me').click(); press('Remind me in 1 hour'); await until(() => !$('.form'));
   eq(fake.sheets.App_Log.rows.at(-1).slice(2, 5), ['reminder', 'bala demo', '900010'], 'team leads: a reminder is saved on the right RM\'s lead');
+
+  // The RM's app is closed when a reminder comes due: the TL sees it, then the RM opens the app
+  fake.reset(); delete fake.sheets.App_Log;
+  fake.email = 'asha@example.test'; __server.run.salesAppSetReminder({ rmKey: 'asha demo', leadId: '900001', text: 'Ask about Sunday' });
+  fake.sheets.App_Log.rows[1][6] = hoursAgo(0.2);
+  w = await openApp('tara@example.test'); d = w.document;
+  eq(/^Asha Demo has not opened the app for a reminder: lead 900001, due (today|yesterday), \d\d:\d\d \(Ask about Sunday\)\.Show$/.test($('[data-missed]').textContent), true, 'missed: the TL gets a flashing alert with the RM and the lead');
+  $('[data-missed] button').click(); await until(() => $('.card'));
+  eq([cardIds(), $('main h2').textContent], [['900001'], 'Asha Demo'], 'missed: Show opens that RM\'s reminders');
+  w = await openApp('asha@example.test'); d = w.document;
+  eq(!!$('#dueReminders'), true, 'missed: the RM sees the alert when the app opens');
+  w = await openApp('tara@example.test'); d = w.document;
+  eq($('[data-missed]'), null, 'missed: and the TL\'s alert is gone');
 
   // Remind team: the manager filters, sends, and each RM gets only their own leads
   const past = hoursAgo(5);

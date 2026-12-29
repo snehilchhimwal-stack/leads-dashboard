@@ -46,4 +46,8 @@ their list with only their own leads; the manager sees progress per person. In t
 reminder, or when it leaves the RM's open list. At most 3 running per manager; each stays 2 days after its deadline. **Remind me** on a lead is now always in 1 hour, and when due a flashing
 alert on top names the lead.
 
+**Disagreements and missed reminders (owner, same day):** the manager must write a comment to accept or to refuse a disagreement. What the alert was based on is saved with
+the disagreement, so an accepted one can be checked for why the alert was wrong; rule changes are made only after the owner approves. A "Remind me" that comes due while the
+RM's app is not open is shown to the RM's direct manager 5 minutes later, inside the app, until the RM opens it.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

@@ -16,6 +16,7 @@ function render(){
   $('main').replaceChildren(...[
     !d.builtAt && h('p', { class: 'notice' }, 'The lead list has not been prepared yet.'),
     old && h('p', { class: 'notice' }, 'This lead data is more than ' + STALE_MINUTES / 60 + ' hours old. Check the CRM for the latest.'),
+    ...renderMissed(),
     App.screen === 'team' ? renderTeam() : renderTodo(),
   ].filter(Boolean));
 }
@@ -68,8 +69,9 @@ $('viewAs').addEventListener('change', e => {
 });
 const busy = () => !App.data || App.openForm || document.hidden || document.activeElement === $('search');
 setInterval(() => { if (!busy()) load(); }, REFRESH_MINUTES * 6e4);
-/* A reminder that comes due while the page is open starts flashing without waiting for the next load. */
+/* A reminder that comes due while the page is open starts flashing without waiting for the next load;
+   the load tells the server it was shown, so the manager is not alerted. */
 const remindersDueNow = () => App.data.leads.filter(reminderDue).length;
-setInterval(() => { if (!busy() && App.screen === 'todo' && remindersDueNow() !== App.remindersShown) render(); }, 15000);
+setInterval(() => { if (!busy() && App.screen === 'todo' && remindersDueNow() !== App.remindersShown) { render(); load(); } }, 15000);
 load(true);
 </script>

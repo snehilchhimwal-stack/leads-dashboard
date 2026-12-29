@@ -2,7 +2,7 @@
  * FollowupLog.gs - what people record in the app (tab App_Log). Client updates belong in the CRM and are not typed here.
  * Rows are only ever ADDED, never changed, so two people saving at once cannot overwrite each other. A lead's state is worked out
  * from its rows (saLogState_). Kinds: done ("Done in CRM"; own_last_at = the RM's newest CRM entry at that moment) | dispute (comment = the
- * reason) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder | reminder_done (ref = the reminder) |
+ * reason; facts = what the alert was based on, for the AI check of accepted ones) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder | reminder_done / reminder_seen (ref = the reminder; seen = the RM's own app showed it once it was due) |
  * flash_off / flash_on (a manager; no lead_id = every lead of that RM) | cp_yes / cp_no (a manager checked the CP sign; comment = the sign) |
  * team_reminder / team_reminder_end (TeamReminders.gs) | note (follow-ups typed here before 2026-12-29's change; still shown).
  */
@@ -27,6 +27,7 @@ function saLogState_(entries) {
     if (e.kind === 'flash_off') s.flashOff = { by: e.by, at: e.at };
     else if (e.kind === 'flash_on') s.flashOff = null;
     else if (e.kind === 'reminder_done') { if (s.reminder && s.reminder.id === e.ref) s.reminder = null; }
+    else if (e.kind === 'reminder_seen') { if (s.reminder && s.reminder.id === e.ref) s.reminder.seen = true; }
     else if (e.kind === 'done') { s.done.push({ at: e.at, issue: e.issue, ownLastAt: e.ownLastAt }); answered(); }
     else if (e.kind === 'dispute') { s.dispute = { id: e.id, at: e.at, issue: e.issue, reason: e.comment, by: e.by, decision: null }; answered(); }
     else if (e.kind === 'dispute_ok' || e.kind === 'dispute_no') {

@@ -8,12 +8,13 @@
  */
 const SA_SHEET_ID_ = '1QmYB1VqLMisiQXoed6-vSQqgA9nroGIMHsBInZafKGU';
 const SA_TABS_ = { queue: 'App_Queue', log: 'App_Log', people: 'RM_Hierarchy', managers: 'Manager_Directory' };
-const SA_LOG_HEADERS_ = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 'remind_at', 'by_name', 'by_email', 'ref', 'issue', 'own_last_at', 'leads']; // new columns go at the end
+const SA_LOG_HEADERS_ = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 'remind_at', 'by_name', 'by_email', 'ref', 'issue', 'own_last_at', 'leads', 'facts']; // new columns go at the end
 // The managers (TL, TM, RH or CH) whose teams use the app, everyone below them included. Nobody outside them can open it, whatever SALES_APP_OPEN_TO says. [] = every team.
 // Same list as SALES_APP_TLS_ in SalesAppQueue.gs.
 const SA_TLS_ = ['Rajkumar Ombase'];
 const SA_COMMENT_MAX_ = 1000;
 const SA_REMINDER_MINUTES_ = 60; // "Remind me" on a lead: the only choice (owner, 2026-12-29); the words are in ClientAlerts.html
+const SA_MISSED_MINUTES_ = 5; // a due reminder the RM's app has not shown by then goes to their manager
 const SA_DEADLINE_MAX_DAYS_ = 30; // of a team reminder
 const SA_TEAM_REMINDER_KEEP_DAYS_ = 2; // a team reminder stays this long after its deadline
 const SA_TEAM_REMINDERS_MAX_ = 3; // running at once, per manager

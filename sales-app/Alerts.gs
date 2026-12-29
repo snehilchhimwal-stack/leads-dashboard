@@ -32,6 +32,11 @@ function saWithAlert_(lead, s) {
   }
   return decided ? out('rejected', dispute, again) : out('');
 }
+// What an alert was based on, kept with a disagreement: by the time it is checked the list has moved on. Pure.
+function saAlertFacts_(l) {
+  return JSON.stringify({ issue: l.issue, issueSince: l.issueSince, stage: l.stage, followupAt: l.followupAt, lastTouchAt: l.lastTouchAt, ownLastAt: l.ownLastAt, ownUpdates: l.ownUpdates,
+    calls: l.calls, contact: l.contact, assignedAt: l.assignedAt, dataAt: l.dataAt });
+}
 function saWithAlerts_(leads, logState) {
   return leads.map(function (l) { return saWithAlert_(l, logState[l.rmKey + '|' + l.leadId]); });
 }

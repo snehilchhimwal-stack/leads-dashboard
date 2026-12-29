@@ -20,6 +20,7 @@ function salesAppLoad(req) {
     if (rmKey) saRequireRm_(session, rmKey);
 
     const queue = saReadQueue_(ss), entries = saReadLog_(ss), logState = saLogState_(entries);
+    saMarkSeen_(ss, session, rmKey, queue.leads, logState, now);
     const people = Object.assign({}, session.visible);
     if (session.seesAll) queue.leads.forEach(function (l) { // RMs with leads but no RM_Hierarchy row
       if (!people[l.rmKey]) people[l.rmKey] = { key: l.rmKey, name: l.rm, role: 'Not in RM_Hierarchy', team: '' };
@@ -34,6 +35,7 @@ function salesAppLoad(req) {
         : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey, flashOff: saRmFlashOff_(logState, rmKey) } : null,
       leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session),
       team: team,
+      missed: session.isManager ? saMissedReminders_(leads, logState, session, now) : [],
       reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
       everyone: session.isAdmin ? session.people.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }) : [],
     };
@@ -57,17 +59,17 @@ function salesAppDisagree(req) {
     const c = saAlertCall_(req), reason = saCheckText_(c.req.text, 'Write why you disagree.');
     if (!c.lead.due) throw saFail_('This lead has no alert to disagree with.');
     if (c.lead.alert.state === 'disputed') throw saFail_('Your manager has not decided on the last disagreement yet.');
-    saAppendLog_(c.ss, c.session, { kind: 'dispute', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, issue: c.lead.issue, comment: reason });
+    saAppendLog_(c.ss, c.session, { kind: 'dispute', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, issue: c.lead.issue, comment: reason, facts: saAlertFacts_(c.lead) });
     return true;
   });
 }
 
-// A manager's decision on it. req: { viewAs, rmKey, leadId, disputeId, accept, text }.
+// A manager's decision on it, always with a comment. req: { viewAs, rmKey, leadId, disputeId, accept, text }.
 function salesAppDecide(req) {
   return saRespond_(function () {
     const c = saAlertCall_(req);
     saRequireManagerOf_(c.session, c.lead.rmKey);
-    const note = saCheckText_(c.req.text, '');
+    const note = saCheckText_(c.req.text, 'Write a comment for your decision.');
     if (c.lead.alert.state !== 'disputed' || c.lead.alert.id !== String(c.req.disputeId)) throw saFail_('This was already decided, or the alert has changed. Refresh and look again.');
     saAppendLog_(c.ss, c.session, { kind: c.req.accept ? 'dispute_ok' : 'dispute_no', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: note, ref: c.lead.alert.id });
     return true;
