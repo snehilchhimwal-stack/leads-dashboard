@@ -21,6 +21,7 @@ const FILTERS = {
 function renderTodo(){
   const d = App.data;
   if (!d.rm) return h('p', { class: 'empty' }, 'You have no leads of your own. Open the Team tab, or choose a person in "View as".');
+  if (App.filters.number) return h('section', {}, renderNumberTitle(App.filters.number), renderListTools(), renderCards());
   const overdue = d.leads.filter(isOverdue), quiet = d.leads.filter(l => l.quiet && !isOverdue(l));
   return h('section', {},
     App.rmKey && App.rmKey !== '*' && h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: () => showTeam() }, '← Back to team'), h('h2', {}, d.rm.name),
@@ -34,14 +35,20 @@ function renderTodo(){
       h('strong', {}, String(overdue.length)), h('span', {}, overdue.length === 1 ? 'lead is overdue. Contact this client now.' : 'leads are overdue. Start with the ones at the top.')),
     quiet.length > 0 && h('p', { class: 'notice', id: 'quiet' }, (quiet.length === 1 ? '1 lead has' : quiet.length + ' leads have')
       + ' a follow-up planned but no contact in the last ' + QUIET_DAYS + ' days.'),
+    renderListTools(),
+    renderCards());
+}
+/* The tabs, the search box and the filters above the cards. */
+function renderListTools(){
+  const d = App.data;
+  return h('div', {},
     h('div', { class: 'bar' },
       Object.entries(FILTERS).map(([key, f]) => h('button', {
         class: 'chip', type: 'button', 'aria-pressed': String(App.filter === key), onclick: () => { App.filter = key; render(); },
       }, f.label + ' (' + d.leads.filter(l => f.test(l) && passesFilters(l)).length + ')')),
       h('input', { type: 'search', id: 'search', 'aria-label': 'Search by lead ID, project or stage', placeholder: 'Search lead ID, project or stage', value: App.search,
         oninput: e => { App.search = e.target.value; $('cards').replaceWith(renderCards()); } })),
-    renderFilters(),
-    renderCards());
+    renderFilters());
 }
 
 function renderCards(){

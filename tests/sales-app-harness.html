@@ -73,27 +73,29 @@ async function makeServer(queueHeaders) {
   fake.reset();
   const ss = { getSheetByName: n => fake.sheets[n] || null, insertSheet: n => (fake.sheets[n] = fakeSheet(n, [])) };
   let uuid = 0;
-  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console', '__tls', 'MailApp',
+  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console', '__tls', 'MailApp', 'ScriptApp',
     source + '\nreturn { saLogHeaders_: () => SA_LOG_HEADERS_, ' + [...source.matchAll(/^function (\w+)/gm)].map(m => m[1]).join(', ') + ' };')(
     { openById: () => ss },
     { getScriptProperties: () => ({ getProperty: k => fake.props[k] ?? null }) },
     { getActiveUser: () => ({ getEmail: () => fake.email }) },
     { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()), base64Decode: t => atob(t), newBlob: (data, type, name) => ({ data, type, name }) }, {},
-    { error: m => { fake.lastError = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } });
+    { error: m => { fake.lastError = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } },
+    { getService: () => ({ getUrl: () => { if (fake.noUrl) throw new Error('no permission'); return 'https://app.example.test/exec'; } }) });
   return { fake, run, source };
 }
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientTodo', 'ClientTeam', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
     : req => { const p = JSON.parse(JSON.stringify(req)); setTimeout(() => { try { if (String(k).endsWith('_') || !parent.__server.run[k]) throw new Error('not callable');
-      ok(JSON.parse(JSON.stringify(parent.__server.run[k](p)))); } catch (e) { bad(e); } }, 20); } }); window.google = { script: { run: make(() => {}, () => {}) } }; })();<\/script>`;
+      ok(JSON.parse(JSON.stringify(parent.__server.run[k](p)))); } catch (e) { bad(e); } }, 20); } }); window.google = { script: { url: { getLocation: f => setTimeout(() => f({ hash: parent.__hash || '', parameter: {}, parameters: {} }), 5) }, run: make(() => {}, () => {}) } }; })();<\/script>`;
   return html.replace('<head>', () => '<head>' + shim).replace('<base target="_top">', '');
 }
-async function openApp(email) {
+async function openApp(email, hash) {
+  window.__hash = hash || '';
   __server.fake.email = email;
   document.querySelector('iframe')?.remove();
   const frame = document.createElement('iframe');
@@ -590,6 +592,59 @@ async function screenTests({ fake }) {
   search('');
   const loop = w.eval("teamTree([{ key: 'a', under: 'b' }, { key: 'b', under: 'a' }, { key: 'c', under: 'c' }]).flatMap(teamPeople).map(r => r.key).sort().join()");
   eq(loop, 'a,b,c', 'hierarchy: two people naming each other as manager are still shown, once each');
+
+  // Every number opens exactly the leads it counts
+  fake.reset(LEADS.concat([lead('asha demo', '800001', URGENT), lead('bala demo', '800002', URGENT), lead('cyrus demo', '800003', URGENT)]));
+  fake.sheets.App_Log = undefined;
+  const call = (email, fn, req) => { fake.email = email; const r = __server.run[fn](req); if (!r.ok) throw new Error(r.error); };
+  call('asha@example.test', 'salesAppMarkDone', { rmKey: 'asha demo', leadId: '800001' });
+  call('bala@example.test', 'salesAppDisagree', { rmKey: 'bala demo', leadId: '800002', text: 'No' });
+  const hashOf = a => { const [url, hash] = a.href.split('#'); return url === 'https://app.example.test/exec' && a.target === '_blank' && a.relList.contains('noopener') ? '#' + hash : 'wrong link'; };
+  // Follows each number of the open table inside the page (a real tab each would take minutes) and gives those that open another count.
+  const wrongNumbers = () => {
+    const links = $$('main a.num').map(a => [hashOf(a), Number(a.textContent), a.getAttribute('aria-label')]);
+    const wrong = links.filter(([hash, count]) => w.eval('(() => { const n = numberFromHash(' + JSON.stringify(hash) + '); return n && numberPeople(n) ? numberLeads(n).size : -1; })()') !== count);
+    return [links.length, wrong.map(l => l[2])];
+  };
+  for (const [email, rows] of [['tara@example.test', 6], ['chand@example.test', 9], ['admin@example.test', 0]]) {
+    w = await openApp(email); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('Team'); // the whole team's leads are loaded, as in the new tab
+    const [links, wrong] = wrongNumbers();
+    eq([rows ? links : links > 0, wrong], [rows ? 6 + rows * 7 : true, []], 'numbers: ' + email + ' - all of them, zeros too, open what they count');
+  }
+  w = await openApp('chand@example.test'); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('Team'); search('cyrus');
+  eq([wrongNumbers()[1], $('[data-team="chand head"] .num').textContent], [[], $('[data-person="cyrus demo"] .num').textContent], 'numbers: while searching too');
+  search('');
+  const link = (sel, col) => $$(sel + ' .num')[col], asTab = async (email, hash) => { w = await openApp(email, hash); d = w.document; await until(() => $('main section') || $('.empty')); };
+  const taraOverdue = hashOf(link('[data-team="tara lead"]', 0)), overdueCount = Number(link('[data-team="tara lead"]', 0).textContent), cyrusOpen = hashOf(link('[data-person="cyrus demo"]', 2)), everyoneOpen = hashOf($$('.totals .num')[2]);
+  await asTab('chand@example.test', taraOverdue);
+  eq([cardIds().length, $('#numberTitle h2').textContent, $('#numberTitle .pill').textContent, $$('.card').every(c => c.classList.contains('urgent')), !!$('.alarm')],
+    [overdueCount, "Overdue: Tara Lead's team", overdueCount + ' leads now', true, false], 'numbers: the new tab shows those leads and says which');
+  $('#refresh').click(); await until(() => !$('#refresh').disabled);
+  eq(cardIds().length, overdueCount, 'numbers: and still after a refresh');
+  press('Team'); eq(!!$('[data-team="tara lead"]'), true, 'numbers: the table can be opened from there');
+  await asTab('tara@example.test', cyrusOpen);
+  eq([cardIds(), $('#numberTitle').textContent], [[], 'You can only open the leads of people in your team.'], 'numbers: a link to another team shows nothing');
+  await asTab('other@example.test', taraOverdue);
+  eq([cardIds(), $('#numberTitle').textContent], [[], 'You can only open the leads of people in your team.'], 'numbers: nor does a link to another manager as a team');
+  await asTab('other@example.test', everyoneOpen);
+  eq([cardIds().length > 0, $$('.card .facts').every(f => /^(Cyrus|cyrus|Dev|dev|Esha|esha|Other|other)/.test(f.textContent))], [true, true], 'numbers: a link to everyone shows each manager their own team');
+  await asTab('asha@example.test', taraOverdue);
+  eq([$$('.card').length, $('main').textContent], [0, "You can't open that person's leads."], 'numbers: an RM who gets a link sees nothing');
+  await asTab('tara@example.test', '#show=doneToday&team=tara+lead');
+  eq(cardIds(), ['800001'], 'numbers: marked done today');
+  await asTab('tara@example.test', '#show=nonsense');
+  eq([!!$('#numberTitle'), $('#title').textContent], [false, 'Tara Lead'], 'numbers: an unknown link opens the normal screen');
+  await asTab('chand@example.test'); $('#viewAs').value = 'tara lead'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => /Viewing/.test($('#title').textContent)); press('Team');
+  const viewed = hashOf(link('[data-team="tara lead"]', 2)); await asTab('chand@example.test', viewed);
+  eq([$('#title').textContent, $('#viewAs').value, !!$('#lookOnly'), cardIds().length > 0], ['Viewing as Tara Lead', 'tara lead', true, true], 'numbers: "view as" goes along, still look only');
+  fake.sheets.App_Queue.rows.splice(fake.sheets.App_Queue.rows.findIndex(r => r.includes('800001')), 1);
+  await asTab('tara@example.test', '#show=doneToday&person=asha+demo');
+  eq([$$('.card').length, /no longer an open lead: 800001/.test($('#numberTitle').textContent)], [0, true], 'numbers: a lead done and gone since is named');
+  fake.noUrl = true; await asTab('tara@example.test'); press('Team');
+  eq([$$('a.num').length, $$('button.num').length > 0], [0, true], 'numbers: without the app\'s address they are buttons');
+  link('[data-team="tara lead"]', 0).click(); await until(() => $('#numberTitle'));
+  eq($('#numberTitle h2').textContent, "Overdue: Tara Lead's team", 'numbers: that open in the same tab');
+  fake.noUrl = false; fake.reset(); fake.sheets.App_Log = undefined;
 
   // Filters, over the whole team
   w = await openApp('tara@example.test'); d = w.document;

@@ -56,4 +56,7 @@ team (Kumar Babu not Sanket Patil's people, and the other way round). Look only:
 **One person, two spellings (owner, same day):** Ajay Boharde (HR) and Ajay Borhade (leads sheet) are shown as one person in the app, with the leads of both. The
 alias row stays in `RM_Hierarchy`: the emails need it.
 
+**Every number in the Team table is a link (owner, same day):** it opens the leads it counts in a new tab, for whoever sees the table (`ClientNumbers.html`). The link
+only names the number; the new tab asks the server again, so a link passed to someone else shows their own team or nothing. "Marked done today" counts a lead once.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

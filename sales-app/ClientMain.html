@@ -75,5 +75,15 @@ setInterval(() => { if (!busy()) load(); }, REFRESH_MINUTES * 6e4);
    the load tells the server it was shown, so the manager is not alerted. */
 const remindersDueNow = () => App.data.leads.filter(reminderDue).length;
 setInterval(() => { if (!busy() && App.screen === 'todo' && remindersDueNow() !== App.remindersShown) { render(); load(); } }, 15000);
-load(true);
+
+/* Opened from a number in the Team table (ClientNumbers): start with those leads. Google gives the part after the # only through getLocation. */
+let started = false;
+function start(hash){
+  if (started) return;
+  started = true;
+  const number = numberFromHash(hash);
+  if (number) showNumber(number);
+  load(!number);
+}
+try { google.script.url.getLocation(place => start(place.hash)); setTimeout(start, 3000); } catch (e) { start(); }
 </script>

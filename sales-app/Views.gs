@@ -30,7 +30,7 @@ function saTeamView_(people, leads, entries, logState, now) {
   const rows = {};
   Object.keys(people).forEach(function (k) {
     const above = (people[k].chain || []).filter(function (m) { return m !== k && Object.prototype.hasOwnProperty.call(people, m); })[0]; // chain runs TL, TM, RH, CH
-    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, under: above || '', open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0,
+    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, under: above || '', open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0, doneLeads: [],
       flashOff: saRmFlashOff_(logState, k) };
   });
   const nowText = saStamp_(now), today = nowText.slice(0, 10);
@@ -47,7 +47,7 @@ function saTeamView_(people, leads, entries, logState, now) {
   });
   entries.forEach(function (e) {
     const r = rows[e.rmKey];
-    if (r && e.kind === 'done' && e.at.slice(0, 10) === today) r.doneToday++;
+    if (r && e.kind === 'done' && e.at.slice(0, 10) === today && r.doneLeads.indexOf(e.leadId) === -1) r.doneToday = r.doneLeads.push(e.leadId); // a lead counts once a day
   });
   return Object.keys(rows).map(function (k) { return rows[k]; });
 }

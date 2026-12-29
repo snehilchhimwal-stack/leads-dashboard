@@ -8,6 +8,10 @@ function doGet() {
 }
 // Used by Page.html to pull in the style and script files.
 function saInclude_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
+// This web app's own address, for the links that open in a new tab. '' when Google does not give it: the links then open in the same tab.
+function saAppUrl_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { console.error('saAppUrl_: ' + e.message); return ''; }
+}
 function saOpen_() { return SpreadsheetApp.openById(SA_SHEET_ID_); }
 
 // Everything one screen needs. req: { viewAs, rmKey } - rmKey empty = my own list, '*' = everyone I may see.
@@ -29,6 +33,7 @@ function salesAppLoad(req) {
     const team = session.isManager ? saTeamView_(people, leads, entries, logState, now) : [];
     const reminders = saTeamReminders_(entries, queue.leads, now);
     return {
+      appUrl: session.isManager ? saAppUrl_() : '',
       now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
       me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs, readOnly: session.readOnly },
       rm: all ? { key: '*', name: 'All RMs', flashOff: null }

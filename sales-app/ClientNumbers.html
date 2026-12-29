@@ -1,0 +1,62 @@
+<script>
+/* ClientNumbers - every number in the Team table is a link that opens exactly the leads it counts, in a new browser tab.
+   The link only says which number it is (after the #, which is never sent to a server). The new tab loads its leads like any other screen,
+   so Access.gs decides what it may show: a link passed on to somebody else shows that person's own team or nothing. */
+
+/* Which leads a column counts. The same rules as saTeamView_ in Views.gs. */
+const NUMBER_TESTS = {
+  urgent: l => l.urgent, due: l => l.due, open: () => true,
+  failed: l => l.alert.state === 'failed', disputed: l => l.alert.state === 'disputed', remindersDue: l => reminderDue(l),
+  doneToday: (l, row) => row.doneLeads.includes(l.leadId),
+};
+const numberColumn = n => TEAM_COLUMNS.find(c => c.key === n.show).label;
+
+/* A number: { show: column, team or person: whose (neither = everyone in the table), find: the words in the table's search box, as: "view as" }. */
+const numberHash = n => '#' + new URLSearchParams(Object.entries(Object.assign({ as: App.viewAs }, n)).filter(([, v]) => v));
+function numberFromHash(hash){
+  const p = new URLSearchParams(String(hash || '').replace(/^#/, '')), n = {};
+  ['show', 'team', 'person', 'find', 'as'].forEach(k => { n[k] = p.get(k) || ''; });
+  return Object.prototype.hasOwnProperty.call(NUMBER_TESTS, n.show) ? n : null;
+}
+
+/* The people whose leads the number counts; null when this person may not see them. */
+function numberPeople(n){
+  const tree = teamMatch(teamTree(App.data.team), n.find), all = nodes => nodes.flatMap(x => [x].concat(all(x.kids)));
+  if (n.person) { const row = App.data.team.find(r => r.key === n.person); return row ? [row] : null; }
+  if (n.team) { const node = all(tree).find(x => x.row.key === n.team); return node ? teamPeople(node) : null; }
+  return tree.flatMap(teamPeople);
+}
+let numberSet = { data: null }; // worked out once per load, as every filter asks for it
+function numberLeads(n){
+  if (numberSet.data === App.data && numberSet.n === n) return numberSet.keys;
+  const rows = new Map((numberPeople(n) || []).map(r => [r.key, r]));
+  const keys = new Set(App.data.leads.filter(l => rows.has(l.rmKey) && NUMBER_TESTS[n.show](l, rows.get(l.rmKey))).map(cardKey));
+  numberSet = { data: App.data, n, keys };
+  return keys;
+}
+
+/* The number itself. Without the app's address (it could not be read) it opens in this tab. */
+function numberLink(n, count){
+  const whose = numberWhose(n), label = numberColumn(n) + ', ' + whose + ': ' + count + '. Opens the leads' + (App.data.appUrl ? ' in a new tab' : '');
+  const mine = Object.assign({ find: App.search.trim().toLowerCase() }, n);
+  return App.data.appUrl
+    ? h('a', { class: 'num', href: App.data.appUrl + numberHash(mine), target: '_blank', rel: 'noopener', 'aria-label': label, title: 'Open these leads in a new tab' }, String(count))
+    : h('button', { class: 'num', type: 'button', 'aria-label': label, onclick: () => { showNumber(numberFromHash(numberHash(mine))); loadFresh(); } }, String(count));
+}
+function numberWhose(n){
+  const key = n.team || n.person, row = App.data.team.find(r => r.key === key);
+  return !key ? (n.find ? 'search "' + n.find + '"' : 'everyone') : (row ? row.name : key) + (n.team ? "'s team" : '');
+}
+function showNumber(n){ go({ viewAs: n.as, rmKey: '*', screen: 'todo', filter: 'all', filters: { number: n } }); }
+
+/* On top of the list in the new tab. */
+function renderNumberTitle(n){
+  const people = numberPeople(n);
+  if (!people) return h('p', { class: 'notice', id: 'numberTitle' }, 'You can only open the leads of people in your team.');
+  const count = numberLeads(n).size, open = new Set(App.data.leads.map(cardKey));
+  const gone = n.show !== 'doneToday' ? [] : people.flatMap(r => r.doneLeads.filter(id => !open.has(r.key + '|' + id)));
+  return h('div', { id: 'numberTitle' },
+    h('div', { class: 'bar' }, h('h2', {}, numberColumn(n) + ': ' + numberWhose(n)), h('span', { class: 'pill' }, count + (count === 1 ? ' lead' : ' leads') + ' now')),
+    gone.length > 0 && h('p', { class: 'notice' }, 'Also marked done today, but no longer an open lead: ' + gone.join(', ') + '.'));
+}
+</script>
