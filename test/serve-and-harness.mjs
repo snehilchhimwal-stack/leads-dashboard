@@ -41,7 +41,7 @@ console.log(`[serve] static server on http://127.0.0.1:${PORT} (root ${ROOT})`);
 
 const child = spawn(
   process.execPath,
-  [join(ROOT, 'test', 'run-frontend-harness.mjs'), `http://127.0.0.1:${PORT}`],
+  [join(ROOT, 'test', 'run-frontend-harness.mjs'), `http://127.0.0.1:${PORT}`, ...process.argv.slice(2)],
   { stdio: 'inherit' },
 );
 child.on('exit', (code) => {

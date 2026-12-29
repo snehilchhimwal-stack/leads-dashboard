@@ -1,0 +1,94 @@
+<script>
+/* ClientTodo - one RM's to-do list: the alarm, the filters, the lead cards and the follow-up form. */
+const CALM_HOURS = 4; // after a follow-up is logged here, the lead stops flashing for this long (it stays listed until the CRM data clears it)
+
+const reminderDue = l => !!l.reminder && l.reminder.at <= istNow();
+const loggedLately = l => l.notes.length > 0 && l.notes[0].at >= istText(Date.now() - CALM_HOURS * 36e5);
+const isOverdue = l => reminderDue(l) || (l.urgent && !loggedLately(l));
+const FILTERS = {
+  due: { label: 'To do', test: l => l.due || reminderDue(l) },
+  reminders: { label: 'Reminders', test: l => !!l.reminder },
+  all: { label: 'All open leads', test: () => true },
+};
+
+function renderTodo(){
+  const d = App.data;
+  if (!d.rm) return h('p', { class: 'empty' }, 'You have no leads of your own. Open the Team tab, or choose a person in "View as".');
+  const overdue = d.leads.filter(isOverdue);
+  return h('section', {},
+    App.rmKey && h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: () => showTeam() }, '← Back to team'), h('h2', {}, d.rm.name)),
+    overdue.length > 0 && h('div', { class: 'alarm flash', role: 'alert' },
+      h('strong', {}, String(overdue.length)), h('span', {}, overdue.length === 1 ? 'lead is overdue. Contact this client now.' : 'leads are overdue. Start with the ones at the top.')),
+    h('div', { class: 'bar' },
+      Object.entries(FILTERS).map(([key, f]) => h('button', {
+        class: 'chip', type: 'button', 'aria-pressed': String(App.filter === key), onclick: () => { App.filter = key; render(); },
+      }, f.label + ' (' + d.leads.filter(f.test).length + ')')),
+      h('input', { type: 'search', id: 'search', 'aria-label': 'Search by lead ID, project or stage', placeholder: 'Search lead ID, project or stage', value: App.search,
+        oninput: e => { App.search = e.target.value; $('cards').replaceWith(renderCards()); } })),
+    renderCards());
+}
+
+function renderCards(){
+  const words = App.search.trim().toLowerCase();
+  const list = App.data.leads
+    .filter(l => words ? [l.leadId, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l)) // a search looks through every open lead
+    .sort((a, b) => isOverdue(b) - isOverdue(a) || reminderDue(b) - reminderDue(a)); // the server's order otherwise
+  const nothing = words ? 'No open lead matches "' + App.search.trim() + '".'
+    : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Add one when you log a follow-up.', all: 'No open leads.' }[App.filter];
+  return h('div', { class: 'cards', id: 'cards' }, list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
+}
+
+function renderCard(l){
+  const overdue = isOverdue(l);
+  const facts = [l.project, l.source, l.calls + (l.calls === 1 ? ' call' : ' calls'), l.assignedAt && 'assigned ' + niceTime(l.assignedAt),
+    l.lastTouchAt && 'last activity ' + niceTime(l.lastTouchAt), l.followupAt && 'CRM follow-up ' + niceTime(l.followupAt)];
+  return h('article', { class: 'card' + (overdue ? ' urgent flash' : ''), 'data-lead': l.leadId, title: 'Double-click to copy the lead ID' },
+    h('div', { class: 'card-head' },
+      h('button', { class: 'lead-id', type: 'button', title: 'Copy lead ID', 'aria-label': 'Copy lead ID ' + l.leadId, onclick: () => copyLeadId(l.leadId) }, l.leadId),
+      l.stage !== l.issue && h('span', { class: 'pill' }, l.stage),
+      l.issue && h('span', { class: 'pill ' + (l.urgent ? 'alert' : 'wait') }, l.issue),
+      l.reminder && h('span', { class: 'pill ' + (reminderDue(l) ? 'alert' : 'wait') }, 'Reminder ' + niceTime(l.reminder.at)),
+      l.due && loggedLately(l) && h('span', { class: 'pill' }, 'Logged here, waiting for CRM')),
+    h('p', { class: 'facts' }, facts.filter(Boolean).join(' · ')),
+    l.suggestion && h('p', { class: 'next' }, h('b', {}, 'Next step: '), l.suggestion),
+    l.notes.length > 0 && h('ul', { class: 'notes' }, l.notes.map(n => h('li', {}, h('b', {}, n.by + ', ' + niceTime(n.at) + ': '), n.comment))),
+    App.openForm === l.leadId ? renderForm(l) : h('div', { class: 'actions' },
+      h('button', { class: 'btn main', type: 'button', onclick: () => { App.openForm = l.leadId; render(); $('comment').focus(); } }, 'Log follow-up'),
+      l.reminder && h('button', { class: 'btn', type: 'button', onclick: e => save(e.target, 'salesAppReminderDone', { leadId: l.leadId, reminderId: l.reminder.id }, 'Reminder done') }, 'Mark reminder done')));
+}
+
+function renderForm(l){
+  const comment = h('textarea', { id: 'comment', rows: 3, maxlength: 1000 });
+  const remind = h('input', { id: 'remindAt', type: 'datetime-local', min: istNow().replace(' ', 'T') });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const pick = (label, at) => h('button', { class: 'chip', type: 'button', onclick: () => { remind.value = at().replace(' ', 'T'); } }, label);
+  const close = () => { App.openForm = ''; render(); };
+  return h('form', { class: 'form', onsubmit: e => {
+    e.preventDefault();
+    error.textContent = '';
+    save(e.submitter, 'salesAppLogFollowUp', { leadId: l.leadId, comment: comment.value, remindAt: remind.value }, 'Follow-up saved', () => { App.openForm = ''; }, error);
+  } },
+    h('label', {}, 'What happened?', comment),
+    h('label', {}, 'Remind me (optional, India time)', remind),
+    h('div', { class: 'actions' },
+      pick('In 1 hour', () => istText(Date.now() + 36e5)),
+      pick('Tomorrow 10:00', () => istText(Date.now() + 864e5).slice(0, 10) + ' 10:00')),
+    h('p', { class: 'hint' }, 'Update the CRM too. The alert clears only when the CRM shows the follow-up.'),
+    error,
+    h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, 'Save follow-up'), h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel')));
+}
+
+/* Sends one change, then reloads. The button is off meanwhile, so a double press can't save twice. */
+async function save(button, fn, req, doneText, onDone, errorEl){
+  if (button) button.disabled = true;
+  try {
+    await callServer(fn, Object.assign({ rmKey: App.data.rm.key }, req));
+    if (onDone) onDone();
+    toast(doneText);
+    await load();
+  } catch (e) {
+    if (button) button.disabled = false;
+    if (errorEl) errorEl.textContent = e.message; else toast(e.message);
+  }
+}
+</script>

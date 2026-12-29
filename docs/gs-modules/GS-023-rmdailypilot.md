@@ -70,7 +70,7 @@ Never throws. Unreadable leads tab: ops alert, nothing sent. An RM with no leads
 
 ## Relationships
 
-Depends on `GS-002`, `GS-004`, `GS-011`, `GS-015`. Used by nothing (own trigger).
+Depends on `GS-002`, `GS-004`, `GS-011`, `GS-015`. Used by `GS-024` (helpers).
 
 ## Version / change reference
 

@@ -1,0 +1,51 @@
+# RM / TL to-do app (Phase 1)
+
+A small web app where an RM sees only their own leads to act on, and a TL / TM / RH / CH sees everyone below them. It is a **separate
+Apps Script project** from the leads backend: a web app lets anyone who can open it call every public function of its project, and the
+backend's public functions send emails and change tabs.
+
+```
+leads tab -> SalesAppQueue.gs (backend project, hourly) -> App_Queue -> this app -> App_Log (follow-ups, reminders)
+                     \-> SalesAppKpi.gs -> App_KPI_Daily (one row per RM per day, for the Phase 3 trends)
+```
+
+## Where to change what
+
+| To change | Edit |
+|---|---|
+| Which leads are on the list, and why; what flashes | `SalesAppQueue.gs` (repo root) |
+| The saved daily KPIs | `SalesAppKpi.gs` (repo root) |
+| Settings, tab names, limits | `Config.gs` |
+| Sign-in and who sees whom | `Access.gs` |
+| Reading the list | `Queue.gs` |
+| Follow-ups and reminders | `FollowupLog.gs` |
+| What each screen receives | `Views.gs` |
+| What the page may call | `Api.gs` - the only file with public functions; all others end in `_` |
+| Colours, layout, flashing | `Styles.html` |
+| Copying, times, server calls | `ClientCore.html` |
+| The to-do screen / the team table | `ClientTodo.html` / `ClientTeam.html` |
+| Loading, refresh, "view as" | `ClientMain.html` |
+
+## Test
+
+Serve the repo and open `tests/sales-app-harness.html` (real server files and screens, made-up people). `?demo=rm`, `?demo=tl` or
+`?demo=admin` shows just the app. CI runs it in the `frontend-harness` job. The backend half: `Tests_SalesAppQueue.gs`, `Tests_SalesAppKpi.gs`.
+
+## Go live (private test)
+
+1. **Backend project** (the live one bound to the Sheet): paste `SalesAppQueue.gs`, `SalesAppKpi.gs`, their two `Tests_` files and
+   `Tests_RunAll.gs`. Run `showSalesAppQueueNow` (writes nothing), then `buildSalesAppQueueNow`, then `setupSalesAppQueueTrigger`
+   (hourly; it stops without changing anything if all 20 triggers are used).
+2. **New standalone project** (script.google.com), owned by a homesfy.in account that can edit the Sheet: add every file of this folder
+   (`.gs` as scripts, `.html` as HTML files with the same names) and `appsscript.json` (Project Settings > show the manifest).
+3. Its **script properties**: `SALES_APP_ADMINS` = the tester's email. Leave `SALES_APP_OPEN_TO` empty: only admins get in.
+4. **Deploy > New deployment > Web app**, execute as *Me*, access *Anyone within homesfy.in*, and approve the permissions.
+5. Test with "View as". Then a pilot: `SALES_APP_OPEN_TO` = a comma-separated list of emails. Then `everyone`.
+
+RMs must **not** be given access to the Google Sheet: anyone with the Sheet can read every lead.
+
+## Known limits
+
+- Lead data is as fresh as the leads import (about every 2 hours) plus the hourly build. The app never writes to the CRM.
+- Alerts show only while the page is open.
+- `App_Log` and `App_KPI_Daily` have no clean-up yet (roughly one KPI row per RM per day).

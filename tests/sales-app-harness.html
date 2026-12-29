@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sales app harness</title>
+<style>body{margin:0;font-family:system-ui}#__harnessUi{padding:12px;white-space:pre-wrap;font:13px monospace}iframe{width:100%;height:92vh;border:0;border-top:2px solid #888}</style></head>
+<body>
+<div id="__harnessUi">Running…</div>
+<script>
+/*
+ * Runs the REAL sales-app/ server files and screens together, on made-up people and leads. Only Google's services are faked.
+ *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
+ *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
+ */
+const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Views', 'Api'];
+const PUBLIC_FUNCTIONS = ['doGet', 'salesAppLoad', 'salesAppLogFollowUp', 'salesAppReminderDone'];
+const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
+const hoursAgo = n => ist(Date.now() - n * 36e5);
+const text = path => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); });
+
+/* ---------- fake Google ---------- */
+function fakeSheet(name, rows) {
+  const sheet = {
+    name, rows: rows.map(r => r.slice()),
+    getLastRow: () => sheet.rows.length, getLastColumn: () => Math.max(0, ...sheet.rows.map(r => r.length)), getMaxRows: () => 1000, setFrozenRows() {},
+    getRange: (r, c, n, w) => ({
+      getValues: () => Array.from({ length: n }, (_, i) => Array.from({ length: w }, (_, j) => (sheet.rows[r - 1 + i] || [])[c - 1 + j] ?? '')),
+      setValues: v => v.forEach((row, i) => { sheet.rows[r - 1 + i] = row.slice(); }), setNumberFormat() {},
+    }),
+    appendRow: v => sheet.rows.push(v.slice()),
+  };
+  return sheet;
+}
+const PEOPLE = [ // team, role, name, tl, tm, rh, ch, excluded, note, email
+  ['team', 'role', 'name', 'tl', 'tm', 'rh', 'ch', 'excluded', 'note', 'email'],
+  ['North', 'S1', 'Asha Demo', 'Tara Lead', '', '', 'Chand Head', false, '', 'asha@example.test'],
+  ['North', 'S1', 'Bala Demo', 'Tara Lead', '', '', 'Chand Head', false, '', 'BALA@example.test'],
+  ['South', 'S1', 'Cyrus Demo', 'Other Lead', '', '', 'Chand Head', false, '', 'cyrus@example.test'],
+  ['North', 'A1', 'Tara Lead', '', '', '', 'Chand Head', false, '', 'tara@example.test'],
+  ['South', 'A1', 'Other Lead', '', '', '', 'Chand Head', false, '', ''],
+  ['South', 'S1', 'Dev One', 'Other Lead', '', '', '', false, '', 'shared@example.test'],
+  ['South', 'S1', 'Esha Two', 'Other Lead', '', '', '', false, '', 'shared@example.test'],
+  ['North', 'S1', 'Jai Spelling', 'Tara Lead', '', '', '', false, '', 'jai@example.test'],
+  ['North', 'S1', 'Jai Speling', 'Tara Lead', '', '', '', false, '', 'jai@example.test'],
+];
+const MANAGERS = [['manager_name', 'roles', 'regions', 'email'], ['Chand Head', 'CH', 'All', 'chand@example.test'], ['Other Lead', 'TL', 'South', 'other@example.test']];
+const PROJECTS = ['Lakeview Heights', 'Palm Court', 'Riverside One'];
+function lead(rmKey, id, o) {
+  return Object.assign({ built_at: hoursAgo(0.5) + ':00', rm_key: rmKey, rm: rmKey, lead_id: id, project: PROJECTS[id.length % 3], region: 'North', source: 'Google', stage: 'Suspect', stage_rank: 7,
+    issue: '', issue_rank: 99, due: false, urgent: false, calls: 3, assigned_at: hoursAgo(20), last_touch_at: hoursAgo(6), followup_at: '', suggestion: '' }, o);
+}
+const URGENT = { issue: 'No follow up in last 4 hours', due: true, urgent: true, suggestion: 'Call now. If there is no answer, send a WhatsApp message and try again this evening.' };
+const LEADS = [
+  lead('asha demo', '900001', URGENT),
+  lead('asha demo', '900002', { issue: 'Not Updated', stage: 'Not Updated', due: true, urgent: true, calls: 0, suggestion: 'First call is still pending. Call now and update the stage.' }),
+  lead('asha demo', '900003', { issue: 'Stuck 48h+', due: true, calls: 11, assigned_at: hoursAgo(80), suggestion: 'Ask for a site visit this weekend.' }),
+  lead('asha demo', '900004', { stage: 'Opportunity', project: '<img src=x onerror="window.__xss=1">' }),
+  lead('bala demo', '900010', URGENT), lead('cyrus demo', '900020', URGENT), lead('tara lead', '900030', {}),
+  lead('jai spelling', '900040', URGENT), lead('not listed', '900050', URGENT),
+];
+
+async function makeServer(queueHeaders) {
+  const source = (await Promise.all(SERVER_FILES.map(f => text('../sales-app/' + f + '.gs')))).join('\n');
+  const fake = {
+    email: '', props: { SALES_APP_ADMINS: 'admin@example.test', SALES_APP_OPEN_TO: 'everyone' }, sheets: {},
+    reset(leads) {
+      fake.sheets = { RM_Hierarchy: fakeSheet('RM_Hierarchy', PEOPLE), Manager_Directory: fakeSheet('Manager_Directory', MANAGERS),
+        App_Queue: fakeSheet('App_Queue', [queueHeaders].concat((leads || LEADS).map(l => queueHeaders.map(k => l[k])))) };
+    },
+  };
+  fake.reset();
+  const ss = { getSheetByName: n => fake.sheets[n] || null, insertSheet: n => (fake.sheets[n] = fakeSheet(n, [])) };
+  let uuid = 0;
+  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console',
+    source + '\nreturn { ' + [...source.matchAll(/^function (\w+)/gm)].map(m => m[1]).join(', ') + ' };')(
+    { openById: () => ss },
+    { getScriptProperties: () => ({ getProperty: k => fake.props[k] ?? null }) },
+    { getActiveUser: () => ({ getEmail: () => fake.email }) },
+    { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()) }, {},
+    { error: m => { fake.lastError = m; } });
+  return { fake, run, source };
+}
+
+async function pageHtml() {
+  const parts = {};
+  for (const n of ['Styles', 'ClientCore', 'ClientTodo', 'ClientTeam', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
+  // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
+  const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
+    : req => { const p = JSON.parse(JSON.stringify(req)); setTimeout(() => { try { if (String(k).endsWith('_') || !parent.__server.run[k]) throw new Error('not callable');
+      ok(JSON.parse(JSON.stringify(parent.__server.run[k](p)))); } catch (e) { bad(e); } }, 20); } }); window.google = { script: { run: make(() => {}, () => {}) } }; })();<\/script>`;
+  return html.replace('<head>', () => '<head>' + shim).replace('<base target="_top">', '');
+}
+async function openApp(email) {
+  __server.fake.email = email;
+  document.querySelector('iframe')?.remove();
+  const frame = document.createElement('iframe');
+  frame.allow = 'clipboard-write';
+  frame.srcdoc = await pageHtml();
+  document.body.append(frame);
+  await new Promise(r => frame.addEventListener('load', r));
+  await until(() => !/Loading/.test(frame.contentDocument.querySelector('main').textContent));
+  return frame.contentWindow;
+}
+async function until(test, what) {
+  for (let i = 0; i < 200; i++) { if (test()) return; await new Promise(r => setTimeout(r, 20)); }
+  throw new Error('Timed out: ' + (what || test));
+}
+
+/* ---------- tests ---------- */
+const results = { pass: 0, fail: 0, failures: [] };
+function eq(actual, expected, name) {
+  const a = JSON.stringify(actual), b = JSON.stringify(expected);
+  if (a === b) results.pass++; else { results.fail++; results.failures.push(name + ' - expected ' + b + ', got ' + a); }
+}
+
+function serverTests({ fake, run, source }) {
+  const as = (email, fn, req) => { fake.email = email; return run[fn](req); };
+  const load = (email, req) => as(email, 'salesAppLoad', req);
+  const ids = r => r.ok ? r.data.leads.map(l => l.leadId) : r.error;
+  const names = r => r.ok ? r.data.team.map(t => t.name).sort() : r.error;
+  const OUT = "You can't open that person's leads.";
+
+  eq([...source.matchAll(/^function (\w+)/gm)].map(m => m[1]).filter(n => !n.endsWith('_')).sort(), PUBLIC_FUNCTIONS, 'only the listed functions can be called from the page');
+
+  // Who sees what
+  eq(ids(load('asha@example.test')), ['900001', '900002', '900003', '900004'], 'RM: own leads, in the list order');
+  eq(load('asha@example.test').data.team, [], 'RM: no team table');
+  eq(load('asha@example.test').data.everyone, [], 'RM: no list of people');
+  eq(ids(load('asha@example.test', { rmKey: 'bala demo' })), OUT, 'RM: cannot open a colleague');
+  eq(ids(load('asha@example.test', { rmKey: 'Bala  Demo .' })), OUT, 'RM: nor by another spelling');
+  eq(ids(load('asha@example.test', { rmKey: 'tara lead' })), OUT, 'RM: cannot open their TL');
+  eq(ids(load('asha@example.test', { rmKey: 'constructor' })), OUT, 'RM: a built-in object name is not a person');
+  eq(ids(load('asha@example.test', { viewAs: 'bala demo' })), 'You can only open your own view.', 'RM: cannot use "view as"');
+  eq(ids(load('bala@example.test')), ['900010'], 'RM: email capitals do not matter');
+  eq(names(load('tara@example.test')), ['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'TL: own team only');
+  eq(ids(load('tara@example.test', { rmKey: 'asha demo' })).length, 4, 'TL: opens an RM of the team');
+  eq(ids(load('tara@example.test', { rmKey: 'cyrus demo' })), OUT, 'TL: cannot open another team');
+  eq(names(load('chand@example.test')).includes('Cyrus Demo') && names(load('chand@example.test')).includes('Asha Demo'), true, 'CH: every team below, known from Manager_Directory alone');
+  eq(names(load('other@example.test')).includes('Asha Demo'), false, 'TL with the email only in Manager_Directory: own team only');
+  eq(ids(load('jai@example.test')), ['900040'], 'two spellings of one person count as that person');
+  eq(ids(load('shared@example.test')).startsWith('Your email is listed against more than one person'), true, 'one email on two different people opens nothing');
+  eq(ids(load('stranger@example.test')).startsWith('Your email is not in RM_Hierarchy'), true, 'an unknown email opens nothing');
+  eq(ids(load('')).startsWith('Sign in'), true, 'no signed-in account opens nothing');
+
+  // Private test and pilot
+  fake.props.SALES_APP_OPEN_TO = '';
+  eq(ids(load('asha@example.test')).includes('not open to you yet'), true, 'private test: an RM is kept out');
+  eq(load('admin@example.test').ok, true, 'private test: an admin gets in');
+  fake.props.SALES_APP_OPEN_TO = 'asha@example.test';
+  eq([load('asha@example.test').ok, load('bala@example.test').ok], [true, false], 'pilot: only the listed emails');
+  const admins = fake.props.SALES_APP_ADMINS; delete fake.props.SALES_APP_ADMINS; delete fake.props.SALES_APP_OPEN_TO;
+  eq(load('admin@example.test').ok, false, 'no settings at all: closed to everyone');
+  fake.props.SALES_APP_ADMINS = admins; fake.props.SALES_APP_OPEN_TO = 'everyone';
+
+  // Admin
+  eq(names(load('admin@example.test')).includes('not listed'), true, 'admin: also sees an RM missing from RM_Hierarchy');
+  eq(names(load('admin@example.test', { viewAs: 'tara lead' })), names(load('tara@example.test')), 'admin viewing as a TL sees exactly the TL\'s team');
+  eq(ids(load('admin@example.test', { viewAs: 'asha demo', rmKey: 'bala demo' })), OUT, 'admin viewing as an RM is limited like the RM');
+
+  // Follow-ups and reminders
+  const log = (email, o) => as(email, 'salesAppLogFollowUp', Object.assign({ rmKey: 'asha demo', leadId: '900001', comment: 'Called, will visit' }, o));
+  const first = () => load('asha@example.test').data.leads[0];
+  eq(log('bala@example.test').error, OUT, 'log: not on a colleague\'s lead');
+  eq(log('asha@example.test', { leadId: '900010' }).ok, false, 'log: not on a lead that is not theirs, even under their own name');
+  eq(fake.sheets.App_Log, undefined, 'log: refused requests write nothing');
+  eq(log('asha@example.test', { comment: '   ' }).error, 'Write what happened before saving.', 'log: a comment is needed');
+  eq(log('asha@example.test', { comment: 'x'.repeat(1001) }).ok, false, 'log: too long');
+  eq(log('asha@example.test', { remindAt: hoursAgo(1) }).error, 'Choose a reminder time in the future.', 'log: no reminder in the past');
+  eq(log('asha@example.test', { remindAt: 'soon' }).error, 'Choose a valid reminder date and time.', 'log: a real date');
+  eq(log('asha@example.test', { comment: '=HYPERLINK("x")', remindAt: hoursAgo(-2).replace(' ', 'T') }).ok, true, 'log: saved with a reminder');
+  eq(fake.sheets.App_Log.rows[1][5], '\'=HYPERLINK("x")', 'log: a comment that looks like a formula is stored as text');
+  eq([first().notes[0].comment, first().notes[0].by, first().reminder.at], ['=HYPERLINK("x")', 'Asha Demo', hoursAgo(-2)], 'log: shown back as typed, with who and when');
+  eq(load('bala@example.test').data.leads[0].notes, [], 'log: not shown on anyone else\'s lead');
+  log('tara@example.test', { comment: 'TL note' });
+  eq([first().notes[0].by, first().notes.length, !!first().reminder], ['Tara Lead', 2, true], 'log: a TL\'s note is signed by the TL and leaves a future reminder in place');
+  const reminderId = first().reminder.id;
+  eq(as('cyrus@example.test', 'salesAppReminderDone', { rmKey: 'asha demo', leadId: '900001', reminderId }).error, OUT, 'reminder: nobody else can clear it');
+  as('asha@example.test', 'salesAppReminderDone', { rmKey: 'asha demo', leadId: '900001', reminderId });
+  eq(first().reminder, null, 'reminder: marked done');
+  const state = run.saLogState_([{ id: '1', at: '2026-12-29 09:00', kind: 'note', rmKey: 'a', leadId: '1', comment: 'x', remindAt: '2026-12-29 10:00' }, { id: '2', at: '2026-12-29 10:05', kind: 'note', rmKey: 'a', leadId: '1', comment: 'y', remindAt: '' }]);
+  eq(state['a|1'].reminder, null, 'reminder: a follow-up logged after it fell due completes it');
+  log('admin@example.test', { viewAs: 'asha demo', comment: 'Testing' });
+  eq(first().notes[0].by, 'admin@example.test', 'log: an admin in "view as" signs with their own account');
+  const tara = load('chand@example.test').data.team.find(t => t.key === 'asha demo');
+  eq([tara.open, tara.due, tara.urgent, tara.loggedToday], [4, 3, 2, 3], 'team: counts per RM');
+
+  // Data problems
+  fake.reset(LEADS.concat([lead('asha demo', '800000', { built_at: '2026-01-01 08:00:00' })]));
+  eq(ids(load('asha@example.test')).includes('800000'), false, 'queue: rows left from an older build are ignored');
+  delete fake.sheets.App_Queue;
+  eq([load('asha@example.test').data.builtAt, ids(load('asha@example.test'))], ['', []], 'queue: a missing tab is an empty list, not an error');
+  fake.sheets.RM_Hierarchy.getLastRow = () => { throw new Error('secret detail'); };
+  eq(load('asha@example.test').error, 'Something went wrong on our side. Try again in a minute.', 'an unexpected error never shows its detail');
+  fake.reset();
+}
+
+async function screenTests({ fake }) {
+  let w = await openApp('asha@example.test'), d = w.document;
+  const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+  const cardIds = () => $$('.card .lead-id').map(b => b.textContent);
+  const press = label => { const b = $$('button').find(x => x.textContent.startsWith(label)); if (!b) throw new Error('no button ' + label); b.click(); };
+  eq(cardIds(), ['900001', '900002', '900003'], 'screen: the to-do list shows the due leads, overdue first');
+  eq([$('.alarm strong').textContent, $$('.card.flash').length], ['2', 2], 'screen: the big alarm counts the overdue leads and each one flashes');
+  eq([$('#tabs').hidden, $('#viewAsWrap').hidden], [true, true], 'screen: an RM gets no Team tab and no "view as"');
+
+  // Double-click copies the lead ID
+  let copied = [];
+  Object.defineProperty(w.navigator, 'clipboard', { configurable: true, value: { writeText: async t => { copied.push(t); } } });
+  const dbl = el => el.dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
+  dbl($('.card .next')); await until(() => $('#toast').textContent);
+  eq(copied, ['900001'], 'copy: double-clicking a card copies its lead ID');
+  eq($('#toast').textContent, 'Lead ID 900001 copied', 'copy: and says so');
+  dbl($$('.card')[1].querySelector('.btn')); await new Promise(r => setTimeout(r, 50));
+  eq(copied.length, 1, 'copy: double-clicking a button does not');
+  Object.defineProperty(w.navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('blocked'); } } });
+  let fallback = '';
+  w.document.execCommand = () => { fallback = d.activeElement.value; return true; };
+  $$('.card .lead-id')[1].click(); await until(() => fallback);
+  eq(fallback, '900002', 'copy: works when the browser blocks the modern clipboard');
+
+  press('All open leads');
+  eq([cardIds().length, w.__xss === undefined && window.__xss === undefined], [4, true], 'screen: all open leads; text from the CRM is never run as code');
+  $('#search').value = '900003'; $('#search').dispatchEvent(new w.Event('input'));
+  eq(cardIds(), ['900003'], 'screen: search by lead ID');
+  $('#search').value = ''; $('#search').dispatchEvent(new w.Event('input'));
+  press('To do');
+
+  // Log a follow-up with a reminder
+  $('.card .btn.main').click();
+  press('In 1 hour');
+  eq($('#remindAt').value, ist(Date.now() + 36e5).replace(' ', 'T'), 'form: the 1-hour button fills India time');
+  press('Save follow-up'); await until(() => $('.form .error').textContent);
+  eq($('.form .error').textContent, 'Write what happened before saving.', 'form: explains what is missing and stays open');
+  $('#comment').value = 'Client wants a Sunday visit';
+  press('Save follow-up'); await until(() => !$('.form'));
+  eq(fake.sheets.App_Log.rows.length, 2, 'form: one follow-up saved');
+  const card = $$('.card').find(c => c.dataset.lead === '900001');
+  eq([card.classList.contains('flash'), $('.alarm strong').textContent, /Client wants a Sunday visit/.test(card.textContent), /waiting for CRM/.test(card.textContent)], [false, '1', true, true],
+    'form: the lead stops flashing, stays listed and shows the note');
+  fake.sheets.App_Log.rows[1][6] = hoursAgo(1); // the reminder falls due
+  $('#refresh').click(); await until(() => $$('.card.flash').length === 2);
+  eq(cardIds()[0], '900001', 'reminder: a due reminder flashes and goes to the top');
+  press('Mark reminder done'); await until(() => $$('.card.flash').length === 1);
+  eq(fake.sheets.App_Log.rows.length, 3, 'reminder: done is saved');
+
+  // Manager
+  w = await openApp('tara@example.test'); d = w.document;
+  press('Team');
+  const teamNames = () => $$('td .open').map(b => b.textContent);
+  eq(teamNames()[0], 'Asha Demo', 'team: most overdue first');
+  press('RM');
+  eq(teamNames(), ['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'team: click a heading to sort');
+  press('Bala Demo'); await until(() => $('.card'));
+  eq([cardIds(), $('h2').textContent], [['900010'], 'Bala Demo'], 'team: click a name to open that list');
+  press('← Back to team');
+  eq(teamNames().length, 5, 'team: and back');
+
+  // Admin
+  w = await openApp('admin@example.test'); d = w.document;
+  eq([$('#viewAsWrap').hidden, $('#tabTeam').getAttribute('aria-current')], [false, 'true'], 'admin: "view as" is there, and the team opens first');
+  $('#viewAs').value = 'asha demo'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => $('.card'));
+  eq([$('#title').textContent, $('#tabs').hidden, cardIds().length], ['Viewing as Asha Demo', true, 3], 'admin: viewing as an RM shows the RM\'s own screen');
+}
+
+(async () => {
+  const ui = document.getElementById('__harnessUi');
+  try {
+    // The queue's real columns and the backend's own name rule, so the two projects can't drift apart.
+    const backend = (await text('../SalesAppQueue.gs')) + '\n' + (await text('../RmHierarchy.gs'));
+    const { headers, normPersonName } = new Function(backend + '\nreturn { headers: SALES_APP_QUEUE_HEADERS_, normPersonName: normPersonName_ };')();
+    window.__server = await makeServer(headers);
+    const demo = new URLSearchParams(location.search).get('demo');
+    if (demo) {
+      ui.remove();
+      await openApp({ rm: 'asha@example.test', tl: 'tara@example.test' }[demo] || 'admin@example.test');
+      return;
+    }
+    ['Asha Demo', ' asha   demo . ', 'ASHA DEMO', '', 'A. B. Demo', 'Demo..'].forEach(n => eq(__server.run.saKey_(n), normPersonName(n), 'names: same key in both projects for "' + n + '"'));
+    serverTests(__server);
+    __server.fake.reset(); delete __server.fake.sheets.App_Log;
+    await screenTests(__server);
+  } catch (e) { results.fail++; results.failures.push('harness threw: ' + (e.stack || e)); }
+  if (ui.isConnected) ui.textContent = results.pass + ' passed, ' + results.fail + ' failed\n' + results.failures.join('\n');
+  window.__harnessResults = results;
+  console.log('HARNESS_RESULT ' + JSON.stringify(results));
+})();
+</script>
+</body>
+</html>

@@ -110,7 +110,7 @@ Shared boundary between both halves of the system and the datastore
 
 - **Depends On:** `EXT-003` (the browser OAuth grant that authorises the
   read/write calls)
-- **Used By:** `DASH-001`, `TAB-007`, `TAB-008`, `JS-003`, `JS-004`,
+- **Used By:** `DASH-001`, `TAB-007`, `TAB-008`, `JS-003`, `JS-004`,, `SHEET-027`, `SHEET-028`, `SHEET-029`
   `JS-009`, `JS-018`, `JS-021`, `JS-022`, `GS-002`, `SHEET-001`,
   `SHEET-002`, `SHEET-004`, `SHEET-005`, `SHEET-006`,
   `SHEET-007`, `SHEET-008`, `SHEET-009`, `SHEET-010`, `SHEET-011`,

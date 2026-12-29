@@ -1,0 +1,204 @@
+/**
+ * SalesAppQueue.gs - prepares the RM / TL app's to-do list (sales-app/, Phase 1, 2026-12-29).
+ *
+ * The app is a SEPARATE Apps Script project on purpose. A web app lets anyone who can open it call every public function of its own
+ * project, and this project's public functions send emails and change tabs. So this file, which needs the shared lead rules, runs here
+ * and writes the App_Queue tab; the app only reads that tab.
+ *
+ * To add or change a to-do rule: salesAppDueReasonGs_. To add a field to the cards: SALES_APP_QUEUE_HEADERS_ + salesAppQueueRowGs_.
+ * The daily KPI history lives in SalesAppKpi.gs. Nothing here sends an email or changes an existing tab.
+ */
+
+// Read-only helper FIRST in the file (the editor's Run button can run the previously selected function). Writes nothing.
+function showSalesAppQueueNow() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const built = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), new Date());
+  Logger.log('Open leads: ' + built.leads.length + ' | due: ' + built.leads.filter(function (l) { return l.due; }).length +
+    ' | RMs: ' + new Set(built.leads.map(function (l) { return l.rm_key; })).size + ' | suggestions left out for time: ' + built.withoutFollowup);
+}
+
+const SALES_APP_QUEUE_SHEET_ = 'App_Queue';
+const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'project', 'region', 'source', 'stage', 'stage_rank', 'issue', 'issue_rank',
+  'due', 'urgent', 'calls', 'assigned_at', 'last_touch_at', 'followup_at', 'suggestion'];
+const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
+// Listed, but not flashed: these are not one missed action the RM can clear at once.
+const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
+const SALES_APP_FOLLOWUP_BUDGET_MS_ = 4 * 60 * 1000; // stop writing suggestions after this long, so the run always finishes
+const SALES_APP_FIRST_HOUR_ = 8, SALES_APP_LAST_HOUR_ = 21; // IST; no builds at night
+const SALES_APP_QUEUE_TRIGGER_FN_ = 'buildSalesAppQueueScheduled';
+const SALES_APP_MAX_TRIGGERS_ = 20; // Apps Script's own limit
+
+// The key both projects use for one person: the RM_Hierarchy name when the lead's RM name resolves to one (same rules as
+// lookupRmChain_), else the name as written. Twin of saKey_ (sales-app/Access.gs) for the normalising. Pure.
+function salesAppRmKeyGs_(rmName, knownKeys) {
+  const own = normPersonName_(rmName);
+  if (knownKeys[own]) return own;
+  const stripped = normPersonName_(stripRoleSuffix_(rmName));
+  return stripped && knownKeys[stripped] ? stripped : own;
+}
+
+// Newest of the last comment, last call and assignment, or null. Pure.
+function salesAppLastTouchGs_(row, colIndex) {
+  const times = [
+    latestCommentTimestamp_(getVal_(row, colIndex, 'internal_status_comments'), getVal_(row, colIndex, 'stage_comments')),
+    parseSlaDateGs_(getVal_(row, colIndex, 'last_connect_time')),
+    parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at')),
+  ].filter(function (d) { return d instanceof Date && !isNaN(d.getTime()); }).map(function (d) { return d.getTime(); });
+  return times.length ? new Date(Math.max.apply(null, times)) : null;
+}
+
+// Why an OPEN lead is on the to-do list, or null: { label, rank }. Below Opportunity: the emails' own checks and priority
+// (computeSlaFlags_). Opportunity and above: nothing logged for 24 hours. Otherwise: the CRM follow-up date has passed. Pure.
+function salesAppDueReasonGs_(row, colIndex, now, flags) {
+  const isOpp = isOppOrAbove_(getVal_(row, colIndex, 'current_stage'), getVal_(row, colIndex, 'closing_reason'), getVal_(row, colIndex, 'lead_closing_reason'));
+  if (!isOpp) {
+    const issue = primaryIssueGs_(flags);
+    if (issue) return { label: issue.label, rank: ISSUE_PRIORITY_GS_.indexOf(issue) };
+  } else {
+    const last = salesAppLastTouchGs_(row, colIndex);
+    const hours = last ? (now.getTime() - last.getTime()) / 36e5 : 0;
+    if (hours >= RM_PILOT_NO_UPDATE_HOURS_) return { label: 'No update for ' + rmPilotAgeTextGs_(hours), rank: ISSUE_PRIORITY_GS_.length };
+  }
+  if (salesAppFollowupPassedGs_(row, colIndex, now)) return { label: SALES_APP_FOLLOWUP_PASSED_, rank: ISSUE_PRIORITY_GS_.length + 1 };
+  return null;
+}
+function salesAppFollowupPassedGs_(row, colIndex, now) {
+  const at = parseSlaDateGs_(getVal_(row, colIndex, 'next_followup_at'));
+  return !!at && istDayKeyGs_(at) < istDayKeyGs_(now);
+}
+
+// One lead per RM (its newest copy), from the 7-day rows and the Opportunity+ pipeline rows. Pure.
+function salesAppNewestCopiesGs_(data, colIndex, knownKeys) {
+  const byKey = {};
+  const take = function (row, sevenDay) {
+    const rm = String(getVal_(row, colIndex, 'RM') || '').trim();
+    const id = String(getVal_(row, colIndex, 'lead_id') || '').trim();
+    if (!rm || !id) return;
+    const rmKey = salesAppRmKeyGs_(rm, knownKeys);
+    const at = parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at'));
+    const prev = byKey[rmKey + '|' + id];
+    if (prev && !(at && (!prev.at || at > prev.at))) return;
+    byKey[rmKey + '|' + id] = { row: row, at: at, rm: rm, rmKey: rmKey, id: id, sevenDay: sevenDay };
+  };
+  (data.dataRows || []).forEach(function (r) { take(r, true); });
+  (data.pipelineRows || []).forEach(function (r) { take(r, false); });
+  return Object.keys(byKey).map(function (k) { return byKey[k]; });
+}
+
+// { leads: open leads for App_Queue, most urgent first; facts: one per lead (open or closed) for the KPIs; withoutFollowup }.
+// opts.budgetMs: tests. Reads nothing but its arguments.
+function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
+  const colIndex = rmPilotColIndexGs_(data);
+  const knownKeys = {};
+  Object.keys((hierarchy && hierarchy.byRmNameLower) || {}).forEach(function (n) { knownKeys[normPersonName_(n)] = true; });
+  const dayStart = new Date(istDayKeyGs_(now) + 'T00:00:00+05:30');
+  const leads = [], facts = [];
+  salesAppNewestCopiesGs_(data, colIndex, knownKeys).forEach(function (c) {
+    const stage = getVal_(c.row, colIndex, 'current_stage');
+    const open = !rmPilotIsClosedGs_(c.row, colIndex);
+    const isOpp = isOppOrAbove_(stage, getVal_(c.row, colIndex, 'closing_reason'), getVal_(c.row, colIndex, 'lead_closing_reason'));
+    const flags = computeSlaFlags_(c.row, colIndex, now, null);
+    const reason = open ? salesAppDueReasonGs_(c.row, colIndex, now, flags) : null;
+    const urgent = !!reason && SALES_APP_NOT_URGENT_.indexOf(reason.label) === -1;
+    const visits = {};
+    rmPilotActivitiesOfRowGs_(c.row, colIndex, dayStart).forEach(function (a) { visits[a.activity] = true; });
+    facts.push({
+      rm_key: c.rmKey, rm: c.rm, open: open, due: !!reason, urgent: urgent, opp: isOpp, sevenDay: c.sevenDay,
+      notUpdated: flags.isNotUpdated, followupPassed: open && salesAppFollowupPassedGs_(c.row, colIndex, now),
+      callsJudged: flags.isOpenLead && !!c.at && now.getTime() - c.at.getTime() >= LEAD_GRACE_HOURS_ * 36e5, callsBehind: flags.underCalledToday,
+      visitsToday: Object.keys(visits).length,
+    });
+    if (!open) return;
+    const lastTouch = salesAppLastTouchGs_(c.row, colIndex);
+    leads.push({
+      row: c.row, rm_key: c.rmKey, rm: c.rm, lead_id: c.id,
+      project: String(getVal_(c.row, colIndex, 'project') || '').trim(), region: String(getVal_(c.row, colIndex, 'region') || '').trim(),
+      source: teamOtherSourceLabelGs_(String(getVal_(c.row, colIndex, 'group_source') || '').trim(), ''),
+      stage: overnightStatusLabelGs_(String(stage || '').trim()), stage_rank: rmPilotStageRankGs_(stage),
+      issue: reason ? reason.label : '', issue_rank: reason ? reason.rank : 99, due: !!reason, urgent: urgent,
+      calls: Math.max((SLA_CALL_GROUP_BY_ROW_.get(c.row) || { total: 0 }).total, Number(getVal_(c.row, colIndex, 'call_attempts')) || 0),
+      assigned_at: c.at, last_touch_at: lastTouch, followup_at: parseSlaDateGs_(getVal_(c.row, colIndex, 'next_followup_at')), suggestion: '',
+    });
+  });
+  leads.sort(function (a, b) {
+    return (b.urgent - a.urgent) || (b.due - a.due) || a.stage_rank - b.stage_rank || a.issue_rank - b.issue_rank || a.lead_id.localeCompare(b.lead_id);
+  });
+  return { leads: leads, facts: facts, withoutFollowup: salesAppAddSuggestionsGs_(leads, colIndex, now, opts) };
+}
+
+// The emails' Suggested Follow-up on every due lead, most urgent first, until the time budget runs out. Returns how many got none.
+function salesAppAddSuggestionsGs_(leads, colIndex, now, opts) {
+  const budget = opts && opts.budgetMs !== undefined ? opts.budgetMs : SALES_APP_FOLLOWUP_BUDGET_MS_;
+  const started = Date.now();
+  let left = 0;
+  leads.forEach(function (l) {
+    if (!l.due) return;
+    if (Date.now() - started >= budget) { left++; return; }
+    l.suggestion = String(overnightFollowupHintGs_(l.row, colIndex, now, undefined) || '');
+  });
+  return left;
+}
+
+// ---- Writing the tab ----
+// Text that starts like a formula is stored as text. Pure.
+function salesAppCellGs_(v) {
+  if (v instanceof Date) return istFormatGs_(v, 'yyyy-MM-dd HH:mm');
+  if (v === null || v === undefined) return '';
+  return typeof v === 'string' && /^[=+\-@']/.test(v) ? "'" + v : v;
+}
+function salesAppQueueRowGs_(lead, builtAt) {
+  return SALES_APP_QUEUE_HEADERS_.map(function (h) { return h === 'built_at' ? builtAt : salesAppCellGs_(lead[h]); });
+}
+// The tab, created with its header when missing, with room for `rowsNeeded` rows. Shared with SalesAppKpi.gs.
+function salesAppSheetGs_(ss, name, headers, rowsNeeded) {
+  const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+  const short = rowsNeeded - sheet.getMaxRows();
+  if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sheet.setFrozenRows(1);
+  return sheet;
+}
+// Writes over the old list, then clears what is left below. Every row carries built_at and the app keeps only the first row's
+// build, so a page opened between the two steps never shows a mix.
+function salesAppWriteQueueGs_(ss, leads, now) {
+  const width = SALES_APP_QUEUE_HEADERS_.length;
+  const sheet = salesAppSheetGs_(ss, SALES_APP_QUEUE_SHEET_, SALES_APP_QUEUE_HEADERS_, leads.length + 1);
+  const oldLast = sheet.getLastRow();
+  const builtAt = istFormatGs_(now, 'yyyy-MM-dd HH:mm:ss');
+  const range = sheet.getRange(2, 1, leads.length, width);
+  range.setNumberFormat('@'); // keep ids and times as plain text
+  range.setValues(leads.map(function (l) { return salesAppQueueRowGs_(l, builtAt); }));
+  if (oldLast > leads.length + 1) sheet.getRange(leads.length + 2, 1, oldLast - leads.length - 1, width).clearContent();
+}
+
+// ---- Running it ----
+function buildSalesAppQueue_(now) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const built = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now);
+  // An empty leads tab means the import is part-way through a refresh: keep the last good list.
+  if (!built.leads.length) { Logger.log('Sales app: no open leads read - the previous list is kept.'); return null; }
+  salesAppWriteQueueGs_(ss, built.leads, now);
+  salesAppWriteKpisGs_(ss, salesAppKpiRowsGs_(built.facts, istDayKeyGs_(now)), istDayKeyGs_(now));
+  Logger.log('Sales app: ' + built.leads.length + ' open leads written' + (built.withoutFollowup ? ', ' + built.withoutFollowup + ' without a suggestion (time limit)' : '') + '.');
+  return built;
+}
+// Builds the list now, whatever the hour. Safe at any time: writes only App_Queue and App_KPI_Daily.
+function buildSalesAppQueueNow() { buildSalesAppQueue_(new Date()); }
+// The hourly trigger. Takes no script lock: holding it could make an email job skip its run.
+function buildSalesAppQueueScheduled() {
+  const now = new Date();
+  const hour = Number(istFormatGs_(now, 'yyyy-MM-dd HH:mm').slice(11, 13));
+  if (hour < SALES_APP_FIRST_HOUR_ || hour > SALES_APP_LAST_HOUR_) return;
+  buildSalesAppQueue_(now);
+}
+// Installs the hourly trigger (once; a re-run replaces it). Refuses when the project has no trigger to spare.
+function setupSalesAppQueueTrigger() {
+  removeSalesAppQueueTrigger();
+  const others = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() !== SALES_APP_QUEUE_TRIGGER_FN_; }).length;
+  if (others >= SALES_APP_MAX_TRIGGERS_) throw new Error('This project already has ' + others + ' triggers (the limit is ' + SALES_APP_MAX_TRIGGERS_ + '). Nothing was installed.');
+  ScriptApp.newTrigger(SALES_APP_QUEUE_TRIGGER_FN_).timeBased().everyHours(1).create();
+  Logger.log('Sales app: the list is now rebuilt every hour, ' + SALES_APP_FIRST_HOUR_ + ':00-' + SALES_APP_LAST_HOUR_ + ':59 IST.');
+}
+function removeSalesAppQueueTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === SALES_APP_QUEUE_TRIGGER_FN_) ScriptApp.deleteTrigger(t); });
+}

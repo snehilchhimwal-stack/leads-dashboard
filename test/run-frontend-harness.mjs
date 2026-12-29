@@ -16,12 +16,13 @@
  * missing-system-libs launch failure on the bare runner (fd59944) is
  * gone. BLOCKING there.
  *
- * Usage: node test/run-frontend-harness.mjs [http://127.0.0.1:8000]
+ * Usage: node test/run-frontend-harness.mjs [http://127.0.0.1:8000] [page under tests/]
+ * The page defaults to frontend-harness.html; sales-app-harness.html (the RM / TL app) uses the same result contract.
  */
 import { chromium } from 'playwright';
 
 const base = (process.argv[2] || 'http://127.0.0.1:8000').replace(/\/$/, '');
-const url = `${base}/tests/frontend-harness.html`;
+const url = `${base}/tests/${process.argv[3] || 'frontend-harness.html'}`;
 const GOTO_MS = 30000;
 const FINISH_MS = 90000;
 

@@ -122,6 +122,7 @@ branch-deploy signature) runs green on `master`;
 | `OpsAudit.gs` | **Added 2026-10-09.** The three silent audit passes (Email Ops EO-3 / EO-4), about 11:15 (the 10:00 emails), 14:00 (the 13:00 replies) and 18:00 (the 17:00 emails): compare the ledger with the older working logs (`Overnight_Log`, `AllIssues_Log`) the NEXT job relies on; silent when they agree, ONE ops alert when they do not. See §4.3.5 (`GS-018`). |
 | `DailyChecklist.gs` | **Added 2026-10-09.** The daily checklist A-K (Email Ops EO-6): eleven stages evaluated from evidence with a GREEN / AMBER / RED / GREY flag each, shown in the 16:30 report and stored in `Daily_Checklist`. No trigger of its own. See §4.3.5 (`GS-019`). |
 | `FollowupTracker.gs` | **Added 2026-10-09.** The follow-up tracker (Email Ops EO-7): for each 17:00 bucket of the report's cycle, where Checkpoint 1 (the 10:00 email) and Checkpoint 2 (the 13:00 reply) stand - COMPLETED / NOT_NEEDED / BLOCKED / OVERDUE / DUE / FUTURE - and whether the 17:00 email bounced (STOP) or got a reply; shown in the 16:30 report and stored in `Followup_Tracker`. No trigger of its own. See §4.3.5 (`GS-020`). |
+| `SalesAppQueue.gs`, `SalesAppKpi.gs`, `sales-app/` | **Added 2026-12-29.** The RM / TL to-do app: its hourly list and KPI history, and the separate web-app project. See §5 (`GS-024`, `GS-025`). |
 | `StaleLeads.gs` | **Added 2026-10-10.** Stale leads (decision D8): a lead with no update at all for more than 24 hours, whenever it was created, is shown in a separate block at the bottom of every automatic email. Judged from the `Movement_Log` content-hash history. No trigger of its own. See §4.3.5 (`GS-021`). |
 | `UnmatchedCommentLogger.gs` | Logs every RM comment the classification keywords fail to match, into `Unmatched_Comments_Log`, for periodic human review. Since 2026-09-29 also age-prunes (30 days, regardless of review status) alongside the pre-existing manual `clearReviewedUnmatchedCommentsNow()`. |
 | `InteractionHistoryLogger.gs` | Logs every open lead's genuinely NEW owner-logged comment (any outcome) into `Comment_History` — a forward-capture interaction-history dataset, no dashboard reader. Since 2026-09-29 age-prunes at 30 days (was unbounded-by-design before that). |
@@ -1102,6 +1103,14 @@ Done of the last 30 days, read from dated comments. Data: ONLY the `leads` tab (
 Due = below Opportunity: the pilot's OWN SLA (`rmPilotSlaFlagsGs_`: calls 2 in 24h / 4 after, leads up to 48h old only, no Stuck 48h+, other shared checks as is); Opportunity+: nothing logged for 24 h. Sends at 17:00 / 10:00 / 13:00 through ONE one-time trigger that rebooks itself (`sendRmPilotScheduled`;
 start or restart with `setupRmDailyPilotTrigger`); 10:00 and 13:00 follow up on the earlier lists (script property `RM_PILOT_LISTS`). Goes to the ops address as `[PREVIEW]` until script property `RM_PILOT_SEND_TO_RM` = `yes`. Ledger job
 `rmPilot`; once per slot (kinds `rmpilot17/10/13`). Stop: `removeRmDailyPilotTrigger()`.
+
+### RM / TL to-do app, Phase 1 (2026-12-29) - built, not live yet
+
+A third part of the system: a web app for RMs and their managers, in `sales-app/`, deployed as its **own** Apps Script project (a web app
+exposes every public function of its project, and this backend's send emails). `SalesAppQueue.gs` (`GS-024`, hourly, in the backend) writes
+`App_Queue` with the same rules and suggestions as the emails, and `SalesAppKpi.gs` (`GS-025`) saves `App_KPI_Daily`. The app reads
+`App_Queue` + `RM_Hierarchy`, shows each person only the RMs at or below them, and adds follow-ups and reminders to `App_Log`. It never
+writes to the CRM. What to edit for each change, tests and go-live steps: `sales-app/README.md`.
 
 ### Project reports - Danube Dubai Event, Vir Codename Opportunity (2026-11-26)
 

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<title>Sales to-do</title>
+<?!= saInclude_('Styles') ?>
+</head>
+<body>
+<header class="top">
+  <div class="top-who"><h1 id="title">Sales to-do</h1><p id="subtitle"></p></div>
+  <label class="view-as" id="viewAsWrap" hidden>View as <select id="viewAs"></select></label>
+  <button class="btn" id="refresh" type="button">Refresh</button>
+</header>
+<nav class="tabs" id="tabs" hidden>
+  <button type="button" id="tabTodo">My to-do</button>
+  <button type="button" id="tabTeam">Team</button>
+</nav>
+<main id="main"><p class="empty">Loading your leads…</p></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<?!= saInclude_('ClientCore') ?>
+<?!= saInclude_('ClientTodo') ?>
+<?!= saInclude_('ClientTeam') ?>
+<?!= saInclude_('ClientMain') ?>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<script>
+/* ClientMain - loads data, chooses the screen, keeps it fresh. Must be included last. */
+const REFRESH_MINUTES = 5, STALE_MINUTES = 180;
+
+function render(){
+  const d = App.data;
+  $('title').textContent = d.me.viewAs ? 'Viewing as ' + d.me.name : d.me.name;
+  $('subtitle').textContent = d.me.role + (d.builtAt ? ' · lead data from ' + niceTime(d.builtAt) : '');
+  $('tabs').hidden = !d.me.isManager;
+  $('tabTodo').setAttribute('aria-current', String(App.screen === 'todo'));
+  $('tabTeam').setAttribute('aria-current', String(App.screen === 'team'));
+  App.remindersShown = remindersDueNow();
+  renderViewAs();
+  const old = d.builtAt && d.builtAt < istText(Date.now() - STALE_MINUTES * 6e4);
+  $('main').replaceChildren(...[
+    !d.builtAt && h('p', { class: 'notice' }, 'The lead list has not been prepared yet.'),
+    old && h('p', { class: 'notice' }, 'This lead data is more than ' + STALE_MINUTES / 60 + ' hours old. Check the CRM for the latest.'),
+    App.screen === 'team' ? renderTeam() : renderTodo(),
+  ].filter(Boolean));
+}
+function renderViewAs(){
+  const d = App.data;
+  $('viewAsWrap').hidden = !d.me.isAdmin;
+  if (!d.me.isAdmin || $('viewAs').options.length) return;
+  const people = d.everyone.slice().sort((a, b) => a.name.localeCompare(b.name));
+  $('viewAs').append(h('option', { value: '' }, 'Myself (everyone)'), ...people.map(p => h('option', { value: p.key }, p.name + (p.role ? ' (' + p.role + ')' : ''))));
+  $('viewAs').value = App.viewAs;
+}
+
+let loadNo = 0;
+async function load(first){
+  const mine = ++loadNo; // only the newest request may draw, so a slow old answer can't show the wrong person
+  $('refresh').disabled = true;
+  try {
+    const data = await callServer('salesAppLoad', { rmKey: App.rmKey });
+    if (mine !== loadNo) return;
+    App.data = data;
+    if (first && data.me.isManager && !data.leads.length) App.screen = 'team';
+    render();
+  } catch (e) {
+    if (mine !== loadNo) return;
+    if (App.data && !first) toast(e.message);
+    else $('main').replaceChildren(h('p', { class: 'empty' }, e.message));
+  } finally {
+    if (mine === loadNo) $('refresh').disabled = false;
+  }
+}
+function go(change){ Object.assign(App, { search: '', openForm: '' }, change); }
+/* Clears the screen before another person's leads load, so nobody's list is ever shown under someone else's name. */
+function loadFresh(first){
+  App.data = null;
+  $('main').replaceChildren(h('p', { class: 'empty' }, 'Loading…'));
+  load(first);
+}
+function openRm(key){ go({ rmKey: key, screen: 'todo', filter: 'due' }); loadFresh(); }
+function showTeam(){ go({ screen: 'team' }); if (App.data) render(); else loadFresh(); }
+function showMine(){ go({ screen: 'todo' }); if (App.data && !App.rmKey) render(); else { App.rmKey = ''; loadFresh(); } }
+
+$('tabTodo').addEventListener('click', showMine);
+$('tabTeam').addEventListener('click', showTeam);
+$('refresh').addEventListener('click', () => load());
+$('viewAs').addEventListener('change', e => {
+  go({ viewAs: e.target.value, rmKey: '', screen: 'todo' });
+  loadFresh(true);
+});
+const busy = () => !App.data || App.openForm || document.hidden || document.activeElement === $('search');
+setInterval(() => { if (!busy()) load(); }, REFRESH_MINUTES * 6e4);
+/* A reminder that comes due while the page is open starts flashing without waiting for the next load. */
+const remindersDueNow = () => App.data.leads.filter(reminderDue).length;
+setInterval(() => { if (!busy() && App.screen === 'todo' && remindersDueNow() !== App.remindersShown) render(); }, 15000);
+load(true);
+</script>

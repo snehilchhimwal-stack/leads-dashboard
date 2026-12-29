@@ -1,0 +1,114 @@
+/**
+ * Tests: SalesAppQueue.gs - the RM / TL app's to-do list. Run runSalesAppQueueTestsNow() or runAllTests(). Everything is in memory.
+ * The app itself (sign-in, access, screens) is tested by tests/sales-app-harness.html.
+ */
+function TestSA_world_(rows) {
+  const header = TestFixture_leadsHeader_().concat(['row_scope', 'next_followup_at']);
+  const ss = TestMockSpreadsheet_({
+    'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
+    'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
+  });
+  ss._sheets['leads'] = TestMockSheet_('leads', [header.map(function () { return ''; }), header].concat(rows.map(function (o) { return TestFixture_leadRow_(header, o); })));
+  return ss;
+}
+
+function runSalesAppQueueTests_() {
+  TestEnv_setUp_('Tests_SalesAppQueue', TestSA_world_([]));
+  try {
+    const now = new Date('2026-12-29T14:00:00+05:30');
+    const ago = function (h) { return TestFixture_hoursAgo_(now, h); };
+    const stamp = function (h) { return istFormatGs_(ago(h), 'yyyy-MM-dd HH:mm'); };
+    const build = function (rows, opts) {
+      const ss = TestSA_world_(rows);
+      return salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now, opts);
+    };
+    const one = function (o) { return build([Object.assign({ lead_id: 'L1', client_id: 'C1' }, o)]).leads[0]; };
+    const issue = function (o) { const l = one(o); return l ? l.issue + (l.due ? '/due' : '') + (l.urgent ? '/urgent' : '') : 'not listed'; };
+
+    // ---- why a lead is on the list ----
+    TestAssertEqual_(issue({ lead_assigned_at: ago(1), call_attempts: 0 }), '', 'reason: inside the 3-hour grace, open but not due');
+    TestAssertEqual_(issue({ current_stage: 'Not Updated', lead_assigned_at: ago(5), call_attempts: 12 }), 'Not Updated/due/urgent', 'reason: Not Updated is urgent');
+    TestAssertEqual_(issue({ lead_assigned_at: ago(5), call_attempts: 4 }), "Behind on Today's Calls/due", 'reason: the emails\' target of 5 calls, not the pilot\'s 2; listed, not flashed');
+    TestAssertEqual_(issue({ lead_assigned_at: ago(72), call_attempts: 12 }), 'Stuck 48h+/due', 'reason: Stuck 48h+ as in the emails; listed, not flashed');
+    TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(30) }), 'No update for 30 hours/due/urgent', 'reason: an opportunity with nothing logged for a day');
+    TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2) }), '', 'reason: an opportunity called 2 hours ago is not due');
+    TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2), next_followup_at: '2026-12-28 18:00:00' }), 'Follow-up date passed/due/urgent', 'reason: the CRM follow-up date was yesterday');
+    TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2), next_followup_at: '2026-12-29 09:00:00' }), '', 'reason: a follow-up dated today has not passed yet');
+    TestAssertEqual_(issue({ current_stage: 'Closed', lead_assigned_at: ago(72) }), 'not listed', 'reason: a closed stage is not listed');
+    TestAssertEqual_(issue({ lead_assigned_at: ago(72), lead_closing_reason: 'Budget' }), 'not listed', 'reason: a closing reason is not listed');
+    const l1 = TestFixture_leadsHeader_();
+    const emailRow = TestFixture_leadRow_(l1, { lead_assigned_at: ago(5), call_attempts: 4 });
+    TestAssertEqual_(one({ lead_assigned_at: ago(5), call_attempts: 4 }).issue, primaryIssueGs_(computeSlaFlags_(emailRow, buildColIndex_(l1), now, null)).label, 'reason: the same issue the emails give the same lead');
+
+    // ---- whose lead it is ----
+    TestAssertEqual_(one({ RM: 'Test  RM One .', lead_assigned_at: ago(5) }).rm_key, 'test rm one', 'key: extra spaces and a trailing dot are the same person');
+    TestAssertEqual_(one({ RM: 'Test RM One S 1', lead_assigned_at: ago(5) }).rm_key, 'test rm one', 'key: a role suffix resolves to the RM_Hierarchy person');
+    TestAssertEqual_(one({ RM: 'Nobody Known', lead_assigned_at: ago(5) }).rm_key, 'nobody known', 'key: an RM missing from RM_Hierarchy keeps their own key');
+    TestAssertEqual_(build([{ lead_id: 'L1', RM: '', lead_assigned_at: ago(5) }]).leads.length, 0, 'key: a lead with no RM is left out');
+
+    // ---- copies, scopes, order ----
+    const mixed = build([
+      { lead_id: 'OLD', client_id: 'A', project: 'Older', lead_assigned_at: ago(60), call_attempts: 12 },
+      { lead_id: 'OLD', client_id: 'A', project: 'Newer', lead_assigned_at: ago(50), call_attempts: 12 },
+      { lead_id: 'FINE', client_id: 'B', lead_assigned_at: ago(1) },
+      { lead_id: 'PIPE', client_id: 'C', row_scope: 'Pipeline', current_stage: 'Visit', lead_assigned_at: ago(900), last_connect_time: ago(80) },
+      { lead_id: 'POOL', client_id: 'D', row_scope: 'Unassigned', lead_assigned_at: ago(50) },
+      { lead_id: 'NEW', client_id: 'E', current_stage: 'Not Updated', lead_assigned_at: ago(5), call_attempts: 12 },
+      { lead_id: 'OLD', client_id: 'A', RM: 'Test RM Two', lead_assigned_at: ago(60), call_attempts: 12 },
+    ]);
+    const ids = mixed.leads.map(function (l) { return l.lead_id + (l.rm_key === 'test rm two' ? '(2)' : ''); }).join(',');
+    TestAssertEqual_(ids, 'PIPE,NEW,OLD,OLD(2),FINE', 'order: urgent first (highest stage first), then due, then the rest; pipeline rows in, unassigned rows out');
+    TestAssertEqual_(mixed.leads[2].project, 'Newer', 'copies: one lead twice under one RM is shown once, from the newest copy');
+    TestAssert_(mixed.leads[0].suggestion.length > 0 && mixed.leads[4].suggestion === '', 'suggestion: written for due leads only');
+    const row = TestFixture_leadRow_(l1, { lead_id: 'NEW', client_id: 'E', current_stage: 'Not Updated', lead_assigned_at: ago(5), call_attempts: 12 });
+    TestAssertEqual_(mixed.leads[1].suggestion, overnightFollowupHintGs_(row, buildColIndex_(l1), now, undefined), 'suggestion: word for word the emails\' Suggested Follow-up');
+    const noTime = build([{ lead_id: 'NEW', current_stage: 'Not Updated', lead_assigned_at: ago(5) }], { budgetMs: 0 });
+    TestAssertEqual_(noTime.withoutFollowup + '/' + noTime.leads.length + '/' + noTime.leads[0].suggestion, '1/1/', 'time limit: the lead is still listed, without a suggestion, and counted');
+
+    // ---- facts for the KPIs ----
+    const visit = build([{ lead_id: 'V', current_stage: 'Closed', lead_assigned_at: ago(60), internal_status_comments:
+      'Test RM One: Site visit done - ' + stamp(2) + ' | Test RM One: site visit done, liked it - ' + stamp(1) + ' | Test RM One: Revisit done - ' + stamp(30) }]).facts[0];
+    TestAssertEqual_(visit.visitsToday + '/' + visit.open, '1/false', 'facts: a visit counts once, only on its own day, even when the lead is closed');
+
+    // ---- the tab ----
+    const ss = TestSA_world_([]);
+    const lead = function (id, project) { return Object.assign({}, mixed.leads[1], { lead_id: id, project: project }); };
+    salesAppWriteQueueGs_(ss, [lead('1', '=1+1'), lead('2', 'P'), lead('3', 'P')], now);
+    const tab = ss._sheets[SALES_APP_QUEUE_SHEET_];
+    TestAssertEqual_(tab._data[0].join(), SALES_APP_QUEUE_HEADERS_.join(), 'tab: header row');
+    TestAssertEqual_(tab._data[1][SALES_APP_QUEUE_HEADERS_.indexOf('project')], "'=1+1", 'tab: text that looks like a formula is stored as text');
+    TestAssertEqual_(tab._data[1][SALES_APP_QUEUE_HEADERS_.indexOf('assigned_at')], '2026-12-29 09:00', 'tab: times are written as IST text');
+    salesAppWriteQueueGs_(ss, [lead('9', 'P')], now);
+    TestAssertEqual_(tab.getLastRow(), 2, 'tab: a shorter list leaves nothing from the longer one behind');
+    tab._maxRows = 2;
+    salesAppWriteQueueGs_(ss, [lead('1', 'P'), lead('2', 'P'), lead('3', 'P')], now);
+    TestAssert_(tab._maxRows >= 4, 'tab: rows are added before writing past the end of the sheet');
+
+    // ---- the run ----
+    TestFixture_bind_(ss);
+    const before = JSON.stringify(tab._data);
+    TestAssertEqual_(buildSalesAppQueue_(now), null, 'run: an empty leads tab writes nothing');
+    TestAssertEqual_(JSON.stringify(tab._data), before, 'run: and the last good list is kept');
+    const full = TestSA_world_([{ lead_id: 'L1', lead_assigned_at: ago(5) }]);
+    const leadsBefore = JSON.stringify(full._sheets['leads']._data);
+    TestFixture_bind_(full);
+    buildSalesAppQueue_(now);
+    TestAssertEqual_(full._sheets[SALES_APP_QUEUE_SHEET_].getLastRow() + '/' + full._sheets[SALES_APP_KPI_SHEET_].getLastRow(), '2/2', 'run: writes the list and the KPI row');
+    TestAssertEqual_(JSON.stringify(full._sheets['leads']._data), leadsBefore, 'run: the leads tab is not changed');
+    TestAssertEqual_(TestGmailLog_.sent.length + TestGmailLog_.drafts.length, 0, 'run: no email');
+
+    // ---- the trigger ----
+    ScriptApp = TestMockScriptApp_(['someEmailJob', SALES_APP_QUEUE_TRIGGER_FN_]);
+    setupSalesAppQueueTrigger();
+    TestAssertEqual_(ScriptApp._state.created.length + '/' + ScriptApp._state.created[0].everyHours + '/' + ScriptApp._state.deleted.join(), '1/1/' + SALES_APP_QUEUE_TRIGGER_FN_,
+      'trigger: hourly, replaces its own old one, leaves the email jobs alone');
+    const twenty = [];
+    for (let i = 0; i < 20; i++) twenty.push('job' + i);
+    ScriptApp = TestMockScriptApp_(twenty);
+    TestAssertThrows_(function () { setupSalesAppQueueTrigger(); }, 'trigger: refuses when the project already has 20');
+    TestAssertEqual_(ScriptApp._state.created.length + ScriptApp._state.deleted.length, 0, 'trigger: and changes nothing');
+  } finally {
+    return TestEnv_tearDown_();
+  }
+}
+function runSalesAppQueueTestsNow() { return runSalesAppQueueTests_(); }

@@ -180,7 +180,7 @@ The Apps Script backend half (peer of `DASH-001`, sharing only
   `SHEET-002`, `SHEET-006`, `SHEET-007`, `SHEET-012`, `SHEET-013`,
   `EXT-002`, `DATA-002`, `DATA-004`, `GS-015` (`EmailLedger.gs` - the per-email evidence trail, EO-1a),
   `SHEET-019`, `SHEET-020`
-- **Used By:** `SHEET-013`, `DATA-005`, `GS-010` (`OvernightEmailer.gs` —
+- **Used By:** `SHEET-013`, `DATA-005`, `GS-010` (`OvernightEmailer.gs` —, `GS-024`
   `ensureAllIssuesLogSheet_`/`ALL_ISSUES_LOG_SHEET_`, added 2026-09-23
   for the two-checkpoint email lifecycle redesign)
 - **Related:** `TAB-003` (the on-demand equivalent), `GS-010`

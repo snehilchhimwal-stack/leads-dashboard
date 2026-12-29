@@ -45,6 +45,8 @@ function runAllTests() {
     runEmailLifecycleMatrixTests_,
     runRmDailyPilotTests_,
     runWastedLeadsTests_,
+    runSalesAppQueueTests_,
+    runSalesAppKpiTests_,
   ];
 
   Logger.log('=========================================');

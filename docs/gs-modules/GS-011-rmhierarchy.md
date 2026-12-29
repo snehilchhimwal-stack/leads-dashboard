@@ -153,7 +153,7 @@ bug `auditUnresolvedRmsNow()` can't see).
   `withRetry_`, `passesGoogleNonUtmSearchGs_`; a file-level circular
   reference, harmless in Apps Script's single namespace), `SHEET-006`,
   `SHEET-007`, `SHEET-012`
-- **Used By:** `GS-001`, `GS-003` (`DailyRmIssueLog.gs` — FN-543 reads `loadRmHierarchyAndEmails_` to rank Pre Sales and Sales separately, since 2026-11-16), `GS-004` (`EmailInfra.gs`), `GS-009`
+- **Used By:** `GS-001`, `GS-003` (`DailyRmIssueLog.gs` — FN-543 reads `loadRmHierarchyAndEmails_` to rank Pre Sales and Sales separately, since 2026-11-16), `GS-004` (`EmailInfra.gs`), `GS-009`, `GS-024`
   (`OpsChecklistRunner.gs` — the audit functions), `GS-010`,
   `GS-014` (`RmHierarchySync.gs` — reads `normPersonName_` and the tab constants), `SHEET-006`, `SHEET-007`
 - **Related:** `JS-022` (`tab-repeat-offenders.js` — the separate

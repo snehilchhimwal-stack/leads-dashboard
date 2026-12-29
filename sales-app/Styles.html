@@ -1,0 +1,81 @@
+<style>
+:root{--ink:#16202e;--soft:#5a6677;--line:#d9dfe7;--bg:#f2f4f7;--card:#fff;--go:#0b5f66;--alert:#c62d16;--alert-bg:#fdebe7;--wait:#8a5a00;--wait-bg:#fff3d6;
+  font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);font-size:15px;line-height:1.45}
+h1,h2,p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #5aa9b0;outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:14px 20px;background:var(--ink);color:#fff}
+.top-who{flex:1 1 220px;min-width:0}
+.top h1{font-size:20px;font-weight:650}
+.top p{font-size:13px;color:#c3ccd8}
+.view-as{font-size:13px}
+.view-as select{max-width:210px;margin-left:4px;padding:7px;border-radius:6px;border:0;background:#fff;color:var(--ink)}
+.btn{padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-weight:600}
+.btn:hover{border-color:var(--go)}
+.btn.main{background:var(--go);border-color:var(--go);color:#fff}
+.btn:disabled{opacity:.55;cursor:default}
+.tabs{display:flex;gap:4px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
+.tabs button{padding:12px 14px;border:0;border-bottom:3px solid transparent;background:none;font-weight:600;color:var(--soft)}
+.tabs button[aria-current=true]{color:var(--ink);border-color:var(--go)}
+main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
+.notice{margin-bottom:14px;padding:10px 14px;border-radius:8px;background:var(--wait-bg);color:var(--wait)}
+.empty{padding:34px 0;color:var(--soft)}
+
+/* The big alert. It pulses under once a second; "reduce motion" turns the pulse off and keeps the colour. */
+.alarm{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:16px;padding:18px 20px;border-radius:10px;background:var(--alert);color:#fff}
+.alarm strong{font-size:34px;line-height:1}
+.alarm span{flex:1 1 200px;font-size:17px;font-weight:600}
+@keyframes alarm{0%,100%{background:var(--alert)}50%{background:#ff6a4d}}
+@keyframes edge{0%,100%{box-shadow:0 0 0 0 rgba(198,45,22,.0)}50%{box-shadow:0 0 0 5px rgba(198,45,22,.38)}}
+.flash.alarm{animation:alarm 1.4s ease-in-out infinite}
+.flash.card{animation:edge 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.flash.alarm,.flash.card{animation:none}.flash.card{box-shadow:0 0 0 3px rgba(198,45,22,.38)}}
+
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.bar input{flex:1 1 200px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.chip{padding:8px 13px;border:1px solid var(--line);border-radius:6px;background:#fff;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+.cards{display:grid;gap:12px}
+.card{padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.card.urgent{border-color:var(--alert)}
+.card-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.lead-id{padding:0;border:0;background:none;font:650 19px/1.3 Consolas,"Roboto Mono",monospace}
+.lead-id:hover{color:var(--go);text-decoration:underline}
+.pill{padding:2px 9px;border-radius:5px;font-size:13px;font-weight:650;background:#e8ecf1}
+.pill.alert{background:var(--alert-bg);color:var(--alert)}
+.pill.wait{background:var(--wait-bg);color:var(--wait)}
+.facts{margin-top:4px;font-size:13.5px;color:var(--soft)}
+.next{margin-top:10px;max-width:75ch}
+.next b,.notes b{font-weight:650}
+.notes{margin:10px 0 0;padding:0;list-style:none;font-size:13.5px}
+.notes li{padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.form{display:grid;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.form label{display:grid;gap:4px;font-size:13.5px;font-weight:600}
+.form textarea,.form input{width:100%;padding:9px;border:1px solid #b9c3cf;border-radius:6px;font-weight:400;font-size:15px}
+.form .hint{font-size:13px;color:var(--soft)}
+.form .error{color:var(--alert);font-weight:600}
+
+.totals{display:flex;flex-wrap:wrap;gap:8px 30px;margin-bottom:14px}
+.totals div{font-size:13.5px;color:var(--soft)}
+.totals b{display:block;font-size:26px;line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#fff}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+th button{padding:0;border:0;background:none;font-size:13px;font-weight:650;color:var(--soft)}
+th[aria-sort] button{color:var(--ink);text-decoration:underline}
+td .open{padding:0;border:0;background:none;font-weight:650;color:var(--go);text-align:left}
+td .open:hover{text-decoration:underline}
+td small{display:block;color:var(--soft)}
+td.hot{color:var(--alert);font-weight:700}
+
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);padding:11px 18px;border-radius:8px;background:var(--ink);color:#fff;font-weight:600;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>

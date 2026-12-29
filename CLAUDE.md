@@ -10,7 +10,7 @@ of what was built but is unused, withdrawn or superseded — and why.
 
 ## What this is
 
-Two independent halves sharing one Google Sheet, never talking to each
+Two independent halves (plus a small web app, 3) sharing one Google Sheet, never talking to each
 other directly:
 
 1. **`dashboard.html` + `js/*.js`** — static, client-only, no build step, on
@@ -22,9 +22,15 @@ other directly:
    `OvernightEmailer.gs`, `AllIssuesEmailer.gs`, `RmHierarchy.gs`,
    `RmHierarchy.private.gs`, `UnmatchedCommentLogger.gs`,
    `DailyRmIssueLog.gs`, `OpsChecklistRunner.gs`,
-   `LeadFollowupsStaleness.gs`, `WastedLeads.gs`) — bound to the same Sheet, running
+   `LeadFollowupsStaleness.gs`, `WastedLeads.gs`, `SalesAppQueue.gs`, `SalesAppKpi.gs`) — bound to the same Sheet, running
    unattended on a fixed clock schedule for the things a static page
    can't do alone.
+
+3. **`sales-app/`** (2026-12-29) — the RM / TL to-do web app, deployed as its own
+   Apps Script project. Read `sales-app/README.md` first. **Never paste its files
+   into the backend project, or a `doGet` into the backend**: a web app lets its
+   visitors call every public function of the project. Test with
+   `tests/sales-app-harness.html`.
 
 9 of the 10 `js/core-*.js` files load first (`HANDOVER.md` §2 for the exact
 order), then the tab files, then `main.js` last. The exception is

@@ -86,3 +86,6 @@ jobs:
         # against it, and exits with its code. Pure Node -- no python3 /
         # curl / seq dependency on the container image.
         run: node test/serve-and-harness.mjs
+      # The RM / TL app (sales-app/): its real server files and screens on made-up data, including who may see whose leads. BLOCKING.
+      - name: Run the sales app harness
+        run: node test/serve-and-harness.mjs sales-app-harness.html
