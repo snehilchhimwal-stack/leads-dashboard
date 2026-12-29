@@ -4,7 +4,7 @@
  */
 function TestSA_world_(rows) {
   const header = TestFixture_leadsHeader_().concat(['row_scope', 'next_followup_at']);
-  ['call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
+  ['call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
   const ss = TestMockSpreadsheet_({
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
@@ -79,6 +79,39 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(mixed.leads[1].suggestion, overnightFollowupHintGs_(row, buildColIndex_(l1), now, undefined), 'suggestion: word for word the emails\' Suggested Follow-up');
     const noTime = build([{ lead_id: 'NEW', current_stage: 'Not Updated', lead_assigned_at: ago(5) }], { budgetMs: 0 });
     TestAssertEqual_(noTime.withoutFollowup + '/' + noTime.leads.length + '/' + noTime.leads[0].suggestion, '1/1/', 'time limit: the lead is still listed, without a suggestion, and counted');
+
+    // ---- the RM the CRM has the lead assigned to (crm_assigned_rm) ----
+    {
+    const NONE = { rm: 'not listed', own_history: '' }; // a missing lead fails its own test instead of stopping the suite
+    const claims = function (rows) {
+      const b = build(rows.map(function (o) { return Object.assign({ lead_id: 'L1', client_id: 'C1', current_stage: 'Opportunity', last_connect_time: ago(30), lead_assigned_at: ago(60) }, o); }));
+      return { names: b.leads.map(function (l) { return l.rm; }).sort().join(), leads: b.leads, facts: b.facts, first: b.leads[0] || NONE };
+    };
+    const ONE = 'Test RM One', TWO = 'Test RM Two', THREE = 'Test RM Three';
+    TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: '' }, { RM: TWO, crm_assigned_rm: '' }]).names, ONE + ',' + TWO, 'assigned: nobody assigned - every RM with a claim keeps it');
+    TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: TWO }, { RM: TWO, crm_assigned_rm: TWO }]).names, TWO, 'assigned: two claims - only the assigned RM has it');
+    TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: 'test  rm one .' }]).names, ONE, 'assigned: the same person written differently is not a change');
+    const moved = claims([{ RM: ONE, row_scope: 'Pipeline', crm_assigned_rm: TWO, rm_is_active: false, internal_status_comments: 'Test RM Two: Interested, wants 2BHK - ' + stamp(20) + ' | Test RM One: Call back - ' + stamp(40) }]);
+    TestAssertEqual_([moved.names, moved.first.rm_key, moved.first.own_updates, moved.facts.length].join('/'), TWO + '/test rm two/1/1', 'assigned: the RM has no row (lead 2287811) - the lead moves to them, with their own updates');
+    TestAssert_(moved.first.own_history.indexOf('2BHK') !== -1 && moved.first.own_history.indexOf('Call back') === -1, 'assigned: the moved lead shows the RM only what they wrote');
+    TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: THREE, project: 'Older', lead_assigned_at: ago(70) }, { RM: TWO, crm_assigned_rm: THREE, project: 'Newer' }]).leads.map(function (l) { return l.rm + ' ' + l.project; }).join(), THREE + ' Newer', 'assigned: two claims and no row of their own - listed once, from the newest');
+    TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: TWO }, { RM: TWO, crm_assigned_rm: TWO, lead_closing_reason: 'Budget' }]).names, ONE, 'assigned: closed by the assigned RM - the lead stays with the RM who still has it open');
+    TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: TWO, lead_closing_reason: 'Budget' }]).names, '', 'assigned: a closed claim does not put a lead on somebody\'s list');
+    TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: TWO, current_stage: 'Closed' }]).names, '', 'assigned: a closed lead stays closed');
+    TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: THREE, project: 'Open', lead_assigned_at: ago(70) }, { RM: TWO, crm_assigned_rm: THREE, project: 'Closed', lead_closing_reason: 'Budget' }]).leads.map(function (l) { return l.rm + ' ' + l.project; }).join(), THREE + ' Open', 'assigned: a newer closed claim does not hide the open one');
+    const inactive = build([{ lead_id: 'L1', RM: ONE, crm_assigned_rm: TWO, rm_is_active: false, lead_assigned_at: ago(1), lead_created_at: ago(1), call_attempts: 9 }]).leads[0] || NONE;
+    TestAssertEqual_(inactive.rm + '/' + inactive.issue, TWO + '/', 'assigned: a lead moved from an RM who left is not an Inactive-RM alert');
+    const other = claims([{ RM: THREE, crm_assigned_rm: ONE, call_attempts: 7, call_count: 1 }]).first;
+    TestAssertEqual_([other.rm, other.shared, other.hide_totals].join('/'), ONE + '/true/true', 'assigned: an RM of another team still has an open claim - their calls stay hidden from the managers');
+    const own7 = build([{ lead_id: 'L1', client_id: 'C1', RM: ONE, crm_assigned_rm: TWO, lead_assigned_at: ago(5), call_attempts: 2 }, { lead_id: 'L2', client_id: 'C1', RM: ONE, crm_assigned_rm: ONE, lead_assigned_at: ago(5), call_attempts: 4 }]);
+    TestAssertEqual_(own7.leads.map(function (l) { return l.lead_id + ' ' + l.rm + ' ' + l.calls; }).sort().join(), 'L1 Test RM Two 6,L2 Test RM One 6', 'assigned: the client\'s call total goes with a moved lead');
+    const claimRow = [{ lead_id: 'L1', RM: ONE, crm_assigned_rm: TWO, lead_assigned_at: ago(60) }], sheet = TestSA_world_(claimRow), before = JSON.stringify(sheet._sheets['leads']._data);
+    salesAppBuildQueueGs_(readLeadsTab_(sheet), loadRmHierarchyAndEmails_(sheet), now, { tls: [] });
+    TestAssertEqual_(JSON.stringify(sheet._sheets['leads']._data), before, 'assigned: the Sheet\'s rows are not changed');
+    const noCol = TestSA_world_(claimRow);
+    noCol._sheets['leads']._data[1][noCol._sheets['leads']._data[1].indexOf('crm_assigned_rm')] = 'unused';
+    TestAssertEqual_(salesAppBuildQueueGs_(readLeadsTab_(noCol), loadRmHierarchyAndEmails_(noCol), now, { tls: [] }).leads.map(function (l) { return l.rm; }).join(), ONE, 'assigned: an import without the column works as before');
+    }
 
     // ---- the RM's own history only; the rest is for the manager ----
     const OTHER = 'Zubin Other: client not interested, already booked elsewhere - ' + stamp(10), MINE = 'Test RM One: Interested, wants 2BHK - ' + stamp(20);
@@ -239,6 +272,8 @@ function runSalesAppQueueTests_() {
       parts._sheets['leads_transcripts']._data.push(['A1', '2026-12-29 13:45:00', '']);
       TestAssertEqual_(buildSalesAppQueueScheduled(at('14:00')), 'built', 'automatic: builds once it is back (leads_unassigned is not needed)');
     } finally { Array.prototype.push.apply(SALES_APP_TLS_, kept); }
+  } catch (e) {
+    TestAssert_(false, 'the suite stopped before its end: ' + (e && e.stack || e)); // the return below would hide it
   } finally {
     return TestEnv_tearDown_();
   }

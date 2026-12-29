@@ -7,17 +7,16 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
-## 2026-12-29 - v10_1_leads: a Pipeline row belongs to the RM the lead is ASSIGNED to, not to the newest claim
+## 2026-12-29 - v10_1_leads: one new last column, crm_assigned_rm (rows and RM unchanged)
 
-Owner: lead 2287811 shows another RM's name; then "prepare the fix". Pipeline rows took the RM of the newest active claim and looked at `leads.assign_id` only
-without a claim. An RM who had only claimed a lead was shown as its owner. Now: the assigned RM first (with the date and closing reason of their own newest
-claim, if they have one); the newest claim only when nobody in the team holds the lead. 7-day rows are unchanged.
-Tested in Metabase, old against new: 2,172 Pipeline leads in both, none added or lost; 444 change RM (17 of them were under an RM who has left), and with the
-RM the TL, region, role, assigned date and handover columns. Nothing else changes, apart from edits made in the CRM between the two runs. 2,171 of 2,172 rows
-now equal the CRM's assigned RM (1,727 before); the last one has no assignment. Same speed (26 s against 27 s).
-v10_5_check_counts: no change needed, it counts leads and never reads the RM.
-TWO FILES. The live tab does not have `other_lead_visit_done_at` yet (2026-12-24, on hold). `coefficient_leads_import_v10_1_leads_rm_fix_only_2026-12-29.sql` = the live query with only this
-fix: PASTE that one into Coefficient (tab leads). `coefficient_leads_import_v10_1_leads.sql` holds this fix and the 24 Dec column, for later, with v10_5.
+Owner: lead 2287811 shows another RM's name in the app, then: "i only want lead with current in app, but i need all in [the Sheet], so why change the sql code, can you
+not pick the right ones from it?" The assigned RM was nowhere in the import: a Pipeline lead has one row, for its newest claim. crm_assigned_rm = the active user of
+`leads.assign_id`; blank when nobody is assigned or that person has left. The app's list (SalesAppQueue.gs) shows a lead under that name. The emails, the dashboard and
+the Stale Leads tab do not read it. Same day, never pasted and withdrawn (commit b0379d0): a version that changed the RM of 444 Pipeline rows in the Sheet itself.
+Tested in Metabase, old against new: the same 18,413 rows (plus one new lead), the first 49 columns in the same order and unchanged apart from edits made in the CRM
+between the two runs, 27 s against 27 s. The name differs from RM on 444 of 2,172 Pipeline leads. v10_5_check_counts: no change needed.
+TWO FILES. The live tab does not have `other_lead_visit_done_at` yet (2026-12-24, on hold). `coefficient_leads_import_v10_1_leads_LIVE_2026-12-29.sql` = the live
+query plus this column: PASTE that one into Coefficient (tab leads). `coefficient_leads_import_v10_1_leads.sql` has both columns, for later, together with v10_5.
 
 ## 2026-12-24 - v10_1_leads: one new column at the end, other_lead_visit_done_at; v10_5_check_counts: 3b gone, 4a narrowed
 

@@ -96,4 +96,10 @@ call totals, last activity and possible-CP sign follow the same rule. The CRM co
 1,515 leads with several RMs, checked live), so the advice leaves the count out whenever an RM the reader may not see has the lead open, even without a note. Backend: `SalesAppHistory.gs`; app: `History.gs`, `ClientHistory.html`. Tests: `Tests_SalesAppQueue.gs`,
 `tests/sales-app-harness.html`.
 
+**A lead is listed for the RM the CRM has it assigned to (owner, same day):** the import has a row for every RM who claimed a lead, and an older lead only the row of its
+newest claim (lead 2287811 was under the wrong RM). New import column `crm_assigned_rm`; `salesAppCurrentRmRowsGs_` picks the row, or copies the newest open one to that
+RM. Nobody assigned, an RM who left, or closed by the assigned RM: as before. The history still counts the other open claims, so nobody reads more than before. The Sheet's
+rows, the emails and the dashboard do not change. Measured on the day's import for the 17 people: 692 cards before, 677 after; 155 go, 140 come. No open lead is lost.
+Known limit: a copied row keeps the claim's date as its "assigned" date.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

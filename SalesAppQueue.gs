@@ -211,6 +211,38 @@ function salesAppFollowupPassedGs_(row, colIndex, now) {
   return !!at && istDayKeyGs_(at) < istDayKeyGs_(now);
 }
 
+// ---- Whose lead it is now (owner, 2026-12-29: "I only want the lead with its current RM in the app, but I need all in the Sheet") ----
+// The import has a row for every RM who claimed a lead, and crm_assigned_rm = who the CRM has it assigned to now. { list: the rows for the to-do list,
+// added: rows made here }. A lead that is assigned is listed for that RM only: the open rows of the others are left out, and when the RM has no row of
+// their own, the newest open one is copied to their name. Left as they are: a lead with nobody assigned (or someone who left: the column is blank), one
+// the assigned RM has closed, closed rows, and an import without the column. Changes nothing in `rows`. Pure.
+function salesAppCurrentRmRowsGs_(rows, colIndex, knownKeys) {
+  if (colIndex.crm_assigned_rm === undefined) return { list: rows, added: [] };
+  const byId = {}, drop = new Set(), added = [];
+  rows.forEach(function (row) {
+    const id = String(getVal_(row, colIndex, 'lead_id') || '').trim(), rm = String(getVal_(row, colIndex, 'RM') || '').trim();
+    if (id && rm) (byId[id] = byId[id] || []).push({ row: row, key: salesAppRmKeyGs_(rm, knownKeys), at: parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at')), open: !rmPilotIsClosedGs_(row, colIndex) });
+  });
+  const newest = function (list) { return list.reduce(function (a, b) { return !a || (b.at && (!a.at || b.at > a.at)) ? b : a; }, null); };
+  Object.keys(byId).forEach(function (id) {
+    const all = byId[id], name = all.map(function (x) { return String(getVal_(x.row, colIndex, 'crm_assigned_rm') || '').trim(); }).filter(Boolean)[0];
+    if (!name) return;
+    const key = salesAppRmKeyGs_(name, knownKeys), own = newest(all.filter(function (x) { return x.key === key; }));
+    const others = all.filter(function (x) { return x.key !== key && x.open; });
+    if (!others.length || (own && !own.open)) return;
+    others.forEach(function (x) { drop.add(x.row); });
+    if (!own) added.push(salesAppRowForRmGs_(newest(others).row, colIndex, name));
+  });
+  return { list: rows.filter(function (r) { return !drop.has(r); }).concat(added), added: added };
+}
+// A copy of a lead's row under another RM's name. The column is blank for people who left, so this RM is active. Pure.
+function salesAppRowForRmGs_(row, colIndex, name) {
+  const copy = row.slice();
+  [['RM', name], ['TL', ''], ['rm_is_active', true]].forEach(function (p) { if (colIndex[p[0]] !== undefined && colIndex[p[0]] !== -1) copy[colIndex[p[0]]] = p[1]; });
+  if (SLA_CALL_GROUP_BY_ROW_.has(row)) SLA_CALL_GROUP_BY_ROW_.set(copy, SLA_CALL_GROUP_BY_ROW_.get(row)); // the client's call total goes with the row
+  return copy;
+}
+
 // One lead per RM (its newest copy), from the 7-day rows and the Opportunity+ pipeline rows. Pure.
 function salesAppNewestCopiesGs_(data, colIndex, knownKeys, team) {
   const byKey = {};
@@ -240,7 +272,8 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
   const team = salesAppTeamKeysGs_(byRmNameLower, (opts && opts.tls) || SALES_APP_TLS_);
   const dayStart = new Date(istDayKeyGs_(now) + 'T00:00:00+05:30');
   const leads = [], facts = [], dataAt = salesAppDataAtGs_(data, now);
-  salesAppNewestCopiesGs_(data, colIndex, knownKeys, team).forEach(function (c) {
+  const current7 = salesAppCurrentRmRowsGs_(data.dataRows || [], colIndex, knownKeys), currentPipe = salesAppCurrentRmRowsGs_(data.pipelineRows || [], colIndex, knownKeys);
+  salesAppNewestCopiesGs_({ dataRows: current7.list, pipelineRows: currentPipe.list }, colIndex, knownKeys, team).forEach(function (c) {
     const stage = getVal_(c.row, colIndex, 'current_stage');
     const open = !rmPilotIsClosedGs_(c.row, colIndex);
     const isOpp = isOppOrAbove_(stage, getVal_(c.row, colIndex, 'closing_reason'), getVal_(c.row, colIndex, 'lead_closing_reason'));
@@ -273,7 +306,8 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
       data_at: dataAt, issue_since: '', own: own, own_updates: own.updates, own_last_at: own.lastAt, shared: own.others, team_suggestion: '', cp_flag: '',
     });
   });
-  salesAppAddHistoryGs_(leads, (data.dataRows || []).concat(data.pipelineRows || []), colIndex, byRmNameLower, knownKeys);
+  // The history still knows every RM with an open claim, so nobody gets to read more than before.
+  salesAppAddHistoryGs_(leads, (data.dataRows || []).concat(data.pipelineRows || [], current7.added, currentPipe.added), colIndex, byRmNameLower, knownKeys);
   leads.sort(function (a, b) {
     return (b.urgent - a.urgent) || (b.due - a.due) || a.stage_rank - b.stage_rank || a.issue_rank - b.issue_rank || a.lead_id.localeCompare(b.lead_id);
   });

@@ -21,6 +21,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Sign-in and who sees whom; who may "view as" whom (admin: anyone in the app; a manager: only people below them, look only) | `Access.gs` |
 | Reading the list; when a planned follow-up stops the flashing | `Queue.gs` (`saPlanned_`) |
 | What happens after "Done in CRM" or "Disagree" | `Alerts.gs` (the rules) / `ClientAlerts.html` (words, buttons, forms) |
+| Which RM a lead is listed for (the CRM's assigned RM, import column `crm_assigned_rm`) | `salesAppCurrentRmRowsGs_` in `SalesAppQueue.gs` |
 | What an RM may see of others' work | `saForViewer_` in `Views.gs`; the RM's own advice: `salesAppOwnHistoryGs_` in `SalesAppQueue.gs` |
 | Whose history on a client is shown to whom (closed: everybody with the client; open: the RM and the managers above) | `SalesAppHistory.gs` (repo root) and `History.gs`; the box on the card: `ClientHistory.html` |
 | The "possible channel partner" sign | `salesAppCpSignsGs_` in `SalesAppQueue.gs` |

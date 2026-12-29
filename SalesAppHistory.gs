@@ -16,7 +16,7 @@ const SALES_APP_NOTE_CHARS_ = 220;
 // The shared column index plus the columns only this feature reads.
 function salesAppColIndexGs_(data) {
   const ci = rmPilotColIndexGs_(data), heads = leadsPartHeadsGs_(data.headers);
-  ['lead_closed_at', 'lead_closing_comment', 'presale_rm'].forEach(function (h) { if (heads.indexOf(h) !== -1) ci[h] = heads.indexOf(h); });
+  ['lead_closed_at', 'lead_closing_comment', 'presale_rm', 'crm_assigned_rm'].forEach(function (h) { if (heads.indexOf(h) !== -1) ci[h] = heads.indexOf(h); });
   return ci;
 }
 
