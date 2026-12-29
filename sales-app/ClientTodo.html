@@ -44,19 +44,21 @@ function renderListTools(){
   return h('div', {},
     h('div', { class: 'bar' },
       Object.entries(FILTERS).map(([key, f]) => h('button', {
-        class: 'chip', type: 'button', 'aria-pressed': String(App.filter === key), onclick: () => { App.filter = key; render(); },
+        class: 'chip', type: 'button', 'aria-pressed': String(App.filter === key), onclick: () => setTab(key),
       }, f.label + ' (' + d.leads.filter(l => f.test(l) && passesFilters(l)).length + ')')),
       h('input', { type: 'search', id: 'search', 'aria-label': 'Search by lead ID, project or stage', placeholder: 'Search lead ID, project or stage', value: App.search,
-        oninput: e => { App.search = e.target.value; $('cards').replaceWith(renderCards()); } })),
+        oninput: e => { App.search = e.target.value; $('filterBox').replaceWith(renderFilters()); $('cards').replaceWith(renderCards()); } })),
     renderFilters());
 }
 
 function renderCards(){
-  const words = App.search.trim().toLowerCase();
+  const words = App.search.trim(), chosen = chosenFilters();
   const list = App.data.leads
-    .filter(l => passesFilters(l) && (words ? [l.leadId, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l))) // a search looks through every open lead
+    .filter(l => passesFilters(l) && inList(l))
     .sort((a, b) => isOverdue(b) - isOverdue(a) || reminderDue(b) - reminderDue(a) || b.quiet - a.quiet); // the server's order otherwise
-  const nothing = Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + App.search.trim() + '".'
+  const without = chosen.length ? App.data.leads.filter(inList).length : 0; // leads the filters keep out
+  const nothing = chosen.length ? 'No lead ' + (words ? 'found for "' + words + '"' : 'here') + ' has ' + chosen.join(', ') + '.' + (without ? ' Without the filters: ' + plural(without, 'lead') + '.' : '')
+    : Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + words + '".'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Use "Remind me" on a lead to add one.', all: 'No open leads.' }[App.filter];
   return h('div', { class: 'cards', id: 'cards' }, remindButton(list), list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
 }

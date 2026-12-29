@@ -684,12 +684,13 @@ async function screenTests({ fake }) {
   press('Team leads'); await until(() => $('#filter-rm'));
   press('All open leads');
   const choose = (key, value) => { const s = $('#filter-' + key); s.value = value; s.dispatchEvent(new w.Event('change')); };
+  const offered = key => [...$('#filter-' + key).options].filter(o => !o.disabled).map(o => o.textContent), greyed = key => [...$('#filter-' + key).options].filter(o => o.disabled).map(o => o.textContent);
   const inTeam = LEADS.filter(l => ['asha demo', 'bala demo', 'jai spelling', 'tara lead'].includes(l.rm_key));
   eq(cardIds().length, inTeam.length, 'filters: the team leads of every RM together');
   choose('rm', 'asha demo'); choose('stage', 'Opportunity');
   eq([cardIds(), $('#filter-stage').value, $$('.chip').find(b => /^All open/.test(b.textContent)).textContent], [['900004'], 'Opportunity', 'All open leads (1)'], 'filters: work together, and the counts follow');
   choose('issue', 'No issue');
-  eq([...$('#filter-rm').options].map(o => o.textContent), ['All', 'asha demo (1)'], 'filters: each list offers only what is left');
+  eq([offered('rm'), greyed('rm')], [['All', 'asha demo (1)'], ['bala demo', 'jai spelling', 'tara lead']], 'filters: each list offers only what is left, the rest greyed out');
   press('Clear filters');
   eq(cardIds().length, inTeam.length, 'filters: cleared');
   fake.reset([lead('asha demo', '1', Object.assign({}, URGENT, { contact: 'Not connected', followup_at: hoursAgo(3) })), lead('asha demo', '2', { contact: 'Not connected', followup_at: hoursAgo(-30) }),
@@ -700,9 +701,32 @@ async function screenTests({ fake }) {
   press('Clear filters'); choose('contact', 'Not connected');
   eq(cardIds().sort(), ['1', '2'], 'filters: not connected');
   press('To do');
-  eq([cardIds(), [...$('#filter-contact').options].map(o => o.textContent)], [['1'], ['All', 'Connected (1)', 'Not connected (1)']], 'filters: the counts match the tab');
+  eq([cardIds(), offered('contact')], [['1'], ['All', 'Connected (1)', 'Not connected (1)']], 'filters: the counts match the tab');
   press('Clear filters'); press('All open leads'); choose('source', 'Portal');
   eq(cardIds(), ['3'], 'filters: source');
+  const told = () => $('#filterAlert') && $('#filterAlert').textContent, chip = t => $$('.chip').find(b => b.textContent.startsWith(t));
+  choose('rm', 'asha demo'); // greyed out for a person; a choice that got through anyway
+  eq([told(), cardIds(), $('#filter-rm').value, $('#filter-source').value], ['Not applied: no lead has "RM: asha demo" together with Source: Portal.', ['3'], '', 'Portal'], 'filters: a clash gives a message and changes nothing');
+  choose('rm', 'bala demo');
+  eq([told(), cardIds()], [null, ['3']], 'filters: the message goes with the next choice that fits');
+  chip('Reminders').click();
+  eq([told(), cardIds(), chip('All open').getAttribute('aria-pressed')], ['"Reminders" was not opened: no lead there has RM: bala demo, Source: Portal. Clear a filter first.', ['3'], 'true'], 'filters: a tab without any such lead is not opened');
+  press('Clear filters'); chip('Reminders').click();
+  eq([told(), chip('Reminders').getAttribute('aria-pressed')], [null, 'true'], 'filters: without filters an empty tab opens as before');
+  press('All open leads');
+  const type = t => { const s = $('#search'); s.focus(); s.value = t; s.dispatchEvent(new w.Event('input')); };
+  type('900010');
+  eq([offered('rm'), offered('source'), d.activeElement.id], [['All', 'bala demo (1)'], ['All', 'Google (1)'], 'search'], 'filters: they follow the search while typing');
+  choose('source', 'Portal');
+  eq([told(), cardIds()], ['Not applied: no lead has "Source: Portal" together with the search "900010".', ['900010']], 'filters: a clash with the search is not applied either');
+  type(''); choose('source', 'Portal'); type('900010');
+  eq([cardIds(), $('.empty').textContent], [[], 'No lead found for "900010" has Source: Portal. Without the filters: 1 lead.'], 'filters: a search that finds nothing because of a filter says so');
+  type('');
+  fake.sheets.App_Queue.rows.find(r => r.includes('3') && r.includes('Portal'))[fake.headers.indexOf('source')] = 'Google';
+  $('#refresh').click(); await until(() => $('.empty'));
+  eq([$('.empty').textContent, $('#filter-source').value], ['No lead here has Source: Portal. Without the filters: 4 leads.', 'Portal'], 'filters: when the leads change under a filter, the page says why it is empty');
+  fake.sheets.App_Queue.rows.find(r => r.includes('3') && r.includes('bala demo'))[fake.headers.indexOf('source')] = 'Portal';
+  $('#refresh').click(); await until(() => $$('.card').length === 1);
   const width = async px => { w.frameElement.style.width = px + 'px'; await until(() => w.innerWidth === px, 'the width'); };
   const shown = sel => w.getComputedStyle($(sel)).display !== 'none';
   const look = () => [shown('#filtersToggle'), shown('#filters'), $('#filtersToggle').textContent, $('#filtersToggle').getAttribute('aria-expanded')];

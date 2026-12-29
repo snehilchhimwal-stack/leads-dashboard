@@ -41,6 +41,9 @@ to 21:59 IST. No email changes. `setupSalesAppQueueTrigger` / `removeSalesAppQue
 **Team tab by manager (owner, same day: "make the hierarchy more obvious"):** one block per manager, with the team's totals in the title and the people
 stepped in below, each under the nearest manager above them in the app. Blocks fold; sorting works inside each team; roles are written out.
 
+**Filters that fit together (owner, same day):** each filter offers only values that still have leads with the other filters, the tab and the search; the rest are
+greyed out. A clash (also by pressing a tab) is not applied: a message says what it clashes with.
+
 **Remind team (owner, same day):** a manager filters Team leads and sends one message with a deadline about the leads shown. Each RM sees it on top of
 their list with only their own leads; the manager sees progress per person. In the app only: no email. A lead is done when the RM updates it in the CRM after the
 reminder, or when it leaves the RM's open list. At most 3 running per manager; each stays 2 days after its deadline. **Remind me** on a lead is now always in 1 hour, and when due a flashing

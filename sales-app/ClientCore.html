@@ -2,7 +2,7 @@
 /* ClientCore - shared by every screen: state, server calls, element building, times, copying. No screen code here. */
 const App = {
   data: null, screen: 'todo', viewAs: '', rmKey: '',
-  filter: 'due', filters: {}, filtersOpen: false, search: '', openForm: '', sort: { by: 'urgent', dir: -1 }, folded: new Set(), openReminders: new Set(), openHistory: new Set(), // filtersOpen: on a phone, folded: the teams closed in the Team tab
+  filter: 'due', filters: {}, filterAlert: '', filtersOpen: false, search: '', openForm: '', sort: { by: 'urgent', dir: -1 }, folded: new Set(), openReminders: new Set(), openHistory: new Set(), // filtersOpen: on a phone, folded: the teams closed in the Team tab
 };
 const $ = id => document.getElementById(id);
 

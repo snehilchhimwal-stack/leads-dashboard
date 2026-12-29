@@ -33,7 +33,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | What the page may call | `Api.gs` - the only file with public functions; all others end in `_` |
 | Colours, layout, flashing | `Styles.html` |
 | Copying, times, server calls | `ClientCore.html` |
-| The filters above a list (on a phone, folded behind one button) | `ClientFilters.html` |
+| The filters above a list: they offer only what fits together, and a clash is not applied but explained (on a phone, folded behind one button) | `ClientFilters.html` |
 | Who may stop the flashing | `saRequireManagerOf_` in `Access.gs`; the buttons: `flashButton` in `ClientTodo.html` |
 | The to-do screen / the team table | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |
