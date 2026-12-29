@@ -18,9 +18,9 @@ function showSalesAppQueueNow() {
 }
 
 const SALES_APP_QUEUE_SHEET_ = 'App_Queue';
-// The TLs whose teams use the app (owner, 2026-12-29: Yash Sharma's team first). Everyone else's leads are left out. [] = every team.
+// The managers (TL, TM, RH or CH) whose teams use the app, everyone below them included (owner, 2026-12-29). Everyone else's leads are left out. [] = every team.
 // Same list as SA_TLS_ in sales-app/Config.gs.
-const SALES_APP_TLS_ = ['Yash Sharma'];
+const SALES_APP_TLS_ = ['Rajkumar Ombase'];
 const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'project', 'region', 'source', 'stage', 'stage_rank', 'issue', 'issue_rank',
   'due', 'urgent', 'calls', 'contact', 'assigned_at', 'last_touch_at', 'followup_at', 'suggestion',
   // data_at: when the CRM data was imported. issue_since: since when this issue has been listed without a break. The next three are about the RM's own

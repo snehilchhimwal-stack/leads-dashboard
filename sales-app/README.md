@@ -15,7 +15,7 @@ leads tab -> SalesAppQueue.gs (backend project, hourly) -> App_Queue -> this app
 |---|---|
 | Which leads are on the list, and why; what flashes | `SalesAppQueue.gs` (repo root) |
 | The saved daily KPIs | `SalesAppKpi.gs` (repo root) |
-| **Which teams use the app** (now: Yash Sharma's) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
+| **Which teams use the app** (now: Rajkumar Ombase's, with the TL and TM below) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
 | Settings, tab names, limits | `Config.gs` |
 | Sign-in and who sees whom | `Access.gs` |
 | Reading the list; when a planned follow-up stops the flashing | `Queue.gs` (`saPlanned_`) |

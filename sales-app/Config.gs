@@ -9,9 +9,9 @@
 const SA_SHEET_ID_ = '1QmYB1VqLMisiQXoed6-vSQqgA9nroGIMHsBInZafKGU';
 const SA_TABS_ = { queue: 'App_Queue', log: 'App_Log', people: 'RM_Hierarchy', managers: 'Manager_Directory' };
 const SA_LOG_HEADERS_ = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 'remind_at', 'by_name', 'by_email', 'ref', 'issue', 'own_last_at'];
-// The TLs whose teams use the app. Nobody outside them can open it, whatever SALES_APP_OPEN_TO says. [] = every team.
+// The managers (TL, TM, RH or CH) whose teams use the app, everyone below them included. Nobody outside them can open it, whatever SALES_APP_OPEN_TO says. [] = every team.
 // Same list as SALES_APP_TLS_ in SalesAppQueue.gs.
-const SA_TLS_ = ['Yash Sharma'];
+const SA_TLS_ = ['Rajkumar Ombase'];
 const SA_COMMENT_MAX_ = 1000;
 const SA_REMINDER_MAX_DAYS_ = 365;
 const SA_NOTES_PER_LEAD_ = 5; // newest notes sent to the page for each lead
