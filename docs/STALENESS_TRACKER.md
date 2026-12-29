@@ -101,7 +101,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `EmailLedger.gs` | `39eabc2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `EmailReroute.gs` | `39eabc2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `EmailSweep.gs` | `79ef725` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
-| `FollowupEngine.gs` | `6c5a25b` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
+| `FollowupEngine.gs` | `1fb44ac` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `FollowupTracker.gs` | `7ef68d3` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `InteractionHistoryLogger.gs` | `935d5c2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `LeadFollowupsStaleness.gs` | `2146e13` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
@@ -113,9 +113,9 @@ snippet text itself is the same every time — only the embedded payload changes
 | `RmHierarchy.gs` | `292afd7` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `RmHierarchySync.gs` | `292afd7` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `SlaEngine.gs` | `7dbe93c` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
-| `SalesAppHistory.gs` | `83007bc` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
+| `SalesAppHistory.gs` | `1b05aa1` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `SalesAppKpi.gs` | `5ab4b96` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
-| `SalesAppQueue.gs` | `83007bc` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
+| `SalesAppQueue.gs` | `1b05aa1` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `UnmatchedCommentLogger.gs` | `935d5c2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 
