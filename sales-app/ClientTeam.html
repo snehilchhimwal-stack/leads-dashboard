@@ -1,30 +1,82 @@
 <script>
-/* ClientTeam - the manager's table of RMs. Click a heading to sort, a name to open that person's list. */
+/* ClientTeam - the manager's table, one block per manager with that team below it. Click a heading to sort inside each team, a name to open that
+   person's list, a team's name to fold it. */
 const TEAM_COLUMNS = [
-  { key: 'name', label: 'RM' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
+  { key: 'name', label: 'Name' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
   { key: 'failed', label: 'Still not done', hot: true }, { key: 'disputed', label: 'To decide', hot: true }, { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'doneToday', label: 'Marked done today' },
 ];
+const ROLE_NAMES = { A1: 'Team lead', TL: 'Team lead', TM: 'Team manager', RH: 'Regional head', CH: 'Cluster head', S1: 'RM', S2: 'RM', S3: 'RM' };
+const roleName = r => ROLE_NAMES[r.role] || r.role;
+const teamWords = r => [r.name, r.role, roleName(r), r.team].join(' ').toLowerCase();
 const flashCell = r => !isManagerOf(r.key) ? '–' : flashButton(r.key, '', r.flashOff, r.flashOff ? 'Turn on' : 'Stop');
+
+/* The rows as a tree: [{ row, kids }], kids = the people right below. Everyone appears exactly once, even if two rows name each other as manager. */
+function teamTree(rows){
+  const byKey = new Map(rows.map(r => [r.key, r])), seen = new Set();
+  const node = r => { seen.add(r.key); return { row: r, kids: rows.filter(k => k.under === r.key && !seen.has(k.key)).map(k => seen.has(k.key) ? null : node(k)).filter(Boolean) }; };
+  const tops = rows.filter(r => !byKey.has(r.under)).map(node);
+  return tops.concat(rows.map(r => seen.has(r.key) ? null : node(r)).filter(Boolean));
+}
+/* Keeps the people who match; a manager who matches keeps the whole team. A manager who does not match, but has someone who does, stays as a title only (own: false). */
+function teamMatch(nodes, words){
+  if (!words) return nodes;
+  return nodes.map(n => {
+    if (teamWords(n.row).includes(words)) return n;
+    const kids = teamMatch(n.kids, words);
+    return kids.length ? { row: n.row, kids, own: false } : null;
+  }).filter(Boolean);
+}
+const teamPeople = n => (n.own === false ? [] : [n.row]).concat(...n.kids.map(teamPeople));
+const teamSum = (people, key) => people.reduce((sum, r) => sum + r[key], 0);
+function teamSize(n){
+  const below = n.kids.flatMap(function all(k){ return [k].concat(k.kids.flatMap(all)); });
+  const managers = below.filter(k => k.kids.length).length, rest = below.length - managers;
+  const count = (many, one) => many === 1 ? '1 ' + one : many + ' ' + one + 's';
+  return [managers && count(managers, 'manager'), rest && count(rest, 'RM')].filter(Boolean).join(', ');
+}
 
 function renderTeam(){
   const words = App.search.trim().toLowerCase();
   const { by, dir } = App.sort;
-  const rows = App.data.team.filter(r => !words || [r.name, r.role, r.team].join(' ').toLowerCase().includes(words))
-    .sort((a, b) => (by === 'name' ? a[by].localeCompare(b[by]) : a[by] - b[by]) * dir || a.name.localeCompare(b.name));
-  const sum = key => rows.reduce((n, r) => n + r[key], 0);
+  const tree = teamMatch(teamTree(App.data.team), words), people = tree.flatMap(teamPeople);
+  const order = (a, b) => (by === 'name' ? a.name.localeCompare(b.name) : a.total(by) - b.total(by)) * dir || a.name.localeCompare(b.name);
+  const numbers = (value, bold) => TEAM_COLUMNS.slice(1).map(c => h('td', { class: c.hot && value(c.key) > 0 && 'hot' }, bold ? h('b', {}, String(value(c.key))) : String(value(c.key))));
+  const personRow = (r, depth, own) => h('tr', { 'data-person': r.key }, h('td', { class: 'in' + Math.min(depth, 4) },
+    h('button', { class: 'open', type: 'button', onclick: () => openRm(r.key) }, r.name), h('small', {}, own ? 'Own leads' : [roleName(r), r.team].filter(Boolean).join(' · '))),
+    numbers(key => r[key]), h('td', { 'data-flash': r.key }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)));
+  // One team: its title with the team's totals, then the manager's own leads and the RMs, then the teams below.
+  const block = (n, depth) => {
+    if (!n.kids.length) return [personRow(n.row, depth)];
+    const all = teamPeople(n), folded = !words && App.folded.has(n.row.key);
+    const single = r => ({ name: r.name, total: key => r[key] });
+    const direct = n.kids.filter(k => !k.kids.length).map(k => ({ ...single(k.row), row: k.row }));
+    if (n.own !== false) direct.push({ ...single(n.row), row: n.row, own: true });
+    const teams = n.kids.filter(k => k.kids.length).map(k => ({ name: k.row.name, total: key => teamSum(teamPeople(k), key), node: k }));
+    return [
+      h('tr', { class: 'team-title t' + Math.min(depth, 2), 'data-team': n.row.key }, h('th', { scope: 'row', class: 'in' + Math.min(depth, 4) },
+        h('button', { type: 'button', 'aria-expanded': String(!folded), onclick: () => foldTeam(n.row.key) }, h('span', { class: 'fold' }, folded ? '▸' : '▾'), n.row.name + "'s team"),
+        h('small', {}, [roleName(n.row), teamSize(n)].filter(Boolean).join(' · '))),
+        numbers(key => teamSum(all, key), true), h('td', {})),
+      ...(folded ? [] : [...direct.sort(order).map(p => personRow(p.row, depth + 1, p.own)), ...teams.sort(order).flatMap(t => block(t.node, depth + 1))]),
+    ];
+  };
+  const tops = tree.map(n => ({ name: n.row.name, total: key => teamSum(teamPeople(n), key), node: n })).sort(order);
   return h('section', {},
     renderToDecide(App.data.team.reduce((n, r) => n + r.disputed, 0)),
     h('div', { class: 'totals' }, ['urgent', 'due', 'open', 'failed', 'disputed', 'doneToday'].map(key =>
-      h('div', {}, h('b', {}, String(sum(key))), TEAM_COLUMNS.find(c => c.key === key).label))),
-    h('div', { class: 'bar' }, h('input', { type: 'search', id: 'search', 'aria-label': 'Search by name, role or team', placeholder: 'Search name, role or team', value: App.search,
+      h('div', {}, h('b', {}, String(teamSum(people, key))), TEAM_COLUMNS.find(c => c.key === key).label))),
+    h('div', { class: 'bar' }, h('input', { type: 'search', id: 'search', 'aria-label': 'Search by name, role or team', placeholder: 'Search name, role or team. A manager\'s name shows the whole team.', value: App.search,
       oninput: e => { const at = e.target.selectionStart; App.search = e.target.value; render(); $('search').focus(); $('search').setSelectionRange(at, at); } })),
-    rows.length ? h('div', { class: 'table-wrap' }, h('table', {},
+    people.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, TEAM_COLUMNS.map(c => h('th', { scope: 'col', 'aria-sort': by === c.key && (dir === 1 ? 'ascending' : 'descending') },
         h('button', { type: 'button', onclick: () => sortTeam(c.key) }, c.label + (by === c.key ? (dir === 1 ? ' ▲' : ' ▼') : '')))), h('th', { scope: 'col' }, 'Flashing'))),
-      h('tbody', {}, rows.map(r => h('tr', {}, TEAM_COLUMNS.map(c => c.key === 'name'
-        ? h('td', {}, h('button', { class: 'open', type: 'button', onclick: () => openRm(r.key) }, r.name), h('small', {}, [r.role, r.team].filter(Boolean).join(' · ')))
-        : h('td', { class: c.hot && r[c.key] > 0 && 'hot' }, String(r[c.key]))), h('td', { 'data-flash': r.key }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)))))))
+      h('tbody', {}, tops.flatMap(t => block(t.node, 0)))))
       : h('p', { class: 'empty' }, 'Nobody matches "' + App.search.trim() + '".'));
+}
+function foldTeam(key){
+  if (!App.folded.delete(key)) App.folded.add(key);
+  render();
+  document.querySelector('[data-team="' + CSS.escape(key) + '"] button')?.focus();
 }
 function sortTeam(key){
   App.sort = { by: key, dir: App.sort.by === key ? -App.sort.dir : key === 'name' ? 1 : -1 };

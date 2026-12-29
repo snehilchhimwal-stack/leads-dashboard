@@ -25,11 +25,12 @@ function saForViewer_(lead, cp, session) {
 }
 function saRmFlashOff_(logState, rmKey) { return (logState[rmKey + '|'] || {}).flashOff || null; }
 
-// One row per RM for the team table. people: { key: { name, role, team } }.
+// One row per person for the team table. people: { key: { name, role, team, chain } }. under: the nearest manager above them who is also in the table.
 function saTeamView_(people, leads, entries, logState, now) {
   const rows = {};
   Object.keys(people).forEach(function (k) {
-    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0,
+    const above = (people[k].chain || []).filter(function (m) { return m !== k && Object.prototype.hasOwnProperty.call(people, m); })[0]; // chain runs TL, TM, RH, CH
+    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, under: above || '', open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0,
       flashOff: saRmFlashOff_(logState, k) };
   });
   const nowText = saStamp_(now), today = nowText.slice(0, 10);

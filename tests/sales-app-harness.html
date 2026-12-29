@@ -458,12 +458,18 @@ async function screenTests({ fake }) {
   press('Team');
   const teamNames = () => $$('td .open').map(b => b.textContent);
   eq(teamNames()[0], 'Asha Demo', 'team: most overdue first');
-  press('RM');
+  press('Name');
   eq(teamNames(), ['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'team: click a heading to sort');
   press('Bala Demo'); await until(() => $('.card'));
   eq([cardIds(), $('h2').textContent], [['900010'], 'Bala Demo'], 'team: click a name to open that list');
   press('← Back to team');
   eq(teamNames().length, 5, 'team: and back');
+  const titles = () => $$('[data-team] th').map(t => t.textContent);
+  eq(titles(), ["▾Tara Lead's teamTeam lead · 4 RMs"], 'team: a TL sees one team, with the size in words');
+  $('[data-team="tara lead"] button').click();
+  eq([teamNames(), $('[data-team="tara lead"] button').getAttribute('aria-expanded'), $$('.totals b')[2].textContent !== '0'], [[], 'false', true], 'team: a team can be folded, the totals stay');
+  $('[data-team="tara lead"] button').click();
+  eq(teamNames().length, 5, 'team: and opened again');
 
   // Stop the flashing
   eq($('[data-flash="tara lead"]').textContent, '–', 'flashing: no button on the TL\'s own row');
@@ -478,7 +484,26 @@ async function screenTests({ fake }) {
   on(cardIds()[0], 'Stop flashing').click(); await until(() => $$('.card.flash').length === 1);
   eq([$('.alarm strong').textContent, $$('button').filter(b => b.textContent === 'Turn flashing on').length], ['1', 1], 'flashing: stopped for a single lead');
 
+  // The hierarchy, seen from the top
+  w = await openApp('chand@example.test'); d = w.document; press('Team'); press('Name');
+  const outline = () => $$('tbody tr').map(r => (/in(\d)/.exec(r.cells[0].className) || [0, '0'])[1] + ' ' + r.cells[0].querySelector('button').textContent.replace(/^[▾▸]/, ''));
+  eq(outline(), ["0 Chand Head's team", '1 Chand Head', "1 Other Lead's team", '2 Cyrus Demo', '2 Other Lead', "1 Tara Lead's team", '2 Asha Demo', '2 Bala Demo', '2 Tara Lead'],
+    'hierarchy: each team under its manager, managers\' own leads inside their team, everyone once');
+  const cells = sel => [...$(sel).cells].slice(1, 8).map(c => Number(c.textContent));
+  const add = keys => keys.map(k => cells('[data-person="' + k + '"]')).reduce((a, b) => a.map((n, i) => n + b[i]));
+  eq(cells('[data-team="tara lead"]'), add(['asha demo', 'bala demo', 'tara lead']), 'hierarchy: a team\'s title adds up its people');
+  eq(cells('[data-team="chand head"]'), add($$('[data-person]').map(r => r.dataset.person)), 'hierarchy: and the top one everybody');
+  const search = words => { $('#search').value = words; $('#search').dispatchEvent(new w.Event('input')); };
+  search('tara');
+  eq(outline().slice(0, 3), ["0 Chand Head's team", "1 Tara Lead's team", '2 Asha Demo'], 'hierarchy: searching a manager shows the whole team, under the managers above');
+  search('cyrus');
+  eq([outline(), cells('[data-team="chand head"]')], [["0 Chand Head's team", "1 Other Lead's team", '2 Cyrus Demo'], cells('[data-person="cyrus demo"]')], 'hierarchy: searching a person shows where they sit, with only their numbers');
+  search('');
+  const loop = w.eval("teamTree([{ key: 'a', under: 'b' }, { key: 'b', under: 'a' }, { key: 'c', under: 'c' }]).flatMap(teamPeople).map(r => r.key).sort().join()");
+  eq(loop, 'a,b,c', 'hierarchy: two people naming each other as manager are still shown, once each');
+
   // Filters, over the whole team
+  w = await openApp('tara@example.test'); d = w.document;
   press('Team leads'); await until(() => $('#filter-rm'));
   press('All open leads');
   const choose = (key, value) => { const s = $('#filter-' + key); s.value = value; s.dispatchEvent(new w.Event('change')); };

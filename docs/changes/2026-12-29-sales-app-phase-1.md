@@ -38,4 +38,7 @@ sees only the people below them.
 **Automatic refresh (owner, same day: "Add hourly refresh"):** the list is rebuilt as the last step of `emailJobWatchdog`, every 30 minutes from 08:00
 to 21:59 IST. No email changes. `setupSalesAppQueueTrigger` / `removeSalesAppQueueTrigger` are gone: never used, and no trigger is free.
 
+**Team tab by manager (owner, same day: "make the hierarchy more obvious"):** one block per manager, with the team's totals in the title and the people
+stepped in below, each under the nearest manager above them in the app. Blocks fold; sorting works inside each team; roles are written out.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.
