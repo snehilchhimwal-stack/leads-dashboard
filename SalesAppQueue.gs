@@ -18,6 +18,9 @@ function showSalesAppQueueNow() {
 }
 
 const SALES_APP_QUEUE_SHEET_ = 'App_Queue';
+// The TLs whose teams use the app (owner, 2026-12-29: Yash Sharma's team first). Everyone else's leads are left out. [] = every team.
+// Same list as SA_TLS_ in sales-app/Config.gs.
+const SALES_APP_TLS_ = ['Yash Sharma'];
 const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'project', 'region', 'source', 'stage', 'stage_rank', 'issue', 'issue_rank',
   'due', 'urgent', 'calls', 'assigned_at', 'last_touch_at', 'followup_at', 'suggestion'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
@@ -35,6 +38,18 @@ function salesAppRmKeyGs_(rmName, knownKeys) {
   if (knownKeys[own]) return own;
   const stripped = normPersonName_(stripRoleSuffix_(rmName));
   return stripped && knownKeys[stripped] ? stripped : own;
+}
+
+// { rm_key: true } of the TLs named and everyone whose RM_Hierarchy row names one of them; null = no limit. Pure.
+function salesAppTeamKeysGs_(byRmNameLower, tls) {
+  if (!tls.length) return null;
+  const heads = {}, out = {};
+  tls.forEach(function (n) { heads[normPersonName_(n)] = out[normPersonName_(n)] = true; });
+  Object.keys(byRmNameLower).forEach(function (n) {
+    const r = byRmNameLower[n];
+    if ([r.tl, r.tm, r.rh, r.ch].some(function (m) { return m && heads[normPersonName_(m)]; })) out[normPersonName_(n)] = true;
+  });
+  return out;
 }
 
 // Newest of the last comment, last call and assignment, or null. Pure.
@@ -68,13 +83,14 @@ function salesAppFollowupPassedGs_(row, colIndex, now) {
 }
 
 // One lead per RM (its newest copy), from the 7-day rows and the Opportunity+ pipeline rows. Pure.
-function salesAppNewestCopiesGs_(data, colIndex, knownKeys) {
+function salesAppNewestCopiesGs_(data, colIndex, knownKeys, team) {
   const byKey = {};
   const take = function (row, sevenDay) {
     const rm = String(getVal_(row, colIndex, 'RM') || '').trim();
     const id = String(getVal_(row, colIndex, 'lead_id') || '').trim();
     if (!rm || !id) return;
     const rmKey = salesAppRmKeyGs_(rm, knownKeys);
+    if (team && !team[rmKey]) return;
     const at = parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at'));
     const prev = byKey[rmKey + '|' + id];
     if (prev && !(at && (!prev.at || at > prev.at))) return;
@@ -86,14 +102,16 @@ function salesAppNewestCopiesGs_(data, colIndex, knownKeys) {
 }
 
 // { leads: open leads for App_Queue, most urgent first; facts: one per lead (open or closed) for the KPIs; withoutFollowup }.
-// opts.budgetMs: tests. Reads nothing but its arguments.
+// opts.budgetMs, opts.tls: tests. Reads nothing but its arguments.
 function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
   const colIndex = rmPilotColIndexGs_(data);
   const knownKeys = {};
-  Object.keys((hierarchy && hierarchy.byRmNameLower) || {}).forEach(function (n) { knownKeys[normPersonName_(n)] = true; });
+  const byRmNameLower = (hierarchy && hierarchy.byRmNameLower) || {};
+  Object.keys(byRmNameLower).forEach(function (n) { knownKeys[normPersonName_(n)] = true; });
+  const team = salesAppTeamKeysGs_(byRmNameLower, (opts && opts.tls) || SALES_APP_TLS_);
   const dayStart = new Date(istDayKeyGs_(now) + 'T00:00:00+05:30');
   const leads = [], facts = [];
-  salesAppNewestCopiesGs_(data, colIndex, knownKeys).forEach(function (c) {
+  salesAppNewestCopiesGs_(data, colIndex, knownKeys, team).forEach(function (c) {
     const stage = getVal_(c.row, colIndex, 'current_stage');
     const open = !rmPilotIsClosedGs_(c.row, colIndex);
     const isOpp = isOppOrAbove_(stage, getVal_(c.row, colIndex, 'closing_reason'), getVal_(c.row, colIndex, 'lead_closing_reason'));
@@ -172,9 +190,9 @@ function salesAppWriteQueueGs_(ss, leads, now) {
 }
 
 // ---- Running it ----
-function buildSalesAppQueue_(now) {
+function buildSalesAppQueue_(now, opts) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const built = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now);
+  const built = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now, opts);
   // An empty leads tab means the import is part-way through a refresh: keep the last good list.
   if (!built.leads.length) { Logger.log('Sales app: no open leads read - the previous list is kept.'); return null; }
   salesAppWriteQueueGs_(ss, built.leads, now);

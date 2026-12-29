@@ -60,6 +60,15 @@ function salesAppReminderDone(req) {
   });
 }
 
+// Emails a screenshot and a comment to the developer. req: { viewAs, comment, image (data URL), screen }.
+function salesAppShareWithDev(req) {
+  return saRespond_(function () {
+    const r = req || {}, ss = saOpen_();
+    saShareWithDev_(ss, saSession_(ss, r.viewAs), r);
+    return true;
+  });
+}
+
 // The lead a request names, only if this session may see its RM and that RM really has it.
 function saRequireLead_(ss, session, req) {
   const rmKey = saKey_(req.rmKey), leadId = String(req.leadId || '').trim();

@@ -10,8 +10,8 @@
  *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
-const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Views', 'Api'];
-const PUBLIC_FUNCTIONS = ['doGet', 'salesAppLoad', 'salesAppLogFollowUp', 'salesAppReminderDone'];
+const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Share', 'Views', 'Api'];
+const PUBLIC_FUNCTIONS = ['doGet', 'salesAppLoad', 'salesAppLogFollowUp', 'salesAppReminderDone', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
 const text = path => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); });
@@ -58,9 +58,12 @@ const LEADS = [
 ];
 
 async function makeServer(queueHeaders) {
-  const source = (await Promise.all(SERVER_FILES.map(f => text('../sales-app/' + f + '.gs')))).join('\n');
+  const real = (await Promise.all(SERVER_FILES.map(f => text('../sales-app/' + f + '.gs')))).join('\n');
+  const tls = []; // the teams in the app; the tests fill it, [] = everyone
+  const source = real.replace(/^const SA_TLS_ = (.*);$/m, (_, list) => { tls.real = JSON.parse(list.replace(/'/g, '"')); return 'const SA_TLS_ = __tls;'; });
+  if (!tls.real) throw new Error('SA_TLS_ not found in Config.gs');
   const fake = {
-    email: '', props: { SALES_APP_ADMINS: 'admin@example.test', SALES_APP_OPEN_TO: 'everyone' }, sheets: {},
+    email: '', tls, mail: [], props: { SALES_APP_ADMINS: 'admin@example.test', SALES_APP_OPEN_TO: 'everyone' }, sheets: {},
     reset(leads) {
       fake.sheets = { RM_Hierarchy: fakeSheet('RM_Hierarchy', PEOPLE), Manager_Directory: fakeSheet('Manager_Directory', MANAGERS),
         App_Queue: fakeSheet('App_Queue', [queueHeaders].concat((leads || LEADS).map(l => queueHeaders.map(k => l[k])))) };
@@ -69,19 +72,19 @@ async function makeServer(queueHeaders) {
   fake.reset();
   const ss = { getSheetByName: n => fake.sheets[n] || null, insertSheet: n => (fake.sheets[n] = fakeSheet(n, [])) };
   let uuid = 0;
-  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console',
+  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console', '__tls', 'MailApp',
     source + '\nreturn { ' + [...source.matchAll(/^function (\w+)/gm)].map(m => m[1]).join(', ') + ' };')(
     { openById: () => ss },
     { getScriptProperties: () => ({ getProperty: k => fake.props[k] ?? null }) },
     { getActiveUser: () => ({ getEmail: () => fake.email }) },
-    { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()) }, {},
-    { error: m => { fake.lastError = m; } });
+    { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()), base64Decode: t => atob(t), newBlob: (data, type, name) => ({ data, type, name }) }, {},
+    { error: m => { fake.lastError = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } });
   return { fake, run, source };
 }
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientTodo', 'ClientTeam', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientTodo', 'ClientTeam', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
@@ -151,6 +154,17 @@ function serverTests({ fake, run, source }) {
   eq(load('admin@example.test').ok, false, 'no settings at all: closed to everyone');
   fake.props.SALES_APP_ADMINS = admins; fake.props.SALES_APP_OPEN_TO = 'everyone';
 
+  // Only some teams are in the app
+  fake.tls.push('Tara  Lead.');
+  eq([load('asha@example.test').ok, load('tara@example.test').ok], [true, true], 'teams: the TL and their RMs get in');
+  eq(ids(load('cyrus@example.test')), 'This app is not open to your team yet.', 'teams: an RM of another team is kept out, even when open to everyone');
+  eq(ids(load('chand@example.test')), 'This app is not open to your team yet.', 'teams: so is a senior manager above the team');
+  eq(ids(load('stranger@example.test')).startsWith('Your email is not in RM_Hierarchy'), true, 'teams: an unknown email is still told so');
+  eq(names(load('tara@example.test')), ['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'teams: the TL sees the whole team');
+  eq(load('admin@example.test').data.everyone.map(p => p.name).sort(), ['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'teams: an admin can view as that team only');
+  eq(ids(load('admin@example.test', { viewAs: 'cyrus demo' })), 'That person is not in a team that uses this app.', 'teams: and not as anyone else');
+  fake.tls.length = 0;
+
   // Admin
   eq(names(load('admin@example.test')).includes('not listed'), true, 'admin: also sees an RM missing from RM_Hierarchy');
   eq(names(load('admin@example.test', { viewAs: 'tara lead' })), names(load('tara@example.test')), 'admin viewing as a TL sees exactly the TL\'s team');
@@ -182,6 +196,29 @@ function serverTests({ fake, run, source }) {
   eq(first().notes[0].by, 'admin@example.test', 'log: an admin in "view as" signs with their own account');
   const tara = load('chand@example.test').data.team.find(t => t.key === 'asha demo');
   eq([tara.open, tara.due, tara.urgent, tara.loggedToday], [4, 3, 2, 3], 'team: counts per RM');
+
+  // Share a screenshot with the developer
+  const JPG = 'data:image/jpeg;base64,/9j/AAAA', share = (email, o) => as(email, 'salesAppShareWithDev', Object.assign({ comment: 'The list is empty', image: JPG, screen: 'To-do' }, o));
+  const logged = fake.sheets.App_Log.rows.length;
+  eq(share('asha@example.test', { comment: ' ' }).error, 'Write what is wrong or what you need.', 'share: a comment is needed');
+  eq(share('asha@example.test', { image: '' }).error, 'Add a screenshot first.', 'share: a picture is needed');
+  ['data:text/html;base64,PGI+', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,/9j/AAAA', 'https://example.test/a.png'].forEach(image =>
+    eq(share('asha@example.test', { image }).error, 'Only a PNG or JPEG picture can be sent.', 'share: refuses ' + image.slice(0, 22)));
+  eq(share('asha@example.test', { image: JPG + 'A'.repeat(6e6) }).ok, false, 'share: refuses a huge picture');
+  eq(share('stranger@example.test').ok, false, 'share: only for people who may use the app');
+  fake.mailFails = true;
+  eq(share('asha@example.test').ok, false, 'share: a failed email is not reported as sent');
+  fake.mailFails = false;
+  eq([fake.mail.length, fake.sheets.App_Log.rows.length], [0, logged], 'share: nothing above sent an email or wrote a row');
+  eq(share('asha@example.test', { to: 'x@evil.test' }).ok, true, 'share: sent');
+  eq([fake.mail[0].to, fake.mail[0].replyTo, fake.mail[0].attachments[0].name, /The list is empty/.test(fake.mail[0].body)], ['admin@example.test', 'asha@example.test', 'screenshot.jpg', true],
+    'share: goes to the first admin only, replies go to the sender, picture attached');
+  eq(first().notes.some(n => n.comment === 'The list is empty'), false, 'share: is not shown as a follow-up on a lead');
+  fake.props.SALES_APP_DEV_EMAIL = 'dev@example.test';
+  for (let i = 0; i < 9; i++) share('asha@example.test');
+  eq(fake.mail[9].to, 'dev@example.test', 'share: a developer address can be set');
+  eq([share('asha@example.test').ok, share('bala@example.test').ok, fake.mail.length], [false, true, 11], 'share: 10 a day per person');
+  delete fake.props.SALES_APP_DEV_EMAIL; fake.mail.length = 0;
 
   // Data problems
   fake.reset(LEADS.concat([lead('asha demo', '800000', { built_at: '2026-01-01 08:00:00' })]));
@@ -242,6 +279,29 @@ async function screenTests({ fake }) {
   press('Mark reminder done'); await until(() => $$('.card.flash').length === 1);
   eq(fake.sheets.App_Log.rows.length, 3, 'reminder: done is saved');
 
+  // Share a screenshot: the real picture of the real page
+  $('#share').click(); await until(() => $('dialog.share'));
+  const shotOf = async src => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(i, 0, 0); return { w: c.width, h: c.height, at: (a, b) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3) }; };
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 14);
+  const pic = await shotOf($('#shareShot').src);
+  eq([near(pic.at(4, 4), [22, 32, 46]), near(pic.at(4, pic.h - 4), [242, 244, 247])], [true, true], 'share: the picture shows the page itself, with its colours');
+  const colours = new Set(); for (let x = 20; x < pic.w * .6; x += 2) colours.add(pic.at(x, Math.round(pic.h * .04)).join());
+  eq(colours.size > 3, true, 'share: and its text');
+  press('Send to dev'); await until(() => $('dialog .error').textContent);
+  eq([$('dialog .error').textContent, fake.mail.length], ['Write what is wrong or what you need.', 0], 'share: asks for the comment and stays open');
+  $('#shareComment').value = 'Wrong stage on this lead';
+  press('Send to dev'); await until(() => !$('dialog.share'));
+  eq([fake.mail.length, fake.mail[0].body.startsWith('Wrong stage on this lead'), /To-do of Asha Demo/.test(fake.mail[0].body)], [1, true, true], 'share: one email with the comment and the screen it was about');
+  w.XMLSerializer.prototype.serializeToString = () => { throw new Error('not supported'); };
+  $('#share').click(); await until(() => $('dialog.share'));
+  eq([$('#shareShot').hidden, /paste or choose it here/.test($('dialog').textContent)], [true, true], 'share: a browser that cannot take the picture asks for one');
+  const file = await new Promise(r => { const c = document.createElement('canvas'); c.width = 3000; c.height = 30; c.toBlob(b => r(new w.File([b], 'a.png', { type: 'image/png' }))); });
+  const dt = new w.DataTransfer(); dt.items.add(file); $('#shareFile').files = dt.files; $('#shareFile').dispatchEvent(new w.Event('change'));
+  await until(() => !$('#shareShot').hidden);
+  eq((await shotOf($('#shareShot').src)).w, 1600, 'share: a chosen picture is used, made smaller');
+  press('Cancel'); await until(() => !$('dialog.share'));
+
   // Manager
   w = await openApp('tara@example.test'); d = w.document;
   press('Team');
@@ -266,7 +326,7 @@ async function screenTests({ fake }) {
   try {
     // The queue's real columns and the backend's own name rule, so the two projects can't drift apart.
     const backend = (await text('../SalesAppQueue.gs')) + '\n' + (await text('../RmHierarchy.gs'));
-    const { headers, normPersonName } = new Function(backend + '\nreturn { headers: SALES_APP_QUEUE_HEADERS_, normPersonName: normPersonName_ };')();
+    const { headers, normPersonName, tls } = new Function(backend + '\nreturn { headers: SALES_APP_QUEUE_HEADERS_, normPersonName: normPersonName_, tls: SALES_APP_TLS_ };')();
     window.__server = await makeServer(headers);
     const demo = new URLSearchParams(location.search).get('demo');
     if (demo) {
@@ -275,6 +335,7 @@ async function screenTests({ fake }) {
       return;
     }
     ['Asha Demo', ' asha   demo . ', 'ASHA DEMO', '', 'A. B. Demo', 'Demo..'].forEach(n => eq(__server.run.saKey_(n), normPersonName(n), 'names: same key in both projects for "' + n + '"'));
+    eq(__server.fake.tls.real, tls, 'teams: the same teams in both projects');
     serverTests(__server);
     __server.fake.reset(); delete __server.fake.sheets.App_Log;
     await screenTests(__server);

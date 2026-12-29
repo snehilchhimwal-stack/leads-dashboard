@@ -16,7 +16,8 @@ save. Rows are only added; a lead's state is worked out from them. The CRM stays
 
 ## Columns / fields
 
-`SA_LOG_HEADERS_` (`sales-app/Config.gs`). `kind`: `note` (maybe with `remind_at`) or `reminder_done` (`ref` = the note's id).
+`SA_LOG_HEADERS_` (`sales-app/Config.gs`). `kind`: `note` (maybe with `remind_at`) or `reminder_done` (`ref` = the note's id),
+or `dev_note` (the comment of a screenshot shared with the developer; the picture is only in the email).
 
 ## Data Lifecycle
 

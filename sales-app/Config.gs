@@ -3,14 +3,20 @@
  *
  * Script properties (Project Settings), kept out of this public repo:
  *   SALES_APP_ADMINS   comma-separated emails that may open the app as anyone. Required for the private test.
- *   SALES_APP_OPEN_TO  who else may open it: empty = admins only | a comma-separated list of emails (a pilot) | everyone
+ *   SALES_APP_OPEN_TO  who else may open it: empty = admins only | a comma-separated list of emails (a pilot) | everyone in SA_TLS_ teams
+ *   SALES_APP_DEV_EMAIL  who gets "Share with dev" (optional; empty = the first admin)
  */
 const SA_SHEET_ID_ = '1QmYB1VqLMisiQXoed6-vSQqgA9nroGIMHsBInZafKGU';
 const SA_TABS_ = { queue: 'App_Queue', log: 'App_Log', people: 'RM_Hierarchy', managers: 'Manager_Directory' };
 const SA_LOG_HEADERS_ = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 'remind_at', 'by_name', 'by_email', 'ref'];
+// The TLs whose teams use the app. Nobody outside them can open it, whatever SALES_APP_OPEN_TO says. [] = every team.
+// Same list as SALES_APP_TLS_ in SalesAppQueue.gs.
+const SA_TLS_ = ['Yash Sharma'];
 const SA_COMMENT_MAX_ = 1000;
 const SA_REMINDER_MAX_DAYS_ = 365;
 const SA_NOTES_PER_LEAD_ = 5; // newest notes sent to the page for each lead
+const SA_SHOT_MAX_CHARS_ = 6e6; // about 4.5 MB of picture
+const SA_SHARES_PER_DAY_ = { person: 10, all: 40 }; // these emails share the owner's daily Gmail limit with the leads emails
 
 function saProperty_(name) { return String(PropertiesService.getScriptProperties().getProperty(name) || '').trim(); }
 function saEmailList_(text) {

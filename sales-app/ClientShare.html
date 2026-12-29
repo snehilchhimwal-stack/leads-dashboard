@@ -1,0 +1,92 @@
+<script>
+/* ClientShare - "Share screenshot with dev": takes a picture of this page, shows it, and sends it with a comment.
+   The browser draws the page itself (an SVG of the page's own HTML), so nothing is loaded from elsewhere. Where that is not
+   possible (some phones), the person pastes or chooses a picture instead. */
+const SHOT_MAX_WIDTH = 1600;
+let sharePicture = '';
+
+/* A JPEG data URL of an image source, no wider than SHOT_MAX_WIDTH. */
+function toJpeg(src, width, height){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = () => reject(new Error('That picture could not be read.'));
+    img.onload = () => {
+      try {
+        const w = width || img.naturalWidth, hgt = height || img.naturalHeight;
+        const scale = Math.min(width ? window.devicePixelRatio || 1 : 1, SHOT_MAX_WIDTH / w);
+        const canvas = h('canvas', { width: Math.round(w * scale), height: Math.round(hgt * scale) });
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', .85));
+      } catch (e) { reject(e); }
+    };
+    img.src = src;
+  });
+}
+
+/* What is on the screen right now. */
+async function capturePage(){
+  const w = window.innerWidth, hgt = window.innerHeight;
+  const body = document.body.cloneNode(true);
+  const typed = [...document.body.querySelectorAll('input,textarea,select')];
+  body.querySelectorAll('input,textarea,select').forEach((el, i) => { // a copy does not carry what was typed or chosen
+    if (el.tagName === 'TEXTAREA') el.textContent = typed[i].value;
+    else if (el.tagName === 'SELECT') [...el.options].forEach((o, j) => o.toggleAttribute('selected', j === typed[i].selectedIndex));
+    else el.setAttribute('value', typed[i].value);
+  });
+  body.querySelectorAll('script,dialog,.toast').forEach(el => el.remove());
+  body.setAttribute('style', 'margin-top:-' + window.scrollY + 'px;min-height:' + (hgt + window.scrollY) + 'px');
+  const css = h('style', {}, [...document.querySelectorAll('style')].map(s => s.textContent).join('\n'));
+  const xml = [css, body].map(el => new XMLSerializer().serializeToString(el)).join('');
+  return toJpeg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + hgt + '">'
+    + '<foreignObject width="100%" height="100%">' + xml + '</foreignObject></svg>'), w, hgt);
+}
+
+async function openShare(){
+  $('share').disabled = true;
+  sharePicture = await capturePage().catch(() => '');
+  $('share').disabled = false;
+
+  const comment = h('textarea', { id: 'shareComment', rows: 3, maxlength: 1000 });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const shot = h('img', { id: 'shareShot', alt: 'The screenshot that will be sent' });
+  const hint = h('p', { class: 'hint' });
+  const show = () => {
+    shot.hidden = !sharePicture;
+    if (sharePicture) shot.src = sharePicture;
+    hint.textContent = sharePicture ? 'This picture is emailed to the developer with your comment. To send another one, paste or choose it.'
+      : "This browser can't take the picture itself. Take a screenshot, then paste or choose it here.";
+  };
+  const use = file => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    toJpeg(url).then(p => { sharePicture = p; error.textContent = ''; show(); }, () => { error.textContent = 'That picture could not be read.'; }).finally(() => URL.revokeObjectURL(url));
+  };
+  const send = h('button', { class: 'btn main', type: 'submit' }, 'Send to dev');
+  const box = h('dialog', { class: 'share', 'aria-labelledby': 'shareTitle', onclose: () => box.remove(),
+    onpaste: e => { const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); use(f); } } },
+    h('form', { class: 'form', onsubmit: async e => {
+      e.preventDefault();
+      error.textContent = '';
+      send.disabled = true;
+      try {
+        await callServer('salesAppShareWithDev', { comment: comment.value, image: sharePicture, screen: shareScreenText() });
+        box.close();
+        toast('Sent to the developer');
+      } catch (err) { error.textContent = err.message; send.disabled = false; }
+    } },
+      h('h2', { id: 'shareTitle' }, 'Share screenshot with dev'), shot, hint,
+      h('label', {}, 'What is wrong, or what do you need?', comment),
+      h('label', {}, 'Use another picture', h('input', { type: 'file', id: 'shareFile', accept: 'image/*', onchange: e => use(e.target.files[0]) })),
+      error,
+      h('div', { class: 'actions' }, send, h('button', { class: 'btn', type: 'button', onclick: () => box.close() }, 'Cancel'))));
+  show();
+  document.body.append(box);
+  box.showModal();
+  comment.focus();
+}
+const shareScreenText = () => [App.screen === 'team' ? 'Team' : 'To-do' + (App.data && App.data.rm ? ' of ' + App.data.rm.name : ''), App.screen === 'todo' && FILTERS[App.filter].label,
+  window.innerWidth + 'x' + window.innerHeight, navigator.userAgent].filter(Boolean).join(' | ');
+$('share').addEventListener('click', openShare);
+</script>

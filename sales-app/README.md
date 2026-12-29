@@ -15,10 +15,12 @@ leads tab -> SalesAppQueue.gs (backend project, hourly) -> App_Queue -> this app
 |---|---|
 | Which leads are on the list, and why; what flashes | `SalesAppQueue.gs` (repo root) |
 | The saved daily KPIs | `SalesAppKpi.gs` (repo root) |
+| **Which teams use the app** (now: Yash Sharma's) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
 | Settings, tab names, limits | `Config.gs` |
 | Sign-in and who sees whom | `Access.gs` |
 | Reading the list | `Queue.gs` |
 | Follow-ups and reminders | `FollowupLog.gs` |
+| "Share screenshot with dev" | `Share.gs` (the email, limits) / `ClientShare.html` (the picture and form) |
 | What each screen receives | `Views.gs` |
 | What the page may call | `Api.gs` - the only file with public functions; all others end in `_` |
 | Colours, layout, flashing | `Styles.html` |
@@ -39,8 +41,10 @@ Serve the repo and open `tests/sales-app-harness.html` (real server files and sc
 2. **New standalone project** (script.google.com), owned by a homesfy.in account that can edit the Sheet: add every file of this folder
    (`.gs` as scripts, `.html` as HTML files with the same names) and `appsscript.json` (Project Settings > show the manifest).
 3. Its **script properties**: `SALES_APP_ADMINS` = the tester's email. Leave `SALES_APP_OPEN_TO` empty: only admins get in.
+   Optional: `SALES_APP_DEV_EMAIL` = who gets the shared screenshots (default: the first admin).
 4. **Deploy > New deployment > Web app**, execute as *Me*, access *Anyone within homesfy.in*, and approve the permissions.
-5. Test with "View as". Then a pilot: `SALES_APP_OPEN_TO` = a comma-separated list of emails. Then `everyone`.
+5. Test with "View as". Then a pilot: `SALES_APP_OPEN_TO` = a comma-separated list of emails. Then `everyone` (= everyone in the teams of
+   `SA_TLS_`; no other team gets in, and their leads are not even written to `App_Queue`).
 
 RMs must **not** be given access to the Google Sheet: anyone with the Sheet can read every lead.
 

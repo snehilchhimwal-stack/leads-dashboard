@@ -17,6 +17,7 @@ the result.
 
 ## Responsibilities
 
+- `SALES_APP_TLS_`: the TLs whose teams are in the app (now Yash Sharma's; `[]` = everyone). Same list as `SA_TLS_` in the app.
 - `salesAppBuildQueueGs_`: 7-day rows plus Opportunity+ pipeline rows, one copy per RM and lead (the newest), closed leads left out.
 - `salesAppDueReasonGs_`: below Opportunity, the emails' own checks and priority (`computeSlaFlags_`, `primaryIssueGs_`: 5 / 10 calls, not
   the pilot's 2 / 4); Opportunity and above, nothing logged for 24 hours; otherwise the CRM follow-up date has passed. "Urgent" (flashes in

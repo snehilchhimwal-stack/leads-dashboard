@@ -12,4 +12,8 @@ every source; private test first (admins only).
 **Why a separate project:** `google.script.run` can call every public function of a web app's own project, and the backend's public
 functions send emails and change tabs.
 
+**Same day, before the first list was built (owner request):** only Yash Sharma (TL) and the RMs of that team, in the list, the KPIs and the
+sign-in (`SALES_APP_TLS_` / `SA_TLS_`); and "Share screenshot with dev" - the page takes its own picture, the person adds a comment, and it
+is emailed to the developer (new permission: send email as the app's owner; at most 10 a day each, 40 in all).
+
 **Status:** not live. Steps in `sales-app/README.md`.

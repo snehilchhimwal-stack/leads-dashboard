@@ -20,7 +20,7 @@ function runSalesAppQueueTests_() {
     const stamp = function (h) { return istFormatGs_(ago(h), 'yyyy-MM-dd HH:mm'); };
     const build = function (rows, opts) {
       const ss = TestSA_world_(rows);
-      return salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now, opts);
+      return salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now, Object.assign({ tls: [] }, opts));
     };
     const one = function (o) { return build([Object.assign({ lead_id: 'L1', client_id: 'C1' }, o)]).leads[0]; };
     const issue = function (o) { const l = one(o); return l ? l.issue + (l.due ? '/due' : '') + (l.urgent ? '/urgent' : '') : 'not listed'; };
@@ -45,6 +45,17 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(one({ RM: 'Test RM One S 1', lead_assigned_at: ago(5) }).rm_key, 'test rm one', 'key: a role suffix resolves to the RM_Hierarchy person');
     TestAssertEqual_(one({ RM: 'Nobody Known', lead_assigned_at: ago(5) }).rm_key, 'nobody known', 'key: an RM missing from RM_Hierarchy keeps their own key');
     TestAssertEqual_(build([{ lead_id: 'L1', RM: '', lead_assigned_at: ago(5) }]).leads.length, 0, 'key: a lead with no RM is left out');
+
+    // ---- which teams are in the app ----
+    const teamRows = ['Test RM One', 'test  rm two .', 'Test A1 One', 'Test RM Three', 'Test CH Self', 'Nobody Known'].map(function (rm, i) {
+      return { lead_id: 'T' + i, client_id: 'T' + i, RM: rm, lead_assigned_at: ago(5) };
+    });
+    const teamOf = function (tls) { const b = build(teamRows, { tls: tls }); return b.leads.map(function (l) { return l.lead_id; }).sort().join() + '/' + b.facts.length; };
+    TestAssertEqual_(teamOf(['Test A1  One.']), 'T0,T1,T2/3', 'teams: the TL and the RMs under them, in the list and the KPIs; no other team, no senior manager');
+    TestAssertEqual_(teamOf([]), 'T0,T1,T2,T3,T4,T5/6', 'teams: an empty setting means everyone');
+    TestAssertEqual_(teamOf(['Not A Person']), '/0', 'teams: a name that matches nobody lists nobody, never everybody');
+    TestAssertEqual_(salesAppBuildQueueGs_(readLeadsTab_(TestSA_world_(teamRows)), loadRmHierarchyAndEmails_(TestSA_world_([])), now).leads.length, 0,
+      'teams: the real setting applies when none is passed');
 
     // ---- copies, scopes, order ----
     const mixed = build([
@@ -87,12 +98,12 @@ function runSalesAppQueueTests_() {
     // ---- the run ----
     TestFixture_bind_(ss);
     const before = JSON.stringify(tab._data);
-    TestAssertEqual_(buildSalesAppQueue_(now), null, 'run: an empty leads tab writes nothing');
+    TestAssertEqual_(buildSalesAppQueue_(now, { tls: [] }), null, 'run: an empty leads tab writes nothing');
     TestAssertEqual_(JSON.stringify(tab._data), before, 'run: and the last good list is kept');
     const full = TestSA_world_([{ lead_id: 'L1', lead_assigned_at: ago(5) }]);
     const leadsBefore = JSON.stringify(full._sheets['leads']._data);
     TestFixture_bind_(full);
-    buildSalesAppQueue_(now);
+    buildSalesAppQueue_(now, { tls: [] });
     TestAssertEqual_(full._sheets[SALES_APP_QUEUE_SHEET_].getLastRow() + '/' + full._sheets[SALES_APP_KPI_SHEET_].getLastRow(), '2/2', 'run: writes the list and the KPI row');
     TestAssertEqual_(JSON.stringify(full._sheets['leads']._data), leadsBefore, 'run: the leads tab is not changed');
     TestAssertEqual_(TestGmailLog_.sent.length + TestGmailLog_.drafts.length, 0, 'run: no email');

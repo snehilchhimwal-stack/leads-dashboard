@@ -76,6 +76,12 @@ td .open:hover{text-decoration:underline}
 td small{display:block;color:var(--soft)}
 td.hot{color:var(--alert);font-weight:700}
 
+.share{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:18px 20px;border:0;border-radius:10px;color:var(--ink)}
+.share::backdrop{background:rgba(22,32,46,.55)}
+.share h2{font-size:18px}
+.share .form{margin-top:4px;padding-top:0;border-top:0}
+.share img{display:block;max-width:100%;max-height:34vh;border:1px solid var(--line);border-radius:6px}
+
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);padding:11px 18px;border-radius:8px;background:var(--ink);color:#fff;font-weight:600;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 </style>

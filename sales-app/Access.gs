@@ -3,7 +3,8 @@
  * never trusted to say who it is. Fails closed: an unknown, ambiguous or not-yet-invited account gets nothing.
  *
  * RM: their own leads. TL / TM / RH / CH: their own, plus everyone whose RM_Hierarchy row names them in that chain.
- * Admin: everyone, and may open the app as another person ("view as") to see exactly what they see.
+ * Only the teams of SA_TLS_ (Config.gs) are in the app at all.
+ * Admin: everyone in those teams, and may open the app as another person ("view as") to see exactly what they see.
  */
 const SA_CHAIN_ = ['tl', 'tm', 'rh', 'ch'];
 
@@ -23,6 +24,13 @@ function saReadPeople_(ss) {
     add({ key: key, name: String(r.manager_name || '').trim(), role: String(r.roles || '').trim(), team: String(r.regions || '').trim(), email: email, chain: [] });
   });
   return people;
+}
+
+// Only the TLs in SA_TLS_ and the people under them. Pure.
+function saInTeams_(people) {
+  if (!SA_TLS_.length) return people;
+  const heads = SA_TLS_.map(saKey_);
+  return people.filter(function (p) { return [p.key].concat(p.chain).some(function (k) { return heads.indexOf(k) !== -1; }); });
 }
 
 // The people rows of one email. Usually one; two spellings of one person share an address and count as that person. Rows whose
@@ -57,12 +65,13 @@ function saSession_(ss, viewAs) {
   if (!isAdmin && !saMayOpen_(email)) throw saFail_('This app is still being tested and is not open to you yet.');
   if (viewAs && !isAdmin) throw saFail_('You can only open your own view.');
 
-  const people = saReadPeople_(ss);
-  const signedIn = saPeopleOfEmail_(people, email);
-  let self = signedIn;
+  const everyone = saReadPeople_(ss), people = saInTeams_(everyone);
+  const signedIn = saPeopleOfEmail_(everyone, email);
+  if (!isAdmin && signedIn.length && !saInTeams_(signedIn).length) throw saFail_('This app is not open to your team yet.');
+  let self = saInTeams_(signedIn);
   if (viewAs) {
     const target = people.filter(function (p) { return p.key === saKey_(viewAs); })[0];
-    if (!target) throw saFail_('That person is not in RM_Hierarchy.');
+    if (!target) throw saFail_('That person is not in a team that uses this app.');
     self = target.email ? saPeopleOfEmail_(people, target.email) : [target];
   }
   if (!self.length && !isAdmin) throw saFail_('Your email is not in RM_Hierarchy yet. Ask the dashboard team to add it.');
