@@ -135,17 +135,17 @@ tr>.in4{padding-left:126px;background-position:104px 0}
 .table-wrap tr:last-child{border-bottom:0}
 .table-wrap tr>*,.table-wrap tr.team-title>*{padding:0;border:0;background:none;white-space:normal}
 .table-wrap tr>:first-child{flex:1 1 0;min-width:55%;overflow-wrap:anywhere}
-.table-wrap tr>:last-child{order:1;min-width:22%;max-width:42%}
+.table-wrap tr>:last-child{order:1;min-width:22%;max-width:38%}
 .table-wrap tr>.none{visibility:hidden}
 .table-wrap td .open,.table-wrap .team-title th button{min-height:32px}
 .table-wrap [data-flash] .btn{padding:7px 10px;font-size:13px}
 .table-wrap [data-flash] .btn::after{content:' flashing'}
 .table-wrap td:has(.num){order:3;flex:none}
-.table-wrap td:nth-child(-n+4):has(.num){order:2;flex:1 1 30%}
+.table-wrap td:nth-child(-n+4):has(.num){order:2;flex:1 1 30%;min-width:0;align-self:stretch}
 .table-wrap td.zero:nth-child(n+5){display:none}
 .table-wrap .num{display:flex;gap:6px;align-items:center;justify-content:center;width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .table-wrap .num::after{content:attr(data-label);font-size:12.5px;font-weight:400;color:var(--soft)}
-.table-wrap td:nth-child(-n+4) .num{flex-direction:column;gap:0;padding:6px 2px;font-size:20px;line-height:1.2;font-weight:700}
+.table-wrap td:nth-child(-n+4) .num{flex-direction:column;gap:0;height:100%;padding:6px 2px;text-align:center;font-size:20px;line-height:1.2;font-weight:700}
 .table-wrap td.hot:nth-child(n+5) .num{border-color:var(--alert);background:var(--alert-bg)}
 .table-wrap .t0{background:#d3dfe6}
 .table-wrap .t1{background:#e6eef1}

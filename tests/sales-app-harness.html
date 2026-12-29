@@ -679,8 +679,8 @@ async function screenTests({ fake }) {
   const shows = who => seen('[data-person="' + who + '"] .num').map(e => e.textContent + ' ' + e.dataset.label);
   const wide = () => [seen('.table-wrap thead th').length, seen('.sort-phone').length, seen('[data-person="bala demo"] .num').length];
   eq(wide(), [9, 0, 7], 'phone: a computer still shows the full table');
-  for (const px of [390, 320]) {
-    w.frameElement.style.width = px + 'px';
+  for (const [px, big] of [[390], [320], [320, true]]) { // phones differ in letters: once with wide ones
+    w.frameElement.style.width = px + 'px'; d.body.style.fontFamily = big ? 'Verdana, "DejaVu Sans", monospace' : '';
     eq([$('.table-wrap').scrollWidth <= $('.table-wrap').clientWidth, d.documentElement.scrollWidth <= w.innerWidth], [true, true], 'phone: nothing is off the screen at ' + px);
     const box = $('.table-wrap').getBoundingClientRect();
     eq(seen('.table-wrap button, .table-wrap a').filter(e => { const r = e.getBoundingClientRect(); return r.right > box.right || r.left < box.left; }).length, 0, 'phone: no button is cut off at ' + px);
@@ -693,7 +693,7 @@ async function screenTests({ fake }) {
   eq([$('#sortBy').value, teamNames()[0]], ['urgent', 'Bala Demo'], 'phone: "Sort by" says how it is sorted');
   $('#sortBy').value = 'name'; $('#sortBy').dispatchEvent(new w.Event('change'));
   eq([teamNames(), $('#sortBy').value, d.activeElement.id], [['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'name', 'sortBy'], 'phone: and sorts');
-  w.frameElement.style.width = '';
+  w.frameElement.style.width = ''; d.body.style.fontFamily = '';
   eq(wide(), [9, 0, 7], 'phone: back to the full table on a wide screen');
   fake.reset(); fake.sheets.App_Log = undefined;
 
