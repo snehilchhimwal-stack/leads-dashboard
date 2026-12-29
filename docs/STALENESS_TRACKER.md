@@ -114,7 +114,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `RmHierarchySync.gs` | `292afd7` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `SlaEngine.gs` | `7dbe93c` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `SalesAppKpi.gs` | `5ab4b96` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
-| `SalesAppQueue.gs` | `f7b0c55` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
+| `SalesAppQueue.gs` | `e204b5c` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `UnmatchedCommentLogger.gs` | `935d5c2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 
@@ -384,3 +384,4 @@ H. Raw control characters in .gs sources and .md docs: 0
 - 2026-12-22 - **WastedLeads.gs header comment live (`8bbb9b5`).** Comment only (says Stale leads / `Stale_Leads`). Reload + hash of all 54 files: only #53 changed, at `8bbb9b5`.
 - 2026-12-22 - **leads import v8 reader change live (`215c958`).** `Core.gs`, `CycleReport.gs`, `Tests_Core.gs` pushed with `match-live-gs.py --push` after a reload and a bulk hash of all 52 live files (every other file already at HEAD). Gotcha: the live `Core.gs` model uses CRLF line endings, so the payload's character offsets landed the Core.gs edit in the wrong place (sha mismatch, nothing saved); undone with `model.undo()` (back to the old sha) and re-applied with line/column positions computed on the LF-normalised text - sha then matched. Saved (Save project), reloaded, re-hashed: all 51 repo files match HEAD (`--apply`). Live `runCoreTestsNow`: 124 passed, 0 failed. v8 SQL may now go into Coefficient.
 - 2026-12-29 - **RM / TL app backend half live (`f7b0c55`).** `SalesAppQueue.gs`, `SalesAppKpi.gs`, their two tests and `Tests_RunAll.gs` saved by Snehil, reloaded, all 58 files hashed (`--apply`). First build: `App_Queue` written, then `Service Spreadsheets timed out` while creating `App_KPI_Daily`; the second run wrote both (95 leads, 3 RMs, 18 s). Both writes now go through `withRetry_` (next paste). No trigger: the project is at 20 of 20.
+- 2026-12-29 - **RM / TL app: `SalesAppQueue.gs` + its test live at `e204b5c`.** Saved by Snehil, reloaded, both matched by hash. Rebuild at 12:07: 95 open leads, new columns filled, 9 flashing (was 52). The app's own 19 files are saved too, but its web link still served Version 1 (11:39) at 12:06: a new version must be deployed.
