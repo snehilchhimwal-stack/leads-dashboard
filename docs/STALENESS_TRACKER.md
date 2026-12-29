@@ -97,7 +97,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `CycleReport.gs` | `cd9accc` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `DailyChecklist.gs` | `7dbe93c` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `DailyRmIssueLog.gs` | `0652fc8` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
-| `EmailInfra.gs` | `d3f2518` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
+| `EmailInfra.gs` | `2f821aa` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `EmailLedger.gs` | `39eabc2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `EmailReroute.gs` | `39eabc2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `EmailSweep.gs` | `79ef725` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
@@ -114,7 +114,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `RmHierarchySync.gs` | `292afd7` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `SlaEngine.gs` | `7dbe93c` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `SalesAppKpi.gs` | `5ab4b96` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
-| `SalesAppQueue.gs` | `8b709ac` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
+| `SalesAppQueue.gs` | `2f821aa` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 | `UnmatchedCommentLogger.gs` | `935d5c2` | 2026-12-29 | read directly from the live editor by hash-match (2026-12-29) |
 
@@ -387,3 +387,4 @@ H. Raw control characters in .gs sources and .md docs: 0
 - 2026-12-29 - **RM / TL app: `SalesAppQueue.gs` + its test live at `e204b5c`.** Saved by Snehil, reloaded, both matched by hash. Rebuild at 12:07: 95 open leads, new columns filled, 9 flashing (was 52). The app's own 19 files are saved too, but its web link still served Version 1 (11:39) at 12:06: a new version must be deployed.
 - 2026-12-29 - **RM / TL app: team change (`8b709ac`) saved in both projects, not yet in the web link.** Hashes match after a reload (19 app files, `SalesAppQueue.gs`). Rebuild at 12:27: 656 open leads, 115 flashing. The link serves Version 2 (12:19), made before the team change was loaded (12:21), so it still has the old `SA_TLS_` and shows the team as "Not in RM_Hierarchy": deploy one more new version.
 - 2026-12-29 - **RM / TL app: team change live in the web link (`8b709ac`, Version 3).** Checked in the app: Rajkumar Ombase's team is recognised (roles and region shown), 656 open leads; viewed as an RM and as Kumar Babu.
+- 2026-12-29 - **RM / TL app: automatic list refresh live (`2f821aa`), Team tab by manager live in the web link (`5a0c7fc`).** Both projects reloaded and matched by hash (19 app files; `EmailInfra.gs`, `SalesAppQueue.gs` and their tests). First automatic build by `emailJobWatchdog` at 12:46:43: 656 open leads, and the start times of known issues were kept.
