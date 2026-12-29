@@ -59,7 +59,8 @@ scope7 AS (
 ),
 
 -- v6: Pipeline leads - current stage Opportunity+ entered in the last 30 days (PIPELINE_DAYS),
--- not already a 7-day row. Owner = active claim first, else the current assignment.
+-- not already a 7-day row. Owner (2026-12-29) = the RM the lead is ASSIGNED to in the CRM; only without a current
+-- assignment in the team, the newest active claim. A claim alone does not make an RM the owner (lead 2287811).
 pipe_leads AS (
     SELECT l.id AS lead_id, curr.created_at AS stage_at, l.assign_id
     FROM leads l
@@ -70,24 +71,32 @@ pipe_leads AS (
       AND curr.created_at >= CURDATE() - INTERVAL 30 DAY          -- PIPELINE_DAYS
       AND NOT EXISTS (SELECT 1 FROM scope7 s7 WHERE s7.lead_id = l.id)
 ),
+-- v10: STRAIGHT_JOIN keeps MySQL on "pipeline leads first, then their assignment". Left to itself it started from every
+-- assignment the team ever had: 13 s of the import's 38 s (23 Dec), against under 1 s.
+pipe_holder AS (
+    SELECT pl.lead_id, al.assign_to AS userid, al.created_at AS lead_assigned_at
+    FROM pipe_leads pl
+    STRAIGHT_JOIN assign_leads al ON al.id = pl.assign_id AND al.deleted_at IS NULL
+    STRAIGHT_JOIN FilterTeam ft   ON ft.child_id = al.assign_to
+),
+-- The owner's own newest claim (its date and closing reason), or the newest claim of all when nobody holds the lead
 pipe_claimed AS (
     SELECT lc.lead_id, lc.user_id AS userid, lc.created_at AS lead_assigned_at,
            lc.closing_reason AS lead_closing_reason, lc.comment AS lead_closing_comment,
            lc.updated_at AS closing_updated_at,
            ROW_NUMBER() OVER (PARTITION BY lc.lead_id ORDER BY lc.created_at DESC, lc.id DESC) AS rn
     FROM lead_claims lc
-    JOIN pipe_leads pl ON pl.lead_id = lc.lead_id
+    JOIN pipe_leads pl       ON pl.lead_id = lc.lead_id
+    LEFT JOIN pipe_holder ph ON ph.lead_id = lc.lead_id
     WHERE lc.deleted_at IS NULL
       AND lc.user_id IN (SELECT child_id FROM FilterTeam)
+      AND (ph.userid IS NULL OR ph.userid = lc.user_id)
 ),
--- v10: STRAIGHT_JOIN keeps MySQL on "pipeline leads first, then their assignment". Left to itself it started from every
--- assignment the team ever had: 13 s of the import's 38 s (23 Dec), against under 1 s.
+-- Assigned, and the owner has no claim of their own
 pipe_assigned AS (
-    SELECT pl.lead_id, al.assign_to AS userid, al.created_at AS lead_assigned_at
-    FROM pipe_leads pl
-    STRAIGHT_JOIN assign_leads al ON al.id = pl.assign_id AND al.deleted_at IS NULL
-    STRAIGHT_JOIN FilterTeam ft   ON ft.child_id = al.assign_to
-    LEFT JOIN pipe_claimed pc     ON pc.lead_id = pl.lead_id AND pc.rn = 1
+    SELECT ph.lead_id, ph.userid, ph.lead_assigned_at
+    FROM pipe_holder ph
+    LEFT JOIN pipe_claimed pc ON pc.lead_id = ph.lead_id AND pc.rn = 1
     WHERE pc.lead_id IS NULL
 ),
 

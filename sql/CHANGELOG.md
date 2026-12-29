@@ -7,6 +7,18 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
+## 2026-12-29 - v10_1_leads: a Pipeline row belongs to the RM the lead is ASSIGNED to, not to the newest claim
+
+Owner: lead 2287811 shows another RM's name; then "prepare the fix". Pipeline rows took the RM of the newest active claim and looked at `leads.assign_id` only
+without a claim. An RM who had only claimed a lead was shown as its owner. Now: the assigned RM first (with the date and closing reason of their own newest
+claim, if they have one); the newest claim only when nobody in the team holds the lead. 7-day rows are unchanged.
+Tested in Metabase, old against new: 2,172 Pipeline leads in both, none added or lost; 444 change RM (17 of them were under an RM who has left), and with the
+RM the TL, region, role, assigned date and handover columns. Nothing else changes, apart from edits made in the CRM between the two runs. 2,171 of 2,172 rows
+now equal the CRM's assigned RM (1,727 before); the last one has no assignment. Same speed (26 s against 27 s).
+v10_5_check_counts: no change needed, it counts leads and never reads the RM.
+TWO FILES. The live tab does not have `other_lead_visit_done_at` yet (2026-12-24, on hold). `coefficient_leads_import_v10_1_leads_rm_fix_only_2026-12-29.sql` = the live query with only this
+fix: PASTE that one into Coefficient (tab leads). `coefficient_leads_import_v10_1_leads.sql` holds this fix and the 24 Dec column, for later, with v10_5.
+
 ## 2026-12-24 - v10_1_leads: one new column at the end, other_lead_visit_done_at; v10_5_check_counts: 3b gone, 4a narrowed
 
 Owner: the total of all checks must stay under 200 leads. other_lead_visit_done_at = newest visit done on another lead of the same client_id; no customer data is
