@@ -171,7 +171,7 @@ const SPELLING_FIXES_GS_ = {
   enequeir: 'enquiry', laon: 'loan', ivaild: 'invalid', dicided: 'decided', cnfrm: 'confirm', bujet: 'budget',
   bget: 'budget', nmbr: 'number', nedd: 'need', newd: 'need', knpow: 'know', knkow: 'know', knoe: 'know',
   wabt: 'want', wiht: 'with', withi: 'with', abck: 'back', bacj: 'back', nack: 'back', prefered: 'prefer',
-  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake', mistek: 'mistake'
+  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake', mistek: 'mistake', latter: 'later'
 };
 // Whole words only: each run of letters/digits is looked up as a unit, so "wtsapp" is fixed but "awtsapps" is not.
 // 2026-12-19 (user: "Teach the engine common Hindi-script words"): call transcripts are often written partly in Hindi /
@@ -546,7 +546,9 @@ const OUTCOME_RULES_GS_ = [
         _anySignalGs_(w, ['drop', 'dropped', 'shared', 'share', 'sent', 'pinged', 'texted']);
     } },
   // 2026-12-19 (user: "DS means details shared", lead note "DS" in the 17:00 alert).
-  { outcome: 'Details Shared', signals: ['ds'], test: function (c, w) { return _anySignalGs_(w, ['shared', 'share', 'sent']) && _anySignalGs_(w, ['detail', 'brochure', 'project', 'info']); } },
+  { outcome: 'Details Shared', signals: ['ds'], test: function (c, w) { return _anySignalGs_(w, ['shared', 'share', 'sent']) && _anySignalGs_(w, ['detail', 'brochure', 'project', 'info'])
+    // 2026-12-29 (29 Dec 17:00 alert, lead 2304273): "projects details send" = the RM sent them. Not a request ("asked / wants / will ... details send").
+    || (/\bdetails?\s+send\b/.test(c) && !/\b(ask\w*|want\w*|need\w*|please|pls|plz|will|request\w*|to\s+get)\b/.test(c)); } },
   { outcome: 'Visit Completed', signals: [
       'visit done', 'visited site', 'site visited', 'visit completed', 'came for visit', 'visited the project',
     ] },
@@ -610,6 +612,8 @@ const OUTCOME_RULES_GS_ = [
       if (/\bdo\s+call\s+(for|on|at|after|later|tomorrow|again)\b/.test(c)) return true;
       if (/\b(asked|told|said)\s+(me\s+)?to\s+connect\b/.test(c)) return true;
       if (/\bconnect\s+(on|at|after|tomorrow|back|evening|later)\b/.test(c)) return true;
+      // 2026-12-29 (29 Dec 17:00 alert, lead 2305065): "Currently at travel call them latter".
+      if (/\bcall\s+(him|her|them|back)\s+(up\s+)?later\b/.test(c)) return true;
       if (/\bcall\s*karo\b/.test(c)) return true; // Hindi/Hinglish "call karo" = "call [me]"
       // 2026-12-16: "need to call thursday" / "call on monday" - a call agreed for a named day (13:00 generic-advice alert).
       if (/\bcall\s+(on\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(c)) return true;
@@ -850,6 +854,10 @@ const FOLLOWUP_MODIFIERS_GS_ = [
     signals: ['budget', 'expensive', 'too high', 'high price', 'costly', 'costlier', 'cant afford', 'cannot afford', 'out of budget', 'beyond budget'],
     detect: function (c, words) {
       if (!_anySignalGs_(words, this.signals)) return null;
+      // 2026-12-29 (29 Dec 17:00 alert, lead 2304273): "budget not disclosed" is not a concern - look for one in the rest of the note.
+      const rest = c.replace(/\bbudget\s+(is\s+|was\s+)?(not\s+(yet\s+)?|un)(disclosed?|shared?|mentioned|told|given|confirmed|discussed)\b/g, ' ')
+        .replace(/\b(not|didn['\u2019]?t|did\s+not|haven['\u2019]?t|hasn['\u2019]?t)\s+(yet\s+)?(disclos\w*|shar\w*|mention\w*|tell\w*|told|giv\w*)\s+(me\s+|us\s+)?(the\s+|his\s+|her\s+|their\s+|any\s+)?budget\b/g, ' ');
+      if (rest !== c && !_anySignalGs_(_wordsOfGs_(rest), this.signals)) return null;
       return 'They also raised a budget concern — confirm their actual range and check whether a lower-ticket unit/project fits before writing them off.';
     },
   },

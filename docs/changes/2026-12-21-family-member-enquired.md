@@ -105,3 +105,12 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 
 - **Budget Concern** now also covers a client asking for a lower price ("Expecting lesser price", lead 2304794), "pricing issue", "price is concern" and "pricing feel higher" / "on the higher side". "Pricing is not a concern" and "no price issue" do not count.
 - Tests: headless 5654/0 (also with `--tz UTC` and at 00:00:20 IST), harness 594/0.
+
+## 29 Dec 2026 17:00 alert
+
+- **Callback (DNP):** "call them latter" (lead 2305065): spelling latter -> later, and "call him / her / them / back later".
+- **Details Shared:** "projects details send" (lead 2304273), not when it is a request or a plan ("asked for / wants / will ... details send").
+- **False budget concern (emails only):** "budget not disclosed" no longer adds "They also raised a budget concern"; a real concern in the same note still does.
+- Lead 2302875: no change, the call ended before anything was agreed.
+- Not checked against all live notes: the sheet no longer allows signed-out reading.
+- Tests: headless 5754/0 (also with `--tz UTC` and at 00:00:20 IST), harness 598/0.

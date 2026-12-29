@@ -234,7 +234,7 @@ const SPELLING_FIXES = {
   enequeir: 'enquiry', laon: 'loan', ivaild: 'invalid', dicided: 'decided', cnfrm: 'confirm', bujet: 'budget',
   bget: 'budget', nmbr: 'number', nedd: 'need', newd: 'need', knpow: 'know', knkow: 'know', knoe: 'know',
   wabt: 'want', wiht: 'with', withi: 'with', abck: 'back', bacj: 'back', nack: 'back', prefered: 'prefer',
-  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake', mistek: 'mistake'
+  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake', mistek: 'mistake', latter: 'later'
 };
 // Whole words only: each run of letters/digits is looked up as a unit, so "wtsapp" is fixed but "awtsapps" is not.
 // 2026-12-19 (user: "Teach the engine common Hindi-script words"): call transcripts are often written partly in Hindi /
@@ -664,7 +664,9 @@ const OUTCOME_RULES = [
   // Checked before the generic "shared/sent details" match below, since
   // "shared X on whatsapp" would otherwise also satisfy that pattern.
   // 2026-12-19 (user: "DS means details shared", lead note "DS" in the 17:00 alert).
-  { outcome: 'Details Shared', signals: ['ds'], test: (c, w) => _anySignal(w, ['shared', 'share', 'sent']) && _anySignal(w, ['detail', 'brochure', 'project', 'info']) },
+  { outcome: 'Details Shared', signals: ['ds'], test: (c, w) => _anySignal(w, ['shared', 'share', 'sent']) && _anySignal(w, ['detail', 'brochure', 'project', 'info'])
+    // 2026-12-29 (29 Dec 17:00 alert, lead 2304273): "projects details send" = the RM sent them. Not a request ("asked / wants / will ... details send").
+    || (/\bdetails?\s+send\b/.test(c) && !/\b(ask\w*|want\w*|need\w*|please|pls|plz|will|request\w*|to\s+get)\b/.test(c)) },
   // Checked before Visit Arranged below — "visit done"/"visited" is the
   // opposite moment (post-visit) from "visit scheduled"/"visit arranged"
   // (pre-visit), and needs its own follow-up action, not a confirm-
@@ -743,6 +745,8 @@ const OUTCOME_RULES = [
       if (/\bdo\s+call\s+(for|on|at|after|later|tomorrow|again)\b/.test(c)) return true;
       if (/\b(asked|told|said)\s+(me\s+)?to\s+connect\b/.test(c)) return true;
       if (/\bconnect\s+(on|at|after|tomorrow|back|evening|later)\b/.test(c)) return true;
+      // 2026-12-29 (29 Dec 17:00 alert, lead 2305065): "Currently at travel call them latter".
+      if (/\bcall\s+(him|her|them|back)\s+(up\s+)?later\b/.test(c)) return true;
       if (/\bcall\s*karo\b/.test(c)) return true; // Hindi/Hinglish "call karo" = "call [me]"
       // 2026-12-16: "need to call thursday" / "call on monday" - a call agreed for a named day (13:00 generic-advice alert).
       if (/\bcall\s+(on\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(c)) return true;
