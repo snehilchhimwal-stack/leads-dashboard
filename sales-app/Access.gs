@@ -103,6 +103,10 @@ function saIsManagerOf_(session, rmKey) {
   const sees = session.seesAll || Object.prototype.hasOwnProperty.call(session.visible, rmKey);
   return !!rmKey && sees && session.isManager && session.selfKeys.indexOf(rmKey) === -1;
 }
+// An alert is answered by the RM it is for (or an admin in their "view as"), never by a manager in their name.
+function saRequireSelf_(session, rmKey) {
+  if (session.selfKeys.indexOf(rmKey) === -1) throw saFail_('Only the RM can answer this alert.');
+}
 function saRequireManagerOf_(session, rmKey) {
   if (rmKey) saRequireRm_(session, rmKey);
   if (!saIsManagerOf_(session, rmKey)) throw saFail_('Only a manager can do this.');

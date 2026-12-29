@@ -25,6 +25,7 @@ function salesAppLoad(req) {
 
     const queue = saReadQueue_(ss), entries = saReadLog_(ss), logState = saLogState_(entries);
     saMarkSeen_(ss, session, all ? session.selfKeys[0] || '' : rmKey, queue.leads, logState, now); // the pop-up shows it on every screen
+    saEndLeftMarks_(ss, session, queue, logState);
     const people = Object.assign({}, session.visible);
     if (session.seesAll) queue.leads.forEach(function (l) { // RMs with leads but no RM_Hierarchy row
       if (!people[l.rmKey]) people[l.rmKey] = { key: l.rmKey, name: l.rm, role: 'Not in RM_Hierarchy', team: '' };
@@ -41,6 +42,7 @@ function salesAppLoad(req) {
       leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session),
       team: team,
       missed: missed,
+      nextReminder: saNextReminder_(leads, logState, session, now),
       popups: saPopups_(leads, logState, session, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now),
       reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
       everyone: session.viewable.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }), // the "View as" list
@@ -52,6 +54,7 @@ function salesAppLoad(req) {
 function salesAppMarkDone(req) {
   return saRespond_(function () {
     const c = saAlertCall_(req);
+    saRequireSelf_(c.session, c.lead.rmKey);
     if (c.lead.alert.state === 'waiting') return true; // pressed twice
     if (!c.lead.due) throw saFail_('This lead has no alert to close.');
     saAppendLog_(c.ss, c.session, { kind: 'done', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, issue: c.lead.issue, own_last_at: c.lead.ownLastAt });
@@ -62,7 +65,9 @@ function salesAppMarkDone(req) {
 // The RM disagrees with an alert; a manager decides. req: { viewAs, rmKey, leadId, text }.
 function salesAppDisagree(req) {
   return saRespond_(function () {
-    const c = saAlertCall_(req), reason = saCheckText_(c.req.text, 'Write why you disagree.');
+    const c = saAlertCall_(req);
+    saRequireSelf_(c.session, c.lead.rmKey);
+    const reason = saCheckText_(c.req.text, 'Write why you disagree.');
     if (!c.lead.due) throw saFail_('This lead has no alert to disagree with.');
     if (c.lead.alert.state === 'disputed') throw saFail_('Your manager has not decided on the last disagreement yet.');
     saAppendLog_(c.ss, c.session, { kind: 'dispute', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, issue: c.lead.issue, comment: reason, facts: saAlertFacts_(c.lead) });
@@ -93,25 +98,25 @@ function salesAppCheckCp(req) {
   });
 }
 
-// "Remind me": the lead flashes again in SA_REMINDER_MINUTES_. req: { viewAs, rmKey, leadId, text }.
+// "Remind me": reminds the person who pressed it, in SA_REMINDER_MINUTES_ (whose it is: saMyReminder_). req: { viewAs, rmKey, leadId, text }.
 function salesAppSetReminder(req) {
   return saRespond_(function () {
     const c = saAlertCall_(req);
     const at = saStamp_(new Date(Date.now() + SA_REMINDER_MINUTES_ * 6e4)), note = saCheckText_(c.req.text, '');
-    saAppendLog_(c.ss, c.session, { kind: 'reminder', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: note, remind_at: at });
+    saAppendLog_(c.ss, c.session, { kind: 'reminder', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: note, remind_at: at, ref: saReminderFor_(c.session, c.lead.rmKey) });
     return true;
   });
 }
 
-// Marks a lead's reminder as done. req: { viewAs, rmKey, leadId, reminderId }.
+// Marks the person's own reminder on a lead as done. req: { viewAs, rmKey, leadId, reminderId }.
 function salesAppReminderDone(req) {
   return saRespond_(function () {
     const r = req || {}, ss = saOpen_();
     const session = saSession_(ss, r.viewAs);
     const lead = saRequireLead_(ss, session, r);
-    const state = saLogState_(saReadLog_(ss))[lead.rmKey + '|' + lead.leadId];
-    if (!state || !state.reminder || state.reminder.id !== String(r.reminderId)) return true; // already done, or replaced
-    saAppendLog_(ss, session, { kind: 'reminder_done', rm_key: lead.rmKey, lead_id: lead.leadId, ref: state.reminder.id });
+    const mine = saMyReminder_(saLogState_(saReadLog_(ss))[lead.rmKey + '|' + lead.leadId], session, lead.rmKey);
+    if (!mine || mine.id !== String(r.reminderId)) return true; // already done, or replaced
+    saAppendLog_(ss, session, { kind: 'reminder_done', rm_key: lead.rmKey, lead_id: lead.leadId, ref: mine.id });
     return true;
   });
 }

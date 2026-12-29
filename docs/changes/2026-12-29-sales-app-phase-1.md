@@ -44,6 +44,15 @@ stepped in below, each under the nearest manager above them in the app. Blocks f
 **Filters that fit together (owner, same day):** each filter offers only values that still have leads with the other filters, the tab and the search; the rest are
 greyed out. A clash (also by pressing a tab) is not applied: a message says what it clashes with.
 
+**Nine faults found while writing the test plan, fixed (owner's choices, same day):**
+- An alert is answered only by its RM (or an admin in their "view as"): now checked on the server too (`saRequireSelf_`).
+- Text typed in a card's form survives a refresh, a filter and another card's button (`App.formText`); if the lead leaves the list, the person is told.
+- "Remind me" reminds who pressed it. A manager's reminder is separate (`App_Log` kind `reminder`, `ref` = the manager), does not touch the RM's and is not shown to them.
+- A pop-up opens exactly the leads it counts (filter `leads`), also for due and missed reminders.
+- An important mark ends when the lead leaves the RM's open list (`saEndLeftMarks_`, one `important_off` row with ref `left`).
+- "To do" in the Team table counts what the RM's "To do" tab shows: alerts, due reminders, quiet planned leads and important ones. The numbers rise once because of this.
+- "Overdue" means the same in the table, the filter and the red bar, also when flashing is stopped (the bar then does not flash, and there is no pop-up). A due reminder is no longer counted as overdue.
+
 **Filters in the Team tab (owner, same day):** the same filters as above a lead list. The table's numbers and totals then count only the matching leads, a number opens exactly
 those, and a name opens that person's list with the same filters. The Team tab now loads everybody's leads in the background for this. "Marked done today" with a filter counts open leads only.
 

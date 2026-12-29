@@ -8,7 +8,7 @@ const LEAD_FILTERS = {
   rm: { label: 'RM', of: l => l.rm, only: () => App.rmKey === '*' && App.screen !== 'team' },
   stage: { label: 'Stage', of: l => l.stage },
   issue: { label: 'Issue', of: l => !l.issue ? 'No issue' : l.issue.startsWith('No update for') ? 'No update for 24 hours or more' : l.issue },
-  overdue: { label: 'Overdue', of: l => l.urgent && !flashOff(l) ? 'Yes' : 'No' }, // twin of the rule in Popups.gs
+  overdue: { label: 'Overdue', of: l => l.urgent ? 'Yes' : 'No' },
   important: { label: 'Important', of: l => l.important ? 'Yes' : 'No', only: () => !!App.filters.important || App.data.leads.some(l => l.important) },
   status: { label: 'Alert status', of: l => alertStatus(l) },
   followup: { label: 'CRM follow-up', of: followupGroup },
@@ -18,7 +18,7 @@ const LEAD_FILTERS = {
   source: { label: 'Source', of: l => l.source || 'No source' },
 };
 const matches = (l, filters, except) => Object.entries(LEAD_FILTERS).every(([key, f]) => key === except || !filters[key] || f.of(l) === filters[key]);
-const passesFilters = (l, except) => (!App.filters.number || numberLeads(App.filters.number).has(cardKey(l))) && (!App.filters.reminder || reminderLeads(App.filters.reminder).has(cardKey(l))) && (!App.filters.people || App.filters.people.includes(l.rmKey)) && matches(l, App.filters, except);
+const passesFilters = (l, except) => (!App.filters.number || numberLeads(App.filters.number).has(cardKey(l))) && (!App.filters.reminder || reminderLeads(App.filters.reminder).has(cardKey(l))) && (!App.filters.people || App.filters.people.includes(l.rmKey)) && (!App.filters.leads || App.filters.leads.includes(cardKey(l))) && matches(l, App.filters, except);
 
 /* The leads of the open tab, or, while searching, every open lead that has the words. In the Team tab: those of the people in the table. */
 function inList(l){
@@ -27,7 +27,7 @@ function inList(l){
   return words ? [l.leadId, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l);
 }
 /* What is chosen now, in words: ['Stage: Opportunity', ...]. */
-const chosenFilters = except => (App.filters.people ? ['RMs chosen: ' + App.filters.people.length] : []).concat(Object.entries(LEAD_FILTERS).filter(([key]) => key !== except && App.filters[key]).map(([key, f]) => f.label + ': ' + App.filters[key]));
+const chosenFilters = except => (App.filters.people ? ['RMs chosen: ' + App.filters.people.length] : []).concat(App.filters.leads ? ['the pop-up you opened'] : []).concat(Object.entries(LEAD_FILTERS).filter(([key]) => key !== except && App.filters[key]).map(([key, f]) => f.label + ': ' + App.filters[key]));
 /* Makes the change only if it leaves at least one lead; otherwise everything stays as it was, and the message is shown. */
 function changeList(change, message){
   const before = { filters: App.filters, filter: App.filter };
@@ -71,6 +71,7 @@ function renderFilters(){
     h('button', { class: 'chip', id: 'filtersToggle', type: 'button', 'aria-expanded': String(App.filtersOpen), 'aria-controls': 'filters', onclick: toggle },
       (App.filtersOpen ? 'Hide filters' : 'Filters') + (active ? ' (' + active + ' on)' : '')),
     alert && h('p', { class: 'notice', id: 'filterAlert', role: 'alert' }, alert),
+    App.filters.leads && h('p', { class: 'notice', id: 'popupLeads' }, 'Only the leads of the pop-up are shown. ', btn('Show all', () => { App.filters = {}; render(); })),
     h('div', { class: 'filters', id: 'filters' }, Object.entries(LEAD_FILTERS).filter(([, f]) => !f.only || f.only()).map(pick),
       active > 0 && h('button', { class: 'btn', type: 'button', onclick: () => { App.filters = {}; render(); } }, 'Clear filters')));
 }

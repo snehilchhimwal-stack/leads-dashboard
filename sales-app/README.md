@@ -25,7 +25,8 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Whose history on a client is shown to whom (closed: everybody with the client; open: the RM and the managers above) | `SalesAppHistory.gs` (repo root) and `History.gs`; the box on the card: `ClientHistory.html` |
 | The "possible channel partner" sign | `salesAppCpSignsGs_` in `SalesAppQueue.gs` |
 | "Remind team": who may send, what counts as done, how long it stays | `TeamReminders.gs` (the rules) / `ClientRemind.html` (button, form, message, progress) |
-| "Remind me" on a lead (1 hour, the only choice) | `SA_REMINDER_MINUTES_` in `Config.gs` / `ClientAlerts.html` (words, the flashing alert) |
+| "Remind me" on a lead (1 hour, the only choice; it reminds who pressed it, so a manager's is separate from the RM's) | `SA_REMINDER_MINUTES_` in `Config.gs`, `saMyReminder_` in `FollowupLog.gs` / `ClientAlerts.html` (words, the flashing alert) |
+| What "To do" counts (Team table and the RM's tab) | `saIsTodo_` in `Views.gs` **and** `isTodo` in `ClientTodo.html` (a test compares them). "Overdue" is `urgent` everywhere |
 | A reminder that comes due while the RM's app is not open: the alert to their direct manager | `MissedReminders.gs` / `renderMissed` in `ClientAlerts.html` |
 | What is saved (`App_Log`) and how it is read back | `FollowupLog.gs` |
 | "Share screenshot with dev" | `Share.gs` (the email, limits) / `ClientShare.html` (the picture and form) |

@@ -626,10 +626,10 @@ async function screenTests({ fake }) {
   eq($$('.card.flash').length, 2, 'flashing: the other RM still flashes');
   press('Stop flashing'); // the RM-wide button comes first
   await until(() => !$('.card.flash'));
-  eq([$('.alarm'), cardIds().length, /Flashing was stopped by Tara Lead/.test($('main').textContent)], [null, 3, true], 'flashing: stopped for one RM; the leads stay listed');
+  eq([$('.alarm.flash'), $('.alarm strong').textContent, cardIds().length, /Flashing was stopped by Tara Lead/.test($('main').textContent)], [null, '2', 3, true], 'flashing: stopped for one RM; the leads stay listed and overdue, the bar no longer flashes');
   press('Turn flashing on for'); await until(() => $$('.card.flash').length === 2);
   on(cardIds()[0], 'Stop flashing').click(); await until(() => $$('.card.flash').length === 1);
-  eq([$('.alarm strong').textContent, $$('button').filter(b => b.textContent === 'Turn flashing on').length], ['1', 1], 'flashing: stopped for a single lead');
+  eq([$('.alarm.flash strong').textContent, $$('button').filter(b => b.textContent === 'Turn flashing on').length], ['2', 1], 'flashing: stopped for a single lead; still overdue');
 
   // The hierarchy, seen from the top
   w = await openApp('chand@example.test'); d = w.document; press('Team'); press('Name');
@@ -754,6 +754,8 @@ async function screenTests({ fake }) {
   }
   w.frameElement.style.width = ''; d.body.style.fontFamily = '';
   fake.reset(); fake.sheets.App_Log = undefined;
+
+  await faultTests();
 
   // The Team table on a phone
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT), lead('bala demo', '3', URGENT), lead('bala demo', '5', URGENT), lead('tara lead', '4', {})]); fake.sheets.App_Log = undefined;
@@ -997,6 +999,120 @@ async function screenTests({ fake }) {
   eq(cardIds(), ['4'], 'remind team: the manager can open what is left');
   press('End reminder'); await until(() => !$('.ask'));
   eq(cardIds(), ['1'], 'remind team: ended, and the normal list is back');
+
+  // The nine faults found while writing the test plan (F1 to F9)
+  async function faultTests() {
+    const as = (email, fn, req) => { fake.email = email; return __server.run[fn](req); };
+    const load = (email, req) => as(email, 'salesAppLoad', req).data;
+    const A = id => ({ rmKey: 'asha demo', leadId: id }), RM = 'asha@example.test', TL = 'tara@example.test';
+    const begin = rows => { fake.reset(rows); fake.sheets.App_Log = undefined; };
+    const remind = (email, id, text) => as(email, 'salesAppSetReminder', Object.assign({ text: text || '' }, A(id)));
+    const makeDue = (...ids) => { const rows = fake.sheets.App_Log.rows, c = n => rows[0].indexOf(n); rows.forEach((r, i) => { if (i && r[c('kind')] === 'reminder' && ids.includes(String(r[c('lead_id')]))) r[c('remind_at')] = hoursAgo(1); }); };
+    const open = async email => { w = await openApp(email); d = w.document; };
+    const kinds = email => load(email).popups.map(g => (g.team ? 'team ' : '') + g.kind);
+    const row = () => load(TL).team.find(r => r.key === 'asha demo');
+
+    // F1, F2: only the RM answers an alert
+    const ONLY_RM = 'Only the RM can answer this alert.';
+    begin([lead('asha demo', '1', URGENT)]);
+    eq([as(TL, 'salesAppMarkDone', A('1')).error, as(TL, 'salesAppDisagree', Object.assign({ text: 'x' }, A('1'))).error, as('chand@example.test', 'salesAppMarkDone', A('1')).error, !!fake.sheets.App_Log], [ONLY_RM, ONLY_RM, ONLY_RM, false], 'F1, F2: a manager cannot answer an alert in the RM\'s name');
+    eq([as(RM, 'salesAppMarkDone', A('1')).ok, load(RM).leads[0].alert.state], [true, 'waiting'], 'F1: the RM can');
+
+    // F3: typed text
+    begin([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT)]);
+    await open(RM); on('1', 'Disagree').click();
+    const type = text => { $('#comment').value = text; $('#comment').dispatchEvent(new w.Event('input')); };
+    type('a long reason'); $('#refresh').click(); await until(() => !$('#refresh').disabled);
+    const kept = [$('#comment')?.value];
+    $('#filter-overdue').value = 'Yes'; $('#filter-overdue').dispatchEvent(new w.Event('change')); kept.push($('#comment')?.value);
+    on('2', 'Done in CRM').click(); await until(() => !cardOf('2')); kept.push($('#comment')?.value);
+    eq(kept, Array(3).fill('a long reason'), 'F3: typed text survives a refresh, a filter and another lead\'s button');
+    $('.form').requestSubmit($('.form .btn.main')); await until(() => !$('.form'));
+    eq(fake.sheets.App_Log.rows.filter(r => r[2] === 'disagree' || r.includes('a long reason')).length, 1, 'F3: and is what gets sent');
+    begin([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT)]);
+    await open(RM); on('1', 'Disagree').click(); type('first'); on('2', 'Disagree').click();
+    eq($('#comment').value, '', 'F3: another form starts empty');
+    type('second'); fake.reset([lead('asha demo', '1', URGENT)]); $('#refresh').click(); await until(() => !$('#refresh').disabled);
+    eq([$('.form'), /Lead 2 is no longer on this list\. Your text was not sent\./.test(d.body.textContent)], [null, true], 'F3: the lead left the list, and the person is told');
+
+    // F4: a manager's reminder is their own
+    begin([lead('asha demo', '1', {})]);
+    remind(RM, '1', 'mine'); remind(TL, '1', 'from TL');
+    let asRm = load(RM).leads[0], asTl = load(TL, { rmKey: 'asha demo' }).leads[0];
+    eq([asRm.reminder.comment, asRm.myReminder, /from TL/.test(JSON.stringify(load(RM))), asTl.reminder.comment, asTl.myReminder.comment], ['mine', null, false, 'mine', 'from TL'], 'F4: two reminders on one lead; the RM never gets the manager\'s');
+    eq(load('chand@example.test', { rmKey: 'asha demo' }).leads[0].myReminder, null, 'F4: nor does another manager');
+    as(TL, 'salesAppReminderDone', Object.assign({ reminderId: asRm.reminder.id }, A('1')));
+    eq(load(RM).leads[0].reminder.comment, 'mine', 'F4: the manager cannot finish the RM\'s');
+    as(TL, 'salesAppReminderDone', Object.assign({ reminderId: asTl.myReminder.id }, A('1')));
+    asTl = load(TL, { rmKey: 'asha demo' }).leads[0];
+    eq([asTl.myReminder, asTl.reminder.comment], [null, 'mine'], 'F4: finishing their own leaves the RM\'s');
+    begin([lead('asha demo', '1', {}), lead('asha demo', '2', {})]);
+    remind(TL, '1', 'ask Asha');
+    eq([load(TL).nextReminder > hoursAgo(0), load(RM).nextReminder], [true, ''], 'F4: the manager\'s page knows when to look again');
+    makeDue('1');
+    eq([kinds(TL), kinds(RM), load(TL).missed], [['team reminder'], [], []], 'F4: when due, the manager gets the pop-up; the RM gets nothing and is not reported as having missed it');
+    await open(TL);
+    eq(popped(), ['Your reminder: lead 1 of asha demo. ask Asha'], 'F4: its words');
+    tap('Open lead'); await until(() => $('.card'));
+    eq([cardIds(), $('.card').classList.contains('flash'), /Your reminder /.test($('.card').textContent), !!on('1', 'Mark reminder done')], [['1'], true, true, true], 'F4: and it opens the lead');
+    on('1', 'Mark reminder done').click(); await until(() => cardOf('1') && on('1', 'Remind me')); on('1', 'Remind me').click();
+    eq(/The RM does not see it\./.test($('.form').textContent), true, 'F4: the form says whose reminder it is');
+
+    // F5: the pop-up opens the leads it counts
+    begin(['1', '2', '3', '4'].map(i => lead('asha demo', i, {})));
+    ['1', '2', '3', '4'].forEach(i => remind(RM, i)); makeDue('1', '2', '3');
+    await open(TL);
+    eq(popped(), ['3 reminders were missed in your team.'], 'F5: the manager\'s pop-up');
+    tap('Open 3 leads'); await until(() => $('.card'));
+    eq(cardIds().sort(), ['1', '2', '3'], 'F5: opens the three that were missed');
+    await open(RM);
+    eq(popped(), ['3 of your reminders are due.'], 'F5: the RM\'s pop-up');
+    tap('Open 3 leads');
+    eq([cardIds().sort(), /Only the leads of the pop-up are shown/.test($('#popupLeads').textContent)], [['1', '2', '3'], true], 'F5: opens the three that are due, and says so');
+    press('Show all');
+    eq([$('#popupLeads'), cardIds().sort()], [null, ['1', '2', '3', '4']], 'F5: and back to the whole list');
+    begin(['1', '2', '3', '4'].map(i => lead('asha demo', i, URGENT)));
+    as(TL, 'salesAppSetFlashing', Object.assign({ on: false }, A('4')));
+    await open(RM); tap('Open 3 leads');
+    eq(cardIds().sort(), ['1', '2', '3'], 'F5: also when another overdue lead is silent');
+
+    // F6: a mark ends when the lead leaves the list
+    const later = rows => { const log = fake.sheets.App_Log; fake.reset(rows.map(l => Object.assign(l, { built_at: hoursAgo(-1) + ':00' }))); fake.sheets.App_Log = log; };
+    begin([lead('asha demo', '1', {}), lead('asha demo', '2', {})]);
+    as(TL, 'salesAppSetImportant', { leads: [A('1'), A('2')], on: true });
+    const marks = () => load(RM).leads.map(l => [l.leadId, !!l.important]), size = () => fake.sheets.App_Log.rows.length;
+    const log = fake.sheets.App_Log, was = size();
+    fake.reset([lead('asha demo', '2', {})]); fake.sheets.App_Log = log; load(RM);
+    eq(size(), was, 'F6: a list older than the mark ends nothing');
+    fake.reset([]); fake.sheets.App_Log = log; load(RM);
+    eq(size(), was, 'F6: nor does an empty list');
+    later([lead('asha demo', '', {})]); load(RM);
+    eq(size(), was, 'F6: nor a newer list without a single readable lead');
+    later([lead('asha demo', '2', {})]); fake.lastError = ''; load(TL, { viewAs: 'asha demo' }); const looked = [size(), fake.lastError];
+    load(RM); load(RM);
+    later([lead('asha demo', '1', {}), lead('asha demo', '2', {})]);
+    eq([looked, size() - was, marks()], [[was, ''], 1, [['2', true], ['1', false]].sort()], 'F6: gone from the list, the mark ends once; the other one stays; "view as" writes nothing');
+
+    // F7: "To do" is one number
+    begin([lead('asha demo', '1', URGENT), lead('asha demo', '2', {}), lead('asha demo', '3', {}), lead('asha demo', '4', { followup_at: hoursAgo(-90), own_last_at: hoursAgo(24 * 9), issue: 'No follow up in last 4 hours', due: true, urgent: true }), lead('asha demo', '5', {}), lead('asha demo', '6', {})]);
+    as(TL, 'salesAppSetImportant', { leads: [A('2')], on: true }); remind(RM, '3'); remind(TL, '5'); makeDue('3', '5');
+    const table = row().due;
+    await open(RM);
+    eq([table, cardIds().sort(), $$('.chip').map(c => c.textContent).find(x => /To do/.test(x)).replace(/\D/g, '')], [4, ['1', '2', '3', '4'], '4'], 'F7: the Team table counts what the RM\'s tab shows: alert, important, reminder, quiet');
+    // the number itself
+    w = await openApp(TL, '#show=due&person=asha+demo'); d = w.document; await until(() => $('.card'));
+    eq(cardIds().sort(), ['1', '2', '3', '4'], 'F7: and the number opens them');
+
+    // F8, F9: "overdue" has one meaning
+    begin([lead('asha demo', '1', {})]); remind(RM, '1'); makeDue('1');
+    await open(RM);
+    eq([$('#overdueBar'), !!$('.alarm'), $$('#filter-overdue option').some(o => /^Yes/.test(o.textContent))], [null, true, false], 'F8: a due reminder is not an overdue lead');
+    begin([lead('asha demo', '1', URGENT)]); as(TL, 'salesAppSetFlashing', Object.assign({ on: false }, A('1')));
+    eq([row().urgent, load(TL).popups.length, load(RM).popups.length], [1, 0, 0], 'F9: flashing stopped: still overdue in the table, no pop-up');
+    await open(RM);
+    eq([$('#overdueBar strong').textContent, $('#overdueBar').classList.contains('flash'), $('.card').classList.contains('flash'), $$('#filter-overdue option').some(o => /^Yes/.test(o.textContent))], ['1', false, false, true], 'F9: the bar and the filter agree, and nothing flashes');
+    begin();
+  }
 
   // Admin
   fake.reset();

@@ -5,7 +5,7 @@
 
 /* Which leads a column counts. The same rules as saTeamView_ in Views.gs. */
 const NUMBER_TESTS = {
-  urgent: l => l.urgent, due: l => l.due, open: () => true,
+  urgent: l => l.urgent, due: isTodo, open: () => true,
   failed: l => l.alert.state === 'failed', disputed: l => l.alert.state === 'disputed', remindersDue: l => reminderDue(l),
   doneToday: (l, row) => row.doneLeads.includes(l.leadId),
 };

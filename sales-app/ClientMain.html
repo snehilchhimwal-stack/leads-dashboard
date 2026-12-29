@@ -40,6 +40,7 @@ async function load(first){
     if (mine !== loadNo) return;
     App.data = data;
     App.listOf = asked;
+    dropLostForm();
     if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
     if (first && data.me.isManager && !data.leads.length) App.screen = 'team';
     const typing = document.activeElement === $('search') && $('search').selectionStart;
@@ -55,7 +56,7 @@ async function load(first){
     if (mine === loadNo) $('refresh').disabled = false;
   }
 }
-function go(change){ Object.assign(App, { search: '', openForm: '', filters: {} }, change); }
+function go(change){ Object.assign(App, { search: '', openForm: '', formText: '', filters: {} }, change); }
 /* Clears the screen before another person's leads load, so nobody's list is ever shown under someone else's name. */
 function loadFresh(first){
   App.data = null;
@@ -84,12 +85,14 @@ $('viewAs').addEventListener('change', e => {
   App.picked.clear();
   loadFresh(true);
 });
-const busy = () => !App.data || App.openForm || document.hidden || document.activeElement === $('search');
+/* Not while somebody types or picks from a list: drawing the page again would close it. */
+const busy = () => !App.data || document.hidden || !!document.querySelector('#main .form') || document.activeElement === $('search') || document.activeElement.tagName === 'SELECT';
 setInterval(() => { if (!busy()) load(); }, REFRESH_MINUTES * 6e4);
 /* A reminder that comes due while the page is open starts flashing without waiting for the next load;
    the load tells the server it was shown, so the manager is not alerted. */
-const remindersDueNow = () => App.data.leads.filter(reminderDue).length;
-setInterval(() => { if (!busy() && App.screen === 'todo' && remindersDueNow() !== App.remindersShown) { render(); load(); } }, 15000);
+const remindersDueNow = () => App.data.leads.filter(l => reminderDue(l) || myReminderDue(l)).length;
+const nextReminderDue = () => !!App.data.nextReminder && App.data.nextReminder <= istNow(); // also one on a lead that is not on this screen
+setInterval(() => { if (!busy() && (nextReminderDue() || (App.screen === 'todo' && remindersDueNow() !== App.remindersShown))) { render(); load(); } }, 15000);
 
 /* Opened from a number in the Team table (ClientNumbers): start with those leads. Google gives the part after the # only through getLocation. */
 let started = false;

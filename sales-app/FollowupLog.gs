@@ -2,9 +2,9 @@
  * FollowupLog.gs - what people record in the app (tab App_Log). Client updates belong in the CRM and are not typed here.
  * Rows are only ever ADDED, never changed, so two people saving at once cannot overwrite each other. A lead's state is worked out
  * from its rows (saLogState_). Kinds: done ("Done in CRM"; own_last_at = the RM's newest CRM entry at that moment) | dispute (comment = the
- * reason; facts = what the alert was based on, for the AI check of accepted ones) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder | reminder_done / reminder_seen (ref = the reminder; seen = the RM's own app showed it once it was due) |
+ * reason; facts = what the alert was based on, for the AI check of accepted ones) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder (ref = the manager it is for, empty = the RM) | reminder_done / reminder_seen (ref = the reminder; seen = the RM's own app showed it once it was due) |
  * flash_off / flash_on (a manager; no lead_id = every lead of that RM) | cp_yes / cp_no (a manager checked the CP sign; comment = the sign) |
- * important / important_off (Important.gs: a manager marks leads for an RM; leads = which, comment = why) |
+ * important / important_off (Important.gs: a manager marks leads for an RM; leads = which, comment = why; off with ref 'left' = the app ended it) |
  * team_reminder / team_reminder_end (TeamReminders.gs) | note (follow-ups typed here before 2026-12-29's change; still shown).
  */
 function saReadLog_(ss) {
@@ -17,14 +17,14 @@ function saReadLog_(ss) {
   });
 }
 
-// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null, flashOff: { by, at } | null, done: [{ at, issue, ownLastAt }] oldest
+// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null (the RM's own), theirs: { manager: reminder }, flashOff: { by, at } | null, done: [{ at, issue, ownLastAt }] oldest
 // first, dispute: { id, at, issue, reason, by, decision: { ok, by, at, note } | null } | null, cp: { yes, by, sign } | null, important: { id, by, at, note } | null } }.
 // 'rmKey|' is the RM as a whole. The newest reminder replaces an older one; answering an alert completes a reminder that is due. Pure.
 function saLogState_(entries) {
   const out = {};
   const of = function (e, leadId) {
     const key = e.rmKey + '|' + leadId;
-    return out[key] = out[key] || { notes: [], reminder: null, flashOff: null, done: [], dispute: null, cp: null, important: null };
+    return out[key] = out[key] || { notes: [], reminder: null, theirs: {}, flashOff: null, done: [], dispute: null, cp: null, important: null };
   };
   entries.forEach(function (e) {
     if (e.kind === 'important' || e.kind === 'important_off') {
@@ -35,7 +35,11 @@ function saLogState_(entries) {
     const answered = function () { if (s.reminder && s.reminder.at <= e.at) s.reminder = null; };
     if (e.kind === 'flash_off') s.flashOff = { by: e.by, at: e.at };
     else if (e.kind === 'flash_on') s.flashOff = null;
-    else if (e.kind === 'reminder_done') { if (s.reminder && s.reminder.id === e.ref) s.reminder = null; }
+    else if (e.kind === 'reminder' && e.ref) s.theirs[e.ref] = { id: e.id, at: e.remindAt, comment: e.comment };
+    else if (e.kind === 'reminder_done') {
+      if (s.reminder && s.reminder.id === e.ref) s.reminder = null;
+      Object.keys(s.theirs).forEach(function (who) { if (s.theirs[who].id === e.ref) delete s.theirs[who]; });
+    }
     else if (e.kind === 'reminder_seen') { if (s.reminder && s.reminder.id === e.ref) s.reminder.seen = true; }
     else if (e.kind === 'done') { s.done.push({ at: e.at, issue: e.issue, ownLastAt: e.ownLastAt }); answered(); }
     else if (e.kind === 'dispute') { s.dispute = { id: e.id, at: e.at, issue: e.issue, reason: e.comment, by: e.by, decision: null }; answered(); }
@@ -49,6 +53,18 @@ function saLogState_(entries) {
     }
   });
   return out;
+}
+
+// Whose reminder: '' = the RM's own; else the manager who pressed it. A manager's never replaces the RM's, and the RM does not see it.
+function saReminderFor_(session, rmKey) { return session.selfKeys.indexOf(rmKey) !== -1 ? '' : session.selfKeys[0] || session.email; }
+function saMyReminder_(s, session, rmKey) {
+  const who = saReminderFor_(session, rmKey);
+  return (s && (who ? s.theirs[who] : s.reminder)) || null;
+}
+// When the person's next reminder comes due, '' if none: the page then loads again by itself. Pure.
+function saNextReminder_(leads, logState, session, now) {
+  return leads.map(function (l) { return saMyReminder_(logState[l.rmKey + '|' + l.leadId], session, l.rmKey); })
+    .filter(function (r) { return r && r.at > saStamp_(now); }).map(function (r) { return r.at; }).sort()[0] || '';
 }
 
 function saAppendLog_(ss, session, entry) {

@@ -1,12 +1,17 @@
 /** Views.gs - shapes what each screen shows. Pure: no sheet reads, and callers pass only leads this session may see. */
 
+// "To do": on the RM's list to act on. Twin of isTodo in ClientTodo.html, so that the Team table and the RM's tab show the same number.
+function saIsTodo_(l, s, nowText) {
+  return !!(l.due || l.quiet || (s && (s.important || (s.reminder && s.reminder.at <= nowText))));
+}
+
 // The leads of the RMs in rmKeys ({ key: anything }) with their notes, reminder and whether a manager stopped the flashing (for the lead,
 // or for the whole RM: rmFlashOff), in the queue's order (most urgent first).
 function saTodoView_(leads, logState, rmKeys, session) {
   const byClient = saHistoryIndex_(leads);
   return leads.filter(function (l) { return Object.prototype.hasOwnProperty.call(rmKeys, l.rmKey); }).map(function (l) {
-    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, flashOff: null, cp: null, important: null };
-    return Object.assign(saForViewer_(l, s.cp, session), { history: saHistory_(l, byClient, session), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, important: s.important, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) });
+    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, theirs: {}, flashOff: null, cp: null, important: null };
+    return Object.assign(saForViewer_(l, s.cp, session), { history: saHistory_(l, byClient, session), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, myReminder: session.selfKeys.indexOf(l.rmKey) === -1 ? saMyReminder_(s, session, l.rmKey) : null, important: s.important, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) });
   });
 }
 // An RM gets only what they did themselves (owner, 2026-12-29). What others in the team did, and a possible CP, go to the managers above. Totals that
@@ -41,11 +46,11 @@ function saTeamView_(people, leads, entries, logState, now) {
     const r = rows[l.rmKey];
     if (!r) return;
     r.open++;
-    if (l.due) r.due++;
     if (l.urgent) r.urgent++;
     if (l.alert.state === 'failed') r.failed++;
     if (l.alert.state === 'disputed') r.disputed++;
     const s = logState[l.rmKey + '|' + l.leadId];
+    if (saIsTodo_(l, s, nowText)) r.due++;
     if (s && s.reminder && s.reminder.at <= nowText) r.remindersDue++;
   });
   entries.forEach(function (e) {
