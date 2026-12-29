@@ -75,11 +75,11 @@ function salesAppMayReadGs_(clientLeads, id, authorKey, team, presales) {
 function salesAppManagerHistoryGs_(l, clientLeads, team, colIndex, knownKeys) {
   const presales = String(getVal_(l.row, colIndex, 'presale_rm') || '').trim();
   const presalesKey = presales ? salesAppRmKeyGs_(presales, knownKeys) : '';
+  const outside = clientLeads.filter(function (c) { return c.open && !team[c.rmKey]; });
   const may = salesAppOnlyByGs_(l.row, colIndex, function (name, bareStage) { // a bare stage change is on the card anyway
     return bareStage || salesAppMayReadGs_(clientLeads, l.lead_id, salesAppRmKeyGs_(name, knownKeys), team, presalesKey);
-  });
-  const outside = clientLeads.filter(function (c) { return c.open && !team[c.rmKey]; });
-  return { row: may.row, others: may.others, hidden: may.others || outside.some(function (c) { return c.id === l.lead_id; }), elsewhere: outside.length > 0, presales: presalesKey };
+  }, outside.some(function (c) { return c.id === l.lead_id; }));
+  return { row: may.row, hidden: may.others, elsewhere: outside.length > 0, presales: presalesKey };
 }
 
 // The newest notes in a row, newest first: [[time, who, text]]. Bare stage changes and the CRM's own notes are left out (historyEntriesGs_).
@@ -97,7 +97,7 @@ function salesAppClosedLeadsGs_(clientLeads, colIndex, knownKeys) {
     const cell = function (k) { return String(getVal_(c.row, colIndex, k) || '').trim(); };
     const stillOpen = clientLeads.some(function (o) { return o.id === c.id && o.open; });
     const closedAt = parseSlaDateGs_(getVal_(c.row, colIndex, 'lead_closed_at'));
-    const row = stillOpen ? salesAppOnlyByGs_(c.row, colIndex, function (name) { return salesAppRmKeyGs_(name, knownKeys) === c.rmKey; }, true).row : c.row;
+    const row = stillOpen ? salesAppOnlyByGs_(c.row, colIndex, function (name) { return salesAppRmKeyGs_(name, knownKeys) === c.rmKey; }).row : c.row;
     const reason = cell('lead_closing_reason') || cell('closing_reason');
     return {
       lead: c.id, rm: c.rm, project: cell('project'), at: closedAt ? istFormatGs_(closedAt, 'yyyy-MM-dd HH:mm') : '',
@@ -114,6 +114,10 @@ function salesAppAddHistoryGs_(leads, rows, colIndex, byRmNameLower, knownKeys) 
   const clients = salesAppClientLeadsGs_(rows, colIndex, clientKeys, knownKeys), signs = salesAppCpSignsGs_(rows, colIndex, clientKeys, knownKeys), closed = {};
   leads.forEach(function (l) {
     const all = clients[l.client_key] || [], team = nearTeam(l.rm_key), mgr = salesAppManagerHistoryGs_(l, all, team, colIndex, knownKeys);
+    if (!l.own.others && all.some(function (c) { return c.open && c.id === l.lead_id && c.rmKey !== l.rm_key; })) {
+      l.own = salesAppOwnHistoryGs_(l.row, colIndex, l.rm_key, knownKeys, true);
+      l.shared = true;
+    }
     l.managerRow = mgr.row;
     l.hide_totals = mgr.hidden;
     if (mgr.elsewhere) l.calls = Number(getVal_(l.row, colIndex, 'call_attempts')) || 0; // not the client's total over every RM

@@ -77,17 +77,18 @@ function salesAppLastTouchGs_(row, colIndex) {
 // ---- What the RM did, and what others did (owner, 2026-12-29) ----
 // "An RM only needs to understand what they have done": the RM's next step is built from the RM's own comments and calls. The advice from everybody's
 // history goes to the manager only (team_suggestion), and only as far as SalesAppHistory.gs lets that manager read it.
-function salesAppOwnHistoryGs_(row, colIndex, rmKey, knownKeys) {
-  return salesAppOnlyByGs_(row, colIndex, function (name) { return salesAppRmKeyGs_(name, knownKeys) === rmKey; });
+function salesAppOwnHistoryGs_(row, colIndex, rmKey, knownKeys, alsoWithOthers) {
+  return salesAppOnlyByGs_(row, colIndex, function (name) { return salesAppRmKeyGs_(name, knownKeys) === rmKey; }, alsoWithOthers);
 }
 // { row: a copy holding only the entries of people `mine(name, bareStage)` accepts, others: true when someone else also logged or called, updates,
 // lastAt: 'YYYY-MM-DD HH:mm' }. A nameless entry counts as accepted. On a lead others worked on, figures that cannot be told apart by person are
-// blanked, never guessed. bareStage: a stage change without a note. Pure.
-function salesAppOnlyByGs_(row, colIndex, mine) {
+// blanked, never guessed. bareStage: a stage change without a note.
+// alsoWithOthers: somebody else has the lead too, even if they logged nothing: the CRM counts calls per lead, not per RM, so theirs are in it. Pure.
+function salesAppOnlyByGs_(row, colIndex, mine, alsoWithOthers) {
   const copy = row.slice();
   const cell = function (k) { return String(getVal_(row, colIndex, k) || ''); };
   const set = function (k, v) { if (colIndex[k] !== undefined && colIndex[k] !== -1) copy[colIndex[k]] = v; };
-  let others = false, updates = 0, lastAt = '';
+  let others = !!alsoWithOthers, updates = 0, lastAt = '';
   ['internal_status_comments', 'stage_comments'].forEach(function (k) {
     set(k, cell(k).split('|').map(function (e) { return e.trim(); }).filter(function (e) {
       if (!e) return false;
@@ -287,7 +288,7 @@ function salesAppAddSuggestionsGs_(leads, colIndex, now, opts) {
   leads.forEach(function (l) {
     if (!l.due) return;
     if (Date.now() - started >= budget) { left++; return; }
-    l.team_suggestion = String(overnightFollowupHintGs_(l.managerRow, colIndex, now, undefined) || '');
+    l.team_suggestion = salesAppOwnSuggestionGs_({ row: l.managerRow, others: l.hide_totals }, colIndex, now);
     l.suggestion = l.own.others ? salesAppOwnSuggestionGs_(l.own, colIndex, now) : l.team_suggestion;
   });
   return left;

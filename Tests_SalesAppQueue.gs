@@ -136,6 +136,12 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(JSON.parse(of(shared([{}, { lead_id: 'S0', client_id: 'NOBODY', current_stage: 'Closed' }]), 'test rm one').closed_history).length, 0, 'history: another client\'s closed lead is not');
     const away = of(shared([{ internal_status_comments: note('Test RM One', 'x', 9), call_attempts: 3 }, { lead_id: 'S9', RM: 'Test RM Three', internal_status_comments: '', call_attempts: 7 }]), 'test rm one');
     TestAssertEqual_(away.calls + '/' + away.hide_totals, '3/false', 'history: calls of another team on another open lead are not added to the total');
+    // The CRM's call count is per lead: another RM's calls are in it even when they logged nothing.
+    const counted = function (rows) { const l = of(shared(rows.map(function (o) { return Object.assign({ internal_status_comments: '', call_attempts: 7 }, o); })), 'test rm one'); return [/7 calls|7 times|\b7\b/.test(l.suggestion), /7 calls|7 times|\b7\b/.test(l.team_suggestion), l.shared, l.hide_totals].join(); };
+    TestAssertEqual_([counted([{}]), counted([{}, { RM: 'Test RM Two' }]), counted([{}, { RM: 'Test RM Three' }])].join(' '), 'true,true,false,false false,true,true,false false,false,true,true',
+      'history: a call count that includes a silent RM is in neither the RM\'s advice nor, from another team, the manager\'s');
+    const silent = of(shared([{ internal_status_comments: '' }, { RM: 'Test RM Three', internal_status_comments: '' }]), 'test rm one');
+    TestAssertEqual_(silent.team_suggestion, SALES_APP_NOTHING_OWN_, 'history: with nothing the manager may read, the advice claims nothing about calls');
     const unknown = salesAppMayReadGs_([{ id: 'S1', rmKey: 'test rm one', open: true }], 'S1', 'somebody', { 'test rm one': true }, '');
     TestAssertEqual_([unknown, salesAppMayReadGs_([{ id: 'S1', rmKey: 'test rm one', open: true }], 'S1', 'somebody', { 'test rm one': true }, 'somebody')].join(), 'false,true', 'history: somebody nobody can place is left out; the presales handover is not');
 

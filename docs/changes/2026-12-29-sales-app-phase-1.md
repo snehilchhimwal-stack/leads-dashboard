@@ -61,7 +61,8 @@ only names the number; the new tab asks the server again, so a link passed to so
 
 **Whose history on a client (owner, same day):** a client can have several leads, and one lead several RMs. Closed leads are history for everybody who has the client.
 An open lead's history is only for its RM and the managers above that RM: a TL sees it under each of their RMs' names, never another team's. The manager's next step,
-call totals, last activity and possible-CP sign follow the same rule. Backend: `SalesAppHistory.gs`; app: `History.gs`, `ClientHistory.html`. Tests: `Tests_SalesAppQueue.gs`,
+call totals, last activity and possible-CP sign follow the same rule. The CRM counts calls per lead, not per RM (same number on all
+1,515 leads with several RMs, checked live), so the advice leaves the count out whenever an RM the reader may not see has the lead open, even without a note. Backend: `SalesAppHistory.gs`; app: `History.gs`, `ClientHistory.html`. Tests: `Tests_SalesAppQueue.gs`,
 `tests/sales-app-harness.html`.
 
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.
