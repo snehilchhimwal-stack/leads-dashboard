@@ -1,0 +1,62 @@
+<script>
+/* ClientPopups - the pop-up alerts in the corner. What they are about: Popups.gs.
+   Never more than POPUPS_SHOWN on the screen, so never more than two about a single lead. More leads than that become one pop-up with their number,
+   which opens the list with the matching filter. A closed pop-up stays closed; only something new opens another. */
+const POPUPS_SHOWN = 2;
+/* The most pressing first. show: the list the pop-up opens; its leads are the ones counted. */
+const POPUP_KINDS = [
+  { kind: 'reminder', show: { filter: 'reminders' }, one: i => 'Reminder: contact lead ' + i.leadId + ' now.' + (i.note ? ' ' + i.note : ''), many: n => n + ' of your reminders are due.' },
+  { kind: 'message', many: (n, g) => 'Message from ' + g.by + ': ' + g.text + ' ' + plural(n, 'lead') + ', finish by ' + niceTime(g.until) + '.' },
+  { kind: 'disputed', team: true, show: { filters: { status: ALERT_STATUS.disputed } }, one: i => i.rm + ' disagrees with the alert on lead ' + i.leadId + ': ' + i.note, many: n => plural(n, 'disagreement') + (n === 1 ? ' waits' : ' wait') + ' for your decision.' },
+  { kind: 'missed', team: true, show: { filter: 'reminders' }, one: i => i.rm + ' has not opened the app for a reminder on lead ' + i.leadId + '.', many: n => plural(n, 'reminder') + (n === 1 ? ' was' : ' were') + ' missed in your team.' },
+  { kind: 'failed', show: { filters: { status: ALERT_STATUS.failed } }, one: i => 'Lead ' + i.leadId + ' is still not done. ' + issueNeed(i.issue), many: n => plural(n, 'lead') + ' you marked done ' + (n === 1 ? 'is' : 'are') + ' still not done.' },
+  { kind: 'rejected', show: { filters: { status: ALERT_STATUS.rejected } }, one: i => 'Your disagreement on lead ' + i.leadId + ' was not accepted' + (i.note ? ': ' + i.note : '.'), many: n => plural(n, 'disagreement') + (n === 1 ? ' was' : ' were') + ' not accepted.' },
+  { kind: 'failed', team: true, show: { filters: { status: ALERT_STATUS.failed } }, one: i => i.rm + ' marked lead ' + i.leadId + ' done, but it is still not done.', many: n => plural(n, 'team lead') + (n === 1 ? ' is' : ' are') + ' marked done, but still not done.' },
+  { kind: 'overdue', show: { filters: { overdue: 'Yes' } }, one: i => 'Lead ' + i.leadId + ' is overdue: ' + i.issue + '. ' + issueNeed(i.issue), many: n => n + ' of your leads ' + (n === 1 ? 'is' : 'are') + ' overdue.' },
+  { kind: 'overdue', team: true, show: { filters: { overdue: 'Yes' } }, one: i => i.rm + ': lead ' + i.leadId + ' is overdue: ' + i.issue + '.', many: n => plural(n, 'team lead') + (n === 1 ? ' is' : ' are') + ' overdue.' },
+];
+const popupState = { who: null, groups: [], seen: new Set(), open: new Set() }; // open: announced or waiting to be, and not closed yet
+
+/* After every load. quiet: count everything as seen (a tab opened from a number in the Team table). */
+function updatePopups(quiet){
+  const p = popupState, now = new Set(App.data.popups.flatMap(g => g.items.map(i => i.id)));
+  if (p.who !== App.viewAs) Object.assign(p, { who: App.viewAs, seen: new Set(), open: new Set() });
+  p.groups = App.data.popups;
+  p.open = new Set([...now].filter(id => p.open.has(id) || (!quiet && !p.seen.has(id)))); // what was solved meanwhile goes away by itself
+  p.seen = now;
+  renderPopups();
+}
+function popupList(){
+  const p = popupState, single = new Set(), list = [];
+  POPUP_KINDS.forEach(k => p.groups.filter(g => g.kind === k.kind && g.team === !!k.team).forEach(g => {
+    const fresh = g.items.filter(i => p.open.has(i.id) && !single.has(i.rmKey + '|' + i.leadId)); // a lead already shown by itself is not announced twice
+    if (!fresh.length) return;
+    if (k.one && single.size + fresh.length <= POPUPS_SHOWN) {
+      fresh.forEach(i => { single.add(i.rmKey + '|' + i.leadId); list.push({ k, lead: i, text: k.one(i) }); });
+      return;
+    }
+    const count = g.count || g.items.length, closed = g.items.some(i => !p.open.has(i.id));
+    list.push({ k, group: g, count, text: k.many(count, g) + (closed ? ' ' + g.items.filter(i => p.open.has(i.id)).length + ' new.' : '') });
+  }));
+  return list;
+}
+function closePopup(x){
+  const p = popupState;
+  p.groups.forEach(g => g.items.forEach(i => { if (x.lead ? i.rmKey === x.lead.rmKey && i.leadId === x.lead.leadId : g === x.group) p.open.delete(i.id); }));
+  renderPopups();
+}
+function openPopup(x){
+  const show = x.lead ? { search: x.lead.leadId, filters: x.k.team ? { rm: x.lead.rm } : {} } : x.k.show || { filters: { reminder: x.group.ref } };
+  const rmKey = x.k.team ? '*' : '', here = App.data && App.rmKey === rmKey;
+  closePopup(x);
+  go(Object.assign({ rmKey, screen: 'todo', filter: 'all' }, show));
+  if (here) render(); else loadFresh();
+}
+function renderPopups(){
+  const list = popupList(), more = list.length - POPUPS_SHOWN;
+  $('popups').replaceChildren(...list.slice(0, POPUPS_SHOWN).map(x => h('div', { class: 'popup', role: 'alert' },
+    h('p', {}, x.text),
+    h('div', { class: 'actions' }, btn(x.lead || x.count === 1 ? 'Open lead' : 'Open ' + x.count + ' leads', () => openPopup(x), true), btn('Close', () => closePopup(x))))),
+    ...(more > 0 ? [h('p', { class: 'popup-more' }, plural(more, 'more alert') + ' after ' + (POPUPS_SHOWN === 1 ? 'this' : 'these'))] : []));
+}
+</script>

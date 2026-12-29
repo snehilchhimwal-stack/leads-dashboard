@@ -44,6 +44,11 @@ stepped in below, each under the nearest manager above them in the app. Blocks f
 **Filters that fit together (owner, same day):** each filter offers only values that still have leads with the other filters, the tab and the search; the rest are
 greyed out. A clash (also by pressing a tab) is not applied: a message says what it clashes with.
 
+**Pop-up alerts (owner, same day):** in the corner, while the app is open. RM: reminder due, message from a manager, still not done, disagreement not accepted, overdue.
+Manager, for the team: disagreement to decide, missed reminder, still not done, overdue. Never more than two on the screen; when more than two leads need one,
+they become a pop-up with the number, which opens the matching filter (new filter "Overdue"). A closed one stays closed, only something new opens another.
+`Popups.gs`, `ClientPopups.html`.
+
 **Remind team (owner, same day):** a manager filters Team leads and sends one message with a deadline about the leads shown. Each RM sees it on top of
 their list with only their own leads; the manager sees progress per person. In the app only: no email. A lead is done when the RM updates it in the CRM after the
 reminder, or when it leaves the RM's open list. At most 3 running per manager; each stays 2 days after its deadline. **Remind me** on a lead is now always in 1 hour, and when due a flashing

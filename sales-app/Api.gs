@@ -31,7 +31,7 @@ function salesAppLoad(req) {
     });
     const leads = saWithAlerts_(queue.leads, logState);
     const team = session.isManager ? saTeamView_(people, leads, entries, logState, now) : [];
-    const reminders = saTeamReminders_(entries, queue.leads, now);
+    const reminders = saTeamReminders_(entries, queue.leads, now), missed = session.isManager ? saMissedReminders_(leads, logState, session, now) : [];
     return {
       appUrl: session.isManager ? saAppUrl_() : '',
       now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
@@ -40,7 +40,8 @@ function salesAppLoad(req) {
         : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey, flashOff: saRmFlashOff_(logState, rmKey) } : null,
       leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session),
       team: team,
-      missed: session.isManager ? saMissedReminders_(leads, logState, session, now) : [],
+      missed: missed,
+      popups: saPopups_(leads, logState, session, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now),
       reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
       everyone: session.viewable.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }), // the "View as" list
     };

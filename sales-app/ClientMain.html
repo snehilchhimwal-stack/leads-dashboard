@@ -42,6 +42,7 @@ async function load(first){
     if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
     if (first && data.me.isManager && !data.leads.length) App.screen = 'team';
     render();
+    updatePopups(first === false); // false: this tab was opened from a number (start)
   } catch (e) {
     if (mine !== loadNo) return;
     if (App.data && !first) toast(e.message);
@@ -67,6 +68,7 @@ $('tabLeads').addEventListener('click', () => openRm('*'));
 $('refresh').addEventListener('click', () => load());
 $('viewAs').addEventListener('change', e => {
   go({ viewAs: e.target.value, rmKey: '', screen: 'todo' });
+  $('popups').replaceChildren(); // they were about somebody else
   loadFresh(true);
 });
 const busy = () => !App.data || App.openForm || document.hidden || document.activeElement === $('search');

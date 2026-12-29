@@ -10,7 +10,7 @@
  *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
-const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'TeamReminders', 'MissedReminders', 'Api'];
+const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Popups', 'TeamReminders', 'MissedReminders', 'Api'];
 const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
@@ -86,7 +86,7 @@ async function makeServer(queueHeaders) {
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientHistory', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientHistory', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientPopups', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
@@ -134,6 +134,23 @@ function serverTests({ fake, run, source }) {
     'two spellings: one row with the leads of both');
   eq([ids(load('ajay@example.test')), load('ajay@example.test').data.leads[1].rm], [['700001', '700002'], 'Ajay Boharde'], 'two spellings: the RM sees the leads of both');
   eq([as('ajay@example.test', 'salesAppMarkDone', { rmKey: 'ajay boharde', leadId: '700002' }).ok, load('ajay@example.test').data.leads[1].alert.state], [true, 'waiting'], 'two spellings: and can answer them');
+  fake.reset(); fake.sheets.App_Log = undefined;
+
+  // Pop-up alerts: who is told what
+  fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT), lead('asha demo', '3', {}), lead('bala demo', '4', URGENT), lead('cyrus demo', '5', URGENT), lead('tara lead', '6', URGENT)]); fake.sheets.App_Log = undefined;
+  const pops = (email, o) => load(email, o).data.popups.map(g => (g.team ? 'team ' : '') + g.kind + ' ' + g.items.map(i => i.leadId || g.count).join('+')).sort();
+  eq(pops('asha@example.test'), ['overdue 1+2'], 'pop-ups: an RM is told about their own leads only');
+  eq(pops('tara@example.test'), ['overdue 6', 'team overdue 1+2+4+6'], 'pop-ups: a TL about their own and about the team list, not another team');
+  eq(pops('chand@example.test', { viewAs: 'tara lead' }), pops('tara@example.test'), 'pop-ups: "view as" gives the same ones');
+  as('tara@example.test', 'salesAppSetFlashing', { rmKey: 'asha demo', leadId: '1', on: false });
+  eq([pops('asha@example.test'), pops('tara@example.test')], [['overdue 2'], ['overdue 6', 'team overdue 2+4+6']], 'pop-ups: none for a lead whose flashing was stopped');
+  as('asha@example.test', 'salesAppDisagree', { rmKey: 'asha demo', leadId: '2', text: 'Client is abroad' });
+  eq([pops('asha@example.test'), pops('tara@example.test'), pops('cyrus@example.test')], [[], ['overdue 6', 'team disputed 2', 'team overdue 4+6'], ['overdue 5']], 'pop-ups: a disagreement goes to the managers above');
+  const asked = load('tara@example.test').data.popups.find(g => g.kind === 'disputed').items[0].id.split('|').pop();
+  as('tara@example.test', 'salesAppDecide', { rmKey: 'asha demo', leadId: '2', disputeId: asked, accept: false, text: 'Please call' });
+  eq([pops('asha@example.test'), load('asha@example.test').data.popups.find(g => g.kind === 'rejected').items[0].note], [['overdue 2', 'rejected 2'], 'Please call'], 'pop-ups: not accepted, with the TL\'s words, back to the RM');
+  as('tara@example.test', 'salesAppRemindTeam', { leads: [{ rmKey: 'asha demo', leadId: '1' }, { rmKey: 'asha demo', leadId: '3' }], remindAt: ist(Date.now() + 36e5), text: 'Call these' });
+  eq([pops('asha@example.test').includes('message 2'), pops('bala@example.test')], [true, ['overdue 4']], 'pop-ups: a message from the manager, only to the RMs it is for');
   fake.reset(); fake.sheets.App_Log = undefined;
 
   // One client, several leads and RMs: whose history is shown to whom
@@ -613,6 +630,45 @@ async function screenTests({ fake }) {
   search('');
   const loop = w.eval("teamTree([{ key: 'a', under: 'b' }, { key: 'b', under: 'a' }, { key: 'c', under: 'c' }]).flatMap(teamPeople).map(r => r.key).sort().join()");
   eq(loop, 'a,b,c', 'hierarchy: two people naming each other as manager are still shown, once each');
+
+  // Pop-up alerts on the page
+  const some = n => Array.from({ length: n }, (_, i) => lead('asha demo', '70000' + i, URGENT));
+  const popped = () => $$('.popup p').map(p => p.textContent), tap = t => $$('.popup button').find(b => b.textContent === t).click();
+  const nextLoad = async rows => { fake.reset(rows); $('#refresh').click(); await until(() => !$('#refresh').disabled); };
+  fake.reset(some(2)); fake.sheets.App_Log = undefined;
+  w = await openApp('asha@example.test'); d = w.document;
+  const about = id => 'Lead ' + id + ' is overdue: No follow up in last 4 hours. Call the client and log the result in the CRM.';
+  eq(popped(), [about('700000'), about('700001')], 'pop-ups: up to two leads, each by itself, with what to do');
+  tap('Open lead');
+  eq([cardIds(), popped()], [['700000'], [about('700001')]], 'pop-ups: opens that lead, and is gone');
+  tap('Close'); await nextLoad(some(2));
+  eq(popped(), [], 'pop-ups: a closed one does not come back');
+  await nextLoad(some(3));
+  eq(popped(), [about('700002')], 'pop-ups: a new lead is announced by itself');
+  tap('Close'); await nextLoad(some(6));
+  eq(popped(), ['6 of your leads are overdue. 3 new.'], 'pop-ups: more than two at once become one with the number');
+  tap('Open 6 leads');
+  eq([cardIds().length, $('#filter-overdue').value, popped()], [6, 'Yes', []], 'pop-ups: and it opens exactly those, with the filter set');
+  fake.reset(some(3)); w = await openApp('asha@example.test'); d = w.document;
+  eq(popped(), ['3 of your leads are overdue.'], 'pop-ups: also on opening the app');
+  await nextLoad([lead('asha demo', '3', {})]);
+  eq(popped(), [], 'pop-ups: what is solved meanwhile goes away by itself');
+  // A TL: several kinds. Two leads by themselves at most, two pop-ups at most.
+  fake.reset([lead('tara lead', '1', URGENT), lead('asha demo', '2', URGENT), lead('bala demo', '3', URGENT), lead('bala demo', '4', URGENT)]); fake.sheets.App_Log = undefined;
+  fake.email = 'asha@example.test'; __server.run.salesAppDisagree({ rmKey: 'asha demo', leadId: '2', text: 'Client is abroad' });
+  w = await openApp('tara@example.test'); d = w.document;
+  eq([popped(), $('.popup-more').textContent], [['asha demo disagrees with the alert on lead 2: Client is abroad', 'Lead 1 is overdue: No follow up in last 4 hours. Call the client and log the result in the CRM.'], '1 more alert after these'], 'pop-ups: a TL gets the most pressing first, the rest wait');
+  tap('Close');
+  eq([popped()[1], $('.popup-more')], ['3 team leads are overdue.', null], 'pop-ups: closing one brings the next');
+  $$('.popup button').filter(b => b.textContent === 'Open 3 leads')[0].click(); await until(() => $$('.card').length === 3);
+  eq([cardIds().sort(), $('#tabLeads').getAttribute('aria-current')], [['1', '3', '4'], 'true'], 'pop-ups: the number is what Team leads shows with that filter');
+  w = await openApp('tara@example.test', '#show=urgent'); d = w.document;
+  eq(popped(), [], 'pop-ups: not again in a tab opened from a number');
+  w = await openApp('tara@example.test'); d = w.document;
+  $('#viewAs').value = 'bala demo'; $('#viewAs').dispatchEvent(new w.Event('change'));
+  eq($$('.popup').length, 0, 'pop-ups: "view as" clears them at once'); await until(() => /Bala/i.test($('#title').textContent));
+  eq(popped().length, 2, 'pop-ups: and shows that person\'s');
+  fake.reset(); fake.sheets.App_Log = undefined;
 
   // Client history on the card
   const HIST = (rm, id, text, o) => lead(rm, id, Object.assign({ rm: rm.replace(/\b\w/g, c => c.toUpperCase()), client_key: 'k', own_history: JSON.stringify([[hoursAgo(3), rm, text]]), closed_history: JSON.stringify([{ lead: '1', rm: 'Zubin Other', project: 'Palm Court', at: hoursAgo(90), reason: 'Low budget', comment: '', notes: [] }]) }, o));

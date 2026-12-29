@@ -7,6 +7,7 @@ const LEAD_FILTERS = {
   rm: { label: 'RM', of: l => l.rm, only: () => App.rmKey === '*' },
   stage: { label: 'Stage', of: l => l.stage },
   issue: { label: 'Issue', of: l => !l.issue ? 'No issue' : l.issue.startsWith('No update for') ? 'No update for 24 hours or more' : l.issue },
+  overdue: { label: 'Overdue', of: l => l.urgent && !flashOff(l) ? 'Yes' : 'No' }, // twin of the rule in Popups.gs
   status: { label: 'Alert status', of: l => alertStatus(l) },
   followup: { label: 'CRM follow-up', of: followupGroup },
   contact: { label: 'Client contact', of: l => l.contact },
