@@ -195,8 +195,9 @@ function buildSalesAppQueue_(now, opts) {
   const built = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now, opts);
   // An empty leads tab means the import is part-way through a refresh: keep the last good list.
   if (!built.leads.length) { Logger.log('Sales app: no open leads read - the previous list is kept.'); return null; }
-  salesAppWriteQueueGs_(ss, built.leads, now);
-  salesAppWriteKpisGs_(ss, salesAppKpiRowsGs_(built.facts, istDayKeyGs_(now)), istDayKeyGs_(now));
+  // Both writes give the same result when repeated, so a Sheets timeout (seen on the first live run, 2026-12-29) is simply retried.
+  withRetry_(function () { salesAppWriteQueueGs_(ss, built.leads, now); }, 'App_Queue');
+  withRetry_(function () { salesAppWriteKpisGs_(ss, salesAppKpiRowsGs_(built.facts, istDayKeyGs_(now)), istDayKeyGs_(now)); }, 'App_KPI_Daily');
   Logger.log('Sales app: ' + built.leads.length + ' open leads written' + (built.withoutFollowup ? ', ' + built.withoutFollowup + ' without a suggestion (time limit)' : '') + '.');
   return built;
 }

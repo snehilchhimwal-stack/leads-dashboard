@@ -108,6 +108,19 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(JSON.stringify(full._sheets['leads']._data), leadsBefore, 'run: the leads tab is not changed');
     TestAssertEqual_(TestGmailLog_.sent.length + TestGmailLog_.drafts.length, 0, 'run: no email');
 
+    const flaky = TestSA_world_([{ lead_id: 'L1', lead_assigned_at: ago(5) }]);
+    const realInsert = flaky.insertSheet;
+    const failed = {};
+    flaky.insertSheet = function (name) {
+      const sheet = realInsert.apply(flaky, arguments); // Sheets made the tab, then timed out before answering
+      if (!failed[name]) { failed[name] = true; throw new Error('Service Spreadsheets timed out while accessing document with id X.'); }
+      return sheet;
+    };
+    TestFixture_bind_(flaky);
+    buildSalesAppQueue_(now, { tls: [] });
+    TestAssertEqual_(Object.keys(failed).length + '/' + flaky._sheets[SALES_APP_QUEUE_SHEET_].getLastRow() + '/' + flaky._sheets[SALES_APP_KPI_SHEET_].getLastRow(), '2/2/2',
+      'run: a Sheets timeout while creating either tab is retried, with no duplicate rows');
+
     // ---- the trigger ----
     ScriptApp = TestMockScriptApp_(['someEmailJob', SALES_APP_QUEUE_TRIGGER_FN_]);
     setupSalesAppQueueTrigger();
