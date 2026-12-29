@@ -1,31 +1,42 @@
 /**
- * FollowupLog.gs - what people record in the app (tab App_Log): follow-up comments and reminders.
+ * FollowupLog.gs - what people record in the app (tab App_Log). Client updates belong in the CRM and are not typed here.
  * Rows are only ever ADDED, never changed, so two people saving at once cannot overwrite each other. A lead's state is worked out
- * from its rows (saLogState_). Kinds: note (a comment, maybe with a reminder) | reminder_done (ref = the note that set it) |
- * flash_off / flash_on (a manager; no lead_id = every lead of that RM).
+ * from its rows (saLogState_). Kinds: done ("Done in CRM"; own_last_at = the RM's newest CRM entry at that moment) | dispute (comment = the
+ * reason) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder | reminder_done (ref = the reminder) |
+ * flash_off / flash_on (a manager; no lead_id = every lead of that RM) | cp_yes / cp_no (a manager checked the CP sign; comment = the sign) |
+ * note (follow-ups typed here before 2026-12-29's change; still shown).
  */
 function saReadLog_(ss) {
   return saReadTab_(ss, SA_TABS_.log).filter(function (r) { return r.id; }).map(function (r) {
     return {
       id: String(r.id), at: saStamp_(r.at), kind: String(r.kind), rmKey: String(r.rm_key), leadId: saUncell_(r.lead_id),
       comment: saUncell_(r.comment), remindAt: saStamp_(r.remind_at), by: saUncell_(r.by_name), ref: String(r.ref || ''),
+      issue: saUncell_(r.issue), ownLastAt: saStamp_(r.own_last_at),
     };
   });
 }
 
-// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null, flashOff: { by, at } | null } }; 'rmKey|' is the RM as a whole. The newest reminder replaces an older one; a
-// comment added once a reminder is due also completes it. Pure.
+// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null, flashOff: { by, at } | null, done: [{ at, issue, ownLastAt }] oldest
+// first, dispute: { id, at, issue, reason, by, decision: { ok, by, at, note } | null } | null, cp: { yes, by, sign } | null } }.
+// 'rmKey|' is the RM as a whole. The newest reminder replaces an older one; answering an alert completes a reminder that is due. Pure.
 function saLogState_(entries) {
   const out = {};
   entries.forEach(function (e) {
-    const s = out[e.rmKey + '|' + e.leadId] = out[e.rmKey + '|' + e.leadId] || { notes: [], reminder: null, flashOff: null };
-    if (e.kind === 'flash_off') { s.flashOff = { by: e.by, at: e.at }; return; }
-    if (e.kind === 'flash_on') { s.flashOff = null; return; }
-    if (e.kind === 'reminder_done') { if (s.reminder && s.reminder.id === e.ref) s.reminder = null; return; }
-    if (e.kind !== 'note') return;
-    s.notes.unshift({ at: e.at, by: e.by, comment: e.comment });
-    if (e.remindAt) s.reminder = { id: e.id, at: e.remindAt, comment: e.comment };
-    else if (s.reminder && s.reminder.at <= e.at) s.reminder = null;
+    const s = out[e.rmKey + '|' + e.leadId] = out[e.rmKey + '|' + e.leadId] || { notes: [], reminder: null, flashOff: null, done: [], dispute: null, cp: null };
+    const answered = function () { if (s.reminder && s.reminder.at <= e.at) s.reminder = null; };
+    if (e.kind === 'flash_off') s.flashOff = { by: e.by, at: e.at };
+    else if (e.kind === 'flash_on') s.flashOff = null;
+    else if (e.kind === 'reminder_done') { if (s.reminder && s.reminder.id === e.ref) s.reminder = null; }
+    else if (e.kind === 'done') { s.done.push({ at: e.at, issue: e.issue, ownLastAt: e.ownLastAt }); answered(); }
+    else if (e.kind === 'dispute') { s.dispute = { id: e.id, at: e.at, issue: e.issue, reason: e.comment, by: e.by, decision: null }; answered(); }
+    else if (e.kind === 'dispute_ok' || e.kind === 'dispute_no') {
+      if (s.dispute && s.dispute.id === e.ref && !s.dispute.decision) s.dispute.decision = { ok: e.kind === 'dispute_ok', by: e.by, at: e.at, note: e.comment };
+    } else if (e.kind === 'cp_yes' || e.kind === 'cp_no') s.cp = { yes: e.kind === 'cp_yes', by: e.by, sign: e.comment };
+    else if (e.kind === 'note' || e.kind === 'reminder') {
+      if (e.kind === 'note') s.notes.unshift({ at: e.at, by: e.by, comment: e.comment });
+      if (e.remindAt) s.reminder = { id: e.id, at: e.remindAt, comment: e.comment };
+      else answered();
+    }
   });
   return out;
 }
@@ -37,20 +48,25 @@ function saAppendLog_(ss, session, entry) {
     sheet.getRange(1, 1, sheet.getMaxRows(), SA_LOG_HEADERS_.length).setNumberFormat('@');
     sheet.getRange(1, 1, 1, SA_LOG_HEADERS_.length).setValues([SA_LOG_HEADERS_]);
     sheet.setFrozenRows(1);
+  } else if (sheet.getLastColumn() < SA_LOG_HEADERS_.length) { // made before a column was added
+    sheet.getRange(1, 1, sheet.getMaxRows(), SA_LOG_HEADERS_.length).setNumberFormat('@');
+    sheet.getRange(1, 1, 1, SA_LOG_HEADERS_.length).setValues([SA_LOG_HEADERS_]);
   }
   const row = Object.assign({ id: Utilities.getUuid(), at: saStamp_(new Date()), by_name: session.actorName, by_email: session.email }, entry);
   sheet.appendRow(SA_LOG_HEADERS_.map(function (h) { return saCell_(row[h] === undefined ? '' : row[h]); }));
 }
 
-// Checks a comment and an optional reminder time from the page. Returns { comment, remindAt }.
-function saCheckFollowUp_(req, now) {
-  const comment = String(req.comment || '').trim();
-  if (!comment) throw saFail_('Write what happened before saving.');
-  if (comment.length > SA_COMMENT_MAX_) throw saFail_('Keep the comment under ' + SA_COMMENT_MAX_ + ' characters.');
-  if (!req.remindAt) return { comment: comment, remindAt: '' };
-  const at = saTime_(req.remindAt);
+// Checks a text typed in the page. needed: the message when it is empty ('' = may be empty).
+function saCheckText_(text, needed) {
+  const t = String(text || '').trim();
+  if (!t && needed) throw saFail_(needed);
+  if (t.length > SA_COMMENT_MAX_) throw saFail_('Keep the text under ' + SA_COMMENT_MAX_ + ' characters.');
+  return t;
+}
+function saCheckReminderTime_(text, now) {
+  const at = saTime_(text);
   if (!at) throw saFail_('Choose a valid reminder date and time.');
   if (at <= now) throw saFail_('Choose a reminder time in the future.');
   if (at - now > SA_REMINDER_MAX_DAYS_ * 864e5) throw saFail_('Choose a reminder within the next year.');
-  return { comment: comment, remindAt: saStamp_(at) };
+  return saStamp_(at);
 }

@@ -5,9 +5,11 @@ const LEAD_FILTERS = {
   rm: { label: 'RM', of: l => l.rm, only: () => App.rmKey === '*' },
   stage: { label: 'Stage', of: l => l.stage },
   issue: { label: 'Issue', of: l => !l.issue ? 'No issue' : l.issue.startsWith('No update for') ? 'No update for 24 hours or more' : l.issue },
+  status: { label: 'Alert status', of: l => alertStatus(l) },
   followup: { label: 'CRM follow-up', of: followupGroup },
   contact: { label: 'Client contact', of: l => l.contact },
   project: { label: 'Project', of: l => l.project || 'No project' },
+  cp: { label: 'Channel partner', of: l => !l.cp ? 'No sign' : l.cp.confirmedBy ? 'Confirmed' : 'Possible', only: () => App.data.leads.some(l => l.cp) },
   source: { label: 'Source', of: l => l.source || 'No source' },
 };
 const passesFilters = (l, except) => Object.entries(LEAD_FILTERS).every(([key, f]) => key === except || !App.filters[key] || f.of(l) === App.filters[key]);

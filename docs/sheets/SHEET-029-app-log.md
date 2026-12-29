@@ -11,12 +11,13 @@
 
 ## Purpose / reason to exist
 
-Follow-up comments and reminders people record in the RM / TL app. Created and written by the app (`sales-app/FollowupLog.gs`) on the first
+What people answer to alerts in the RM / TL app, and their reminders. Created and written by the app (`sales-app/FollowupLog.gs`) on the first
 save. Rows are only added; a lead's state is worked out from them. The CRM stays the official record and is never written to.
 
 ## Columns / fields
 
-`SA_LOG_HEADERS_` (`sales-app/Config.gs`). `kind`: `note` (maybe with `remind_at`) or `reminder_done` (`ref` = the note's id),
+`SA_LOG_HEADERS_` (`sales-app/Config.gs`). `kind`: `done` ("Done in CRM"; `issue`, `own_last_at`), `dispute` (`comment` = the reason), `dispute_ok` / `dispute_no`
+(`ref` = the dispute), `reminder` (`remind_at`), `reminder_done` (`ref` = the reminder), `cp_yes` / `cp_no` (`comment` = the sign), `note` (older rows),
 `flash_off` / `flash_on` (a manager; no `lead_id` = every lead of that RM), or `dev_note` (the comment of a screenshot shared with the developer; the picture is only in the email).
 
 ## Data Lifecycle

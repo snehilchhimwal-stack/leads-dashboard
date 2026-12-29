@@ -18,6 +18,7 @@ the result.
 ## Responsibilities
 
 - `urgent` in `App_Queue` ignores planned follow-ups; the app removes those on each load (`saPlanned_`). The KPI count already leaves them out.
+- `suggestion` is built from the RM's own entries only (`salesAppOwnHistoryGs_`); `team_suggestion` from everybody's.
 - `SALES_APP_TLS_`: the TLs whose teams are in the app (now Yash Sharma's; `[]` = everyone). Same list as `SA_TLS_` in the app.
 - `salesAppBuildQueueGs_`: 7-day rows plus Opportunity+ pipeline rows, one copy per RM and lead (the newest), closed leads left out.
 - `salesAppDueReasonGs_`: below Opportunity, the emails' own checks and priority (`computeSlaFlags_`, `primaryIssueGs_`: 5 / 10 calls, not

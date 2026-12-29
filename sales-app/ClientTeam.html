@@ -2,18 +2,19 @@
 /* ClientTeam - the manager's table of RMs. Click a heading to sort, a name to open that person's list. */
 const TEAM_COLUMNS = [
   { key: 'name', label: 'RM' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
-  { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'loggedToday', label: 'Logged today' }, { key: 'lastLogAt', label: 'Last logged' },
+  { key: 'failed', label: 'Still not done', hot: true }, { key: 'disputed', label: 'To decide', hot: true }, { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'doneToday', label: 'Marked done today' },
 ];
-const flashCell = r => !canSetFlashing(r.key) ? '–' : flashButton(r.key, '', r.flashOff, r.flashOff ? 'Turn on' : 'Stop');
+const flashCell = r => !isManagerOf(r.key) ? '–' : flashButton(r.key, '', r.flashOff, r.flashOff ? 'Turn on' : 'Stop');
 
 function renderTeam(){
   const words = App.search.trim().toLowerCase();
   const { by, dir } = App.sort;
   const rows = App.data.team.filter(r => !words || [r.name, r.role, r.team].join(' ').toLowerCase().includes(words))
-    .sort((a, b) => (by === 'name' || by === 'lastLogAt' ? a[by].localeCompare(b[by]) : a[by] - b[by]) * dir || a.name.localeCompare(b.name));
+    .sort((a, b) => (by === 'name' ? a[by].localeCompare(b[by]) : a[by] - b[by]) * dir || a.name.localeCompare(b.name));
   const sum = key => rows.reduce((n, r) => n + r[key], 0);
   return h('section', {},
-    h('div', { class: 'totals' }, ['urgent', 'due', 'open', 'remindersDue', 'loggedToday'].map(key =>
+    renderToDecide(App.data.team.reduce((n, r) => n + r.disputed, 0)),
+    h('div', { class: 'totals' }, ['urgent', 'due', 'open', 'failed', 'disputed', 'doneToday'].map(key =>
       h('div', {}, h('b', {}, String(sum(key))), TEAM_COLUMNS.find(c => c.key === key).label))),
     h('div', { class: 'bar' }, h('input', { type: 'search', id: 'search', 'aria-label': 'Search by name, role or team', placeholder: 'Search name, role or team', value: App.search,
       oninput: e => { const at = e.target.selectionStart; App.search = e.target.value; render(); $('search').focus(); $('search').setSelectionRange(at, at); } })),
@@ -22,7 +23,7 @@ function renderTeam(){
         h('button', { type: 'button', onclick: () => sortTeam(c.key) }, c.label + (by === c.key ? (dir === 1 ? ' ▲' : ' ▼') : '')))), h('th', { scope: 'col' }, 'Flashing'))),
       h('tbody', {}, rows.map(r => h('tr', {}, TEAM_COLUMNS.map(c => c.key === 'name'
         ? h('td', {}, h('button', { class: 'open', type: 'button', onclick: () => openRm(r.key) }, r.name), h('small', {}, [r.role, r.team].filter(Boolean).join(' · ')))
-        : h('td', { class: c.hot && r[c.key] > 0 && 'hot' }, c.key === 'lastLogAt' ? niceTime(r.lastLogAt) || '–' : String(r[c.key]))), h('td', { 'data-flash': r.key }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)))))))
+        : h('td', { class: c.hot && r[c.key] > 0 && 'hot' }, String(r[c.key]))), h('td', { 'data-flash': r.key }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)))))))
       : h('p', { class: 'empty' }, 'Nobody matches "' + App.search.trim() + '".'));
 }
 function sortTeam(key){

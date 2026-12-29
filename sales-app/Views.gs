@@ -2,11 +2,26 @@
 
 // The leads of the RMs in rmKeys ({ key: anything }) with their notes, reminder and whether a manager stopped the flashing (for the lead,
 // or for the whole RM: rmFlashOff), in the queue's order (most urgent first).
-function saTodoView_(leads, logState, rmKeys) {
+function saTodoView_(leads, logState, rmKeys, session) {
   return leads.filter(function (l) { return Object.prototype.hasOwnProperty.call(rmKeys, l.rmKey); }).map(function (l) {
-    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, flashOff: null };
-    return Object.assign({}, l, { notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) });
+    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, flashOff: null, cp: null };
+    return Object.assign(saForViewer_(l, s.cp, session), { notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) });
   });
+}
+// An RM gets only what they did themselves (owner, 2026-12-29). What others did, and a possible CP, go to the managers above.
+function saForViewer_(lead, cp, session) {
+  const l = Object.assign({}, lead), flag = l.cpFlag, all = l.teamSuggestion;
+  delete l.cpFlag; delete l.teamSuggestion;
+  if (saIsManagerOf_(session, l.rmKey)) {
+    const checked = cp && cp.sign === flag ? cp : null; // a new sign is asked about again
+    if (all) l.suggestion = all;
+    if (flag && !(checked && !checked.yes)) l.cp = { sign: flag, confirmedBy: checked ? checked.by : '' };
+    return l;
+  }
+  delete l.calls; // counts everybody's calls to this client
+  if (l.shared) { l.contact = 'Unknown'; l.lastTouchAt = ''; }
+  delete l.shared;
+  return l;
 }
 function saRmFlashOff_(logState, rmKey) { return (logState[rmKey + '|'] || {}).flashOff || null; }
 
@@ -14,7 +29,7 @@ function saRmFlashOff_(logState, rmKey) { return (logState[rmKey + '|'] || {}).f
 function saTeamView_(people, leads, entries, logState, now) {
   const rows = {};
   Object.keys(people).forEach(function (k) {
-    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, open: 0, due: 0, urgent: 0, remindersDue: 0, loggedToday: 0, lastLogAt: '',
+    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0,
       flashOff: saRmFlashOff_(logState, k) };
   });
   const nowText = saStamp_(now), today = nowText.slice(0, 10);
@@ -24,14 +39,14 @@ function saTeamView_(people, leads, entries, logState, now) {
     r.open++;
     if (l.due) r.due++;
     if (l.urgent) r.urgent++;
+    if (l.alert.state === 'failed') r.failed++;
+    if (l.alert.state === 'disputed') r.disputed++;
     const s = logState[l.rmKey + '|' + l.leadId];
     if (s && s.reminder && s.reminder.at <= nowText) r.remindersDue++;
   });
   entries.forEach(function (e) {
     const r = rows[e.rmKey];
-    if (!r || e.kind !== 'note') return;
-    if (e.at.slice(0, 10) === today) r.loggedToday++;
-    if (e.at > r.lastLogAt) r.lastLogAt = e.at;
+    if (r && e.kind === 'done' && e.at.slice(0, 10) === today) r.doneToday++;
   });
   return Object.keys(rows).map(function (k) { return rows[k]; });
 }

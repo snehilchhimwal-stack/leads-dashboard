@@ -4,7 +4,7 @@
  */
 function TestSA_world_(rows) {
   const header = TestFixture_leadsHeader_().concat(['row_scope', 'next_followup_at']);
-  if (header.indexOf('call_count') === -1) header.push('call_count');
+  ['call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
   const ss = TestMockSpreadsheet_({
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
@@ -80,6 +80,42 @@ function runSalesAppQueueTests_() {
     const noTime = build([{ lead_id: 'NEW', current_stage: 'Not Updated', lead_assigned_at: ago(5) }], { budgetMs: 0 });
     TestAssertEqual_(noTime.withoutFollowup + '/' + noTime.leads.length + '/' + noTime.leads[0].suggestion, '1/1/', 'time limit: the lead is still listed, without a suggestion, and counted');
 
+    // ---- the RM's own history only; the rest is for the manager ----
+    const OTHER = 'Zubin Other: client not interested, already booked elsewhere - ' + stamp(10), MINE = 'Test RM One: Interested, wants 2BHK - ' + stamp(20);
+    const base = { lead_assigned_at: ago(5), call_attempts: 9, call_count: 2, current_stage: 'Not Updated' };
+    const withLog = function (o) { return one(Object.assign({}, base, o)); };
+    const both = withLog({ internal_status_comments: OTHER + ' | ' + MINE });
+    const mineOnly = withLog({ internal_status_comments: MINE });
+    TestAssertEqual_([both.shared, both.own_updates, both.own_last_at].join('/'), 'true/1/' + stamp(20), 'own history: only the RM\'s own entries are counted');
+    TestAssertEqual_(/Zubin|booked/i.test(both.suggestion) + '/' + /Zubin|booked/i.test(both.team_suggestion), 'false/true', 'own history: another person\'s note reaches the manager\'s advice only');
+    TestAssertEqual_(mineOnly.shared + '/' + (mineOnly.suggestion === mineOnly.team_suggestion), 'false/true', 'own history: with nobody else on the lead both read the same');
+    const notMine = withLog({ internal_status_comments: OTHER });
+    TestAssertEqual_(notMine.suggestion, SALES_APP_NOTHING_OWN_, 'own history: nothing of their own logged - says to call, claims nothing about calls');
+    TestAssertEqual_(withLog({ internal_status_comments: 'Test  rm one .: Ringing - ' + stamp(3) + ' | Ringing again - ' + stamp(2) }).shared, false, 'own history: another spelling of the RM, or a nameless entry, is the RM\'s own');
+    TestAssertEqual_(withLog({ stage_comments: 'Zubin Other: Suspect / he is a cp - ' + stamp(9) }).shared, true, 'own history: a note on a stage change counts too');
+    const said = 'the client said he has already booked a flat with another builder last month and does not want any more calls from us at all, he is not interested in any project now and asked us to stop calling';
+    const tx = function (who) { return withLog({ internal_status_comments: MINE, call_transcripts: stamp(4) + ' Phone ' + who + ' [quality 3/5]: ' + said, last_call_summary: 'Not interested, booked elsewhere' }); };
+    const otherCall = tx('Zubin Other'), ownCall = tx('Test RM One');
+    TestAssertEqual_(otherCall.shared + '/' + (otherCall.suggestion === mineOnly.suggestion || !/booked/i.test(otherCall.suggestion)) + '/' + (otherCall.team_suggestion !== otherCall.suggestion), 'true/true/true',
+      'own history: another person\'s call is not used for the RM');
+    TestAssertEqual_(ownCall.shared + '/' + (ownCall.suggestion === ownCall.team_suggestion), 'false/true', 'own history: the RM\'s own call is');
+
+    // ---- possible channel partner ----
+    const cpOf = function (rows) { return build([Object.assign({ lead_id: 'NOW', client_id: 'K' }, base)].concat(rows)).leads.filter(function (l) { return l.lead_id === 'NOW'; })[0].cp_flag; };
+    const old = function (o) { return Object.assign({ lead_id: 'OLD', client_id: 'K', RM: 'Zubin Other', lead_assigned_at: ago(90), current_stage: 'Closed' }, o); };
+    TestAssertEqual_(cpOf([old({ internal_status_comments: 'Zubin Other: He is cp - 2026-12-25 10:00' })]), 'Noted on lead OLD by Zubin Other, ' + historyShortDateGs_('2026-12-25') + '.', 'CP: found on the client\'s closed lead under another RM, with where it is from');
+    TestAssertEqual_(cpOf([old({ client_id: 'SOMEONE', internal_status_comments: 'Zubin Other: He is cp - 2026-12-25 10:00' })]), '', 'CP: another client\'s note is not used');
+    TestAssertEqual_(cpOf([old({ internal_status_comments: 'Zubin Other: he is not a cp - 2026-12-25 10:00 | Zubin Other: Ringing - 2026-12-25 11:00' })]), '', 'CP: "not a cp" is not a sign');
+    TestAssertEqual_(cpOf([old({ lead_closing_reason: 'Channel Partner' })]), 'Closing reason of lead OLD (Zubin Other).', 'CP: a closing reason counts');
+
+    // ---- when the data is from, and since when an issue is there ----
+    TestAssertEqual_(istFormatGs_(one({ lead_assigned_at: ago(5), refreshed_at: '2026-12-29 13:20:00' }).data_at, 'HH:mm') + '/' + istFormatGs_(one({ lead_assigned_at: ago(5) }).data_at, 'HH:mm'), '13:20/14:00',
+      'data time: from the import; without one, the time of the build');
+    const since = function (issue, p) { const l = [{ rm_key: 'a', lead_id: '1', issue: issue }]; salesAppIssueSinceGs_(l, p ? { 'a|1': p } : {}, now); return l[0].issue_since; };
+    TestAssertEqual_([since('Stuck 48h+'), since('Stuck 48h+', { issue: 'Stuck 48h+', since: '2026-12-28 09:00' }), since('Stuck 48h+', { issue: 'Not Updated', since: '2026-12-28 09:00' }),
+      since('No update for 2 days', { issue: 'No update for 30 hours', since: '2026-12-28 09:00' }), since('', { issue: 'Stuck 48h+', since: '2026-12-28 09:00' })].join(),
+      '2026-12-29 14:00,2026-12-28 09:00,2026-12-29 14:00,2026-12-28 09:00,', 'since: kept while the same issue stays, restarted by another one, empty without one');
+
     // ---- facts for the KPIs ----
     const visit = build([{ lead_id: 'V', current_stage: 'Closed', lead_assigned_at: ago(60), internal_status_comments:
       'Test RM One: Site visit done - ' + stamp(2) + ' | Test RM One: site visit done, liked it - ' + stamp(1) + ' | Test RM One: Revisit done - ' + stamp(30) }]).facts[0];
@@ -115,6 +151,10 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(full._sheets[SALES_APP_QUEUE_SHEET_].getLastRow() + '/' + full._sheets[SALES_APP_KPI_SHEET_].getLastRow(), '2/2', 'run: writes the list and the KPI row');
     TestAssertEqual_(JSON.stringify(full._sheets['leads']._data), leadsBefore, 'run: the leads tab is not changed');
     TestAssertEqual_(TestGmailLog_.sent.length + TestGmailLog_.drafts.length, 0, 'run: no email');
+    const sinceCol = SALES_APP_QUEUE_HEADERS_.indexOf('issue_since');
+    const firstSince = full._sheets[SALES_APP_QUEUE_SHEET_]._data[1][sinceCol];
+    buildSalesAppQueue_(new Date(now.getTime() + 36e5), { tls: [] });
+    TestAssertEqual_(firstSince + '/' + full._sheets[SALES_APP_QUEUE_SHEET_]._data[1][sinceCol], '2026-12-29 14:00/2026-12-29 14:00', 'run: the next list keeps the time an issue started');
 
     const flaky = TestSA_world_([{ lead_id: 'L1', lead_assigned_at: ago(5) }]);
     const realInsert = flaky.insertSheet;

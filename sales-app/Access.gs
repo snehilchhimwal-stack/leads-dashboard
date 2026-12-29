@@ -93,8 +93,12 @@ function saRequireRm_(session, rmKey) {
   if (!allowed && !session.seesAll) throw saFail_("You can't open that person's leads.");
 }
 
-// Throws unless this session is above that RM. Nobody decides this for their own leads.
+// Is this session above that RM? Nobody is their own manager.
+function saIsManagerOf_(session, rmKey) {
+  const sees = session.seesAll || Object.prototype.hasOwnProperty.call(session.visible, rmKey);
+  return !!rmKey && sees && session.isManager && session.selfKeys.indexOf(rmKey) === -1;
+}
 function saRequireManagerOf_(session, rmKey) {
   if (rmKey) saRequireRm_(session, rmKey);
-  if (!rmKey || !session.isManager || session.selfKeys.indexOf(rmKey) !== -1) throw saFail_('Only a manager can stop or restart the flashing.');
+  if (!saIsManagerOf_(session, rmKey)) throw saFail_('Only a manager can do this.');
 }

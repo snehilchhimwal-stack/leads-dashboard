@@ -1,0 +1,87 @@
+<script>
+/* ClientAlerts - answering an alert: Done in CRM, Disagree, the manager's decision, reminders and the possible-CP check. The rules are in Alerts.gs. */
+
+/* What clears each issue in the CRM. */
+const ISSUE_NEEDS = [
+  ['Not Updated', 'Change the stage in the CRM.'],
+  ['No follow up', 'Call the client and log the result in the CRM.'],
+  ['Behind on', 'Make the remaining calls and log each one in the CRM.'],
+  ['Stuck 48h', 'Move the lead to the next stage in the CRM, or close it with a reason.'],
+  ['Follow-up date passed', 'Contact the client and set a new follow-up date in the CRM.'],
+  ['No update for', 'Contact the client and log the result in the CRM.'],
+  ['Inactive-RM', 'Ask your TL to assign this lead to someone else.'],
+];
+const issueNeed = issue => (ISSUE_NEEDS.find(([start]) => issue.startsWith(start)) || ['', 'Update this lead in the CRM.'])[1];
+
+/* The same words are the options of the "Alert status" filter. */
+const ALERT_STATUS = { waiting: 'Checking with CRM', failed: 'Still not done', disputed: 'Disagreement to decide', accepted: 'Disagreement accepted', rejected: 'Disagreement not accepted' };
+const alertStatus = l => ALERT_STATUS[l.alert.state] || (l.due ? 'Not answered' : 'No alert');
+const isManagerOf = rmKey => App.data.me.isManager && rmKey !== '*' && rmKey !== App.data.me.key;
+
+function alertText(l){
+  const a = l.alert, manager = isManagerOf(l.rmKey), stop = t => /[.!?]$/.test(t) ? t : t + '.';
+  const ending = a.decision && a.decision.note ? ': ' + stop(a.decision.note) : '.';
+  if (a.state === 'waiting') return 'Marked done ' + niceTime(a.at) + '. It will be checked after the next CRM update.';
+  if (a.state === 'failed') return 'Marked done ' + niceTime(a.at) + (a.times > 1 ? ' (' + a.times + ' times so far)' : '') + ', but it is still not done. ' + issueNeed(l.issue)
+    + (!a.noNew ? '' : l.ownLastAt ? ' No new CRM update from ' + (manager ? 'the RM' : 'you') + ' since ' + niceTime(l.ownLastAt) + '.' : ' There is no CRM update from ' + (manager ? 'the RM' : 'you') + ' yet.');
+  if (a.state === 'disputed') return a.by + ' disagrees: ' + stop(a.reason) + (manager ? '' : ' Waiting for your TL to decide.');
+  if (a.state === 'accepted') return a.decision.by + ' accepted the disagreement' + ending + ' Reason given: ' + a.reason;
+  if (a.state === 'rejected') return a.decision.by + ' did not accept the disagreement' + ending + ' ' + issueNeed(l.issue);
+  return '';
+}
+function renderAlert(l){
+  const text = alertText(l);
+  return [
+    text && h('p', { class: 'notice answer' + (/failed|rejected/.test(l.alert.state) ? ' bad' : '') }, text),
+    l.cp && h('p', { class: 'notice cp' }, l.cp.confirmedBy ? 'Channel partner, confirmed by ' + l.cp.confirmedBy + '. ' + l.cp.sign
+      : 'Possible channel partner. ' + l.cp.sign + ' This may be wrong, please check.'),
+  ];
+}
+
+const send = (e, l, fn, req, doneText) => save(e.target, fn, Object.assign({ rmKey: l.rmKey, leadId: l.leadId }, req), doneText);
+const btn = (text, onclick, main) => h('button', { class: 'btn' + (main ? ' main' : ''), type: 'button', onclick }, text);
+function renderActions(l){
+  const open = kind => () => { App.openForm = cardKey(l) + '|' + kind; render(); const first = document.querySelector('.form textarea, .form input'); if (first) first.focus(); };
+  const manager = isManagerOf(l.rmKey), canAnswer = !manager && l.due && !['waiting', 'disputed'].includes(l.alert.state);
+  return h('div', { class: 'actions' },
+    canAnswer && btn('Done in CRM', e => send(e, l, 'salesAppMarkDone', {}, 'It will be checked after the next CRM update'), true),
+    canAnswer && btn('Disagree', open('disagree')),
+    manager && l.alert.state === 'disputed' && [
+      btn('Accept', e => send(e, l, 'salesAppDecide', { disputeId: l.alert.id, accept: true }, 'Accepted. The alert is closed'), true),
+      btn('Do not accept', open('reject'))],
+    l.cp && !l.cp.confirmedBy && [
+      btn('It is a CP', e => send(e, l, 'salesAppCheckCp', { sign: l.cp.sign, yes: true }, 'Saved')),
+      btn('Not a CP', e => send(e, l, 'salesAppCheckCp', { sign: l.cp.sign, yes: false }, 'Saved'))],
+    l.reminder ? btn('Mark reminder done', e => send(e, l, 'salesAppReminderDone', { reminderId: l.reminder.id }, 'Reminder done')) : btn('Remind me', open('remind')),
+    (l.urgent || l.flashOff) && !l.rmFlashOff && manager && flashButton(l.rmKey, l.leadId, l.flashOff, l.flashOff ? 'Turn flashing on' : 'Stop flashing'));
+}
+
+const FORMS = {
+  disagree: { fn: 'salesAppDisagree', label: 'Why is this alert wrong?', hint: 'Your TL decides. The alert stays quiet until then.', button: 'Send to TL', done: 'Sent to your TL', req: () => ({}) },
+  reject: { fn: 'salesAppDecide', label: 'Reason for the RM (optional)', hint: 'The alert comes back for the RM.', button: 'Do not accept', done: 'The alert is back for the RM', req: l => ({ disputeId: l.alert.id, accept: false }) },
+  remind: { fn: 'salesAppSetReminder', label: 'Note (optional)', button: 'Save reminder', done: 'Reminder saved', time: true, req: () => ({ remindAt: $('remindAt').value }) },
+};
+function renderForm(l){
+  const f = FORMS[App.openForm.split('|').pop()];
+  const text = h('textarea', { id: 'comment', rows: 2, maxlength: 1000 }), error = h('p', { class: 'error', role: 'alert' });
+  const time = f.time && h('input', { id: 'remindAt', type: 'datetime-local', min: istNow().replace(' ', 'T') });
+  const pick = (label, at) => h('button', { class: 'chip', type: 'button', onclick: () => { time.value = at().replace(' ', 'T'); } }, label);
+  return h('form', { class: 'form', onsubmit: e => {
+    e.preventDefault();
+    error.textContent = '';
+    save(e.submitter, f.fn, Object.assign({ rmKey: l.rmKey, leadId: l.leadId, text: text.value }, f.req(l)), f.done, () => { App.openForm = ''; }, error);
+  } },
+    time && h('label', {}, 'Remind me at (India time)', time),
+    time && h('div', { class: 'actions' }, pick('In 1 hour', () => istText(Date.now() + 36e5)), pick('Tomorrow 10:00', () => istText(Date.now() + 864e5).slice(0, 10) + ' 10:00')),
+    h('label', {}, f.label, text),
+    f.hint && h('p', { class: 'hint' }, f.hint),
+    error,
+    h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, f.button), btn('Cancel', () => { App.openForm = ''; render(); })));
+}
+
+/* For a manager: how many disagreements wait, with a way to them. */
+function renderToDecide(count){
+  return App.data.me.isManager && count > 0 && h('p', { class: 'notice', id: 'toDecide' }, (count === 1 ? '1 disagreement waits' : count + ' disagreements wait') + ' for your decision. ',
+    btn('Show', () => { go({ rmKey: '*', screen: 'todo', filter: 'all', filters: { status: ALERT_STATUS.disputed } }); loadFresh(); }));
+}
+</script>

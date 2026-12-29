@@ -22,7 +22,10 @@ const SALES_APP_QUEUE_SHEET_ = 'App_Queue';
 // Same list as SA_TLS_ in sales-app/Config.gs.
 const SALES_APP_TLS_ = ['Yash Sharma'];
 const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'project', 'region', 'source', 'stage', 'stage_rank', 'issue', 'issue_rank',
-  'due', 'urgent', 'calls', 'contact', 'assigned_at', 'last_touch_at', 'followup_at', 'suggestion'];
+  'due', 'urgent', 'calls', 'contact', 'assigned_at', 'last_touch_at', 'followup_at', 'suggestion',
+  // data_at: when the CRM data was imported. issue_since: since when this issue has been listed without a break. The next three are about the RM's own
+  // CRM entries. The app sends team_suggestion and cp_flag to managers only.
+  'data_at', 'issue_since', 'own_updates', 'own_last_at', 'shared', 'team_suggestion', 'cp_flag'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 // Listed, but not flashed: these are not one missed action the RM can clear at once.
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
@@ -60,6 +63,112 @@ function salesAppLastTouchGs_(row, colIndex) {
     parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at')),
   ].filter(function (d) { return d instanceof Date && !isNaN(d.getTime()); }).map(function (d) { return d.getTime(); });
   return times.length ? new Date(Math.max.apply(null, times)) : null;
+}
+
+// ---- What the RM did, and what others did (owner, 2026-12-29) ----
+// "An RM only needs to understand what they have done": the RM's next step is built from the RM's own comments and calls. The advice from everybody's
+// history goes to the manager only (team_suggestion).
+//
+// { row: a copy holding only this RM's entries, others: true when someone else also logged or called, updates, lastAt: 'YYYY-MM-DD HH:mm' }.
+// A nameless entry counts as the RM's own. On a lead others worked on, figures that cannot be told apart by person are blanked, never guessed. Pure.
+function salesAppOwnHistoryGs_(row, colIndex, rmKey, knownKeys) {
+  const copy = row.slice();
+  const cell = function (k) { return String(getVal_(row, colIndex, k) || ''); };
+  const set = function (k, v) { if (colIndex[k] !== undefined && colIndex[k] !== -1) copy[colIndex[k]] = v; };
+  const mine = function (name) { return salesAppRmKeyGs_(name, knownKeys) === rmKey; };
+  let others = false, updates = 0, lastAt = '';
+  ['internal_status_comments', 'stage_comments'].forEach(function (k) {
+    set(k, cell(k).split('|').map(function (e) { return e.trim(); }).filter(function (e) {
+      if (!e) return false;
+      const name = /^([^:]{1,60}):/.exec(e);
+      if (name && !/\d{4}-\d{2}-\d{2}/.test(name[1]) && !mine(name[1])) { others = true; return false; }
+      const at = /(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*$/.exec(e);
+      if (at) { updates++; if (at[1] > lastAt) lastAt = at[1]; }
+      return true;
+    }).join(' | '));
+  });
+  const calls = cell('call_transcripts').split(' || ').filter(Boolean).map(function (e) {
+    const m = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} (?:Phone|Dialer) (.+?)(?: \[quality \d+(?:\.\d+)?\/5\])?: /.exec(e);
+    return { text: e, mine: !!m && mine(m[1].replace(/:/g, ' ').trim()) };
+  });
+  if (calls.some(function (c) { return !c.mine; })) others = true;
+  set('call_transcripts', calls.filter(function (c) { return c.mine; }).map(function (c) { return c.text; }).join(' || '));
+  if (others) {
+    ['last_comment', 'last_connect', 'call_attempts', 'call_count', 'duration', 'last_visit_status', 'last_visit_date'].forEach(function (k) { set(k, ''); });
+    set('last_connect_time', lastAt);
+    if (!(calls.length && calls[0].mine)) ['last_call_summary', 'last_opp_intent', 'last_visit_intent'].forEach(function (k) { set(k, ''); }); // about the newest call
+  }
+  return { row: copy, others: others, updates: updates, lastAt: lastAt };
+}
+const SALES_APP_NOTHING_OWN_ = 'Call the client now and log what they said in the CRM.';
+function salesAppOwnSuggestionGs_(own, colIndex, now) {
+  if (own.others) { // the usual no-comment advice speaks of calls, and on a shared lead those may be someone else's
+    const all = rmPilotRowWithTranscriptsGs_(own.row, colIndex);
+    if (!historyEntriesGs_(getVal_(all, colIndex, 'internal_status_comments'), getVal_(all, colIndex, 'stage_comments')).length) return SALES_APP_NOTHING_OWN_;
+  }
+  return String(overnightFollowupHintGs_(own.row, colIndex, now, undefined) || '');
+}
+
+// ---- Possible channel partner (owner, 2026-12-29) ----
+// For the manager only, and always as something to check: { client key: where it was noted }. Looks through every lead of the client that the import has,
+// whichever RM or team, at written comments and closing reasons. Not at call transcripts: "broker" there is mostly small talk. Pure.
+function salesAppClientKeyGs_(row, colIndex) {
+  return String(getVal_(row, colIndex, 'client_id') || '').trim() || 'l:' + String(getVal_(row, colIndex, 'lead_id') || '').trim();
+}
+function salesAppCpFlagsGs_(rows, colIndex, clientKeys) {
+  const found = {};
+  rows.forEach(function (row) {
+    const key = salesAppClientKeyGs_(row, colIndex);
+    if (!clientKeys[key]) return;
+    const id = String(getVal_(row, colIndex, 'lead_id') || '').trim();
+    const add = function (at, text) { if (!found[key] || at > found[key].at) found[key] = { at: at, text: text }; };
+    ['internal_status_comments', 'stage_comments'].forEach(function (k) {
+      String(getVal_(row, colIndex, k) || '').split('|').forEach(function (e) {
+        const m = /^\s*([^:]{1,60}):\s*(.*?)\s*-\s*(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}\s*$/.exec(e);
+        if (!m || !/cp|brok|partn|advis/i.test(m[2]) || /\b(not|isn'?t|no)\s+(an?\s+|the\s+)?(cp|broker|channel)/i.test(m[2])) return;
+        if (inferOutcomeGs_(m[2]) === 'Channel Partner / Broker Lead') add(m[3], 'Noted on lead ' + id + ' by ' + m[1].trim() + ', ' + historyShortDateGs_(m[3]) + '.');
+      });
+    });
+    ['closing_reason', 'lead_closing_reason'].forEach(function (k) {
+      if (/channel partner|\bcp\b|\bbroker\b/i.test(String(getVal_(row, colIndex, k) || ''))) {
+        add('', 'Closing reason of lead ' + id + ' (' + String(getVal_(row, colIndex, 'RM') || '').trim() + ').');
+      }
+    });
+  });
+  Object.keys(found).forEach(function (k) { found[k] = found[k].text; });
+  return found;
+}
+
+// ---- When the data is from, and since when an issue is there ----
+// The leads import stamps every refresh (refreshed_at); an import without it counts as read now. Pure.
+function salesAppDataAtGs_(data, now) {
+  const col = leadsPartHeadsGs_(data.headers).indexOf('refreshed_at');
+  const row = (data.dataRows || []).concat(data.pipelineRows || [])[0];
+  return (col !== -1 && row && parseSlaDateGs_(row[col])) || now;
+}
+// "No update for 30 hours" and "... for 2 days" are one issue. Twin of saIssueKind_ (sales-app/Alerts.gs).
+function salesAppIssueKindGs_(issue) { return String(issue || '').replace(/^(No update for).*/, '$1'); }
+// An issue keeps its start time while every list in between had it, so the app can tell "never fixed" from "fixed, then back". previous:
+// { 'rm_key|lead_id': { issue, since } } of the last list. Pure.
+function salesAppIssueSinceGs_(leads, previous, now) {
+  leads.forEach(function (l) {
+    const p = previous[l.rm_key + '|' + l.lead_id];
+    l.issue_since = !l.issue ? '' : p && p.since && salesAppIssueKindGs_(p.issue) === salesAppIssueKindGs_(l.issue) ? p.since : istFormatGs_(now, 'yyyy-MM-dd HH:mm');
+  });
+}
+function salesAppPreviousIssuesGs_(ss) {
+  const sheet = ss.getSheetByName(SALES_APP_QUEUE_SHEET_);
+  const last = sheet ? sheet.getLastRow() : 0;
+  if (last < 2) return {};
+  const values = sheet.getRange(1, 1, last, sheet.getLastColumn()).getValues();
+  const at = function (h) { return values[0].indexOf(h); };
+  if (at('issue_since') === -1) return {};
+  const out = {};
+  values.slice(1).forEach(function (r) {
+    const since = r[at('issue_since')];
+    out[r[at('rm_key')] + '|' + String(r[at('lead_id')]).replace(/^'/, '')] = { issue: String(r[at('issue')]), since: since instanceof Date ? istFormatGs_(since, 'yyyy-MM-dd HH:mm') : String(since || '') };
+  });
+  return out;
 }
 
 // Has anyone reached the client? call_count = calls on this lead that connected (leads import). A blank count is Unknown, never a guess. Pure.
@@ -118,7 +227,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
   Object.keys(byRmNameLower).forEach(function (n) { knownKeys[normPersonName_(n)] = true; });
   const team = salesAppTeamKeysGs_(byRmNameLower, (opts && opts.tls) || SALES_APP_TLS_);
   const dayStart = new Date(istDayKeyGs_(now) + 'T00:00:00+05:30');
-  const leads = [], facts = [];
+  const leads = [], facts = [], clientKeys = {}, dataAt = salesAppDataAtGs_(data, now);
   salesAppNewestCopiesGs_(data, colIndex, knownKeys, team).forEach(function (c) {
     const stage = getVal_(c.row, colIndex, 'current_stage');
     const open = !rmPilotIsClosedGs_(c.row, colIndex);
@@ -139,6 +248,8 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
     });
     if (!open) return;
     const lastTouch = salesAppLastTouchGs_(c.row, colIndex);
+    const own = salesAppOwnHistoryGs_(c.row, colIndex, c.rmKey, knownKeys);
+    clientKeys[salesAppClientKeyGs_(c.row, colIndex)] = true;
     const calls = Math.max((SLA_CALL_GROUP_BY_ROW_.get(c.row) || { total: 0 }).total, Number(getVal_(c.row, colIndex, 'call_attempts')) || 0);
     leads.push({
       row: c.row, rm_key: c.rmKey, rm: c.rm, lead_id: c.id,
@@ -148,15 +259,18 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
       issue: reason ? reason.label : '', issue_rank: reason ? reason.rank : 99, due: !!reason, urgent: urgent,
       calls: calls, contact: salesAppContactGs_(c.row, colIndex, calls),
       assigned_at: c.at, last_touch_at: lastTouch, followup_at: parseSlaDateGs_(getVal_(c.row, colIndex, 'next_followup_at')), suggestion: '',
+      data_at: dataAt, issue_since: '', own: own, own_updates: own.updates, own_last_at: own.lastAt, shared: own.others, team_suggestion: '', cp_flag: '',
     });
   });
+  const cp = salesAppCpFlagsGs_((data.dataRows || []).concat(data.pipelineRows || []), colIndex, clientKeys);
+  leads.forEach(function (l) { l.cp_flag = cp[salesAppClientKeyGs_(l.row, colIndex)] || ''; });
   leads.sort(function (a, b) {
     return (b.urgent - a.urgent) || (b.due - a.due) || a.stage_rank - b.stage_rank || a.issue_rank - b.issue_rank || a.lead_id.localeCompare(b.lead_id);
   });
   return { leads: leads, facts: facts, withoutFollowup: salesAppAddSuggestionsGs_(leads, colIndex, now, opts) };
 }
 
-// The emails' Suggested Follow-up on every due lead, most urgent first, until the time budget runs out. Returns how many got none.
+// The Suggested Follow-up on every due lead (suggestion: from the RM's own history; team_suggestion: the emails' own, from everybody's), most urgent first, until the time budget runs out. Returns how many got none.
 function salesAppAddSuggestionsGs_(leads, colIndex, now, opts) {
   const budget = opts && opts.budgetMs !== undefined ? opts.budgetMs : SALES_APP_FOLLOWUP_BUDGET_MS_;
   const started = Date.now();
@@ -164,7 +278,8 @@ function salesAppAddSuggestionsGs_(leads, colIndex, now, opts) {
   leads.forEach(function (l) {
     if (!l.due) return;
     if (Date.now() - started >= budget) { left++; return; }
-    l.suggestion = String(overnightFollowupHintGs_(l.row, colIndex, now, undefined) || '');
+    l.team_suggestion = String(overnightFollowupHintGs_(l.row, colIndex, now, undefined) || '');
+    l.suggestion = l.own.others ? salesAppOwnSuggestionGs_(l.own, colIndex, now) : l.team_suggestion;
   });
   return left;
 }
@@ -207,6 +322,7 @@ function buildSalesAppQueue_(now, opts) {
   const built = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now, opts);
   // An empty leads tab means the import is part-way through a refresh: keep the last good list.
   if (!built.leads.length) { Logger.log('Sales app: no open leads read - the previous list is kept.'); return null; }
+  salesAppIssueSinceGs_(built.leads, withRetry_(function () { return salesAppPreviousIssuesGs_(ss); }, 'App_Queue (last list)'), now);
   // Both writes give the same result when repeated, so a Sheets timeout (seen on the first live run, 2026-12-29) is simply retried.
   withRetry_(function () { salesAppWriteQueueGs_(ss, built.leads, now); }, 'App_Queue');
   withRetry_(function () { salesAppWriteKpisGs_(ss, salesAppKpiRowsGs_(built.facts, istDayKeyGs_(now)), istDayKeyGs_(now)); }, 'App_KPI_Daily');

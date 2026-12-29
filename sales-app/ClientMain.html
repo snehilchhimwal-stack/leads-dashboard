@@ -5,14 +5,14 @@ const REFRESH_MINUTES = 5, STALE_MINUTES = 180;
 function render(){
   const d = App.data;
   $('title').textContent = d.me.viewAs ? 'Viewing as ' + d.me.name : d.me.name;
-  $('subtitle').textContent = d.me.role + (d.builtAt ? ' · lead data from ' + niceTime(d.builtAt) : '');
+  $('subtitle').textContent = d.me.role + (d.dataAt ? ' · CRM data from ' + niceTime(d.dataAt) : '');
   $('tabs').hidden = !d.me.isManager;
   $('tabTodo').setAttribute('aria-current', String(App.screen === 'todo' && !App.rmKey));
   $('tabTeam').setAttribute('aria-current', String(App.screen === 'team' || (!!App.rmKey && App.rmKey !== '*')));
   $('tabLeads').setAttribute('aria-current', String(App.screen === 'todo' && App.rmKey === '*'));
   App.remindersShown = remindersDueNow();
   renderViewAs();
-  const old = d.builtAt && d.builtAt < istText(Date.now() - STALE_MINUTES * 6e4);
+  const old = d.dataAt && d.dataAt < istText(Date.now() - STALE_MINUTES * 6e4);
   $('main').replaceChildren(...[
     !d.builtAt && h('p', { class: 'notice' }, 'The lead list has not been prepared yet.'),
     old && h('p', { class: 'notice' }, 'This lead data is more than ' + STALE_MINUTES / 60 + ' hours old. Check the CRM for the latest.'),

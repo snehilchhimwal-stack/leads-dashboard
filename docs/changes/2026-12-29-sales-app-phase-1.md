@@ -24,4 +24,12 @@ are unchanged.
 listed and still count as overdue; the RM sees who stopped it), a "Team leads" tab with every lead of the team, and filters (RM, stage, issue,
 CRM follow-up missed / to come, client contact: not connected = called but no call connected, project, source).
 
+**Then, also the owner:** "why log in the follow up here when they can in crm". Typing follow-ups in the app was removed. Instead:
+- **Done in CRM** - the alert goes quiet, is checked against CRM data imported at least 5 minutes after the press, and comes back saying what is
+  missing if the same issue is still there (`refreshed_at` of the import; `issue_since` tells "never fixed" from "fixed, then back").
+- **Disagree** - the RM gives a reason and the TL accepts (the alert is hidden while that issue lasts) or not (it comes back with the TL's
+  reason). This was planned for Phase 2. The emails are unchanged by either.
+- **Own history only** - an RM gets the next step built from their own comments and calls; everybody's history goes to the managers above.
+- **Possible channel partner** - shown to managers only, with where it was noted, to be checked ("It is a CP" / "Not a CP").
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

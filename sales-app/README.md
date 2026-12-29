@@ -5,7 +5,7 @@ Apps Script project** from the leads backend: a web app lets anyone who can open
 backend's public functions send emails and change tabs.
 
 ```
-leads tab -> SalesAppQueue.gs (backend project, hourly) -> App_Queue -> this app -> App_Log (follow-ups, reminders)
+leads tab -> SalesAppQueue.gs (backend project, hourly) -> App_Queue -> this app -> App_Log (answers to alerts, reminders)
                      \-> SalesAppKpi.gs -> App_KPI_Daily (one row per RM per day, for the Phase 3 trends)
 ```
 
@@ -19,7 +19,10 @@ leads tab -> SalesAppQueue.gs (backend project, hourly) -> App_Queue -> this app
 | Settings, tab names, limits | `Config.gs` |
 | Sign-in and who sees whom | `Access.gs` |
 | Reading the list; when a planned follow-up stops the flashing | `Queue.gs` (`saPlanned_`) |
-| Follow-ups and reminders | `FollowupLog.gs` |
+| What happens after "Done in CRM" or "Disagree" | `Alerts.gs` (the rules) / `ClientAlerts.html` (words, buttons, forms) |
+| What an RM may see of others' work | `saForViewer_` in `Views.gs`; the RM's own advice: `salesAppOwnHistoryGs_` in `SalesAppQueue.gs` |
+| The "possible channel partner" sign | `salesAppCpFlagsGs_` in `SalesAppQueue.gs` |
+| What is saved (`App_Log`) and how it is read back | `FollowupLog.gs` |
 | "Share screenshot with dev" | `Share.gs` (the email, limits) / `ClientShare.html` (the picture and form) |
 | What each screen receives | `Views.gs` |
 | What the page may call | `Api.gs` - the only file with public functions; all others end in `_` |
@@ -52,6 +55,10 @@ RMs must **not** be given access to the Google Sheet: anyone with the Sheet can 
 
 ## Known limits
 
-- Lead data is as fresh as the leads import (about every 2 hours) plus the hourly build. The app never writes to the CRM.
+- Lead data is as fresh as the leads import (hourly) plus the next build of `App_Queue`. The app never writes to the CRM. "Done in CRM" is
+  checked only once both have run after the press, so **nothing is checked until the hourly build is switched on** or run by hand.
+- The channel-partner sign finds only leads that are in the leads import (the last 7 days and the open pipeline), and only written comments
+  and closing reasons. It is a hint for the TL to check, never a fact.
+- A presales note counts as someone else's history: the TL sees it, the RM does not.
 - Alerts show only while the page is open.
 - `App_Log` and `App_KPI_Daily` have no clean-up yet (roughly one KPI row per RM per day).

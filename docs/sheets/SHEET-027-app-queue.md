@@ -16,12 +16,14 @@ The RM / TL app's to-do list. Rewritten by every build of `GS-024`; read by the 
 ## Columns / fields
 
 `SALES_APP_QUEUE_HEADERS_` (`SalesAppQueue.gs`), read by header name. Rows whose `built_at` differs from the first row's are ignored.
+`data_at` = when the CRM data was imported; `issue_since` = since when the issue is listed without a break (carried over from the previous list,
+so do not clear this tab by hand); `team_suggestion` and `cp_flag` are for managers only and the app never sends them to an RM.
 
 ## Data Lifecycle
 
 - **Data Type:** operational, fully replaced on every build.
 - **Retention Period:** until the next build.
-- **Sensitivity:** lead IDs, RM names and suggested next steps; no client name, phone or comment text.
+- **Sensitivity:** lead IDs, RM names and suggested next steps; names of other RMs (`team_suggestion`, `cp_flag`); no client name, phone or comment text.
 - **Operational importance:** MEDIUM - without it the app has no list; nothing else reads it.
 
 ## Relationships

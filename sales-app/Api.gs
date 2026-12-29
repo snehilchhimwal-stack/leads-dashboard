@@ -24,27 +24,71 @@ function salesAppLoad(req) {
     if (session.seesAll) queue.leads.forEach(function (l) { // RMs with leads but no RM_Hierarchy row
       if (!people[l.rmKey]) people[l.rmKey] = { key: l.rmKey, name: l.rm, role: 'Not in RM_Hierarchy', team: '' };
     });
-    const team = session.isManager ? saTeamView_(people, queue.leads, entries, logState, now) : [];
+    const leads = saWithAlerts_(queue.leads, logState);
+    const team = session.isManager ? saTeamView_(people, leads, entries, logState, now) : [];
     return {
-      now: saStamp_(now), builtAt: queue.builtAt,
+      now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
       me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs },
       rm: all ? { key: '*', name: 'All RMs', flashOff: null }
         : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey, flashOff: saRmFlashOff_(logState, rmKey) } : null,
-      leads: saTodoView_(queue.leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}),
+      leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session),
       team: team,
       everyone: session.isAdmin ? session.people.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }) : [],
     };
   });
 }
 
-// Records a follow-up, with an optional reminder. req: { viewAs, rmKey, leadId, comment, remindAt }.
-function salesAppLogFollowUp(req) {
+// "Done in CRM" on a lead's alert. Checked against the next CRM data (Alerts.gs). req: { viewAs, rmKey, leadId }.
+function salesAppMarkDone(req) {
   return saRespond_(function () {
-    const r = req || {}, ss = saOpen_();
-    const session = saSession_(ss, r.viewAs);
-    const lead = saRequireLead_(ss, session, r);
-    const checked = saCheckFollowUp_(r, new Date());
-    saAppendLog_(ss, session, { kind: 'note', rm_key: lead.rmKey, lead_id: lead.leadId, comment: checked.comment, remind_at: checked.remindAt });
+    const c = saAlertCall_(req);
+    if (c.lead.alert.state === 'waiting') return true; // pressed twice
+    if (!c.lead.due) throw saFail_('This lead has no alert to close.');
+    saAppendLog_(c.ss, c.session, { kind: 'done', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, issue: c.lead.issue, own_last_at: c.lead.ownLastAt });
+    return true;
+  });
+}
+
+// The RM disagrees with an alert; a manager decides. req: { viewAs, rmKey, leadId, text }.
+function salesAppDisagree(req) {
+  return saRespond_(function () {
+    const c = saAlertCall_(req), reason = saCheckText_(c.req.text, 'Write why you disagree.');
+    if (!c.lead.due) throw saFail_('This lead has no alert to disagree with.');
+    if (c.lead.alert.state === 'disputed') throw saFail_('Your manager has not decided on the last disagreement yet.');
+    saAppendLog_(c.ss, c.session, { kind: 'dispute', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, issue: c.lead.issue, comment: reason });
+    return true;
+  });
+}
+
+// A manager's decision on it. req: { viewAs, rmKey, leadId, disputeId, accept, text }.
+function salesAppDecide(req) {
+  return saRespond_(function () {
+    const c = saAlertCall_(req);
+    saRequireManagerOf_(c.session, c.lead.rmKey);
+    const note = saCheckText_(c.req.text, '');
+    if (c.lead.alert.state !== 'disputed' || c.lead.alert.id !== String(c.req.disputeId)) throw saFail_('This was already decided, or the alert has changed. Refresh and look again.');
+    saAppendLog_(c.ss, c.session, { kind: c.req.accept ? 'dispute_ok' : 'dispute_no', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: note, ref: c.lead.alert.id });
+    return true;
+  });
+}
+
+// A manager checked the "possible channel partner" sign. req: { viewAs, rmKey, leadId, sign, yes }.
+function salesAppCheckCp(req) {
+  return saRespond_(function () {
+    const c = saAlertCall_(req);
+    saRequireManagerOf_(c.session, c.lead.rmKey);
+    if (!c.lead.cpFlag || c.lead.cpFlag !== c.req.sign) throw saFail_('This sign has changed. Refresh and look again.');
+    saAppendLog_(c.ss, c.session, { kind: c.req.yes ? 'cp_yes' : 'cp_no', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: c.lead.cpFlag });
+    return true;
+  });
+}
+
+// Sets a reminder on a lead. req: { viewAs, rmKey, leadId, remindAt, text }.
+function salesAppSetReminder(req) {
+  return saRespond_(function () {
+    const c = saAlertCall_(req);
+    const at = saCheckReminderTime_(c.req.remindAt, new Date()), note = saCheckText_(c.req.text, '');
+    saAppendLog_(c.ss, c.session, { kind: 'reminder', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: note, remind_at: at });
     return true;
   });
 }
@@ -84,6 +128,13 @@ function salesAppShareWithDev(req) {
     saShareWithDev_(ss, saSession_(ss, r.viewAs), r);
     return true;
   });
+}
+
+// { req, ss, session, lead } of a request about one lead's alert, with the alert's state as the screens show it.
+function saAlertCall_(req) {
+  const r = req || {}, ss = saOpen_();
+  const session = saSession_(ss, r.viewAs), lead = saRequireLead_(ss, session, r);
+  return { req: r, ss: ss, session: session, lead: saWithAlerts_([lead], saLogState_(saReadLog_(ss)))[0] };
 }
 
 // The lead a request names, only if this session may see its RM and that RM really has it.
