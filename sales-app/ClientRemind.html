@@ -1,0 +1,84 @@
+<script>
+/* ClientRemind - "Remind team": the manager's button and form, the message on top of an RM's list, and the progress. The rules are in TeamReminders.gs. */
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+const TODAY_END = ' 18:00', TOMORROW_NOON = ' 12:00';
+
+/* "Show" on a reminder is a filter like the others: App.filters.reminder = its id. */
+let reminderSet = { data: null }; // worked out once per load, as every filter asks for it
+function reminderLeads(id){
+  if (reminderSet.data === App.data && reminderSet.id === id) return reminderSet.keys;
+  const keys = new Set([
+    ...App.data.reminders.mine.filter(r => r.id === id).flatMap(r => r.left.map(leadId => App.data.rm.key + '|' + leadId)),
+    ...App.data.reminders.sent.filter(r => r.id === id).flatMap(r => r.rms.flatMap(p => p.left.map(leadId => p.key + '|' + leadId)))]);
+  reminderSet = { data: App.data, id, keys };
+  return keys;
+}
+const hasReminder = id => [...App.data.reminders.mine, ...App.data.reminders.sent].some(r => r.id === id);
+
+/* On top of the RM's list. A manager who opens the RM's list sees the same. */
+function renderMyReminders(){
+  return App.data.reminders.mine.map(r => {
+    const late = r.until < istNow(), n = r.left.length, on = App.filters.reminder === r.id;
+    return h('div', { class: 'ask' + (late ? ' late' : ''), 'data-reminder': r.id, role: 'status' },
+      h('p', { class: 'ask-from' }, 'Message from ' + r.by + ', ' + niceTime(r.at)),
+      h('p', { class: 'ask-text' }, r.text),
+      h('p', {}, (late ? 'The deadline was ' : 'Finish by ') + niceTime(r.until) + '. ' + (r.total - n) + ' of ' + r.total + ' done.'),
+      btn(on ? 'Show all my leads' : n === 1 ? 'Show this lead' : 'Show these ' + n + ' leads',
+        () => { App.filters = on ? {} : { reminder: r.id }; App.filter = on ? 'due' : 'all'; App.search = ''; render(); }));
+  });
+}
+
+/* For a manager: what was sent and how far each RM is. */
+function renderSentReminders(){
+  return App.data.reminders.sent.map(r => {
+    const total = r.rms.reduce((n, p) => n + p.total, 0), left = r.rms.reduce((n, p) => n + p.left.length, 0), late = r.until < istNow() && left > 0;
+    const open = App.openReminders.has(r.id);
+    return h('div', { class: 'ask sent' + (late ? ' late' : ''), 'data-reminder': r.id },
+      h('p', { class: 'ask-from' }, 'Team reminder from ' + r.by + ', ' + niceTime(r.at)),
+      h('p', { class: 'ask-text' }, r.text),
+      h('p', {}, h('b', {}, (total - left) + ' of ' + total + ' done'), (r.until < istNow() ? '. The deadline was ' : '. Finish by ') + niceTime(r.until) + '.'),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'button', 'aria-expanded': String(open), onclick: () => { open ? App.openReminders.delete(r.id) : App.openReminders.add(r.id); render(); } }, open ? 'Hide progress' : 'Progress per person'),
+        left > 0 && btn(left === 1 ? 'Show the lead left' : 'Show the ' + left + ' left', () => { go({ rmKey: '*', screen: 'todo', filter: 'all', filters: { reminder: r.id } }); loadFresh(); }),
+        r.canEnd && btn('End reminder', e => save(e.target, 'salesAppEndTeamReminder', { id: r.id }, 'Reminder ended'))),
+      open && h('ul', { class: 'progress' }, r.rms.slice().sort((a, b) => b.left.length - a.left.length || a.name.localeCompare(b.name)).map(p =>
+        h('li', {}, h('span', {}, p.name), h('b', {}, (p.total - p.left.length) + ' of ' + p.total + ' done')))));
+  });
+}
+
+/* The button is about the leads on the screen, minus the manager's own. */
+function remindButton(list){
+  const leads = list.filter(l => isManagerOf(l.rmKey));
+  return leads.length > 0 && h('button', { class: 'btn', id: 'remindTeam', type: 'button', onclick: () => openRemind(leads) },
+    App.rmKey === '*' ? 'Remind team about ' + (leads.length === 1 ? 'this lead' : 'these ' + leads.length + ' leads') : 'Remind ' + App.data.rm.name + ' about ' + (leads.length === 1 ? 'this lead' : 'these ' + leads.length + ' leads'));
+}
+
+function openRemind(leads){
+  const counts = {};
+  leads.forEach(l => { counts[l.rm] = (counts[l.rm] || 0) + 1; });
+  const names = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+  const day = plus => istText(Date.now() + plus * 864e5).slice(0, 10), today = day(0) + TODAY_END, tomorrow = day(1) + TOMORROW_NOON;
+  const text = h('textarea', { id: 'remindText', rows: 3, maxlength: 1000 }, App.filters.followup === 'Follow-up missed' ? 'Please clear these missed follow-ups first.' : 'Please work on these leads first.');
+  const until = h('input', { id: 'remindUntil', type: 'datetime-local', required: true, min: istNow().replace(' ', 'T'), value: (today > istNow() ? today : tomorrow).replace(' ', 'T') });
+  const pick = (label, at) => h('button', { class: 'chip', type: 'button', onclick: () => { until.value = at.replace(' ', 'T'); } }, label);
+  const error = h('p', { class: 'error', role: 'alert' });
+  const box = h('dialog', { class: 'share', 'aria-labelledby': 'remindTitle', onclose: () => box.remove() },
+    h('form', { class: 'form', onsubmit: e => {
+      e.preventDefault();
+      error.textContent = '';
+      save(e.submitter, 'salesAppRemindTeam', { leads: leads.map(l => ({ rmKey: l.rmKey, leadId: l.leadId })), remindAt: until.value, text: text.value },
+        'Reminder sent to ' + plural(names.length, 'person', 'people'), () => box.close(), error);
+    } },
+      h('h2', { id: 'remindTitle' }, 'Remind ' + (names.length === 1 ? names[0] : 'team') + ' about ' + plural(leads.length, 'lead')),
+      h('p', { class: 'hint', id: 'remindWho' }, names.map(n => n + ' (' + counts[n] + ')').join(', ')),
+      h('label', {}, 'Message', text),
+      h('label', {}, 'Finish by (India time)', until),
+      h('div', { class: 'actions' }, today > istNow() && pick('Today' + TODAY_END, today), pick('Tomorrow' + TOMORROW_NOON, tomorrow)),
+      h('p', { class: 'hint' }, 'Each person sees this on top of their list in this app, with only their own leads. No email or WhatsApp is sent. A lead counts as done once the RM updates it in the CRM.'),
+      error,
+      h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, 'Send reminder'), h('button', { class: 'btn', type: 'button', onclick: () => box.close() }, 'Cancel'))));
+  document.body.append(box);
+  box.showModal();
+  text.focus();
+}
+</script>

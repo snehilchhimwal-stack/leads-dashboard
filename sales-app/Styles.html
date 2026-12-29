@@ -51,6 +51,18 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
 @media (max-width:600px),(pointer:coarse){input,select,textarea{font-size:16px!important}}
 th{font-size:13px;font-weight:650;color:var(--soft)}
 
+/* A manager's message to the team: on top of the RM's list, and with its progress for the manager. */
+.ask{display:grid;gap:6px;justify-items:start;margin-bottom:14px;padding:14px 16px;border:1px solid var(--go);border-radius:10px;background:#e3f1f2}
+.ask.late{border-color:var(--alert);background:var(--alert-bg)}
+.ask-from{font-size:13px;color:var(--soft)}
+.ask-text{max-width:75ch;font-size:17px;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
+.ask .actions{margin-top:4px}
+.ask.sent{background:#fff}
+.ask.sent.late{background:var(--alert-bg)}
+.progress{display:grid;gap:4px;width:min(420px,100%);margin:4px 0 0;padding:0;list-style:none}
+.progress li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-top:1px solid var(--line)}
+#remindTeam{justify-self:start}
+
 .cards{display:grid;gap:12px}
 .card{padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .card.urgent{border-color:var(--alert)}

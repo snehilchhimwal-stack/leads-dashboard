@@ -63,6 +63,7 @@ function renderTeam(){
   const tops = tree.map(n => ({ name: n.row.name, total: key => teamSum(teamPeople(n), key), node: n })).sort(order);
   return h('section', {},
     renderToDecide(App.data.team.reduce((n, r) => n + r.disputed, 0)),
+    renderSentReminders(),
     h('div', { class: 'totals' }, ['urgent', 'due', 'open', 'failed', 'disputed', 'doneToday'].map(key =>
       h('div', {}, h('b', {}, String(teamSum(people, key))), TEAM_COLUMNS.find(c => c.key === key).label))),
     h('div', { class: 'bar' }, h('input', { type: 'search', id: 'search', 'aria-label': 'Search by name, role or team', placeholder: 'Search name, role or team. A manager\'s name shows the whole team.', value: App.search,

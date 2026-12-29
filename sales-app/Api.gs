@@ -26,6 +26,7 @@ function salesAppLoad(req) {
     });
     const leads = saWithAlerts_(queue.leads, logState);
     const team = session.isManager ? saTeamView_(people, leads, entries, logState, now) : [];
+    const reminders = saTeamReminders_(entries, queue.leads, now);
     return {
       now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
       me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs },
@@ -33,6 +34,7 @@ function salesAppLoad(req) {
         : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey, flashOff: saRmFlashOff_(logState, rmKey) } : null,
       leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session),
       team: team,
+      reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
       everyone: session.isAdmin ? session.people.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }) : [],
     };
   });
@@ -83,11 +85,11 @@ function salesAppCheckCp(req) {
   });
 }
 
-// Sets a reminder on a lead. req: { viewAs, rmKey, leadId, remindAt, text }.
+// "Remind me": the lead flashes again in SA_REMINDER_MINUTES_. req: { viewAs, rmKey, leadId, text }.
 function salesAppSetReminder(req) {
   return saRespond_(function () {
     const c = saAlertCall_(req);
-    const at = saCheckReminderTime_(c.req.remindAt, new Date()), note = saCheckText_(c.req.text, '');
+    const at = saStamp_(new Date(Date.now() + SA_REMINDER_MINUTES_ * 6e4)), note = saCheckText_(c.req.text, '');
     saAppendLog_(c.ss, c.session, { kind: 'reminder', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: note, remind_at: at });
     return true;
   });
@@ -117,6 +119,24 @@ function salesAppSetFlashing(req) {
     const state = saLogState_(saReadLog_(ss))[rmKey + '|' + leadId];
     if (!!(state && state.flashOff) === !r.on) return true; // already so
     saAppendLog_(ss, session, { kind: r.on ? 'flash_on' : 'flash_off', rm_key: rmKey, lead_id: leadId });
+    return true;
+  });
+}
+
+// A manager's message to the RMs about some of their leads (TeamReminders.gs). req: { viewAs, leads: [{ rmKey, leadId }], remindAt, text }.
+function salesAppRemindTeam(req) {
+  return saRespond_(function () {
+    const r = req || {}, ss = saOpen_();
+    saRemindTeam_(ss, saSession_(ss, r.viewAs), r);
+    return true;
+  });
+}
+
+// Takes a team reminder down. req: { viewAs, id }.
+function salesAppEndTeamReminder(req) {
+  return saRespond_(function () {
+    const r = req || {}, ss = saOpen_();
+    saEndTeamReminder_(ss, saSession_(ss, r.viewAs), String(r.id || ''));
     return true;
   });
 }

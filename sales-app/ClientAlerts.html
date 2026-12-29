@@ -59,24 +59,28 @@ function renderActions(l){
 const FORMS = {
   disagree: { fn: 'salesAppDisagree', label: 'Why is this alert wrong?', hint: 'Your TL decides. The alert stays quiet until then.', button: 'Send to TL', done: 'Sent to your TL', req: () => ({}) },
   reject: { fn: 'salesAppDecide', label: 'Reason for the RM (optional)', hint: 'The alert comes back for the RM.', button: 'Do not accept', done: 'The alert is back for the RM', req: l => ({ disputeId: l.alert.id, accept: false }) },
-  remind: { fn: 'salesAppSetReminder', label: 'Note (optional)', button: 'Save reminder', done: 'Reminder saved', time: true, req: () => ({ remindAt: $('remindAt').value }) },
+  remind: { fn: 'salesAppSetReminder', label: 'Note (optional)', hint: 'The lead flashes on top of the list in 1 hour, while this app is open.', button: 'Remind me in 1 hour', done: 'You will be reminded in 1 hour', req: () => ({}) },
 };
 function renderForm(l){
   const f = FORMS[App.openForm.split('|').pop()];
   const text = h('textarea', { id: 'comment', rows: 2, maxlength: 1000 }), error = h('p', { class: 'error', role: 'alert' });
-  const time = f.time && h('input', { id: 'remindAt', type: 'datetime-local', min: istNow().replace(' ', 'T') });
-  const pick = (label, at) => h('button', { class: 'chip', type: 'button', onclick: () => { time.value = at().replace(' ', 'T'); } }, label);
   return h('form', { class: 'form', onsubmit: e => {
     e.preventDefault();
     error.textContent = '';
     save(e.submitter, f.fn, Object.assign({ rmKey: l.rmKey, leadId: l.leadId, text: text.value }, f.req(l)), f.done, () => { App.openForm = ''; }, error);
   } },
-    time && h('label', {}, 'Remind me at (India time)', time),
-    time && h('div', { class: 'actions' }, pick('In 1 hour', () => istText(Date.now() + 36e5)), pick('Tomorrow 10:00', () => istText(Date.now() + 864e5).slice(0, 10) + ' 10:00')),
     h('label', {}, f.label, text),
     f.hint && h('p', { class: 'hint' }, f.hint),
     error,
     h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, f.button), btn('Cancel', () => { App.openForm = ''; render(); })));
+}
+
+/* Reminders that are due, on top of one person's list. */
+function renderDueReminders(leads){
+  const due = leads.filter(reminderDue);
+  return due.length > 0 && h('div', { class: 'alarm flash', id: 'dueReminders', role: 'alert' },
+    h('span', {}, (due.length === 1 ? 'Reminder: contact lead ' : 'Reminders: contact leads ') + due.map(l => l.leadId + (l.reminder.comment ? ' (' + l.reminder.comment + ')' : '')).join(', ') + ' now.'),
+    btn(due.length === 1 ? 'Show lead' : 'Show leads', () => { App.filter = 'reminders'; App.filters = {}; App.search = ''; render(); }));
 }
 
 /* For a manager: how many disagreements wait, with a way to them. */

@@ -4,14 +4,14 @@
  * from its rows (saLogState_). Kinds: done ("Done in CRM"; own_last_at = the RM's newest CRM entry at that moment) | dispute (comment = the
  * reason) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder | reminder_done (ref = the reminder) |
  * flash_off / flash_on (a manager; no lead_id = every lead of that RM) | cp_yes / cp_no (a manager checked the CP sign; comment = the sign) |
- * note (follow-ups typed here before 2026-12-29's change; still shown).
+ * team_reminder / team_reminder_end (TeamReminders.gs) | note (follow-ups typed here before 2026-12-29's change; still shown).
  */
 function saReadLog_(ss) {
   return saReadTab_(ss, SA_TABS_.log).filter(function (r) { return r.id; }).map(function (r) {
     return {
       id: String(r.id), at: saStamp_(r.at), kind: String(r.kind), rmKey: String(r.rm_key), leadId: saUncell_(r.lead_id),
-      comment: saUncell_(r.comment), remindAt: saStamp_(r.remind_at), by: saUncell_(r.by_name), ref: String(r.ref || ''),
-      issue: saUncell_(r.issue), ownLastAt: saStamp_(r.own_last_at),
+      comment: saUncell_(r.comment), remindAt: saStamp_(r.remind_at), by: saUncell_(r.by_name), byEmail: String(r.by_email || ''), ref: String(r.ref || ''),
+      issue: saUncell_(r.issue), ownLastAt: saStamp_(r.own_last_at), leadIds: saUncell_(r.leads).split('|').filter(Boolean),
     };
   });
 }
@@ -63,10 +63,11 @@ function saCheckText_(text, needed) {
   if (t.length > SA_COMMENT_MAX_) throw saFail_('Keep the text under ' + SA_COMMENT_MAX_ + ' characters.');
   return t;
 }
-function saCheckReminderTime_(text, now) {
+// The deadline of a team reminder.
+function saCheckDeadline_(text, now) {
   const at = saTime_(text);
-  if (!at) throw saFail_('Choose a valid reminder date and time.');
-  if (at <= now) throw saFail_('Choose a reminder time in the future.');
-  if (at - now > SA_REMINDER_MAX_DAYS_ * 864e5) throw saFail_('Choose a reminder within the next year.');
+  if (!at) throw saFail_('Choose a valid date and time.');
+  if (at <= now) throw saFail_('Choose a time in the future.');
+  if (at - now > SA_DEADLINE_MAX_DAYS_ * 864e5) throw saFail_('Choose a time within the next ' + SA_DEADLINE_MAX_DAYS_ + ' days.');
   return saStamp_(at);
 }

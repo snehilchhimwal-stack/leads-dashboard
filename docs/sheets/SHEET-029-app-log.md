@@ -17,7 +17,8 @@ save. Rows are only added; a lead's state is worked out from them. The CRM stays
 ## Columns / fields
 
 `SA_LOG_HEADERS_` (`sales-app/Config.gs`). `kind`: `done` ("Done in CRM"; `issue`, `own_last_at`), `dispute` (`comment` = the reason), `dispute_ok` / `dispute_no`
-(`ref` = the dispute), `reminder` (`remind_at`), `reminder_done` (`ref` = the reminder), `cp_yes` / `cp_no` (`comment` = the sign), `note` (older rows),
+(`ref` = the dispute), `reminder` (`remind_at`, always 1 hour later), `team_reminder` (a manager's message, one row per RM: `comment`, `remind_at` = the deadline, `ref` = one id for all RMs, `leads` = lead ids
+separated by `|`), `team_reminder_end` (same `ref`), `reminder_done` (`ref` = the reminder), `cp_yes` / `cp_no` (`comment` = the sign), `note` (older rows),
 `flash_off` / `flash_on` (a manager; no `lead_id` = every lead of that RM), or `dev_note` (the comment of a screenshot shared with the developer; the picture is only in the email).
 
 ## Data Lifecycle
@@ -34,4 +35,5 @@ save. Rows are only added; a lead's state is worked out from them. The CRM stays
 
 ## Version / change reference
 
+- 2026-12-29 - column `leads` added at the end (Remind team); the app adds it to the tab on the next save.
 - 2026-12-29 - created (RM / TL app, Phase 1). Change record `docs/changes/2026-12-29-sales-app-phase-1.md`.

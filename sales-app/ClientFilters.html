@@ -12,7 +12,7 @@ const LEAD_FILTERS = {
   cp: { label: 'Channel partner', of: l => !l.cp ? 'No sign' : l.cp.confirmedBy ? 'Confirmed' : 'Possible', only: () => App.data.leads.some(l => l.cp) },
   source: { label: 'Source', of: l => l.source || 'No source' },
 };
-const passesFilters = (l, except) => Object.entries(LEAD_FILTERS).every(([key, f]) => key === except || !App.filters[key] || f.of(l) === App.filters[key]);
+const passesFilters = (l, except) => (!App.filters.reminder || reminderLeads(App.filters.reminder).has(cardKey(l))) && Object.entries(LEAD_FILTERS).every(([key, f]) => key === except || !App.filters[key] || f.of(l) === App.filters[key]);
 
 function renderFilters(){
   const set = (key, value) => { App.filters = Object.assign({}, App.filters, { [key]: value }); render(); const el = $('filter-' + key); if (el) el.focus(); };

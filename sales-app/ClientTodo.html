@@ -26,6 +26,9 @@ function renderTodo(){
       isManagerOf(d.rm.key) && flashButton(d.rm.key, '', d.rm.flashOff, d.rm.flashOff ? 'Turn flashing on for ' + d.rm.name : 'Stop flashing for ' + d.rm.name)),
     d.rm.flashOff && h('p', { class: 'notice' }, 'Flashing was stopped by ' + d.rm.flashOff.by + ', ' + niceTime(d.rm.flashOff.at) + '. The leads below still need action.'),
     App.rmKey === '*' && App.filters.status !== ALERT_STATUS.disputed && renderToDecide(d.leads.filter(l => l.alert.state === 'disputed').length),
+    renderMyReminders(),
+    App.rmKey === '*' && renderSentReminders(),
+    App.rmKey !== '*' && renderDueReminders(d.leads),
     overdue.length > 0 && h('div', { class: 'alarm flash', role: 'alert' },
       h('strong', {}, String(overdue.length)), h('span', {}, overdue.length === 1 ? 'lead is overdue. Contact this client now.' : 'leads are overdue. Start with the ones at the top.')),
     quiet.length > 0 && h('p', { class: 'notice', id: 'quiet' }, (quiet.length === 1 ? '1 lead has' : quiet.length + ' leads have')
@@ -47,7 +50,7 @@ function renderCards(){
     .sort((a, b) => isOverdue(b) - isOverdue(a) || reminderDue(b) - reminderDue(a) || b.quiet - a.quiet); // the server's order otherwise
   const nothing = Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + App.search.trim() + '".'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Use "Remind me" on a lead to add one.', all: 'No open leads.' }[App.filter];
-  return h('div', { class: 'cards', id: 'cards' }, list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
+  return h('div', { class: 'cards', id: 'cards' }, remindButton(list), list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
 }
 
 function renderCard(l){

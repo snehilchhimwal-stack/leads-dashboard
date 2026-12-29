@@ -10,8 +10,8 @@
  *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
-const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'Api'];
-const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppLoad', 'salesAppMarkDone', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetReminder', 'salesAppShareWithDev'];
+const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'TeamReminders', 'Api'];
+const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
 const text = path => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); });
@@ -85,7 +85,7 @@ async function makeServer(queueHeaders) {
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientTodo', 'ClientTeam', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientTodo', 'ClientTeam', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
@@ -240,10 +240,8 @@ function serverTests({ fake, run, source }) {
   // Reminders
   clearLog(); fake.reset();
   const remind = o => act('asha@example.test', 'salesAppSetReminder', o);
-  eq(remind({ remindAt: hoursAgo(1) }).error, 'Choose a reminder time in the future.', 'reminder: not in the past');
-  eq([remind({ remindAt: 'soon' }).error, remind({}).error], Array(2).fill('Choose a valid reminder date and time.'), 'reminder: a real date');
-  eq(remind({ remindAt: hoursAgo(-2).replace(' ', 'T') }).ok, true, 'reminder: saved, no note needed');
-  eq([first().reminder.at, first().notes], [hoursAgo(-2), []], 'reminder: shown on the lead');
+  eq(remind({ remindAt: '2031-01-01 10:00' }).ok, true, 'reminder: saved, no note needed');
+  eq([[hoursAgo(-1), ist(Date.now() + 354e4)].includes(first().reminder.at), first().notes], [true, []], 'reminder: always in 1 hour, whatever the page asks for');
   const reminderId = first().reminder.id;
   eq(as('cyrus@example.test', 'salesAppReminderDone', { rmKey: 'asha demo', leadId: '900001', reminderId }).error, OUT, 'reminder: nobody else can clear it');
   act('asha@example.test', 'salesAppReminderDone', { reminderId });
@@ -278,7 +276,7 @@ function serverTests({ fake, run, source }) {
   fake.reset(); clearLog();
   const tara = load('chand@example.test').data.team.find(t => t.key === 'asha demo');
   eq([tara.open, tara.due, tara.urgent], [4, 3, 2], 'team: counts per RM');
-  act('asha@example.test', 'salesAppSetReminder', { remindAt: hoursAgo(-2) });
+  act('asha@example.test', 'salesAppSetReminder');
 
   // A manager stops the flashing
   const flash = (email, o) => as(email, 'salesAppSetFlashing', Object.assign({ rmKey: 'asha demo' }, o)), ONLY = NOT_MANAGER;
@@ -337,6 +335,39 @@ function serverTests({ fake, run, source }) {
   fake.sheets.RM_Hierarchy.getLastRow = () => { throw new Error('secret detail'); };
   eq(load('asha@example.test').error, 'Something went wrong on our side. Try again in a minute.', 'an unexpected error never shows its detail');
   fake.reset();
+  { // Remind team
+    delete fake.sheets.App_Log;
+    const L = (rmKey, ...ids) => ids.map(leadId => ({ rmKey, leadId })), until = hoursAgo(-4);
+    const ask = (email, leads, o) => as(email, 'salesAppRemindTeam', Object.assign({ leads, text: 'Clear these', remindAt: until }, o));
+    const mine = email => load(email).data.reminders.mine, sent = email => load(email).data.reminders.sent;
+    fake.reset();
+    eq([ask('asha@example.test', L('asha demo', '900001')).error, ask('asha@example.test', L('bala demo', '900010')).error, ask('tara@example.test', L('tara lead', '900030')).error, ask('tara@example.test', L('cyrus demo', '900020')).error,
+      ask('tara@example.test', L('asha demo', '900001').concat(L('cyrus demo', '900020'))).error, ask('admin@example.test', L('asha demo', '900001'), { viewAs: 'asha demo' }).error],
+      [NOT_MANAGER, OUT, NOT_MANAGER, OUT, OUT, NOT_MANAGER], 'remind team: only a manager, only for the people below them');
+    eq([ask('tara@example.test', []).error, ask('tara@example.test', 'x').error, ask('tara@example.test', L('asha demo', '900010')).error], Array(3).fill('None of these leads is on the list any more. Refresh and try again.'), 'remind team: only leads that RM really has');
+    eq([ask('tara@example.test', L('asha demo', '900001'), { remindAt: hoursAgo(1) }).error, ask('tara@example.test', L('asha demo', '900001'), { remindAt: 'soon' }).error, ask('tara@example.test', L('asha demo', '900001'), { remindAt: hoursAgo(-24 * 40) }).error,
+      ask('tara@example.test', L('asha demo', '900001'), { text: ' ' }).error], ['Choose a time in the future.', 'Choose a valid date and time.', 'Choose a time within the next 30 days.', 'Write a message for the team.'], 'remind team: a message and a real deadline');
+    eq(!!fake.sheets.App_Log, false, 'remind team: nothing is saved when it is refused');
+    ask('chand@example.test', L('asha demo', '900001', '900002', '900001').concat(L('cyrus demo', '900020'), L('tara lead', '900030')));
+    eq([mine('asha@example.test').map(r => [r.by, r.text, r.until, r.total, r.left]), mine('bala@example.test'), mine('tara@example.test').length], [[['Chand Head', 'Clear these', until, 2, ['900001', '900002']]], [], 1], 'remind team: each person gets their own leads; a TL gets theirs too');
+    eq([sent('asha@example.test'), sent('tara@example.test')[0].rms.map(r => r.name), sent('tara@example.test')[0].canEnd, sent('chand@example.test')[0].rms.length, sent('other@example.test')[0].rms.map(r => r.name)], [[], ['Asha Demo'], false, 3, ['Cyrus Demo']], 'remind team: a manager sees the progress of only their own people');
+    eq(/example\.test/.test(JSON.stringify(load('asha@example.test').data)), false, 'remind team: no email address reaches the page');
+    const id = sent('chand@example.test')[0].id;
+    eq([as('tara@example.test', 'salesAppEndTeamReminder', { id }).error, as('asha@example.test', 'salesAppEndTeamReminder', { id }).error, mine('asha@example.test').length], ['Only the person who sent this reminder can end it.', 'Only the person who sent this reminder can end it.', 1], 'remind team: only the sender ends it');
+    ask('chand@example.test', L('asha demo', '900001')); ask('chand@example.test', L('asha demo', '900001'));
+    eq(ask('chand@example.test', L('asha demo', '900001')).error, 'You already have 3 team reminders running. End one first.', 'remind team: three at once');
+    as('chand@example.test', 'salesAppEndTeamReminder', { id });
+    eq([mine('asha@example.test').length, sent('tara@example.test').length, ask('chand@example.test', L('asha demo', '900001')).ok], [2, 2, true], 'remind team: ended for everybody, and a new one may be sent');
+    const e = o => Object.assign({ kind: 'team_reminder', ref: 'r', at: '2026-12-29 10:00', remindAt: '2026-12-29 18:00', rmKey: 'a', leadIds: ['1', '2', '3'], by: 'B' }, o), q = o => Object.assign({ rmKey: 'a', leadId: '1', ownLastAt: '' }, o);
+    const left = (leads, day) => run.saTeamReminders_([e()], leads, new Date(day + ':00+05:30')).map(r => r.left);
+    eq(left([q({ ownLastAt: '2026-12-29 09:59' }), q({ leadId: '2', ownLastAt: '2026-12-29 10:01' }), q({ leadId: '3', rmKey: 'b' })], '2026-12-29 12:00'), [['1']], 'remind team: done = updated after it was sent, or no longer with this RM');
+    eq(left([], '2026-12-29 12:00'), [['1', '2', '3']], 'remind team: an unreadable list never counts as done');
+    eq([left([q()], '2026-12-31 18:00').length, left([q()], '2026-12-31 18:01').length], [1, 0], 'remind team: stays 2 days after the deadline');
+    fake.sheets.App_Log.rows[0].pop(); fake.sheets.App_Log.rows.forEach(x => { x.length = 12; }); // made before the leads column
+    ask('tara@example.test', L('bala demo', '900010'));
+    eq([fake.sheets.App_Log.rows[0].at(-1), mine('bala@example.test').length], ['leads', 1], 'remind team: an older log gets the new column');
+    fake.reset(); delete fake.sheets.App_Log;
+  }
 }
 
 async function screenTests({ fake }) {
@@ -391,14 +422,19 @@ async function screenTests({ fake }) {
   eq([cardOf('900002').classList.contains('flash'), /Asha Demo disagrees: Client asked for a call in March\. Waiting for your TL to decide\./.test(cardOf('900002').textContent), !!on('900002', 'Accept')], [false, true, false], 'disagree: waits for the TL, and the RM cannot decide it');
 
   // Reminder
-  on('900001', 'Remind me').click(); press('In 1 hour');
-  eq($('#remindAt').value, ist(Date.now() + 36e5).replace(' ', 'T'), 'reminder: the 1-hour button fills India time');
-  press('Save reminder'); await until(() => !$('.form'));
-  on('900003', 'Remind me').click(); press('In 1 hour'); $('#comment').value = 'Ask about Sunday'; press('Save reminder'); await until(() => !$('.form'));
+  on('900001', 'Remind me').click();
+  eq([$$('.form input').length, [...$('.form').querySelectorAll('button')].map(b => b.textContent)], [0, ['Remind me in 1 hour', 'Cancel']], 'reminder: 1 hour is the only choice');
+  press('Remind me in 1 hour'); await until(() => !$('.form'));
+  on('900003', 'Remind me').click(); $('#comment').value = 'Ask about Sunday'; press('Remind me in 1 hour'); await until(() => !$('.form'));
+  eq($('#dueReminders'), null, 'reminder: no alert before the hour is up');
   eq(/Reminder note: Ask about Sunday/.test(cardOf('900003').textContent), true, 'reminder: shows its note');
   log.rows.at(-1)[log.rows[0].indexOf('remind_at')] = hoursAgo(1); // falls due
   await reload(() => cardOf('900003').classList.contains('flash'));
   eq(cardIds()[0], '900003', 'reminder: a due reminder flashes and goes to the top');
+  eq([$('#dueReminders span').textContent, $('#dueReminders').classList.contains('flash')], ['Reminder: contact lead 900003 (Ask about Sunday) now.', true], 'reminder: a flashing alert on top says which lead');
+  press('Show lead');
+  eq(cardIds().includes('900003'), true, 'reminder: and takes the RM to it');
+  press('To do');
   on('900003', 'Mark reminder done').click(); await until(() => !cardOf('900003').classList.contains('flash'));
 
   // The TL decides
@@ -542,8 +578,45 @@ async function screenTests({ fake }) {
   $('dialog.share').close(); on('900010', 'Cancel').click(); $('#filtersToggle').click();
   eq(look(), [true, false, 'Filters', 'false'], 'phone: and folds them again');
   w.frameElement.style.width = '';
-  on('900010', 'Remind me').click(); press('Tomorrow'); press('Save reminder'); await until(() => !$('.form'));
+  on('900010', 'Remind me').click(); press('Remind me in 1 hour'); await until(() => !$('.form'));
   eq(fake.sheets.App_Log.rows.at(-1).slice(2, 5), ['reminder', 'bala demo', '900010'], 'team leads: a reminder is saved on the right RM\'s lead');
+
+  // Remind team: the manager filters, sends, and each RM gets only their own leads
+  const past = hoursAgo(5);
+  fake.reset([lead('asha demo', '1', Object.assign({}, URGENT, { followup_at: past })), lead('asha demo', '2', { followup_at: past }), lead('asha demo', '3'), lead('bala demo', '4', { followup_at: past }),
+    lead('tara lead', '5', { followup_at: past }), lead('cyrus demo', '6', { followup_at: past })]);
+  delete fake.sheets.App_Log;
+  w = await openApp('tara@example.test'); d = w.document;
+  press('Team leads'); await until(() => $('#filter-rm')); press('All open leads');
+  choose('followup', 'Follow-up missed');
+  eq([cardIds().sort(), $('#remindTeam').textContent], [['1', '2', '4', '5'], 'Remind team about these 3 leads'], 'remind team: the filtered leads, without the manager\'s own');
+  $('#search').value = '4'; $('#search').dispatchEvent(new w.Event('input'));
+  eq($('#remindTeam').textContent, 'Remind team about this lead', 'remind team: follows the search');
+  $('#search').value = ''; $('#search').dispatchEvent(new w.Event('input'));
+  $('#remindTeam').click();
+  eq([$('#remindTitle').textContent, $('#remindWho').textContent, $('#remindText').value, $('#remindUntil').value > ist(Date.now()).replace(' ', 'T')],
+    ['Remind team about 3 leads', 'asha demo (2), bala demo (1)', 'Please clear these missed follow-ups first.', true], 'remind team: the form says who gets how many');
+  $('#remindText').value = ''; press('Send reminder'); await until(() => $('dialog .error').textContent);
+  eq($('dialog .error').textContent, 'Write a message for the team.', 'remind team: needs a message, and the form stays open');
+  $('#remindText').value = 'Clear these <b>today</b>'; press('Tomorrow 12:00'); press('Send reminder'); await until(() => !$('dialog') && $('.ask.sent'));
+  eq([$('.ask.sent .ask-text').textContent, /0 of 3 done\. Finish by tomorrow, 12:00\./.test($('.ask.sent').textContent), !!$('.ask-text b')], ['Clear these <b>today</b>', true, false], 'remind team: the manager sees what was sent');
+  w = await openApp('asha@example.test'); d = w.document;
+  eq([$$('.ask').length, /Message from Tara Lead, today/.test($('.ask').textContent), /0 of 2 done/.test($('.ask').textContent), !!$('#remindTeam'), /bala/i.test($('.ask').textContent)], [1, true, true, false, false], 'remind team: on top of the RM\'s list, own leads only, and no button for an RM');
+  press('Show these 2 leads');
+  eq([cardIds().sort(), $('#filtersToggle').textContent], [['1', '2'], 'Filters (1 on)'], 'remind team: the RM can show just those leads');
+  setLead('2', { own_last_at: hoursAgo(-1) });
+  await reload(() => cardIds().length === 1);
+  eq([cardIds(), /1 of 2 done/.test($('.ask').textContent)], [['1'], true], 'remind team: a CRM update takes the lead off');
+  setLead('1', { own_last_at: hoursAgo(-1) });
+  await reload(() => !$('.ask'));
+  eq(cardIds(), ['1'], 'remind team: gone when all are done, and the normal list is back');
+  w = await openApp('tara@example.test'); d = w.document; press('Team'); await until(() => $('.ask.sent'));
+  press('Progress per person');
+  eq($$('.progress li').map(li => li.textContent), ['bala demo0 of 1 done', 'asha demo2 of 2 done'].map(x => x.replace('bala demo', 'Bala Demo').replace('asha demo', 'Asha Demo')), 'remind team: progress per person, who has most left first');
+  press('Show the lead left'); await until(() => $('.card'));
+  eq(cardIds(), ['4'], 'remind team: the manager can open what is left');
+  press('End reminder'); await until(() => !$('.ask'));
+  eq(cardIds(), ['1'], 'remind team: ended, and the normal list is back');
 
   // Admin
   fake.reset();

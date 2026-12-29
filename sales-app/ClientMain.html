@@ -36,6 +36,7 @@ async function load(first){
     const data = await callServer('salesAppLoad', { rmKey: App.rmKey });
     if (mine !== loadNo) return;
     App.data = data;
+    if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
     if (first && data.me.isManager && !data.leads.length) App.screen = 'team';
     render();
   } catch (e) {
