@@ -4,7 +4,9 @@
  *
  * RM: their own leads. TL / TM / RH / CH: their own, plus everyone whose RM_Hierarchy row names them in that chain.
  * Only the teams of SA_TLS_ (Config.gs) are in the app at all.
- * Admin: everyone in those teams, and may open the app as another person ("view as") to see exactly what they see.
+ * Admin: everyone in those teams.
+ * "View as" shows exactly what another person sees: an admin may pick anyone in those teams, a manager only people below them, and a
+ * manager can change nothing there (saAppendLog_ refuses).
  */
 const SA_CHAIN_ = ['tl', 'tm', 'rh', 'ch'];
 
@@ -57,30 +59,33 @@ function saMayOpen_(email) {
   return openTo.toLowerCase() === 'everyone' || saEmailList_(openTo).indexOf(email) !== -1;
 }
 
-// The signed-in person for this request. viewAs: a person's key, admins only.
+// The signed-in person for this request. viewAs: a person's key.
 function saSession_(ss, viewAs) {
   const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   if (!email) throw saFail_('Sign in with your Homesfy Google account to open this app.');
   const isAdmin = saEmailList_(saProperty_('SALES_APP_ADMINS')).indexOf(email) !== -1;
   if (!isAdmin && !saMayOpen_(email)) throw saFail_('This app is still being tested and is not open to you yet.');
-  if (viewAs && !isAdmin) throw saFail_('You can only open your own view.');
 
   const everyone = saReadPeople_(ss), people = saInTeams_(everyone);
   const signedIn = saPeopleOfEmail_(everyone, email);
   if (!isAdmin && signedIn.length && !saInTeams_(signedIn).length) throw saFail_('This app is not open to your team yet.');
   let self = saInTeams_(signedIn);
+  const own = saVisible_(people, self); // what the person signed in may see, whoever they view as
+  const viewable = people.filter(function (p) { return isAdmin || (own[p.key] && self.indexOf(p) === -1); });
   if (viewAs) {
     const target = people.filter(function (p) { return p.key === saKey_(viewAs); })[0];
-    if (!target) throw saFail_('That person is not in a team that uses this app.');
-    self = target.email ? saPeopleOfEmail_(people, target.email) : [target];
+    if (isAdmin && !target) throw saFail_('That person is not in a team that uses this app.');
+    if (!target || viewable.indexOf(target) === -1) throw saFail_('You can only open the view of someone in your team.');
+    self = target.email ? saPeopleOfEmail_(viewable, target.email) : [target];
   }
   if (!self.length && !isAdmin) throw saFail_('Your email is not in RM_Hierarchy yet. Ask the dashboard team to add it.');
 
   const seesAll = isAdmin && !viewAs;
-  const visible = seesAll ? saVisible_(people, people) : saVisible_(people, self);
+  const inReach = isAdmin ? people : people.filter(function (p) { return own[p.key]; }); // a manager never sees more than their own team
+  const visible = seesAll ? saVisible_(people, people) : saVisible_(inReach, self);
   const selfKeys = self.map(function (p) { return p.key; });
   return {
-    email: email, isAdmin: isAdmin, viewAs: viewAs ? saKey_(viewAs) : '', seesAll: seesAll, people: people, visible: visible, selfKeys: selfKeys,
+    email: email, isAdmin: isAdmin, viewAs: viewAs ? saKey_(viewAs) : '', seesAll: seesAll, readOnly: !!viewAs && !isAdmin, viewable: viewable, people: people, visible: visible, selfKeys: selfKeys,
     name: self.length ? self[0].name : email, role: self.length ? self[0].role : 'Admin',
     actorName: signedIn.length ? signedIn[0].name : email, // who really pressed the button, also in "view as"
     isManager: seesAll || Object.keys(visible).some(function (k) { return selfKeys.indexOf(k) === -1; }),

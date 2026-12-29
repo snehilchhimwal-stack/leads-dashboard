@@ -41,6 +41,7 @@ function renderAlert(l){
 const send = (e, l, fn, req, doneText) => save(e.target, fn, Object.assign({ rmKey: l.rmKey, leadId: l.leadId }, req), doneText);
 const btn = (text, onclick, main) => h('button', { class: 'btn' + (main ? ' main' : ''), type: 'button', onclick }, text);
 function renderActions(l){
+  if (App.data.me.readOnly) return null;
   const open = kind => () => { App.openForm = cardKey(l) + '|' + kind; render(); const first = document.querySelector('.form textarea, .form input'); if (first) first.focus(); };
   const manager = isManagerOf(l.rmKey), canAnswer = !manager && l.due && !['waiting', 'disputed'].includes(l.alert.state);
   return h('div', { class: 'actions' },

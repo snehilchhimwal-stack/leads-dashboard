@@ -133,7 +133,20 @@ function serverTests({ fake, run, source }) {
   eq(ids(load('asha@example.test', { rmKey: 'Bala  Demo .' })), OUT, 'RM: nor by another spelling');
   eq(ids(load('asha@example.test', { rmKey: 'tara lead' })), OUT, 'RM: cannot open their TL');
   eq(ids(load('asha@example.test', { rmKey: 'constructor' })), OUT, 'RM: a built-in object name is not a person');
-  eq(ids(load('asha@example.test', { viewAs: 'bala demo' })), 'You can only open your own view.', 'RM: cannot use "view as"');
+  eq(ids(load('asha@example.test', { viewAs: 'bala demo' })), 'You can only open the view of someone in your team.', 'RM: cannot use "view as"');
+  { // A manager's "view as": only people below them, exactly what that person sees, and look only
+    const NOT_YOURS = 'You can only open the view of someone in your team.', view = (email, viewAs, o) => load(email, Object.assign({ viewAs }, o)), list = r => r.data.everyone.map(p => p.key).sort();
+    eq([ids(view('tara@example.test', 'cyrus demo')), ids(view('other@example.test', 'asha demo')), ids(view('tara@example.test', 'other lead')), ids(view('tara@example.test', 'chand head')), ids(view('tara@example.test', 'tara lead')), ids(view('tara@example.test', 'nobody'))],
+      Array(6).fill(NOT_YOURS), 'manager view as: not another manager\'s RM, not another manager, not their own manager');
+    eq([list(load('tara@example.test')), list(load('other@example.test')), list(load('asha@example.test'))], [['asha demo', 'bala demo', 'jai speling', 'jai spelling'], ['cyrus demo', 'dev one', 'esha two'], []], 'manager view as: the list has only their own people');
+    const plain = r => { const x = JSON.parse(JSON.stringify(r.data)); x.everyone = x.now = x.me.viewAs = x.me.readOnly = null; return JSON.stringify(x); };
+    eq(plain(view('tara@example.test', 'asha demo')) === plain(load('asha@example.test')), true, 'manager view as: exactly what the RM sees');
+    eq(names(view('chand@example.test', 'tara lead')), ['Asha Demo', 'Bala Demo', 'Tara Lead'], 'manager view as: through a manager below, never more than their own team');
+    eq([ids(view('tara@example.test', 'asha demo', { rmKey: 'bala demo' })), ids(view('chand@example.test', 'tara lead', { rmKey: 'cyrus demo' })), list(view('tara@example.test', 'asha demo'))], [OUT, OUT, list(load('tara@example.test'))], 'manager view as: limited like the person viewed; the list stays');
+    const req = { viewAs: 'asha demo', rmKey: 'asha demo', leadId: '900001', text: 'x' };
+    eq(['salesAppMarkDone', 'salesAppDisagree', 'salesAppSetReminder'].map(f => as('tara@example.test', f, req).error), Array(3).fill("You are looking at Asha Demo's screen. Go back to Myself to change something."), 'manager view as: changes nothing');
+    eq([as('chand@example.test', 'salesAppSetFlashing', { viewAs: 'tara lead', rmKey: 'asha demo' }).ok, as('chand@example.test', 'salesAppRemindTeam', { viewAs: 'tara lead', leads: [{ rmKey: 'asha demo', leadId: '900001' }], text: 'x', remindAt: hoursAgo(-2) }).ok, !!fake.sheets.App_Log], [false, false, false], 'manager view as: nor as a manager below them');
+  }
   eq(ids(load('bala@example.test')), ['900010'], 'RM: email capitals do not matter');
   eq(names(load('tara@example.test')), ['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'TL: own team only');
   eq(ids(load('tara@example.test', { rmKey: 'asha demo' })).length, 4, 'TL: opens an RM of the team');
@@ -624,6 +637,15 @@ async function screenTests({ fake }) {
   eq(!!$('#dueReminders'), true, 'missed: the RM sees the alert when the app opens');
   w = await openApp('tara@example.test'); d = w.document;
   eq($('[data-missed]'), null, 'missed: and the TL\'s alert is gone');
+
+  // A manager's "view as"
+  fake.reset(); fake.sheets.App_Log = undefined;
+  w = await openApp('tara@example.test'); d = w.document;
+  eq([$('#viewAsWrap').hidden, [...$('#viewAs').options].map(o => o.textContent.replace(/ \(.*/, ''))], [false, ['Myself', 'Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling']], 'manager view as: the list on the screen');
+  $('#viewAs').value = 'asha demo'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => $('.card'));
+  eq([$('#title').textContent, $('#tabs').hidden, cardIds().length, $$('.card .actions').length, !!$('#lookOnly')], ['Viewing as Asha Demo', true, 3, 0, true], 'manager view as: the RM\'s screen, without buttons that change something');
+  press('Back to my screen'); await until(() => !$('#tabs').hidden);
+  eq([$('#title').textContent, $('#viewAs').value], ['Tara Lead', ''], 'manager view as: and back');
 
   // Remind team: the manager filters, sends, and each RM gets only their own leads
   const past = hoursAgo(5);

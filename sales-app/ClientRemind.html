@@ -48,7 +48,7 @@ function renderSentReminders(){
 
 /* The button is about the leads on the screen, minus the manager's own. */
 function remindButton(list){
-  const leads = list.filter(l => isManagerOf(l.rmKey));
+  const leads = App.data.me.readOnly ? [] : list.filter(l => isManagerOf(l.rmKey));
   return leads.length > 0 && h('button', { class: 'btn', id: 'remindTeam', type: 'button', onclick: () => openRemind(leads) },
     App.rmKey === '*' ? 'Remind team about ' + (leads.length === 1 ? 'this lead' : 'these ' + leads.length + ' leads') : 'Remind ' + App.data.rm.name + ' about ' + (leads.length === 1 ? 'this lead' : 'these ' + leads.length + ' leads'));
 }

@@ -16,16 +16,18 @@ function render(){
   $('main').replaceChildren(...[
     !d.builtAt && h('p', { class: 'notice' }, 'The lead list has not been prepared yet.'),
     old && h('p', { class: 'notice' }, 'This lead data is more than ' + STALE_MINUTES / 60 + ' hours old. Check the CRM for the latest.'),
+    d.me.readOnly && h('p', { class: 'notice', id: 'lookOnly' }, 'You see what ' + d.me.name + ' sees. You can look, but not change anything here. ',
+      btn('Back to my screen', () => { $('viewAs').value = ''; $('viewAs').dispatchEvent(new Event('change')); })),
     ...renderMissed(),
     App.screen === 'team' ? renderTeam() : renderTodo(),
   ].filter(Boolean));
 }
 function renderViewAs(){
   const d = App.data;
-  $('viewAsWrap').hidden = !d.me.isAdmin;
-  if (!d.me.isAdmin || $('viewAs').options.length) return;
+  $('viewAsWrap').hidden = !d.everyone.length;
+  if (!d.everyone.length || $('viewAs').options.length) return;
   const people = d.everyone.slice().sort((a, b) => a.name.localeCompare(b.name));
-  $('viewAs').append(h('option', { value: '' }, 'Myself (everyone)'), ...people.map(p => h('option', { value: p.key }, p.name + (p.role ? ' (' + p.role + ')' : ''))));
+  $('viewAs').append(h('option', { value: '' }, d.me.isAdmin ? 'Myself (everyone)' : 'Myself'), ...people.map(p => h('option', { value: p.key }, p.name + (p.role ? ' (' + p.role + ')' : ''))));
   $('viewAs').value = App.viewAs;
 }
 

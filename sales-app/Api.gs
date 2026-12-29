@@ -30,14 +30,14 @@ function salesAppLoad(req) {
     const reminders = saTeamReminders_(entries, queue.leads, now);
     return {
       now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
-      me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs },
+      me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs, readOnly: session.readOnly },
       rm: all ? { key: '*', name: 'All RMs', flashOff: null }
         : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey, flashOff: saRmFlashOff_(logState, rmKey) } : null,
       leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session),
       team: team,
       missed: session.isManager ? saMissedReminders_(leads, logState, session, now) : [],
       reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
-      everyone: session.isAdmin ? session.people.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }) : [],
+      everyone: session.viewable.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }), // the "View as" list
     };
   });
 }

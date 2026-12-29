@@ -7,6 +7,7 @@ const flashOff = l => l.rmFlashOff || l.flashOff;
 const isOverdue = l => reminderDue(l) || (l.urgent && !flashOff(l));
 const cardKey = l => l.rmKey + '|' + l.leadId;
 function flashButton(rmKey, leadId, off, text){
+  if (App.data.me.readOnly) return null;
   return h('button', { class: 'btn', type: 'button', onclick: e => save(e.target, 'salesAppSetFlashing', { rmKey, leadId, on: !!off }, off ? 'Flashing is on again' : 'Flashing stopped') }, text);
 }
 /* Planned in the CRM, but nobody has been in touch for QUIET_DAYS (SA_QUIET_DAYS_ on the server). */

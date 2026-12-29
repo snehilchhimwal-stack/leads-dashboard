@@ -50,4 +50,7 @@ alert on top names the lead.
 the disagreement, so an accepted one can be checked for why the alert was wrong; rule changes are made only after the owner approves. A "Remind me" that comes due while the
 RM's app is not open is shown to the RM's direct manager 5 minutes later, inside the app, until the RM opens it.
 
+**"View as" for managers (owner, same day):** a manager can open the screen of anyone below them exactly as that person sees it, never of someone in another manager's
+team (Kumar Babu not Sanket Patil's people, and the other way round). Look only: nothing can be saved from there. Admins keep "view as" for everyone.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

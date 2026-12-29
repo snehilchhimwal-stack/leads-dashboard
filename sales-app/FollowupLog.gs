@@ -43,6 +43,7 @@ function saLogState_(entries) {
 }
 
 function saAppendLog_(ss, session, entry) {
+  if (session.readOnly && entry.kind !== 'dev_note') throw saFail_('You are looking at ' + session.name + "'s screen. Go back to Myself to change something.");
   let sheet = ss.getSheetByName(SA_TABS_.log);
   if (!sheet) {
     sheet = ss.insertSheet(SA_TABS_.log);

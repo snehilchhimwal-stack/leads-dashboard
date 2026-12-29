@@ -17,7 +17,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | The saved daily KPIs | `SalesAppKpi.gs` (repo root) |
 | **Which teams use the app** (now: Rajkumar Ombase's, with the TL and TM below) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
 | Settings, tab names, limits | `Config.gs` |
-| Sign-in and who sees whom | `Access.gs` |
+| Sign-in and who sees whom; who may "view as" whom (admin: anyone in the app; a manager: only people below them, look only) | `Access.gs` |
 | Reading the list; when a planned follow-up stops the flashing | `Queue.gs` (`saPlanned_`) |
 | What happens after "Done in CRM" or "Disagree" | `Alerts.gs` (the rules) / `ClientAlerts.html` (words, buttons, forms) |
 | What an RM may see of others' work | `saForViewer_` in `Views.gs`; the RM's own advice: `salesAppOwnHistoryGs_` in `SalesAppQueue.gs` |

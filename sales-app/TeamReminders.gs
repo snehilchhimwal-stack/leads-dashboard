@@ -37,7 +37,7 @@ function saRemindersSent_(reminders, people, session) {
   });
   return out;
 }
-function saMayEnd_(session, reminder) { return session.isAdmin || reminder.byEmail === session.email; }
+function saMayEnd_(session, reminder) { return !session.readOnly && (session.isAdmin || reminder.byEmail === session.email); }
 
 // Saves a reminder. req: { leads: [{ rmKey, leadId }], remindAt, text }.
 function saRemindTeam_(ss, session, req) {
