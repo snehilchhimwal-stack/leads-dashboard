@@ -47,6 +47,10 @@ function niceTime(text){
   return name ? withClock(name, time) : dateTime(text);
 }
 
+/* Puts the cursor in a box - not on a touch screen: a phone may refuse the keyboard for a box that a script chose, also when it is tapped afterwards. */
+const isTouch = () => window.matchMedia('(pointer:coarse)').matches;
+const startIn = el => { if (isTouch()) document.activeElement.blur(); else el.focus(); };
+
 let toastTimer = 0;
 function toast(message){
   $('toast').textContent = message;

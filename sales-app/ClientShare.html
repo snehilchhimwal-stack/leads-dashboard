@@ -59,6 +59,7 @@ async function openShare(){
       : "This browser can't take the picture itself. Take a screenshot, then paste or choose it here.";
   };
   const use = file => {
+    if (isTouch()) document.activeElement.blur(); // back from the phone's picture list: the next tap must choose the text box anew
     if (!file) return;
     const url = URL.createObjectURL(file);
     toJpeg(url).then(p => { sharePicture = p; error.textContent = ''; show(); }, () => { error.textContent = 'That picture could not be read.'; }).finally(() => URL.revokeObjectURL(url));
@@ -76,15 +77,16 @@ async function openShare(){
         toast('Sent to the developer');
       } catch (err) { error.textContent = err.message; send.disabled = false; }
     } },
-      h('h2', { id: 'shareTitle' }, 'Share screenshot with dev'), shot, hint,
-      h('label', {}, 'What is wrong, or what do you need?', comment),
+      h('h2', { id: 'shareTitle' }, 'Share screenshot with dev'),
+      h('label', {}, 'What is wrong, or what do you need?', comment), // first, so that a phone's keyboard does not cover it
+      shot, hint,
       h('label', {}, 'Use another picture', h('input', { type: 'file', id: 'shareFile', accept: 'image/*', onchange: e => use(e.target.files[0]) })),
       error,
       h('div', { class: 'actions' }, send, h('button', { class: 'btn', type: 'button', onclick: () => box.close() }, 'Cancel'))));
   show();
   document.body.append(box);
   box.showModal();
-  comment.focus();
+  startIn(comment);
 }
 const shareScreenText = () => [App.screen === 'team' ? 'Team' : 'To-do' + (App.data && App.data.rm ? ' of ' + App.data.rm.name : ''), App.screen === 'todo' && FILTERS[App.filter].label,
   window.innerWidth + 'x' + window.innerHeight, navigator.userAgent].filter(Boolean).join(' | ');

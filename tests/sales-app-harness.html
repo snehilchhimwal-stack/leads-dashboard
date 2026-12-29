@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Sales app harness</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sales app harness</title>
 <style>body{margin:0;font-family:system-ui}#__harnessUi{padding:12px;white-space:pre-wrap;font:13px monospace}iframe{width:100%;height:92vh;border:0;border-top:2px solid #888}</style></head>
 <body>
 <div id="__harnessUi">Running…</div>
@@ -670,6 +670,18 @@ async function screenTests({ fake }) {
   eq($$('.popup').length, 0, 'pop-ups: "view as" clears them at once'); await until(() => /Bala/i.test($('#title').textContent));
   eq(popped().length, 2, 'pop-ups: and shows that person\'s');
   fake.reset(); fake.sheets.App_Log = undefined;
+
+  // Typing in the share form on a phone (owner, 2026-12-29: the text box could not be typed in after adding a file)
+  w = await openApp('asha@example.test'); d = w.document;
+  const share = async () => { $('#share').click(); await until(() => $('dialog.share')); return d.activeElement.id; };
+  eq(await share(), 'shareComment', 'share: on a computer the cursor is in the text box');
+  eq(!!($('#shareComment').compareDocumentPosition($('#shareFile')) & 4), true, 'share: the text box comes before the picture');
+  press('Cancel'); await until(() => !$('dialog.share'));
+  const realMedia = w.matchMedia; w.matchMedia = q => q === '(pointer:coarse)' ? { matches: true } : realMedia.call(w, q);
+  eq((await share()) === 'shareComment', false, 'share: on a phone no script chooses the text box, so a tap opens the keyboard');
+  $('#shareFile').focus(); $('#shareFile').dispatchEvent(new w.Event('change'));
+  eq(d.activeElement.id, '', 'share: nor is the file button left chosen after adding a file');
+  press('Cancel'); await until(() => !$('dialog.share')); w.matchMedia = realMedia;
 
   // The Team table on a phone
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT), lead('bala demo', '3', URGENT), lead('bala demo', '5', URGENT), lead('tara lead', '4', {})]); fake.sheets.App_Log = undefined;

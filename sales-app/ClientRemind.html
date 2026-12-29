@@ -79,6 +79,6 @@ function openRemind(leads){
       h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, 'Send reminder'), h('button', { class: 'btn', type: 'button', onclick: () => box.close() }, 'Cancel'))));
   document.body.append(box);
   box.showModal();
-  text.focus();
+  startIn(text);
 }
 </script>
