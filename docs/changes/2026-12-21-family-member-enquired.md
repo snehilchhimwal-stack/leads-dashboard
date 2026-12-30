@@ -114,3 +114,7 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - Lead 2302875: no change, the call ended before anything was agreed.
 - Not checked against all live notes: the sheet no longer allows signed-out reading.
 - Tests: headless 5754/0 (also with `--tz UTC` and at 00:00:20 IST), harness 598/0.
+
+## 30 Dec 2026 10:00 alert
+
+- **Callback (DNP):** "Aaked to connect by 10am" (lead 2305380): spelling aaked -> asked.

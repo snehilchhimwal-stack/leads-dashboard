@@ -169,6 +169,7 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(detectFollowupModifiersGs_('not disclosing his budget, price is too high', 'Update').filter(function (x) { return x.indexOf('budget concern') !== -1; }).length, 1, 'budget concern clause 2026-12-29: not disclosing his budget, price is too high');
     TestAssertEqual_(detectFollowupModifiersGs_('not in budget', 'Update').filter(function (x) { return x.indexOf('budget concern') !== -1; }).length, 1, 'budget concern clause 2026-12-29: not in budget');
     TestAssertEqual_(detectFollowupModifiersGs_('budget is tight', 'Update').filter(function (x) { return x.indexOf('budget concern') !== -1; }).length, 1, 'budget concern clause 2026-12-29: budget is tight');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Aaked to connect by 10am'), 'DNP', 'inferOutcomeGs_ 2026-12-30: [Call Connected] Aaked to connect by 10am');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Looking in Punjab'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: [Call Connected] Looking in Punjab');
     TestAssertEqual_(inferOutcomeGs_('Looking property in kolkata, 3BHK under 1CR'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Looking property in kolkata, 3BHK under 1CR');
     TestAssertEqual_(inferOutcomeGs_('Customer is looking at Patna location'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Customer is looking at Patna location');

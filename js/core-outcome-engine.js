@@ -234,7 +234,7 @@ const SPELLING_FIXES = {
   enequeir: 'enquiry', laon: 'loan', ivaild: 'invalid', dicided: 'decided', cnfrm: 'confirm', bujet: 'budget',
   bget: 'budget', nmbr: 'number', nedd: 'need', newd: 'need', knpow: 'know', knkow: 'know', knoe: 'know',
   wabt: 'want', wiht: 'with', withi: 'with', abck: 'back', bacj: 'back', nack: 'back', prefered: 'prefer',
-  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake', mistek: 'mistake', latter: 'later'
+  wifes: 'wife', costumer: 'customer', plann: 'plan', alrdy: 'already', comming: 'coming', allredy: 'already', mistakely: 'mistake', mistek: 'mistake', latter: 'later', aaked: 'asked'
 };
 // Whole words only: each run of letters/digits is looked up as a unit, so "wtsapp" is fixed but "awtsapps" is not.
 // 2026-12-19 (user: "Teach the engine common Hindi-script words"): call transcripts are often written partly in Hindi /
