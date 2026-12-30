@@ -245,6 +245,17 @@ function runRmDailyPilotTests_() {
     TestAssertContains_(srHint(srRow('', [newNo, '2026-12-11 17:40 Dialer Test RM One: ' + shortNo])), 'call once more to confirm', 'short refusal: the same call recorded twice counts once');
     const sr3 = srHint(srRow('Test RM One: customer is not interested - 2026-12-10 11:00', [newNo]));
     TestAssert_(sr3.indexOf('Confirm it is final, then close it as Not Interested') === 0, 'short refusal: a no already logged before -> close: ' + sr3);
+    // 2026-12-30 (lead 2282803): the same call stored twice - the copy that says nothing must not hide the clear one.
+    const bought = 'Speaker-: कुछ नहीं हम लोग लिए already हो गए। '.repeat(8), saidNothing = 'Speaker-: Hello. Speaker-1: नमस्ते sir तेजल बात कर रही हूँ। '.repeat(8);
+    const twice = function (first, second, at2, by2) {
+      return historyEntriesGs_(rmPilotRowWithTranscriptsGs_(['Test RM One', '', '2026-12-11 13:17 Phone Test RM One: ' + first + ' || ' +
+        (at2 || '2026-12-11 13:17') + ' Phone ' + (by2 || 'Test RM One') + ' [quality 2.00/5]: ' + second, ''], bci)[1], '').map(function (e) { return e.outcome; }).join(', ');
+    };
+    TestAssertEqual_(twice(bought, saidNothing), 'Booked Elsewhere', 'recorded twice: the empty copy is left out (clear copy listed first)');
+    TestAssertEqual_(twice(saidNothing, bought), 'Booked Elsewhere', 'recorded twice: the empty copy is left out (clear copy listed second)');
+    TestAssertEqual_(twice(saidNothing, saidNothing), 'Update, Update', 'recorded twice: nothing is dropped when no copy is clear');
+    TestAssertEqual_(twice(saidNothing, bought, '2026-12-11 13:10'), 'Booked Elsewhere, Update', 'recorded twice: another minute is another call');
+    TestAssertEqual_(twice(saidNothing, bought, '', 'Other Person').split(', ').length, 2, 'recorded twice: another caller is another call');
     TestAssertContains_(hintOf(withTx), '2 BHK', 'transcripts: facts the customer gave on the call (BHK) reach the suggestion');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a', 'RM', ' Call_Transcripts '] }).call_transcripts, 2, 'quality: the transcripts column is found by its header');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a'] }).call_transcripts, undefined, 'quality: an old-format tab (no transcripts column) still works');

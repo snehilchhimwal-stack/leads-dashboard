@@ -118,3 +118,8 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 ## 30 Dec 2026 10:00 alert
 
 - **Callback (DNP):** "Aaked to connect by 10am" (lead 2305380): spelling aaked -> asked.
+- **Transcript phrases:** "गलत phone लगाया" = Wrong Number (lead 2305239); "चुकीची इन्क्वायरी" (someone entered this number) = Junk / Duplicate Lead (2284646); "हम लोग लिए already" = Booked Elsewhere (2282803).
+- **Same call stored twice** (same caller, same minute; 2282803): when one copy is clear, the copy that says nothing is left out (`rmPilotRowWithTranscriptsGs_`).
+- Lead 2303606: known limit, no change. The RM's own question ("Two three BHK क्या देख रहे हो?") is read as the client's requirement; speakers are not labelled RM / client.
+- Import-late email (29 Dec 20:16): `leads_transcripts` was 99 minutes old against the 90-minute limit; it had refreshed again by 30 Dec 09:44.
+- Tests: headless 5783/0 (also with `--tz UTC` and at 00:00:20 IST), harness 604/0.

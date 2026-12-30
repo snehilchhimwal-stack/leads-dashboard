@@ -170,6 +170,11 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(detectFollowupModifiersGs_('not in budget', 'Update').filter(function (x) { return x.indexOf('budget concern') !== -1; }).length, 1, 'budget concern clause 2026-12-29: not in budget');
     TestAssertEqual_(detectFollowupModifiersGs_('budget is tight', 'Update').filter(function (x) { return x.indexOf('budget concern') !== -1; }).length, 1, 'budget concern clause 2026-12-29: budget is tight');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Aaked to connect by 10am'), 'DNP', 'inferOutcomeGs_ 2026-12-30: [Call Connected] Aaked to connect by 10am');
+    TestAssertEqual_(inferOutcomeGs_('Speaker-1: sir घर खरीदने के लिए देख रहे हो sir घर। Speaker-: नहीं, गलत phone लगाया है।'), 'Wrong Number', 'inferOutcomeGs_ 2026-12-30 transcript 1');
+    TestAssertEqual_(inferOutcomeGs_('Speaker-: तर मग कोणीतरी ना तुमचा नंबर टाकून चुकीची इन्क्वायरी केली आहे Speaker-1: हाँ ठीक है'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-30 transcript 2');
+    TestAssertEqual_(inferOutcomeGs_('Speaker-: नहीं नहीं कुछ नहीं हम लोग लिए already हो गए।'), 'Booked Elsewhere', 'inferOutcomeGs_ 2026-12-30 transcript 3');
+    TestAssert_(inferOutcomeGs_('आपके लिए already हो गया है') !== 'Booked Elsewhere', 'inferOutcomeGs_ 2026-12-30 transcript (not this) 1');
+    TestAssert_(inferOutcomeGs_('मैंने phone लगाया था') !== 'Wrong Number', 'inferOutcomeGs_ 2026-12-30 transcript (not this) 2');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Looking in Punjab'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: [Call Connected] Looking in Punjab');
     TestAssertEqual_(inferOutcomeGs_('Looking property in kolkata, 3BHK under 1CR'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Looking property in kolkata, 3BHK under 1CR');
     TestAssertEqual_(inferOutcomeGs_('Customer is looking at Patna location'), 'Other City (Out of Scope)', 'inferOutcomeGs_ 2026-12-26: Customer is looking at Patna location');

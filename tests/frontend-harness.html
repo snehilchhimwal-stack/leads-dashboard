@@ -2612,6 +2612,11 @@
     assert('inferOutcome 2026-12-29 (17:00, not sent): client asked for details send on whatsapp', fe('client asked for details send on whatsapp') !== 'Details Shared', fe('client asked for details send on whatsapp'));
     assert('inferOutcome 2026-12-29 (17:00, not sent): will details send tomorrow', fe('will details send tomorrow') !== 'Details Shared', fe('will details send tomorrow'));
     assert('inferOutcome 2026-12-30: [Call Connected] Aaked to connect by 10am', fe('[Call Connected] Aaked to connect by 10am') === 'DNP', fe('[Call Connected] Aaked to connect by 10am'));
+    assert('inferOutcome 2026-12-30 transcript 1', fe('Speaker-1: sir घर खरीदने के लिए देख रहे हो sir घर। Speaker-: नहीं, गलत phone लगाया है।') === 'Wrong Number', fe('Speaker-1: sir घर खरीदने के लिए देख रहे हो sir घर। Speaker-: नहीं, गलत phone लगाया है।'));
+    assert('inferOutcome 2026-12-30 transcript 2', fe('Speaker-: तर मग कोणीतरी ना तुमचा नंबर टाकून चुकीची इन्क्वायरी केली आहे Speaker-1: हाँ ठीक है') === 'Junk / Duplicate Lead', fe('Speaker-: तर मग कोणीतरी ना तुमचा नंबर टाकून चुकीची इन्क्वायरी केली आहे Speaker-1: हाँ ठीक है'));
+    assert('inferOutcome 2026-12-30 transcript 3', fe('Speaker-: नहीं नहीं कुछ नहीं हम लोग लिए already हो गए।') === 'Booked Elsewhere', fe('Speaker-: नहीं नहीं कुछ नहीं हम लोग लिए already हो गए।'));
+    assert('inferOutcome 2026-12-30 transcript (not this) 1', fe('आपके लिए already हो गया है') !== 'Booked Elsewhere', fe('आपके लिए already हो गया है'));
+    assert('inferOutcome 2026-12-30 transcript (not this) 2', fe('मैंने phone लगाया था') !== 'Wrong Number', fe('मैंने phone लगाया था'));
     assert('inferOutcome 2026-12-26: [Call Connected] Looking in Punjab', fe('[Call Connected] Looking in Punjab') === 'Other City (Out of Scope)', fe('[Call Connected] Looking in Punjab'));
     assert('inferOutcome 2026-12-26: Looking property in kolkata, 3BHK under 1CR', fe('Looking property in kolkata, 3BHK under 1CR') === 'Other City (Out of Scope)', fe('Looking property in kolkata, 3BHK under 1CR'));
     assert('inferOutcome 2026-12-26: Customer is looking at Patna location', fe('Customer is looking at Patna location') === 'Other City (Out of Scope)', fe('Customer is looking at Patna location'));

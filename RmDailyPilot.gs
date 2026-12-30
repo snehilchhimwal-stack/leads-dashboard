@@ -304,7 +304,8 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   // the call's start and the note is logged after it, so a worded comment (3+ words besides [tags]) dated from the call's start
   // to 30 minutes after it means the RM already said what happened - that transcript is skipped.
   const noteTimes = rmPilotWordedNoteTimesGs_(row, colIndex);
-  const added = [];
+  let added = [];
+  const recs = []; // the transcripts added, for the recorded-twice check below
   // 2026-12-19 (phase B2): the AI summary belongs to the NEWEST call, which is the first transcript in the list.
   const aiVerdict = rmPilotAiSummaryVerdictGs_(getVal_(row, colIndex, 'last_call_summary'));
   raw.split(' || ').forEach(function (e, idx) {
@@ -323,9 +324,20 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
       }
       return;
     }
+    recs.push({ i: added.length, key: m[1] + '|' + m[2], text: text.slice(0, RM_PILOT_TX_MAX_CHARS_) });
     added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') +
       (idx === 0 && aiVerdict ? HISTORY_AI_MARK_GS_ + aiVerdict + ']]' : '') + ' - ' + m[1]);
   });
+  // 2026-12-30 (30 Dec 10:00 alert, lead 2282803): one call can be stored twice (same caller, same minute), and the copy that says nothing
+  // ("Hello. How are you?") hid the one where the customer said "already bought". When one copy is clear, the unclear ones are left out.
+  const drop = {};
+  recs.forEach(function (r) {
+    const copies = recs.filter(function (o) { return o.key === r.key; });
+    if (copies.length < 2) return;
+    const unclear = function (o) { return ['Update', 'No Real Update'].indexOf(inferOutcomeGs_(o.text)) !== -1; };
+    if (unclear(r) && copies.some(function (o) { return !unclear(o); })) drop[r.i] = true;
+  });
+  added = added.filter(function (_e, i) { return !drop[i]; });
   const calls = raw.split(' || ').map(function (e) {
     const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?:Phone|Dialer) (.+?)( \[quality \d+(?:\.\d+)?\/5\])?: ([\s\S]*)$/.exec(e);
     return m && { at: m[1], by: m[2].replace(/:/g, ' ').trim(), scored: !!m[3], text: m[4].replace(/\s+/g, ' ').trim() };
