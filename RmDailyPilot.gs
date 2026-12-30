@@ -295,6 +295,28 @@ function rmPilotShortRefusalsGs_(row, colIndex, calls, aiVerdict, noteTimes) {
   });
   return out;
 }
+// 2026-12-30 (30 Dec 10:00 and 13:00 alerts, lead 2303606): the client said only "Hello" and the RM asked "2-3 BHK क्या देख रहे हो?" - the RM's
+// own question was read as the client's requirement. True when one of exactly two speakers said nothing but hello, the other spoke last and in
+// at most 3 turns, and the call is under 600 chars. Kept this narrow because the speaker labels are not always right. Pure.
+const RM_PILOT_HELLO_MAX_CHARS_ = 600;
+function rmPilotOnlyHelloGs_(text) {
+  const t = String(text || '');
+  if (t.length >= RM_PILOT_HELLO_MAX_CHARS_) return false;
+  const turns = [];
+  t.replace(/(Speaker-?\s?\d*)\s*:\s*([\s\S]*?)(?=Speaker-?\s?\d*\s*:|$)/g, function (_m, who, said) {
+    if (turns.length && turns[turns.length - 1].who === who) turns[turns.length - 1].n++;
+    else turns.push({ who: who, n: 1 });
+    turns[turns.length - 1].said = (turns[turns.length - 1].said || '') + ' ' + said;
+    return '';
+  });
+  const names = turns.map(function (x) { return x.who; }).filter(function (w, i, all) { return all.indexOf(w) === i; });
+  if (names.length !== 2) return false;
+  const last = turns[turns.length - 1].who;
+  const other = names[0] === last ? names[1] : names[0];
+  const of = function (w) { return turns.filter(function (x) { return x.who === w; }); };
+  const greetingOnly = of(other).every(function (x) { return !x.said.replace(/hello|हेलो|हैलो|हलो|[\s.,!?।\-]/gi, ''); });
+  return greetingOnly && of(last).reduce(function (n, x) { return n + x.n; }, 0) <= 3;
+}
 function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   const raw = String(getVal_(row, colIndex, 'call_transcripts') || '');
   const ci = colIndex.internal_status_comments;
@@ -324,7 +346,14 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
       }
       return;
     }
-    recs.push({ i: added.length, key: m[1] + '|' + m[2], text: text.slice(0, RM_PILOT_TX_MAX_CHARS_) });
+    // Only when the transcript has no real result of its own, and the AI did not hear a reason to stop.
+    const hello = rmPilotOnlyHelloGs_(text) && ['Update', 'No Real Update', 'Requirement Noted (No Status)'].indexOf(inferOutcomeGs_(text)) !== -1 &&
+      !(idx === 0 && aiVerdict && HISTORY_STOP_GS_[inferOutcomeGs_(aiVerdict)]);
+    recs.push({ i: added.length, key: m[1] + '|' + m[2], text: text.slice(0, RM_PILOT_TX_MAX_CHARS_), hello: hello });
+    if (hello) {
+      added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: only a greeting was heard, call disconnected - ' + m[1]);
+      return;
+    }
     added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') +
       (idx === 0 && aiVerdict ? HISTORY_AI_MARK_GS_ + aiVerdict + ']]' : '') + ' - ' + m[1]);
   });
@@ -334,7 +363,7 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   recs.forEach(function (r) {
     const copies = recs.filter(function (o) { return o.key === r.key; });
     if (copies.length < 2) return;
-    const unclear = function (o) { return ['Update', 'No Real Update'].indexOf(inferOutcomeGs_(o.text)) !== -1; };
+    const unclear = function (o) { return o.hello || ['Update', 'No Real Update'].indexOf(inferOutcomeGs_(o.text)) !== -1; };
     if (unclear(r) && copies.some(function (o) { return !unclear(o); })) drop[r.i] = true;
   });
   added = added.filter(function (_e, i) { return !drop[i]; });

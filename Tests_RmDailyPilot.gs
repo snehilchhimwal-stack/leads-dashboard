@@ -256,6 +256,21 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(twice(saidNothing, saidNothing), 'Update, Update', 'recorded twice: nothing is dropped when no copy is clear');
     TestAssertEqual_(twice(saidNothing, bought, '2026-12-11 13:10'), 'Booked Elsewhere, Update', 'recorded twice: another minute is another call');
     TestAssertEqual_(twice(saidNothing, bought, '', 'Other Person').split(', ').length, 2, 'recorded twice: another caller is another call');
+    // 2026-12-30 (lead 2303606): the client only said hello - the RM's own question is not the client's requirement.
+    const ask = 'सिद्धान्त जी good evening जयेश बात कर रहा था sir Embassy Park, Panvel से आपकी property regarding एक enquiry आई थी। कुछ requirement बता सकते हो sir? 2 BHK क्या देख रहे हो?';
+    const helloCall = 'Speaker-: Hello, Siddhant sir। Hello Siddhant जी। Speaker-1: Hello। Speaker-: ' + ask;
+    const hiRow = function (text, ai) { return rmPilotRowWithTranscriptsGs_(['Test RM One', '', '2026-12-11 19:19 Phone Other Person [quality 2.20/5]: ' + text, ai || ''], bci); };
+    const hiOut = function (text, ai) { return historyEntriesGs_(hiRow(text, ai)[1], '')[0].outcome; };
+    TestAssertEqual_(inferOutcomeGs_(helloCall), 'Requirement Noted (No Status)', 'only hello: the raw text really reads as a requirement (the fault)');
+    TestAssertEqual_(hiOut(helloCall), 'Disconnected', 'only hello: read as a dropped call');
+    TestAssert_(hintOf(hiRow(helloCall)).indexOf('BHK') === -1 && hintOf(hiRow(helloCall)).indexOf('requirement') === -1, 'only hello: no requirement in the advice: ' + hintOf(hiRow(helloCall)));
+    TestAssertEqual_(hiOut(helloCall + ' Speaker-1: हाँ, 2 BHK चाहिए'), 'Requirement Noted (No Status)', 'only hello: a client who answers keeps the requirement');
+    TestAssertEqual_(hiOut('Speaker-: Hello Speaker-1: हाँ Speaker-: ' + ask), 'Requirement Noted (No Status)', 'only hello: "yes" is an answer, not a greeting');
+    TestAssertEqual_(hiOut('Speaker-1: Hello Speaker-: ' + ask + ' Speaker-: हाँ Speaker-: 2 BHK Speaker-: ok sir'), 'Requirement Noted (No Status)', 'only hello: many turns under one label may hide the client - left alone');
+    TestAssertEqual_(hiOut('Speaker-: Hello Speaker-1: Hello Speaker-: ' + ask + ' ' + ask + ' ' + ask + ' ' + ask), 'Requirement Noted (No Status)', 'only hello: a long call is left alone');
+    TestAssertEqual_(hiOut('Speaker-: ' + ask), 'Requirement Noted (No Status)', 'only hello: one label only is left alone');
+    TestAssertEqual_(hiOut(helloCall, noAi), 'Not Interested', 'only hello: the AI heard a no - that still decides');
+    TestAssertEqual_(twice(helloCall, bought), 'Booked Elsewhere', 'only hello: a clear copy of the same call still wins');
     TestAssertContains_(hintOf(withTx), '2 BHK', 'transcripts: facts the customer gave on the call (BHK) reach the suggestion');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a', 'RM', ' Call_Transcripts '] }).call_transcripts, 2, 'quality: the transcripts column is found by its header');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a'] }).call_transcripts, undefined, 'quality: an old-format tab (no transcripts column) still works');

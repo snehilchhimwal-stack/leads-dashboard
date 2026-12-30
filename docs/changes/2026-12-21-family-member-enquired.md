@@ -123,3 +123,10 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - Lead 2303606: known limit, no change. The RM's own question ("Two three BHK क्या देख रहे हो?") is read as the client's requirement; speakers are not labelled RM / client.
 - Import-late email (29 Dec 20:16): `leads_transcripts` was 99 minutes old against the 90-minute limit; it had refreshed again by 30 Dec 09:44.
 - Tests: headless 5783/0 (also with `--tz UTC` and at 00:00:20 IST), harness 604/0.
+
+## 30 Dec 2026 13:00 alert
+
+- Leads 2305380, 2305239, 2282803 and 2284646 from the 10:00 alert are no longer listed.
+- **Only hello (lead 2303606, open since 10:00):** a call where the client said only "hello" is read as a dropped call, not as "shared the requirement" from the RM's own question (`rmPilotOnlyHelloGs_`). Only when there are exactly two speakers, the RM spoke last and in at most 3 turns, the call is under 600 characters, and neither the transcript nor the AI has a result of its own.
+- Emails only (the dashboard does not read transcripts). Not counted on live leads.
+- Tests: headless 5821/0 (also with `--tz UTC` and at 00:00:20 IST), harness 604/0.
