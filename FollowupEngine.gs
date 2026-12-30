@@ -1272,6 +1272,8 @@ function historyEntriesGs_(internalComments, stageComments) {
 // only when no keyword matches them does the AI verdict (English: "not interested", "wrong number", "site visit on Sunday")
 // decide the outcome. The AI text is never shown. KEEP IN SYNC with the twin.
 const HISTORY_AI_MARK_GS_ = ' [[AI: ';
+// What rmPilotRowWithTranscriptsGs_ writes for a call where the client only said hello. No twin: the dashboard does not read transcripts.
+const HISTORY_HELLO_ONLY_GS_ = 'Call transcript: only a greeting was heard';
 // 2026-12-23 (17:00 alert, user-approved): the AI rated the customer "not interested" (its Intent Level, a verdict item of its own).
 function historyAiSaysNoGs_(ai) { return /(^|;)\s*not\s+interested\s*[.,]?\s*(;|$)/i.test(String(ai || '')); }
 // 2026-12-23 (17:00 alert, user-approved): the AI says the call ended at the greeting, before any conversation. Not when it heard interest.
@@ -1554,9 +1556,15 @@ function historyDecideGs_(entries, ownerName, dials, connectedCalls, talkSeconds
   const waOpen = !waLast && !waUnavailable;
   const waDone = waLast ? 'WhatsApp sent ' + day(waLast) + ', no reply.' : (waUnavailable ? 'Not on WhatsApp - use SMS.' : '');
   // "3 calls since 23 Nov, none answered; last: no answer (25 Nov)." / "Line was busy on the only call (24 Nov)."
+  // 2026-12-30 (17:00 email, lead 2303606): a call where the client said hello WAS answered, so "none answered" is wrong for it.
+  const isHello = function (e) { return String(e.comment || '').indexOf(HISTORY_HELLO_ONLY_GS_) === 0; };
+  const hellos = tries.filter(isHello).length;
+  const helloText = (hellos === 1 ? 'one' : hellos) + ' answered but only a hello was heard' + (isHello(last) ? '' : '; last: ' + lastNo);
   const streak = function (afterTalk) {
     if (!tryCount) return '';
     if (tryCount === 1 && last.outcome === 'WhatsApp Sent') return '';
+    if (hellos && (afterTalk ? n : tryCount) === 1) return 'Only a hello was heard on the ' + (afterTalk ? 'call since' : 'only call') + ' (' + day(last) + ').';
+    if (hellos && afterTalk) return n + ' calls since, ' + helloText + ' (' + day(last) + ').';
     if (afterTalk) {
       return n === 1 ? 'Not answered since: ' + lastNo + ' (' + day(last) + ').'
         : n + ' calls unanswered since; last: ' + lastNo + ' (' + day(last) + ').';
@@ -1564,7 +1572,7 @@ function historyDecideGs_(entries, ownerName, dials, connectedCalls, talkSeconds
     if (tryCount === 1) return historyCapGs_(lastNo) + ' on the only call (' + day(last) + ').';
     const oneDay = !spanDays && d <= 1;
     const since = spanDays ? ' since ' + historyShortDateGs_(createdKey) : (oneDay ? ' on ' + day(last) : ' since ' + day(tries[0]));
-    return tryCount + ' calls' + since + ', none answered; last: ' + lastNo + (oneDay ? '' : ' (' + day(last) + ')') + '.';
+    return tryCount + ' calls' + since + ', ' + (hellos ? helloText : 'none answered; last: ' + lastNo) + (oneDay ? '' : ' (' + day(last) + ')') + '.';
   };
   const milestone = function (than) {
     if (bestMilestone < 0 || bestMilestone === than) return '';

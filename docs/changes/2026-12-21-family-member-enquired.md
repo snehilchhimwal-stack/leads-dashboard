@@ -130,3 +130,10 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - **Only hello (lead 2303606, open since 10:00):** a call where the client said only "hello" is read as a dropped call, not as "shared the requirement" from the RM's own question (`rmPilotOnlyHelloGs_`). Only when there are exactly two speakers, the RM spoke last and in at most 3 turns, the call is under 600 characters, and neither the transcript nor the AI has a result of its own.
 - Emails only (the dashboard does not read transcripts). Not counted on live leads.
 - Tests: headless 5821/0 (also with `--tz UTC` and at 00:00:20 IST), harness 604/0.
+
+## 30 Dec 2026 17:00 email
+
+- Lead 2303606 got the right advice (call again), but the text said "none answered" although the client had picked up and said hello.
+- A call where only a hello was heard is now named as such: "2 calls since 26 Dec, one answered but only a hello was heard (26 Dec)." Also on an only call, and after an earlier talk (`HISTORY_HELLO_ONLY_GS_`, `historyDecideGs_`). The same call stored twice counts once. The advice itself did not change.
+- Emails and the RM / TL app only (the dashboard does not read transcripts).
+- Tests: headless 5833/0 (also with `--tz UTC` and at 00:00:20 IST), harness 604/0.

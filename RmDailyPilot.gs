@@ -349,9 +349,11 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
     // Only when the transcript has no real result of its own, and the AI did not hear a reason to stop.
     const hello = rmPilotOnlyHelloGs_(text) && ['Update', 'No Real Update', 'Requirement Noted (No Status)'].indexOf(inferOutcomeGs_(text)) !== -1 &&
       !(idx === 0 && aiVerdict && HISTORY_STOP_GS_[inferOutcomeGs_(aiVerdict)]);
+    const helloEntry = m[2].replace(/:/g, ' ').trim() + ': ' + HISTORY_HELLO_ONLY_GS_ + ', call disconnected - ' + m[1];
+    if (hello && added.indexOf(helloEntry) !== -1) return; // the same call stored twice counts once
     recs.push({ i: added.length, key: m[1] + '|' + m[2], text: text.slice(0, RM_PILOT_TX_MAX_CHARS_), hello: hello });
     if (hello) {
-      added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: only a greeting was heard, call disconnected - ' + m[1]);
+      added.push(helloEntry);
       return;
     }
     added.push(m[2].replace(/:/g, ' ').trim() + ': Call transcript: ' + text.slice(0, RM_PILOT_TX_MAX_CHARS_).replace(/\|/g, '/') +

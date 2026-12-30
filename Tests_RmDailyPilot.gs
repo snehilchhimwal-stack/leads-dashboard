@@ -264,6 +264,23 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(inferOutcomeGs_(helloCall), 'Requirement Noted (No Status)', 'only hello: the raw text really reads as a requirement (the fault)');
     TestAssertEqual_(hiOut(helloCall), 'Disconnected', 'only hello: read as a dropped call');
     TestAssert_(hintOf(hiRow(helloCall)).indexOf('BHK') === -1 && hintOf(hiRow(helloCall)).indexOf('requirement') === -1, 'only hello: no requirement in the advice: ' + hintOf(hiRow(helloCall)));
+    // 2026-12-30 (17:00 email): that call was answered, so the advice must not say "none answered".
+    const helloAdvice = function (internal, entries, dials) {
+      const r = rmPilotRowWithTranscriptsGs_(['Test RM One', internal, entries.join(' || '), ''], bci);
+      return historyDecideGs_(historyEntriesGs_(r[1], ''), 'Test RM One', dials || 0, 0, 0, '2026-12-11 08:00:00', 'Not Updated', new Date('2026-12-12T13:00:00+05:30'));
+    };
+    const callAt = function (time) { return '2026-12-11 ' + time + ' Phone Other Person [quality 2.20/5]: ' + helloCall; };
+    const h2 = helloAdvice('', [callAt('19:19')], 2), h1 = helloAdvice('', [callAt('19:19')], 1), hTwice = helloAdvice('', [callAt('19:19'), callAt('19:19')], 1);
+    TestAssertContains_(h2, ', one answered but only a hello was heard', 'hello wording: two dials, one answered: ' + h2);
+    TestAssert_(h2.indexOf('none answered') === -1 && h2.indexOf('Not spoken to yet.') !== -1, 'hello wording: not "none answered", still "not spoken to": ' + h2);
+    TestAssertContains_(h1, 'Only a hello was heard on the only call (11 Dec).', 'hello wording: the only call: ' + h1);
+    TestAssertEqual_(hTwice, h1, 'hello wording: the same call stored twice counts once');
+    TestAssertContains_(helloAdvice('Test RM One: [Ringing] Rnr - 2026-12-12 10:00', [callAt('19:19')]), 'one answered but only a hello was heard; last: no answer (12 Dec)', 'hello wording: a later unanswered call is still named');
+    TestAssertContains_(helloAdvice('', [callAt('19:19'), callAt('18:05')]), '2 answered but only a hello was heard', 'hello wording: two such calls');
+    const talkedFirst = 'Test RM One: [Call Connected] Interested, wants 2 BHK - 2026-12-10 10:00';
+    TestAssertContains_(helloAdvice(talkedFirst, [callAt('19:19')]), 'Only a hello was heard on the call since (11 Dec).', 'hello wording: after an earlier talk');
+    TestAssertContains_(helloAdvice(talkedFirst + ' | Test RM One: [Ringing] Rnr - 2026-12-12 10:00', [callAt('19:19')]), '2 calls since, one answered but only a hello was heard; last: no answer (12 Dec).', 'hello wording: after an earlier talk, two calls');
+    TestAssertContains_(helloAdvice('Test RM One: [Ringing] Rnr - 2026-12-11 10:00 | Test RM One: [Ringing] Rnr - 2026-12-12 10:00', []), 'none answered; last: no answer', 'hello wording: without such a call the text is as before');
     TestAssertEqual_(hiOut(helloCall + ' Speaker-1: हाँ, 2 BHK चाहिए'), 'Requirement Noted (No Status)', 'only hello: a client who answers keeps the requirement');
     TestAssertEqual_(hiOut('Speaker-: Hello Speaker-1: हाँ Speaker-: ' + ask), 'Requirement Noted (No Status)', 'only hello: "yes" is an answer, not a greeting');
     TestAssertEqual_(hiOut('Speaker-1: Hello Speaker-: ' + ask + ' Speaker-: हाँ Speaker-: 2 BHK Speaker-: ok sir'), 'Requirement Noted (No Status)', 'only hello: many turns under one label may hide the client - left alone');
