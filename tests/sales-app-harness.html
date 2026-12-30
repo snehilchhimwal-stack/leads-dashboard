@@ -47,7 +47,7 @@ const BUILT_AT = hoursAgo(0.5) + ':00', ISSUE_SINCE = hoursAgo(5); // fixed: one
 function lead(rmKey, id, o) {
   return Object.assign({ built_at: BUILT_AT, rm_key: rmKey, rm: rmKey, lead_id: id, project: PROJECTS[id.length % 3], region: 'North', source: 'Google', stage: 'Suspect', stage_rank: 7,
     issue: '', issue_rank: 99, due: false, urgent: false, calls: 3, contact: 'Connected', assigned_at: hoursAgo(20), last_touch_at: hoursAgo(6), followup_at: '', suggestion: '',
-    data_at: hoursAgo(0.6), issue_since: ISSUE_SINCE, own_updates: 2, own_last_at: hoursAgo(6), shared: false, team_suggestion: '', cp_flag: '', client_key: 'c' + id, hide_totals: false, own_history: '', closed_history: '' }, o);
+    data_at: hoursAgo(0.6), issue_since: ISSUE_SINCE, own_updates: 2, own_last_at: hoursAgo(6), shared: false, team_suggestion: '', cp_flag: '', client_key: 'c' + id, hide_totals: false, own_history: '', closed_history: '', assigned: '', holders: '' }, o);
 }
 const URGENT = { issue: 'No follow up in last 4 hours', due: true, urgent: true, suggestion: 'Call now. If there is no answer, send a WhatsApp message and try again this evening.' };
 const LEADS = [
@@ -139,6 +139,24 @@ function serverTests({ fake, run, source }) {
     'two spellings: one row with the leads of both');
   eq([ids(load('ajay@example.test')), load('ajay@example.test').data.leads[1].rm], [['700001', '700002'], 'Ajay Boharde'], 'two spellings: the RM sees the leads of both');
   eq([as('ajay@example.test', 'salesAppMarkDone', { rmKey: 'ajay boharde', leadId: '700002' }).ok, load('ajay@example.test').data.leads[1].alert.state], [true, 'waiting'], 'two spellings: and can answer them');
+  fake.reset(); fake.sheets.App_Log = undefined;
+
+  // Nobody assigned in the CRM: "One RM" / "Shared", for managers only, and never a name of another team
+  fake.reset([lead('asha demo', '1', { holders: 1 }), lead('asha demo', '2', { holders: 2 }), lead('bala demo', '2', { holders: 2 }), lead('asha demo', '3', { holders: 3 }), lead('bala demo', '3', { holders: 3 }), lead('cyrus demo', '3', { holders: 3 }),
+    lead('asha demo', '4', {}), lead('asha demo', '5', { holders: 2 }), lead('tara lead', '6', { holders: 2 }), lead('asha demo', '6', { holders: 2 })]);
+  const sharedOf = (email, o) => load(email, Object.assign({ rmKey: 'asha demo' }, o)).data.leads.map(l => l.leadId + ':' + (l.unassigned ? l.unassigned.names.join('+') + (l.unassigned.away ? '+away' : '') : '-')).join(' ');
+  eq(sharedOf('tara@example.test'), '1: 2:bala demo 3:bala demo+away 4:- 5:+away 6:tara lead', 'shared: a TL sees their own RMs by name, another team only as "away"');
+  eq(sharedOf('chand@example.test'), '1: 2:bala demo 3:bala demo+cyrus demo 4:- 5:+away 6:tara lead', 'shared: the manager above both teams sees both names');
+  eq(sharedOf('chand@example.test', { viewAs: 'tara lead' }), sharedOf('tara@example.test'), 'shared: "view as" a TL gives what the TL sees');
+  eq(['asha@example.test', 'cyrus@example.test'].map(e => /unassigned|holders/.test(JSON.stringify(load(e)))), [false, false], 'shared: nothing about it is sent to an RM');
+  eq(/unassigned|holders/.test(JSON.stringify(load('admin@example.test', { viewAs: 'asha demo' }))), false, 'shared: nor to "view as" an RM');
+  eq(load('tara@example.test', { rmKey: 'tara lead' }).data.leads.map(l => 'unassigned' in l), [false], 'shared: a TL\'s own lead is an RM\'s lead to them');
+  eq([/cyrus/i.test(JSON.stringify(load('tara@example.test', { rmKey: '*' }))), /holders/.test(JSON.stringify(load('tara@example.test', { rmKey: '*' })))], [false, false], 'shared: the other team\'s RM and the bare count stay on the server');
+  fake.reset([lead('ajay boharde', '8', { holders: 2 }), lead('ajay borhade', '8', { holders: 2 })]);
+  fake.sheets.RM_Hierarchy.rows.push(['North', 'S1', 'Ajay Boharde', 'Tara Lead', '', '', '', false, '', 'ajay@example.test'], ['North', 'S1', 'Ajay Borhade', 'Tara Lead', '', '', '', false, '', '']);
+  eq(load('tara@example.test', { rmKey: 'ajay boharde' }).data.leads[0].unassigned, { names: [], away: false }, 'shared: two spellings of one person are one RM');
+  fake.reset([lead('asha demo', '1', { assigned: true }), lead('asha demo', '2', { assigned: false, holders: 1 }), lead('asha demo', '3', {})]);
+  eq(['asha@example.test', 'tara@example.test', 'admin@example.test'].map(e => load(e, { rmKey: 'asha demo' }).data.leads.map(l => l.assigned).join()), ['true,false,', 'true,false,', 'true,false,'], 'assigned: the RM and the managers are told the same; blank = not known');
   fake.reset(); fake.sheets.App_Log = undefined;
 
   // Pop-up alerts: who is told what
@@ -798,6 +816,20 @@ async function screenTests({ fake }) {
   eq([...hist().querySelectorAll('h3')].map(x => x.textContent), ['Closed leads of this client', 'Asha Demo', 'Bala Demo'], 'client history: the closed ones first, then each RM by name');
   eq([/Low budget/.test(hist().textContent), /wants 2BHK <b>now<\/b>/.test(hist().textContent), hist().querySelectorAll('li b b').length], [true, true, 0], 'client history: text is shown as text');
   press('All open leads'); eq(hist().open, true, 'client history: stays open when the list is drawn again');
+  fake.reset();
+
+  // "Assigned" for everyone; "One RM" / "Shared with" and the filter for managers only
+  fake.reset([lead('asha demo', '620001', { assigned: true }), lead('asha demo', '620002', { assigned: false, holders: 1 }), lead('asha demo', '620003', { assigned: false, holders: 3 }), lead('bala demo', '620003', { rm: 'Bala Demo', assigned: false, holders: 3 }), lead('asha demo', '620004', {})]);
+  const pillsOf = id => { const c = $$('.card').find(x => x.dataset.lead === id && !/bala/i.test(x.querySelector('.facts').textContent)); return [...c.querySelectorAll('.pill')].map(p => p.textContent).filter(t => /Assigned|One RM|Shared/.test(t)).join() + (/nobody assigned/.test(c.textContent) ? ' nobody' : '') + (/claimed /.test(c.querySelector('.facts').textContent) ? ' claimed' : ''); };
+  const four = () => ['620001', '620002', '620003', '620004'].map(pillsOf);
+  w = await openApp('tara@example.test'); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('All open leads');
+  eq(four(), ['Assigned', 'One RM nobody claimed', 'Shared with Bala Demo, another team nobody claimed', ''], 'shared: what the TL reads on each card');
+  eq([...$('#filter-shared').options].map(o => o.textContent), ['All', 'Assigned (1)', 'One RM (1)', 'Other leads (1)', 'Shared (2)'], 'shared: the filter and its counts');
+  $('#filter-shared').value = 'Shared'; $('#filter-shared').dispatchEvent(new w.Event('change'));
+  eq($$('.card').map(c => c.dataset.lead), ['620003', '620003'], 'shared: the filter lists the lead under each RM who has it');
+  w = await openApp('asha@example.test'); d = w.document; press('All open leads');
+  eq(four(), ['Assigned', ' claimed', ' claimed', ''], 'shared: an RM reads only "Assigned"');
+  eq([!!$('#filter-shared'), /Shared with|One RM|another team|nobody assigned/.test($('main').outerHTML)], [false, false], 'shared: no filter and no word about it for an RM');
   fake.reset();
 
   // Every number opens exactly the leads it counts

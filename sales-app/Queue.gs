@@ -28,5 +28,7 @@ function saLeadOfRow_(r) {
     ownUpdates: Number(r.own_updates) || 0, ownLastAt: saStamp_(r.own_last_at), shared: saBool_(r.shared),
     teamSuggestion: saUncell_(r.team_suggestion), cpFlag: saUncell_(r.cp_flag), // managers only: saForViewer_ (Views.gs)
     hideTotals: saBool_(r.hide_totals), clientKey: saUncell_(r.client_key), ownHistory: saUncell_(r.own_history), closedHistory: saUncell_(r.closed_history), // only through History.gs
+    assigned: r.assigned === '' || r.assigned === undefined ? null : saBool_(r.assigned), // null: not known
+    holders: Number(r.holders) || 0, // managers only: saUnassigned_ (History.gs)
   };
 }

@@ -102,4 +102,9 @@ RM. Nobody assigned, an RM who left, or closed by the assigned RM: as before. Th
 rows, the emails and the dashboard do not change. Measured on the day's import for the 17 people: 692 cards before, 677 after; 155 go, 140 come. No open lead is lost.
 Known limit: a copied row keeps the claim's date as its "assigned" date.
 
+**"Assigned" and "One RM" / "Shared with ..." (owner, 2026-12-30):** "Assigned" is on the card, for everybody, when the CRM has the lead assigned to that RM. When nobody
+is assigned (147 of 608 leads that day, all before Opportunity) the managers, and only they, read "One RM" or "Shared with <their own RMs>, another team", and can
+filter on it. An RM of another team is never named, and nothing about sharing is sent to an RM. `App_Queue` got two columns, `assigned` and `holders`
+(`SalesAppHistory.gs`); the app adds the names per viewer (`saUnassigned_`, `History.gs`). A list without the columns shows no labels.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

@@ -118,6 +118,9 @@ function salesAppAddHistoryGs_(leads, rows, colIndex, byRmNameLower, knownKeys) 
       l.own = salesAppOwnHistoryGs_(l.row, colIndex, l.rm_key, knownKeys, true);
       l.shared = true;
     }
+    const known = colIndex.crm_assigned_rm !== undefined, assignedTo = known ? String(getVal_(l.row, colIndex, 'crm_assigned_rm') || '').trim() : '';
+    l.assigned = known ? !!assignedTo && salesAppRmKeyGs_(assignedTo, knownKeys) === l.rm_key : '';
+    l.holders = !known || assignedTo ? '' : all.filter(function (c) { return c.open && c.id === l.lead_id; }).length;
     l.managerRow = mgr.row;
     l.hide_totals = mgr.hidden;
     if (mgr.elsewhere) l.calls = Number(getVal_(l.row, colIndex, 'call_attempts')) || 0; // not the client's total over every RM

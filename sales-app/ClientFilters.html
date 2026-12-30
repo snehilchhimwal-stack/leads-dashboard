@@ -15,6 +15,7 @@ const LEAD_FILTERS = {
   contact: { label: 'Client contact', of: l => l.contact },
   project: { label: 'Project', of: l => l.project || 'No project' },
   cp: { label: 'Channel partner', of: l => !l.cp ? 'No sign' : l.cp.confirmedBy ? 'Confirmed' : 'Possible', only: () => !!App.filters.cp || App.data.leads.some(l => l.cp) },
+  shared: { label: 'Assigned / shared', of: l => l.assigned ? 'Assigned' : !l.unassigned ? 'Other leads' : isShared(l) ? 'Shared' : 'One RM', only: () => !!App.filters.shared || App.data.leads.some(l => l.unassigned) }, // managers only
   source: { label: 'Source', of: l => l.source || 'No source' },
 };
 const matches = (l, filters, except) => Object.entries(LEAD_FILTERS).every(([key, f]) => key === except || !filters[key] || f.of(l) === filters[key]);

@@ -29,3 +29,18 @@ function saHistory_(lead, byClient, session) {
     open: order,
   };
 }
+
+// ---- Nobody assigned in the CRM: is the lead with one RM or shared? (owner, 2026-12-30: "only visible to TL") ----
+function saLeadIndex_(leads) {
+  const byLead = {};
+  leads.forEach(function (l) { (byLead[l.leadId] = byLead[l.leadId] || []).push(l); });
+  return byLead;
+}
+// {} for an RM and for an assigned lead; else { unassigned: { names: the other RMs this manager may see, away: also with somebody they may not see } }.
+// An RM of another team is never named.
+function saUnassigned_(lead, byLead, session) {
+  if (!lead.holders || !saIsManagerOf_(session, lead.rmKey)) return {};
+  const seen = byLead[lead.leadId].filter(function (o) { return session.seesAll || Object.prototype.hasOwnProperty.call(session.visible, o.rmKey); });
+  const names = seen.filter(function (o) { return o.rmKey !== lead.rmKey; }).map(function (o) { return o.rm; });
+  return { unassigned: { names: names.filter(function (n, i) { return names.indexOf(n) === i; }), away: lead.holders > seen.length } };
+}

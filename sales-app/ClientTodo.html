@@ -68,11 +68,14 @@ function renderCards(){
   return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
 }
 
+/* l.unassigned: nobody is assigned in the CRM. Sent to managers only (saUnassigned_, History.gs). */
+const isShared = l => !!l.unassigned && (l.unassigned.names.length > 0 || l.unassigned.away);
+const sharedPill = l => l.unassigned && h('span', { class: 'pill' + (isShared(l) ? ' wait' : '') }, isShared(l) ? 'Shared with ' + l.unassigned.names.concat(l.unassigned.away ? ['another team'] : []).join(', ') : 'One RM');
 const byWhom = l => l.rmKey === App.data.me.key ? ' by you' : ' by ' + l.rm;
 function renderCard(l){
   const flashing = isFlashing(l), theirs = isManagerOf(l.rmKey);
   const facts = [App.rmKey === '*' && l.rm, l.project, l.source,
-    l.calls !== undefined && l.calls + (l.calls === 1 ? ' call' : ' calls'), l.calls === undefined && (l.ownUpdates ? l.ownUpdates + (l.ownUpdates === 1 ? ' CRM update' : ' CRM updates') + byWhom(l) + ', last ' + niceTime(l.ownLastAt) : 'no CRM update' + byWhom(l) + ' yet'), l.assignedAt && 'assigned ' + niceTime(l.assignedAt),
+    l.calls !== undefined && l.calls + (l.calls === 1 ? ' call' : ' calls'), l.calls === undefined && (l.ownUpdates ? l.ownUpdates + (l.ownUpdates === 1 ? ' CRM update' : ' CRM updates') + byWhom(l) + ', last ' + niceTime(l.ownLastAt) : 'no CRM update' + byWhom(l) + ' yet'), l.assignedAt && (l.assigned === false ? 'claimed ' : 'assigned ') + niceTime(l.assignedAt), l.unassigned && 'nobody assigned in the CRM',
     l.calls !== undefined && l.lastTouchAt && 'last activity ' + niceTime(l.lastTouchAt), l.followupAt && 'CRM follow-up ' + niceTime(l.followupAt)];
   return h('article', { class: 'card' + (l.important ? ' marked' : '') + (flashing ? ' urgent flash' : ''), 'data-lead': l.leadId, title: 'Double-click to copy the lead ID' },
     h('div', { class: 'card-head' },
@@ -80,6 +83,8 @@ function renderCard(l){
       l.important && h('span', { class: 'pill marked' }, '★ Important'),
       l.stage !== l.issue && h('span', { class: 'pill' }, l.stage),
       l.issue && h('span', { class: 'pill ' + (l.urgent ? 'alert' : 'wait') }, l.issue),
+      l.assigned && h('span', { class: 'pill ok' }, 'Assigned'),
+      sharedPill(l),
       l.reminder && h('span', { class: 'pill ' + (reminderDue(l) ? 'alert' : 'wait') }, (theirs ? "RM's reminder " : 'Reminder ') + niceTime(l.reminder.at)),
       l.myReminder && h('span', { class: 'pill ' + (myReminderDue(l) ? 'alert' : 'wait') }, 'Your reminder ' + niceTime(l.myReminder.at)),
       l.urgent && flashOff(l) && h('span', { class: 'pill' }, 'Flashing stopped by ' + flashOff(l).by)),

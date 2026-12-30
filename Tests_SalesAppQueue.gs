@@ -99,6 +99,18 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: TWO, lead_closing_reason: 'Budget' }]).names, '', 'assigned: a closed claim does not put a lead on somebody\'s list');
     TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: TWO, current_stage: 'Closed' }]).names, '', 'assigned: a closed lead stays closed');
     TestAssertEqual_(claims([{ RM: ONE, crm_assigned_rm: THREE, project: 'Open', lead_assigned_at: ago(70) }, { RM: TWO, crm_assigned_rm: THREE, project: 'Closed', lead_closing_reason: 'Budget' }]).leads.map(function (l) { return l.rm + ' ' + l.project; }).join(), THREE + ' Open', 'assigned: a newer closed claim does not hide the open one');
+    // holders: how many RMs have a lead that nobody is assigned to (owner, 2026-12-30)
+    const held = function (rows) { return claims(rows).leads.map(function (l) { return l.rm + '=' + l.holders; }).sort().join(); };
+    TestAssertEqual_(held([{ RM: ONE }]), ONE + '=1', 'holders: nobody assigned, one RM');
+    TestAssertEqual_(held([{ RM: ONE }, { RM: TWO }, { RM: 'Zubin Other' }]), [ONE, TWO, 'Zubin Other'].map(function (n) { return n + '=3'; }).join(), 'holders: every RM with an open claim counts, also of another team');
+    TestAssertEqual_(held([{ RM: ONE }, { RM: TWO, lead_closing_reason: 'Budget' }]), ONE + '=1', 'holders: an RM who closed it does not count');
+    TestAssertEqual_(held([{ RM: ONE }, { RM: ONE, lead_assigned_at: ago(70) }, { RM: TWO, lead_id: 'L2' }]), ONE + '=1,' + TWO + '=1', 'holders: two rows of one RM count once; the client\'s other lead does not');
+    TestAssertEqual_(held([{ RM: ONE, crm_assigned_rm: ONE }]) + '|' + held([{ RM: ONE, crm_assigned_rm: TWO }]), ONE + '=|' + TWO + '=', 'holders: empty when somebody is assigned');
+    const assignedTo = function (rows) { return claims(rows).leads.map(function (l) { return l.rm + '=' + l.assigned; }).sort().join(); };
+    TestAssertEqual_([assignedTo([{ RM: ONE, crm_assigned_rm: 'test  rm one .' }]), assignedTo([{ RM: ONE, crm_assigned_rm: TWO }]), assignedTo([{ RM: ONE }, { RM: TWO }]), assignedTo([{ RM: ONE, crm_assigned_rm: TWO }, { RM: TWO, crm_assigned_rm: TWO, lead_closing_reason: 'Budget' }])].join('|'),
+      ONE + '=true|' + TWO + '=true|' + ONE + '=false,' + TWO + '=false|' + ONE + '=false', 'assigned label: only for the RM the CRM names; not for a claim, nor when the assigned RM closed it and another still has it');
+    const onlyA1 = build([{ lead_id: 'L1', client_id: 'C1', RM: ONE, lead_assigned_at: ago(5) }, { lead_id: 'L1', client_id: 'C1', RM: THREE, lead_assigned_at: ago(5) }], { tls: ['Test A1 One'] }).leads;
+    TestAssertEqual_(onlyA1.map(function (l) { return l.rm + '=' + l.holders; }).join(), ONE + '=2', 'holders: an RM whose team is not in the app is counted, not listed');
     const inactive = build([{ lead_id: 'L1', RM: ONE, crm_assigned_rm: TWO, rm_is_active: false, lead_assigned_at: ago(1), lead_created_at: ago(1), call_attempts: 9 }]).leads[0] || NONE;
     TestAssertEqual_(inactive.rm + '/' + inactive.issue, TWO + '/', 'assigned: a lead moved from an RM who left is not an Inactive-RM alert');
     const other = claims([{ RM: THREE, crm_assigned_rm: ONE, call_attempts: 7, call_count: 1 }]).first;
@@ -111,6 +123,7 @@ function runSalesAppQueueTests_() {
     const noCol = TestSA_world_(claimRow);
     noCol._sheets['leads']._data[1][noCol._sheets['leads']._data[1].indexOf('crm_assigned_rm')] = 'unused';
     TestAssertEqual_(salesAppBuildQueueGs_(readLeadsTab_(noCol), loadRmHierarchyAndEmails_(noCol), now, { tls: [] }).leads.map(function (l) { return l.rm; }).join(), ONE, 'assigned: an import without the column works as before');
+    TestAssertEqual_(salesAppBuildQueueGs_(readLeadsTab_(noCol), loadRmHierarchyAndEmails_(noCol), now, { tls: [] }).leads.map(function (l) { return l.assigned + '/' + l.holders; }).join(), '/', 'assigned label, holders: empty for an import without the column');
     }
 
     // ---- the RM's own history only; the rest is for the manager ----

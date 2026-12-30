@@ -35,7 +35,10 @@ const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'projec
   // CRM entries. The app sends team_suggestion and cp_flag to managers only.
   'data_at', 'issue_since', 'own_updates', 'own_last_at', 'shared', 'team_suggestion', 'cp_flag',
   // SalesAppHistory.gs. hide_totals: the calls, contact and last activity include another team, so managers do not get them.
-  'client_key', 'hide_totals', 'own_history', 'closed_history'];
+  'client_key', 'hide_totals', 'own_history', 'closed_history',
+  // assigned: true when the CRM has the lead assigned to this RM (everyone sees it); empty when the import does not say. holders: how many RMs have
+  // the lead open while nobody is assigned to it, else empty (managers only).
+  'assigned', 'holders'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 // Listed, but not flashed: these are not one missed action the RM can clear at once.
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
