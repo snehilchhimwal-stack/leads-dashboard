@@ -46,7 +46,8 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Loading, refresh, "view as"; which list is shown at once because it was loaded in the last 5 minutes (`heldList`) | `ClientMain.html` |
 | What is loaded when: the lists (`salesAppLoad`) / the text of one client's history, only when it is opened (`salesAppHistory`) | `Api.gs`, `saHistoryLine_` in `History.gs` |
 | How many cards are drawn at once (25, more on scrolling) | `CARDS_AT_ONCE` in `ClientTodo.html` |
-| Why a load is slow | the app project's Executions page: each `salesAppLoad` writes "load: open .., people .., queue .., log .., work .. ms" (`saStopwatch_`) |
+| The copy of the list that is kept between loads, until a newer list is built (never people, access or `App_Log`) | `KeptList.gs` |
+| Why a load is slow | the app project's Executions page: each `salesAppLoad` writes "load: open .., people .., queue .., log .., work .. ms"; "queue (kept)" = the list was not read from the tab (`saStopwatch_`) |
 
 ## Test
 

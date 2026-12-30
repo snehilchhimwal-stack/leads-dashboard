@@ -24,7 +24,7 @@ function salesAppLoad(req) {
     const session = saSession_(ss, r.viewAs);
     took('people');
     const queue = saReadQueue_(ss);
-    took('queue');
+    took(queue.kept ? 'queue (kept)' : 'queue');
     const noneOwn = !queue.leads.some(function (l) { return session.selfKeys.indexOf(l.rmKey) !== -1; });
     const all = session.isManager && (r.rmKey === '*' || (!r.rmKey && !!r.orTeam && noneOwn));
     const rmKey = all ? '' : r.rmKey ? saKey_(r.rmKey) : session.selfKeys[0] || '';

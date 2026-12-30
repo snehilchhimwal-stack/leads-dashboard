@@ -1,15 +1,28 @@
 /** Queue.gs - reads the to-do list (App_Queue) that SalesAppQueue.gs in the leads backend writes every hour. Read only. */
 
-// { builtAt, leads: [...] } for every RM - callers must filter by access before anything leaves the server.
+// { builtAt, dataAt, leads: [...], kept } for every RM - callers must filter by access before anything leaves the server.
+// kept: the list came from the copy that KeptList.gs holds, not from the tab. What depends on the time of day is worked out on every load.
 function saReadQueue_(ss) {
-  const now = new Date();
+  const now = new Date(), kept = saKeptList_(saNewestBuild_(ss));
+  const list = kept || saListFromTab_(ss);
+  return { builtAt: list.builtAt, dataAt: list.dataAt, leads: list.leads.map(function (l) { return saPlanned_(l, now); }), kept: !!kept };
+}
+function saBuildText_(v) { return String(v instanceof Date ? v.getTime() : v === null || v === undefined ? '' : v); }
+// Which list is in the tab now: the built_at of its first row. One cell instead of the whole tab.
+function saNewestBuild_(ss) {
+  const sheet = ss.getSheetByName(SA_TABS_.queue);
+  return sheet ? saBuildText_(sheet.getRange(2, 1).getValue()) : '';
+}
+function saListFromTab_(ss) {
   const rows = saReadTab_(ss, SA_TABS_.queue);
   if (!rows.length) return { builtAt: '', dataAt: '', leads: [] };
-  const build = String(rows[0].built_at instanceof Date ? rows[0].built_at.getTime() : rows[0].built_at);
+  const build = saBuildText_(rows[0].built_at);
   const leads = rows.filter(function (r) { // rows left from an older build are ignored
-    return String(r.built_at instanceof Date ? r.built_at.getTime() : r.built_at) === build && String(r.lead_id) !== '';
-  }).map(saLeadOfRow_).map(function (l) { return saPlanned_(l, now); });
-  return { builtAt: saStamp_(rows[0].built_at), dataAt: saStamp_(rows[0].data_at) || saStamp_(rows[0].built_at), leads: leads };
+    return saBuildText_(r.built_at) === build && String(r.lead_id) !== '';
+  }).map(saLeadOfRow_);
+  const list = { builtAt: saStamp_(rows[0].built_at), dataAt: saStamp_(rows[0].data_at) || saStamp_(rows[0].built_at), leads: leads };
+  saKeepList_(build, list); // under the build that was read, which may be newer than the one asked for
+  return list;
 }
 // A follow-up still to come in the CRM means the lead is planned, so it does not flash until that time passes (owner, 2026-12-29).
 // quiet: planned, but no comment, call or new assignment for SA_QUIET_DAYS_ days - the card then shows a reminder instead. Worked out

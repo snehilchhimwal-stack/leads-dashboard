@@ -116,4 +116,9 @@ one load; (3) one person's list, "My to-do" and "Team leads" open at once from w
 (4) 25 cards are drawn at once, the rest on scrolling, while every count and button works on the whole list; (5) each tab is read with one call to Google, not three. The
 time of each part is written to the Executions page. No backend file and no column changed.
 
+**The lead list is kept between loads (owner, 2026-12-30: "Keep list ready"):** measured on Version 25, a load is about 3.3 seconds, nearly all of it reading the Sheet
+(the list 0.7 to 1.2). The app now keeps the list, zipped, in the script cache (`KeptList.gs`). Every load reads one cell, the build time of the list in the tab, and uses
+the copy only if it is of that build, so new leads never wait. Sign-in, access and `App_Log` are still read on every load. Without a usable copy the tab is read as before.
+Not solved by this: now and then Google needs about 9 seconds just to open the Sheet.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

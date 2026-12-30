@@ -10,7 +10,7 @@
  *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
-const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Popups', 'Important', 'TeamReminders', 'MissedReminders', 'Api'];
+const SERVER_FILES = ['Config', 'Util', 'Access', 'KeptList', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Popups', 'Important', 'TeamReminders', 'MissedReminders', 'Api'];
 const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppHistory', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetImportant', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
@@ -21,10 +21,10 @@ function fakeSheet(name, rows) {
   const sheet = {
     name, rows: rows.map(r => r.slice()),
     getLastRow: () => sheet.rows.length, getLastColumn: () => Math.max(0, ...sheet.rows.map(r => r.length)), getMaxRows: () => 1000, setFrozenRows() {},
-    getDataRange: () => { if (!sheet.rows.length) return { getValues: () => [['']] }; return sheet.getRange(1, 1, sheet.rows.length, sheet.getLastColumn()); },
+    getDataRange: () => { sheet.reads = (sheet.reads || 0) + 1; if (!sheet.rows.length) return { getValues: () => [['']] }; return sheet.getRange(1, 1, sheet.rows.length, sheet.getLastColumn()); },
     getRange: (r, c, n, w) => ({
       getValues: () => Array.from({ length: n }, (_, i) => Array.from({ length: w }, (_, j) => (sheet.rows[r - 1 + i] || [])[c - 1 + j] ?? '')),
-      setValues: v => v.forEach((row, i) => { sheet.rows[r - 1 + i] = row.slice(); }), setNumberFormat() {},
+      setValues: v => v.forEach((row, i) => { sheet.rows[r - 1 + i] = row.slice(); }), setNumberFormat() {}, getValue: () => (sheet.rows[r - 1] || [])[c - 1] ?? '',
     }),
     appendRow: v => { if (window.__server && !__server.fake.lock.held) __server.fake.lock.unsafe++; sheet.rows.push(v.slice()); },
   };
@@ -68,7 +68,9 @@ async function makeServer(queueHeaders) {
   const fake = {
     lock: { held: false, busy: false, unsafe: 0, flushed: false }, // unsafe: rows written without the lock
     email: '', tls, headers: queueHeaders, mail: [], props: { SALES_APP_ADMINS: 'admin@example.test', SALES_APP_OPEN_TO: 'everyone' }, sheets: {},
+    cache: new Map(), cacheDown: false, newList: () => fake.cache.clear(), // after changing the list by hand: for real, another list has another build time
     reset(leads) {
+      fake.newList(); // the made-up lists all have the same build time
       fake.sheets = { RM_Hierarchy: fakeSheet('RM_Hierarchy', PEOPLE), Manager_Directory: fakeSheet('Manager_Directory', MANAGERS),
         App_Queue: fakeSheet('App_Queue', [queueHeaders].concat((leads || LEADS).map(l => queueHeaders.map(k => l[k])))) };
     },
@@ -76,16 +78,22 @@ async function makeServer(queueHeaders) {
   fake.reset();
   const ss = { getSheetByName: n => fake.sheets[n] || null, insertSheet: n => (fake.sheets[n] = fakeSheet(n, [])) };
   let uuid = 0;
-  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console', '__tls', 'MailApp', 'ScriptApp', 'LockService',
+  // bytes are kept as a text with one character per byte. The real gzip only makes it smaller.
+  const newBlob = (data, type, name) => ({ data, type, name, getBytes: () => /[^\x00-\xff]/.test(data) || type === 'text/plain' ? unescape(encodeURIComponent(data)) : data, getDataAsString: () => decodeURIComponent(escape(data)) });
+  const cache = { getAll: keys => { if (fake.cacheDown) throw new Error('cache is down'); return Object.fromEntries(keys.filter(k => fake.cache.has(k)).map(k => [k, fake.cache.get(k)])); },
+    putAll: (all, seconds) => { if (fake.cacheDown) throw new Error('cache is down'); if (seconds > 21600) throw new Error('too long'); Object.entries(all).forEach(([k, v]) => { if (k.length > 250 || v.length > 1e5) throw new Error('too big'); fake.cache.set(k, v); }); } };
+  const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console', '__tls', 'MailApp', 'ScriptApp', 'LockService', 'CacheService',
     source + '\nreturn { saLogHeaders_: () => SA_LOG_HEADERS_, ' + [...source.matchAll(/^function (\w+)/gm)].map(m => m[1]).join(', ') + ' };')(
     { openById: () => ss, flush: () => { fake.lock.flushed = true; } },
     { getScriptProperties: () => ({ getProperty: k => fake.props[k] ?? null }) },
     { getActiveUser: () => ({ getEmail: () => fake.email }) },
-    { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()), base64Decode: t => atob(t), newBlob: (data, type, name) => ({ data, type, name }) }, {},
+    { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()), base64Decode: t => atob(t), base64Encode: b => btoa(b), newBlob,
+      gzip: b => newBlob('GZ' + b.getBytes(), 'application/x-gzip'), ungzip: b => { if (b.type !== 'application/x-gzip' || !b.getBytes().startsWith('GZ')) throw new Error('not zipped'); return newBlob(b.getBytes().slice(2)); } }, {},
     { error: m => { fake.lastError = m; }, log: m => { fake.logged = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } },
     { getService: () => ({ getUrl: () => { if (fake.noUrl) throw new Error('no permission'); return 'https://app.example.test/exec'; } }) },
     { getScriptLock: () => ({ tryLock: ms => { if (!(ms >= 5000)) throw new Error('waits too short'); if (fake.lock.busy) return false; fake.lock.held = true; fake.lock.flushed = false; return true; },
-      releaseLock: () => { if (!fake.lock.flushed) throw new Error('released before the row was written'); fake.lock.held = false; } }) });
+      releaseLock: () => { if (!fake.lock.flushed) throw new Error('released before the row was written'); fake.lock.held = false; } }) },
+    { getScriptCache: () => cache });
   return { fake, run, source };
 }
 
@@ -296,7 +304,7 @@ function serverTests({ fake, run, source }) {
   const act = (email, fn, o) => as(email, fn, Object.assign({ rmKey: 'asha demo', leadId: '900001' }, o));
   const first = () => load('asha@example.test').data.leads[0], state = () => { const l = first(); return [l.alert.state, l.urgent, l.due]; };
   const count = () => { const t = load('tara@example.test').data.team.find(r => r.key === 'asha demo'); return [t.urgent, t.due, t.failed, t.disputed, t.doneToday]; };
-  const one = o => { fake.sheets.App_Queue = fakeSheet('App_Queue', [fake.headers, fake.headers.map(k => lead('asha demo', '900001', Object.assign({}, URGENT, o))[k])]); };
+  const one = o => { fake.newList(); fake.sheets.App_Queue = fakeSheet('App_Queue', [fake.headers, fake.headers.map(k => lead('asha demo', '900001', Object.assign({}, URGENT, o))[k])]); };
   const logRow = (at, kind, o) => { const e = Object.assign({ id: 'x' + Math.random(), at, kind, rm_key: 'asha demo', lead_id: '900001', by_name: 'Asha Demo' }, o);
     if (!fake.sheets.App_Log) fake.sheets.App_Log = fakeSheet('App_Log', [run.saLogHeaders_()]); fake.sheets.App_Log.rows.push(run.saLogHeaders_().map(k => e[k] ?? '')); return e.id; };
   const clearLog = () => { delete fake.sheets.App_Log; };
@@ -377,10 +385,10 @@ function serverTests({ fake, run, source }) {
   eq(seen('tara@example.test').cp.confirmedBy, 'Tara Lead', 'CP: confirmed');
   cp('tara@example.test', { yes: false });
   eq(seen('tara@example.test').cp, undefined, 'CP: "not a CP" removes it');
-  fake.sheets.App_Queue.rows[1][fake.headers.indexOf('cp_flag')] = 'Noted on lead 6 by Yan Other, 14 Dec.';
+  fake.newList(); fake.sheets.App_Queue.rows[1][fake.headers.indexOf('cp_flag')] = 'Noted on lead 6 by Yan Other, 14 Dec.';
   eq(seen('tara@example.test').cp.confirmedBy, '', 'CP: a new sign is asked about again');
   one({ team_suggestion: 'TL ADVICE' });
-  fake.sheets.App_Queue.rows[1][fake.headers.indexOf('rm_key')] = 'tara lead';
+  fake.newList(); fake.sheets.App_Queue.rows[1][fake.headers.indexOf('rm_key')] = 'tara lead';
   eq(load('tara@example.test').data.leads[0].suggestion, URGENT.suggestion, 'own history: a TL\'s own leads follow the RM rule');
   fake.reset(); clearLog();
   const tara = load('chand@example.test').data.team.find(t => t.key === 'asha demo');
@@ -435,6 +443,37 @@ function serverTests({ fake, run, source }) {
   eq(fake.mail[9].to, 'dev@example.test', 'share: a developer address can be set');
   eq([share('asha@example.test').ok, share('bala@example.test').ok, fake.mail.length], [false, true, 11], 'share: 10 a day per person');
   delete fake.props.SALES_APP_DEV_EMAIL; fake.mail.length = 0;
+
+  // The kept list (KeptList.gs)
+  {
+  fake.reset([lead('asha demo', '1', { suggestion: 'Say नमस्ते – ₹2 Cr' }), lead('asha demo', '2', { followup_at: hoursAgo(-1), urgent: true, due: true }), lead('bala demo', '3', URGENT)]); fake.sheets.App_Log = undefined;
+  const tab = () => fake.sheets.App_Queue, reads = () => tab().reads || 0, build = at => tab().rows.forEach((r, i) => { if (i) r[0] = at; }), all = () => JSON.stringify(load('admin@example.test', { rmKey: '*' }).data.leads);
+  const direct = all(), again = all();
+  eq([reads(), again === direct, /नमस्ते – ₹2 Cr/.test(again), / queue \(kept\) /.test(fake.logged)], [1, true, true, true], 'kept list: the second load does not read the tab and shows the same leads');
+  eq([ids(load('asha@example.test')), ids(load('bala@example.test')), load('asha@example.test', { rmKey: 'bala demo' }).error, ids(load('tara@example.test', { rmKey: '*' })), reads()], [['1', '2'], ['3'], OUT, ['1', '2', '3'], 1], 'kept list: everybody still gets only what they may see');
+  eq(as('asha@example.test', 'salesAppMarkDone', { rmKey: 'bala demo', leadId: '3' }).error, OUT, 'kept list: and can change only that');
+  const plan = () => load('asha@example.test').data.leads[1];
+  eq([plan().planned, plan().urgent], [true, false], 'kept list: a follow-up still to come');
+  const bala = fake.sheets.RM_Hierarchy.rows.find(r => r[2] === 'Bala Demo'); bala[3] = 'Other Lead';
+  eq([ids(load('tara@example.test', { rmKey: '*' })), ids(load('other@example.test', { rmKey: '*' })), reads()], [['1', '2'], ['3'], 1], 'kept list: a change of team counts at once');
+  bala[3] = 'Tara Lead'; bala[9] = 'gone@example.test'; eq(load('bala@example.test').ok, false, 'kept list: so does an account that is taken away'); bala[9] = 'BALA@example.test';
+  as('bala@example.test', 'salesAppMarkDone', { rmKey: 'bala demo', leadId: '3' }); eq(load('bala@example.test').data.leads[0].alert.state, 'waiting', 'kept list: what is saved in the app shows at once');
+  tab().rows.splice(1, 1); build('2026-12-30 18:00:00');
+  eq([ids(load('asha@example.test')), reads(), ids(load('asha@example.test')), reads()], [['2'], 2, ['2'], 2], 'kept list: a new list is used at once, and kept in its turn');
+  const keyed = tab().getRange; tab().getRange = (r, c, n, w) => { const x = keyed(r, c, n, w), v = x.getValue; if (n === undefined) x.getValue = () => { const old = v(); build('2026-12-30 18:30:00'); return old; }; return x; }; fake.cache.clear();
+  load('asha@example.test'); tab().getRange = keyed;
+  eq([...fake.cache.keys()].every(k => k.includes('18:30')), true, 'kept list: a list written while it is being read is kept under its own time');
+  build(new Date(1798635600000)); eq([ids(load('asha@example.test')), ids(load('asha@example.test')), [...fake.cache.keys()].some(k => k.includes('1798635600000'))], [['2'], ['2'], true], 'kept list: also when Google turned the time into a date');
+  const first = [...fake.cache.keys()].find(k => k.includes('1798635600000')); let before = reads();
+  fake.cache.set(first, '1|rubbish'); eq([ids(load('asha@example.test')), reads() - before], [['2'], 1], 'kept list: a broken copy is not used');
+  fake.cache.set(first, btoa('GZ' + JSON.stringify({ shape: 'an older version', leads: [] })).replace(/^/, '1|')); eq([ids(load('asha@example.test')), reads() - before], [['2'], 2], 'kept list: nor one that another version of the app made');
+  fake.reset(Array.from({ length: 450 }, (_, i) => lead('asha demo', String(1000 + i), { suggestion: 'word '.repeat(60) }))); load('asha@example.test');
+  const pieces = [...fake.cache.keys()]; before = reads(); eq([pieces.length > 3, load('asha@example.test').data.leads.length, reads() - before], [true, 450, 0], 'kept list: a long one is kept in pieces');
+  fake.cache.delete(pieces[2]); eq([load('asha@example.test').data.leads.length, reads() - before], [450, 1], 'kept list: with a piece missing it is read again');
+  fake.reset(Array.from({ length: 2500 }, (_, i) => lead('asha demo', String(1000 + i), { suggestion: 'word '.repeat(60) }))); load('asha@example.test'); eq([fake.cache.size, load('asha@example.test').data.leads.length], [0, 2500], 'kept list: one that is too long is not kept, and still shown');
+  fake.reset(); fake.cacheDown = true; eq([ids(load('asha@example.test')).length, ids(load('asha@example.test')).length], [4, 4], 'kept list: the app works when the cache is down'); fake.cacheDown = false;
+  fake.reset();
+  }
 
   // Data problems
   fake.reset(LEADS.concat([lead('asha demo', '800000', { built_at: '2026-01-01 08:00:00' })]));
@@ -537,7 +576,7 @@ async function screenTests({ fake }) {
 
   // Done in CRM: quiet, then checked against newer CRM data
   const cardOf = id => $$('.card').find(c => c.dataset.lead === id), on = (id, label) => [...cardOf(id).querySelectorAll('button')].find(b => b.textContent === label);
-  const setLead = (id, o) => { const q = fake.sheets.App_Queue, r = q.rows.find(x => x[fake.headers.indexOf('lead_id')] === id); Object.entries(o).forEach(([k, v]) => { r[fake.headers.indexOf(k)] = v; }); };
+  const setLead = (id, o) => { fake.newList(); const q = fake.sheets.App_Queue, r = q.rows.find(x => x[fake.headers.indexOf('lead_id')] === id); Object.entries(o).forEach(([k, v]) => { r[fake.headers.indexOf(k)] = v; }); };
   const reload = async test => { $('#refresh').click(); await until(test); };
   eq([/Log follow-up/.test($('main').textContent), /calls/.test(cardOf('900001').textContent), /2 CRM updates by you/.test(cardOf('900001').textContent)], [false, false, true], 'card: no typing of follow-ups here; the RM sees their own updates, not everybody\'s calls');
   on('900001', 'Done in CRM').click(); await until(() => $$('.card.flash').length === 1);
@@ -834,7 +873,7 @@ async function screenTests({ fake }) {
   fake.reset(MANY.concat(lead('bala demo', '710000', URGENT), lead('bala demo', '710001', {}))); fake.sheets.App_Log = undefined;
   w = await openApp('tara@example.test'); d = w.document; await until(() => $('#filters'));
   eq([T(), $('#tabTeam').getAttribute('aria-current')], ['Load:me', 'true'], 'split loading: a manager without own leads gets the Team tab and its leads in one load');
-  eq(/^load: open \d+, people \d+, queue \d+, log \d+, work \d+ ms$/.test(fake.logged), true, 'split loading: the time of each part is written down, without names');
+  eq(/^load: open \d+, people \d+, queue( \(kept\))? \d+, log \d+, work \d+ ms$/.test(fake.logged), true, 'split loading: the time of each part is written down, without names');
   press('Team leads'); eq([$$('.card').length >= 25, T()], [true, ''], 'split loading: Team leads opens at once');
   const few = $$('.card').length, all = () => $$('.card').map(c => c.dataset.lead);
   eq([few < 71, /^Show more \(\d+ left\)$/.test($('#moreCards').textContent), /To do \(71\)/.test($('main').textContent), /these 71 leads/.test($('main').textContent)], [true, true, true, true], 'split loading: some cards are drawn, every count is of the whole list');
@@ -921,7 +960,7 @@ async function screenTests({ fake }) {
   await asTab('chand@example.test'); $('#viewAs').value = 'tara lead'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => /Viewing/.test($('#title').textContent)); press('Team');
   const viewed = hashOf(link('[data-team="tara lead"]', 2)); await asTab('chand@example.test', viewed);
   eq([$('#title').textContent, $('#viewAs').value, !!$('#lookOnly'), cardIds().length > 0], ['Viewing as Tara Lead', 'tara lead', true, true], 'numbers: "view as" goes along, still look only');
-  fake.sheets.App_Queue.rows.splice(fake.sheets.App_Queue.rows.findIndex(r => r.includes('800001')), 1);
+  fake.newList(); fake.sheets.App_Queue.rows.splice(fake.sheets.App_Queue.rows.findIndex(r => r.includes('800001')), 1);
   await asTab('tara@example.test', '#show=doneToday&person=asha+demo');
   eq([$$('.card').length, /no longer an open lead: 800001/.test($('#numberTitle').textContent)], [0, true], 'numbers: a lead done and gone since is named');
   fake.noUrl = true; await asTab('tara@example.test'); press('Team');
@@ -999,10 +1038,10 @@ async function screenTests({ fake }) {
   type(''); choose('source', 'Portal'); type('900010');
   eq([cardIds(), $('.empty').textContent], [[], 'No lead found for "900010" has Source: Portal. Without the filters: 1 lead.'], 'filters: a search that finds nothing because of a filter says so');
   type('');
-  fake.sheets.App_Queue.rows.find(r => r.includes('3') && r.includes('Portal'))[fake.headers.indexOf('source')] = 'Google';
+  fake.newList(); fake.sheets.App_Queue.rows.find(r => r.includes('3') && r.includes('Portal'))[fake.headers.indexOf('source')] = 'Google';
   $('#refresh').click(); await until(() => $('.empty'));
   eq([$('.empty').textContent, $('#filter-source').value], ['No lead here has Source: Portal. Without the filters: 4 leads.', 'Portal'], 'filters: when the leads change under a filter, the page says why it is empty');
-  fake.sheets.App_Queue.rows.find(r => r.includes('3') && r.includes('bala demo'))[fake.headers.indexOf('source')] = 'Portal';
+  fake.newList(); fake.sheets.App_Queue.rows.find(r => r.includes('3') && r.includes('bala demo'))[fake.headers.indexOf('source')] = 'Portal';
   $('#refresh').click(); await until(() => $$('.card').length === 1);
   const width = async px => { w.frameElement.style.width = px + 'px'; await until(() => w.innerWidth === px, 'the width'); };
   const shown = sel => w.getComputedStyle($(sel)).display !== 'none';
