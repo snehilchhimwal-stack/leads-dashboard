@@ -46,4 +46,5 @@ Paste together with `SalesAppQueue.gs`; each needs the other.
 
 ## Version / change reference
 
+- 2026-12-30 - `assigned` (the "Assigned" label) only for Suspect and Not Updated leads.
 - 2026-12-29 - created. Change record `docs/changes/2026-12-29-sales-app-phase-1.md`.

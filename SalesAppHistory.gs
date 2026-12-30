@@ -107,6 +107,12 @@ function salesAppClosedLeadsGs_(clientLeads, colIndex, knownKeys) {
   }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : a.lead < b.lead ? 1 : -1; }).slice(0, SALES_APP_CLOSED_LEADS_);
 }
 
+// "Assigned" is a word for a Suspect or Not Updated lead only (owner, 2026-12-30, lead 2304078: "can be assigned in suspect and not updated only, not in
+// opportunity"). The CRM keeps an RM's name on later stages too; that still decides whose list the lead is on, it only gets no label. Pure.
+function salesAppStageCanBeAssignedGs_(stage) {
+  return ['suspect', 'not updated'].indexOf(canonicalStage_(stage)) !== -1;
+}
+
 // Fills the history fields of every open lead in the list. rows: every row of the import.
 function salesAppAddHistoryGs_(leads, rows, colIndex, byRmNameLower, knownKeys) {
   const clientKeys = {}, nearTeam = salesAppNearTeamGs_(byRmNameLower);
@@ -119,7 +125,7 @@ function salesAppAddHistoryGs_(leads, rows, colIndex, byRmNameLower, knownKeys) 
       l.shared = true;
     }
     const known = colIndex.crm_assigned_rm !== undefined, assignedTo = known ? String(getVal_(l.row, colIndex, 'crm_assigned_rm') || '').trim() : '';
-    l.assigned = known ? !!assignedTo && salesAppRmKeyGs_(assignedTo, knownKeys) === l.rm_key : '';
+    l.assigned = known ? !!assignedTo && salesAppRmKeyGs_(assignedTo, knownKeys) === l.rm_key && salesAppStageCanBeAssignedGs_(getVal_(l.row, colIndex, 'current_stage')) : '';
     l.holders = !known || assignedTo ? '' : all.filter(function (c) { return c.open && c.id === l.lead_id; }).length;
     l.managerRow = mgr.row;
     l.hide_totals = mgr.hidden;

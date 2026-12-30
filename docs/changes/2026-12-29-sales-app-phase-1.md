@@ -106,5 +106,7 @@ Known limit: a copied row keeps the claim's date as its "assigned" date.
 is assigned (147 of 608 leads that day, all before Opportunity) the managers, and only they, read "One RM" or "Shared with <their own RMs>, another team", and can
 filter on it. An RM of another team is never named, and nothing about sharing is sent to an RM. `App_Queue` got two columns, `assigned` and `holders`
 (`SalesAppHistory.gs`); the app adds the names per viewer (`saUnassigned_`, `History.gs`). A list without the columns shows no labels.
+Corrected the same day (owner, lead 2304078, an Opportunity with the label): "Assigned" is only for Suspect and Not Updated leads (`salesAppStageCanBeAssignedGs_`).
+From Opportunity on there is no label, and in the managers' filter the lead is under "Other leads". Whose list a lead is on did not change.
 
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

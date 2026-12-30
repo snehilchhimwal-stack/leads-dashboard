@@ -106,9 +106,14 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(held([{ RM: ONE }, { RM: TWO, lead_closing_reason: 'Budget' }]), ONE + '=1', 'holders: an RM who closed it does not count');
     TestAssertEqual_(held([{ RM: ONE }, { RM: ONE, lead_assigned_at: ago(70) }, { RM: TWO, lead_id: 'L2' }]), ONE + '=1,' + TWO + '=1', 'holders: two rows of one RM count once; the client\'s other lead does not');
     TestAssertEqual_(held([{ RM: ONE, crm_assigned_rm: ONE }]) + '|' + held([{ RM: ONE, crm_assigned_rm: TWO }]), ONE + '=|' + TWO + '=', 'holders: empty when somebody is assigned');
-    const assignedTo = function (rows) { return claims(rows).leads.map(function (l) { return l.rm + '=' + l.assigned; }).sort().join(); };
+    const assignedTo = function (rows, stage) { return claims(rows.map(function (o) { return Object.assign({ current_stage: stage || 'Suspect' }, o); })).leads.map(function (l) { return l.rm + '=' + l.assigned; }).sort().join(); };
     TestAssertEqual_([assignedTo([{ RM: ONE, crm_assigned_rm: 'test  rm one .' }]), assignedTo([{ RM: ONE, crm_assigned_rm: TWO }]), assignedTo([{ RM: ONE }, { RM: TWO }]), assignedTo([{ RM: ONE, crm_assigned_rm: TWO }, { RM: TWO, crm_assigned_rm: TWO, lead_closing_reason: 'Budget' }])].join('|'),
       ONE + '=true|' + TWO + '=true|' + ONE + '=false,' + TWO + '=false|' + ONE + '=false', 'assigned label: only for the RM the CRM names; not for a claim, nor when the assigned RM closed it and another still has it');
+    const byStage = function (stage) { return assignedTo([{ RM: ONE, crm_assigned_rm: ONE }], stage); };
+    TestAssertEqual_(['Suspect', 'Not Updated', ' not updated '].map(byStage).join(), [ONE, ONE, ONE].map(function (n) { return n + '=true'; }).join(), 'assigned label: Suspect and Not Updated leads have it');
+    TestAssertEqual_(['Opportunity', 'Visit'].map(byStage).join(), [ONE, ONE].map(function (n) { return n + '=false'; }).join(), 'assigned label: not from Opportunity on (lead 2304078)');
+    const oppHeld = claims([{ RM: ONE, crm_assigned_rm: TWO }, { RM: TWO, crm_assigned_rm: TWO }]);
+    TestAssertEqual_(oppHeld.leads.map(function (l) { return l.rm + '/' + l.assigned + '/' + l.holders; }).join(), TWO + '/false/', 'assigned label: an opportunity without it is still listed for its CRM RM only, and is not called shared');
     const onlyA1 = build([{ lead_id: 'L1', client_id: 'C1', RM: ONE, lead_assigned_at: ago(5) }, { lead_id: 'L1', client_id: 'C1', RM: THREE, lead_assigned_at: ago(5) }], { tls: ['Test A1 One'] }).leads;
     TestAssertEqual_(onlyA1.map(function (l) { return l.rm + '=' + l.holders; }).join(), ONE + '=2', 'holders: an RM whose team is not in the app is counted, not listed');
     const inactive = build([{ lead_id: 'L1', RM: ONE, crm_assigned_rm: TWO, rm_is_active: false, lead_assigned_at: ago(1), lead_created_at: ago(1), call_attempts: 9 }]).leads[0] || NONE;
