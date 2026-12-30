@@ -373,3 +373,5 @@ Monitored`, `Last Verified` 2026-09-10, links recorded; `CFG-037`..`040`
 No `docs/changes/` record (DOC-029).
 
 **2026-12-29** (RM / TL app): the last step of `emailJobWatchdog` rebuilds the app's list (`buildSalesAppQueueScheduled`, `GS-024`), after the waiting emails, in its own try/catch, and not when the run is already over 10 minutes old (`WATCHDOG_APP_LIST_LATEST_MS_`). No email changes.
+
+**2026-12-30** (owner: only the current RM in the emails; `docs/changes/2026-12-30-current-rm-in-emails.md`): `readEmailLeadsGs_` / `currentRmLeadsGs_` / `rmHomeFinderGs_`: the leads tab for the emails, each lead under its current RM only.

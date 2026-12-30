@@ -342,3 +342,5 @@ trigger, not this record's to fix.
 Record committed for DOC-029; `docs/INDEX.md` `GS-001` → `Closed +
 Monitored`, `Last Verified` 2026-09-10, links + trigger schedule
 recorded. No `docs/changes/` record (DOC-029).
+
+**2026-12-30** (owner: only the current RM in the emails; `docs/changes/2026-12-30-current-rm-in-emails.md`): the 17:00 job and `sendProjectReportsNow` read through `readEmailLeadsGs_` (each lead under its current RM only).

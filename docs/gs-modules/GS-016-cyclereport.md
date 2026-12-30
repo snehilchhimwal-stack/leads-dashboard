@@ -187,3 +187,5 @@ After the first live report, compare it with the three tabs once; later parts ad
 ## Closure evidence
 
 Record created with the feature; `docs/INDEX.md` `GS-016`.
+
+**2026-12-30** (owner: only the current RM in the emails; `docs/changes/2026-12-30-current-rm-in-emails.md`): the 18:30 lead summary reads through `readEmailLeadsGs_` (each lead under its current RM only).

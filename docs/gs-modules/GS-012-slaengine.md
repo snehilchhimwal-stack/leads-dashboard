@@ -323,3 +323,5 @@ Record committed for DOC-029; `docs/INDEX.md` `GS-012` → `Closed +
 Monitored`, `Last Verified` 2026-09-10, links recorded; `CFG-057`..`062`
 (the backend half of the SLA-threshold pairs), `RULE-033`..`035`,
 `EXC-087`/`088`. No `docs/changes/` record (DOC-029).
+
+**2026-12-30** (owner: only the current RM in the emails; `docs/changes/2026-12-30-current-rm-in-emails.md`): a checkpoint result carries `nowRM` / `nowTL` when the lead is under another RM than the logged one.

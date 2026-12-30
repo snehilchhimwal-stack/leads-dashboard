@@ -303,7 +303,7 @@ function sendAllIssuesEmails_(opts) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const now = new Date();
   const win = allIssuesWindowGs_(now);
-  const { colIndex, dataRows } = readLeadsTab_(ss); // EmailInfra.gs
+  const { colIndex, dataRows } = readEmailLeadsGs_(ss); // EmailInfra.gs - each lead under its current RM
   Logger.log('[timing] readLeadsTab_ done at ' + elapsed_() + ' (' + dataRows.length + ' rows)');
   // EI-13 (audit 2026-10-13): an empty or truncated Leads tab used to mean zero emails and no word to anyone - it looked exactly
   // like a quiet day. The run still completes (there is nothing to send); ops are told why.
@@ -1431,7 +1431,7 @@ function sendProjectReportsNow() {
   withEmailJobLockGs_('sendProjectReportsNow', function () {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const now = new Date();
-    const leadsData = readLeadsTab_(ss);
+    const leadsData = readEmailLeadsGs_(ss);
     const movementMaps = withRetry_(function () { return buildMovementLogMapsGs_(ss, now); }, 'buildMovementLogMapsGs_');
     const ledger = emailLedgerOpenGs_(ss);
     const hierarchyData = withRetry_(function () { return loadRmHierarchyAndEmails_(ss); }, 'loadRmHierarchyAndEmails_');

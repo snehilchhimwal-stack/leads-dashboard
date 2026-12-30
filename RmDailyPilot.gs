@@ -527,7 +527,7 @@ function sendRmDailyPilot(slotArg) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let data, hierarchyData, ledger = null;
   try {
-    data = rmPilotWithPipelineRowsGs_(readLeadsTab_(ss));
+    data = rmPilotWithPipelineRowsGs_(readEmailLeadsGs_(ss)); // each lead under its current RM
     hierarchyData = withRetry_(function () { return loadRmHierarchyAndEmails_(ss); }, 'loadRmHierarchyAndEmails_ (RM pilot)');
     try { ledger = emailLedgerOpenGs_(ss); } catch (ledgerErr) { Logger.log('RM pilot: email ledger unavailable (' + ledgerErr + ') - sending without it.'); }
   } catch (e) {
@@ -615,7 +615,7 @@ function rmPilotBreakdownGs_(built) {
 // Run by hand from the editor: logs the breakdown for each pilot RM. Sends nothing, writes nothing.
 function rmPilotBreakdownNow() {
   const now = new Date();
-  const data = rmPilotWithPipelineRowsGs_(readLeadsTab_(SpreadsheetApp.getActiveSpreadsheet()));
+  const data = rmPilotWithPipelineRowsGs_(readEmailLeadsGs_(SpreadsheetApp.getActiveSpreadsheet()));
   rmPilotPeopleGs_().forEach(function (personName, i) {
     Logger.log('RM pilot breakdown, person ' + (i + 1) + ':\n' + rmPilotBreakdownGs_(rmPilotBuildGs_(personName, data, now)).join('\n'));
   });

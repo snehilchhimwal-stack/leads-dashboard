@@ -954,6 +954,102 @@ function runAllIssuesEmailerTests_() {
     // before any per-region work — simulates the exact "something threw
     // before the send loop even started" scenario that used to mean
     // nothing sent, nothing logged anywhere a human would see.
+    // ============ 2026-12-30 (owner: "show only the current RM in the emails too"): crm_assigned_rm decides whose lead it is ============
+    {
+      const realSsCur = SpreadsheetApp;
+      const head = header.concat(['crm_assigned_rm', 'row_scope'].filter(function (x) { return header.indexOf(x) === -1; }));
+      const ONE = 'Test RM One', TWO = 'Test RM Two', THREE = 'Test RM Three';
+      const world = function (leads, headIn) {
+        const hd = headIn || head;
+        const s = TestMockSpreadsheet_({
+          'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
+          'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
+        });
+        s._sheets[monthShort] = TestMockSheet_(monthShort, [hd.map(function () { return ''; }), hd].concat(leads.map(function (o) {
+          return TestFixture_leadRow_(hd, Object.assign({ client_id: 'C-' + o.lead_id, current_stage: 'Not Updated', call_attempts: 0, lead_assigned_at: now }, o));
+        })));
+        SpreadsheetApp = { getActiveSpreadsheet: function () { return s; }, flush: function () {} };
+        PropertiesService = TestMockPropertiesService_();
+        return s;
+      };
+      const names = function (data) { return data.dataRows.concat(data.pipelineRows || []).map(function (r) { return [getVal_(r, data.colIndex, 'lead_id'), getVal_(r, data.colIndex, 'RM'), getVal_(r, data.colIndex, 'TL'), getVal_(r, data.colIndex, 'region')].join(':'); }).join(','); };
+      try {
+        const s1 = world([
+          { lead_id: 'CUR1', RM: ONE, TL: 'Test A1 One', crm_assigned_rm: TWO }, { lead_id: 'CUR1', RM: TWO, TL: 'Test A1 One', crm_assigned_rm: TWO },
+          { lead_id: 'CUR2', RM: ONE, TL: 'Test A1 One', crm_assigned_rm: THREE },
+          { lead_id: 'CUR3', RM: THREE, TL: 'Old TL', region: 'Pune', crm_assigned_rm: THREE, lead_assigned_at: TestFixture_daysAgo_(now, 5) },
+          { lead_id: 'CUR4', RM: THREE, TL: 'Test TM One', region: 'Thane', crm_assigned_rm: THREE },
+          { lead_id: 'CUR5', RM: ONE, TL: 'Test A1 One', crm_assigned_rm: '' }, { lead_id: 'CUR5', RM: TWO, TL: 'Test A1 One', crm_assigned_rm: '' },
+          { lead_id: 'CUR6', RM: ONE, row_scope: 'Pipeline', current_stage: 'Opportunity', crm_assigned_rm: TWO },
+        ]);
+        const before = JSON.stringify(s1._sheets[monthShort]._data);
+        TestAssertEqual_(names(readEmailLeadsGs_(s1)), 'CUR1:Test RM Two:Test A1 One:Pune,CUR3:Test RM Three:Old TL:Pune,CUR4:Test RM Three:Test TM One:Thane,CUR5:Test RM One:Test A1 One:Pune,CUR5:Test RM Two:Test A1 One:Pune,' +
+          'CUR2:Test RM Three:Test TM One:Thane,CUR6:Test RM Two:Test A1 One:Pune', 'current RM: one claim per lead, the RM without a row gets one with the TL and region of their newest lead; nobody assigned = every claim');
+        TestAssertEqual_(JSON.stringify(s1._sheets[monthShort]._data), before, 'current RM: the Sheet\'s rows are not changed');
+        TestAssertEqual_(readLeadsTab_(s1).dataRows.length, 7, 'current RM: readLeadsTab_ itself (dashboard twins, snapshots, app history) still returns every claim');
+        const noCol = world([{ lead_id: 'CUR1', RM: ONE }, { lead_id: 'CUR1', RM: TWO }], header.filter(function (x) { return x !== 'crm_assigned_rm'; }));
+        TestAssertEqual_(readEmailLeadsGs_(noCol).dataRows.length, 2, 'current RM: an import without the column works as before');
+
+        // The real 17:00 job: a shared lead once, a moved lead under its RM, never under the claimer.
+        const s17 = world([
+          { lead_id: 'CURA', RM: ONE, crm_assigned_rm: TWO }, { lead_id: 'CURA', RM: TWO, crm_assigned_rm: TWO },
+          { lead_id: 'CURB', RM: ONE, crm_assigned_rm: TWO }, { lead_id: 'CURC', RM: ONE, crm_assigned_rm: ONE },
+        ].map(function (o) { return Object.assign({ lead_assigned_at: TestFixture_hoursAgo_(now, 5) }, o); }));
+        const from17 = TestGmailLog_.drafts.length;
+        sendAllIssuesEmails();
+        const log17 = s17.getSheetByName('AllIssues_Log'), snap = [];
+        for (let r = 2; r <= log17.getLastRow(); r++) JSON.parse(log17.getRange(r, 10).getValues()[0][0]).forEach(function (l) { snap.push(l.lead_id + ':' + l.RM); });
+        TestAssertEqual_(snap.sort().join(), 'CURA:Test RM Two,CURB:Test RM Two,CURC:Test RM One', '17:00 job: every lead once, under the RM it is assigned to');
+        TestAssert_(TestGmailLog_.drafts.length > from17, '17:00 job: the email went out');
+
+        // A follow-up on a lead that moved since the 17:00 email.
+        const leadsNow = readEmailLeadsGs_(world([
+          { lead_id: 'CURD', RM: ONE, crm_assigned_rm: TWO }, { lead_id: 'CURD', RM: TWO, TL: 'Test A1 One', crm_assigned_rm: TWO }, { lead_id: 'CURE', RM: ONE, crm_assigned_rm: ONE },
+        ].map(function (o) { return Object.assign({ lead_assigned_at: TestFixture_hoursAgo_(now, 20) }, o); })));
+        const logged = [ONE, TWO].map(function (rm) { return { lead_id: 'CURD', RM: rm, TL: 'Old TL', issueLabel: 'Not Updated' }; }).concat([{ lead_id: 'CURE', RM: ONE, TL: 'Test A1 One', issueLabel: 'Not Updated' }]);
+        const show = function (entries) {
+          const o = buildAllIssuesCheckpointSectionOptsGs_('Pune', 'Checkpoint 1', '29 Dec 2026', entries, computeAllIssuesCheckpointGs_(null, entries, now, {}, leadsNow));
+          return o.sections.map(function (x) { return x.heading + ' (' + x.subheading + '): ' + x.rows.map(function (r) { return r[0]; }).join('+'); }).join(' | ') + ' = ' + o.kpis[0].value;
+        };
+        TestAssertEqual_(show(logged.slice(0, 1)), 'Test RM Two (Manager: Test A1 One): CURD = 1', 'follow-up: a lead that moved is shown under the RM who has it now, with that RM\'s manager');
+        TestAssertEqual_(show(logged), 'Test RM One (Manager: Test A1 One): CURE | Test RM Two (Manager: Old TL): CURD = 2', 'follow-up: both RMs had an entry - the lead is listed and counted once');
+        TestAssertEqual_(computeAllIssuesCheckpointGs_(null, logged.slice(2), now, {}, leadsNow)[0].nowRM, undefined, 'follow-up: a lead that did not move carries no new RM');
+
+        // The real 13:00 job on this morning's list.
+        const morning = function (entries) {
+          const s = world([
+            { lead_id: 'CURF', RM: ONE, crm_assigned_rm: TWO }, { lead_id: 'CURF', RM: TWO, crm_assigned_rm: TWO }, { lead_id: 'CURG', RM: ONE, crm_assigned_rm: ONE },
+          ].map(function (o) { return Object.assign({ lead_assigned_at: TestFixture_hoursAgo_(now, 20) }, o); }));
+          ensureOvernightLogSheet_(s).appendRow([istDayKeyGs_(now), 'Pune', 'thread_cur', JSON.stringify(entries.map(function (e) { return { lead_id: e[0], RM: e[1], issueKey: 'isNotUpdated', issueLabel: 'Not Updated' }; })), istStampGs_(now), TEST_EMAIL_PRIMARY_, '', 'Pune test']);
+          const n = TestGmailLog_.threadReplies.length;
+          sendOvernightFollowupEmails();
+          const sent = TestGmailLog_.threadReplies.slice(n);
+          const html = sent.length ? TestOE_decodeRawMime_(sent[0].raw) : '';
+          return { sent: sent.length, html: html, times: function (x) { return html.split(x).length - 1; } };
+        };
+        const m = morning([['CURF', ONE], ['CURF', TWO], ['CURG', ONE]]), solo = morning([['CURF', ONE]]);
+        TestAssertEqual_([m.sent, solo.sent].join(), '1,1', '13:00 job: the reply goes out in the same thread');
+        TestAssertEqual_(m.times('CURF'), solo.times('CURF'), '13:00 job: a lead with entries of two RMs is listed once');
+        TestAssert_(m.times('CURF') > 0 && m.times('CURG') > 0, '13:00 job: both leads are listed');
+        TestAssert_(solo.times(TWO) > 0 && solo.times(ONE) === 0, '13:00 job: the moved lead is under the RM who has it now');
+
+        // The real 10:00 job.
+        const s10 = world([]);
+        const win10 = overnightWindowGs_(now), mid = new Date((win10.from.getTime() + win10.to.getTime()) / 2);
+        s10._sheets[monthShort].appendRow(TestFixture_leadRow_(head, { lead_id: 'CURH', client_id: 'C-CURH', RM: ONE, crm_assigned_rm: TWO, current_stage: 'Not Updated', lead_assigned_at: mid }));
+        const n10 = TestGmailLog_.drafts.length;
+        sendOvernightMorningEmails();
+        const html10 = TestGmailLog_.drafts.slice(n10).map(function (d) { return d.htmlBody; }).join(' ');
+        TestAssert_(html10.indexOf('CURH') !== -1 && html10.indexOf(TWO) !== -1 && html10.indexOf(ONE) === -1, '10:00 job: the overnight lead is under the RM it is assigned to');
+
+        // "Leads To Action" (pilot): the RM's own list, Pipeline rows included.
+        const pilotData = rmPilotWithPipelineRowsGs_(readEmailLeadsGs_(s1));
+        TestAssertEqual_([ONE, TWO].map(function (rm) { return rmPilotBuildGs_(rm, pilotData, now).openCount; }).join(), '1,3', 'pilot email: a lead assigned to somebody else is off the claimer\'s list and on the RM\'s');
+        TestAssertEqual_([String(sendRmDailyPilot), String(sendProjectReportsNow), String(buildLeadHighlightSummaryGs_)].filter(function (src) { return src.indexOf('readEmailLeadsGs_(') === -1; }).length, 0,
+          'wiring: the pilot, project and 18:30 summary emails read the leads by current RM');
+      } finally { SpreadsheetApp = realSsCur; PropertiesService = TestMockPropertiesService_(); }
+    }
+
     const realReadLeadsTab = readLeadsTab_;
     readLeadsTab_ = function () { throw new Error('simulated total failure — Sheets error withRetry_ could not recover from'); };
     try {

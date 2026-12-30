@@ -339,7 +339,7 @@ function recheckLoggedLeadGs_(row, colIndex, now, baselineMap) {
 function computeAllIssuesCheckpointGs_(ss, priorEntries, now, baselineMap, leadsData) {
   if (!priorEntries || !priorEntries.length) return [];
   const wantedIds = new Set(priorEntries.map(function (e) { return String(e.lead_id == null ? '' : e.lead_id).trim(); }));
-  const { colIndex, dataRows } = (leadsData && leadsData.colIndex && leadsData.dataRows) ? leadsData : readLeadsTab_(ss);
+  const { colIndex, dataRows } = (leadsData && leadsData.colIndex && leadsData.dataRows) ? leadsData : readEmailLeadsGs_(ss);
   const rowFor = leadRowFinderGs_(dataRows, colIndex, wantedIds); // N-3: the entry's own RM row first
 
   const priorityIndexOf = function (label) {
@@ -349,8 +349,10 @@ function computeAllIssuesCheckpointGs_(ss, priorEntries, now, baselineMap, leads
     return -1;
   };
 
-  return priorEntries.map(function (entry) {
+  const nowWith = [];
+  return priorEntries.map(function (entry, i) {
     const row = rowFor(entry);
+    if (row) nowWith[i] = { RM: String(getVal_(row, colIndex, 'RM') || '').trim(), TL: String(getVal_(row, colIndex, 'TL') || '').trim() };
     if (!row) return { lead_id: entry.lead_id, state: 'not_found', currentIssueLabel: null, currentStatus: null };
 
     const recheck = recheckLoggedLeadGs_(row, colIndex, now, baselineMap); // shared with the 13:00 job (D-1)
@@ -383,6 +385,9 @@ function computeAllIssuesCheckpointGs_(ss, priorEntries, now, baselineMap, leads
     // (leadRmKeyGs_) match it to the same RM's copy of a shared lead.
     const rm = priorEntries[i] && priorEntries[i].RM;
     if (rm) result.RM = rm;
+    // 2026-12-30 (owner: only the current RM in the emails): the lead's row is under another RM now, so the email names that RM.
+    const at = nowWith[i];
+    if (rm && at && at.RM && normPersonName_(at.RM) !== normPersonName_(rm)) { result.nowRM = at.RM; result.nowTL = at.TL; }
     return result;
   });
 }

@@ -75,3 +75,5 @@ Depends on `GS-002`, `GS-004`, `GS-011`, `GS-015`. Used by `GS-024` (helpers).
 ## Version / change reference
 
 - 2026-12-12 - created (pilot, one RM). Change record `docs/changes/2026-12-12-rm-daily-pilot.md`.
+
+**2026-12-30** (owner: only the current RM in the emails; `docs/changes/2026-12-30-current-rm-in-emails.md`): the RM's list is read through `readEmailLeadsGs_`: only leads the CRM has assigned to that RM (or to nobody).

@@ -209,6 +209,26 @@ function wastedHoursTextGs_(hours) {
   return hours >= 48 ? (hours / 24).toFixed(1) + ' d' : hours.toFixed(1) + ' h';
 }
 
+// function(row) -> { rm, tl } to show for the lead: who the CRM has it assigned to (column crm_assigned_rm; owner, 2026-12-30: only the current
+// RM), with that RM's TL from their other leads. The row's own names when nobody is assigned, when the assigned RM has closed the lead (as in the
+// other emails and the app), and for an import without the column. The checks, regions and counts do not depend on it. Pure.
+function wastedOwnerFinderGs_(rows, h) {
+  const tlOf = {}, closedBy = {};
+  if (h.crm_assigned_rm !== undefined) (rows || []).forEach(function (row) {
+    const key = normPersonName_(wastedTextGs_(row, h, 'rm')), tl = wastedTextGs_(row, h, 'tl');
+    if (!key) return;
+    if (tl) tlOf[key] = tl;
+    const mark = wastedTextGs_(row, h, 'lead_id') + '|' + key;
+    const closed = isClosedStage_(wastedTextGs_(row, h, 'current_stage')) || !!wastedTextGs_(row, h, 'lead_closing_reason') || !!wastedTextGs_(row, h, 'closing_reason');
+    closedBy[mark] = closed && closedBy[mark] !== false;
+  });
+  return function (row) {
+    const own = { rm: wastedTextGs_(row, h, 'rm'), tl: wastedTextGs_(row, h, 'tl') }, name = wastedTextGs_(row, h, 'crm_assigned_rm'), key = normPersonName_(name);
+    if (!key || key === normPersonName_(own.rm) || closedBy[wastedTextGs_(row, h, 'lead_id') + '|' + key]) return own;
+    return { rm: name, tl: tlOf[key] || '' };
+  };
+}
+
 // The wasted leads in the leads tab's rows, at `now`. Returns { items: [{ check, region, id, project, rm, tl, stage,
 // createdAt, waitHours, accountable, detail, group, sql }], pool: every Meta pool row (for the Meta forms email) }. Pure.
 function wastedLeadsFindGs_(rows, h, now) {
@@ -217,6 +237,7 @@ function wastedLeadsFindGs_(rows, h, now) {
   const seen = {};
   const hasPrimary = h.is_primary_row !== undefined;
   const hasDigital = h.is_digital !== undefined;
+  const ownerOf = wastedOwnerFinderGs_(rows, h);
   (rows || []).forEach(function (row) {
     const scope = wastedTextGs_(row, h, 'row_scope').toLowerCase();
     const leadId = wastedTextGs_(row, h, 'lead_id');
@@ -230,12 +251,13 @@ function wastedLeadsFindGs_(rows, h, now) {
 
     const stage = wastedTextGs_(row, h, 'current_stage');
     const createdAt = parseSlaDateGs_(wastedCellGs_(row, h, 'lead_created_at'));
+    const owner = ownerOf(row);
     const base = {
       region: wastedTextGs_(row, h, 'region') || 'Unassigned',
       id: leadId || ('pool ' + wastedTextGs_(row, h, 'pool_id')),
       project: wastedTextGs_(row, h, 'project'),
-      rm: wastedTextGs_(row, h, 'rm'),
-      tl: wastedTextGs_(row, h, 'tl'),
+      rm: owner.rm,
+      tl: owner.tl,
       stage: stage,
       createdAt: createdAt,
     };

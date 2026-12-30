@@ -2047,6 +2047,42 @@ function readLeadsTab_(ss) {
   }, 'readLeadsTab_');
 }
 
+// ============ THE CURRENT RM IN THE EMAILS (owner, 2026-12-30: "show only the current RM in the emails too") ============
+// The leads tab has a row for every RM who claimed a lead; its column crm_assigned_rm is who the CRM has it assigned to now. The emails list a
+// lead for that RM only, by the same rule as the RM / TL app (salesAppCurrentRmRowsGs_, SalesAppQueue.gs, which says when a lead stays as it is).
+// A row made for an RM who has none of their own takes that RM's TL and region from their other leads. The Sheet, the dashboard, the snapshots
+// and the re-route review ("does this RM still have open leads?") keep every row: they read readLeadsTab_. Changes nothing in `data`. Pure.
+function currentRmLeadsGs_(data) {
+  const at = leadsPartHeadsGs_((data && data.headers) || []).indexOf('crm_assigned_rm');
+  if (at === -1) return data; // an import without the column: as before
+  const ci = Object.assign({}, data.colIndex, { crm_assigned_rm: at });
+  const seven = salesAppCurrentRmRowsGs_(data.dataRows || [], ci, {}), pipe = salesAppCurrentRmRowsGs_(data.pipelineRows || [], ci, {});
+  const added = seven.added.concat(pipe.added);
+  if (added.length) {
+    const homeOf = rmHomeFinderGs_((data.dataRows || []).concat(data.pipelineRows || []), ci);
+    added.forEach(function (row) { // copies, so the tab's own rows stay as they are
+      const home = homeOf(getVal_(row, ci, 'RM'));
+      if (!home) return;
+      ['TL', 'region'].forEach(function (k) { if (ci[k] !== undefined && ci[k] !== -1 && home[k]) row[ci[k]] = home[k]; });
+    });
+  }
+  const gone = (data.dataRows || []).length + (data.pipelineRows || []).length + added.length - seven.list.length - pipe.list.length;
+  if (gone) Logger.log(gone + ' leads-tab row(s) left out: the CRM has the lead assigned to another RM (' + added.length + ' listed under that RM instead).');
+  return Object.assign({}, data, { dataRows: seven.list, pipelineRows: pipe.list });
+}
+// function(rm name) -> { TL, region } of that RM's newest row, or null. Pure.
+function rmHomeFinderGs_(rows, colIndex) {
+  const home = {};
+  rows.forEach(function (row) {
+    const key = normPersonName_(getVal_(row, colIndex, 'RM')), at = parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at'));
+    if (!key || (home[key] && (!at || (home[key].at && home[key].at >= at)))) return;
+    home[key] = { at: at, TL: String(getVal_(row, colIndex, 'TL') || '').trim(), region: String(getVal_(row, colIndex, 'region') || '').trim() };
+  });
+  return function (rm) { return home[normPersonName_(rm)] || null; };
+}
+// The leads tab as every email reads it.
+function readEmailLeadsGs_(ss) { return currentRmLeadsGs_(readLeadsTab_(ss)); }
+
 // 2026-11-02 (user request): a lead moved to another RM keeps the SAME lead_id, and the old RM's row stays in the sheet but
 // stops updating - it kept showing up in the emails. When one lead_id has rows under two or more RMs, only the rows of the RM
 // it was assigned to LAST (latest lead_assigned_at) are kept. A lead_id under one RM, or whose latest assignment cannot be told

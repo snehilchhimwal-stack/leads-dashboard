@@ -868,7 +868,7 @@ function buildLeadHighlightSummaryGs_(ss, now) {
   const yesterday = istDayKeyGs_(new Date(now.getTime() - 86400000));
   const ledger = ss.getSheetByName(EMAIL_LEDGER_SHEET_);
   const ledgerRows = ledger ? emailLedgerReadRowsGs_(ledger, EMAIL_LEDGER_HEADERS_, yesterday) : [];
-  const tab = readLeadsTab_(ss);
+  const tab = readEmailLeadsGs_(ss); // each lead under its current RM
   const rmsByLead = {};
   tab.dataRows.forEach(function (row) {
     const id = String(getVal_(row, tab.colIndex, 'lead_id')).trim();

@@ -415,7 +415,7 @@ function allIssuesCheckpointStateLabelGs_(entry) {
 // SAME lead_ids -- joined here by lead_id since the two carry
 // complementary fields (design doc Part 7: the comparison engine itself
 // doesn't need to know about RM/TL, only the email-rendering layer does).
-function buildAllIssuesCheckpointSectionOptsGs_(region, checkpointLabel, originalDateLabel, snapshotEntries, checkpointResults) {
+function buildAllIssuesCheckpointSectionOptsGs_(region, checkpointLabel, originalDateLabel, loggedEntries, checkpointResults) {
   // N-3 (audit 2026-11-04): match a result to its entry by lead_id + RM (leadRmKeyGs_, SlaEngine.gs), so two RMs' copies of a
   // shared lead each get their own state; a result with no RM (stored before this change) still matches by lead_id alone.
   const resultByKey = {}, resultByLeadId = {};
@@ -423,7 +423,18 @@ function buildAllIssuesCheckpointSectionOptsGs_(region, checkpointLabel, origina
     if (r.RM) resultByKey[leadRmKeyGs_(r)] = r;
     else resultByLeadId[String(r.lead_id).trim()] = r;
   });
-  const resultFor = function (e) { return resultByKey[leadRmKeyGs_(e)] || resultByLeadId[String(e.lead_id).trim()]; };
+  const resultOf = function (e) { return resultByKey[leadRmKeyGs_(e)] || resultByLeadId[String(e.lead_id).trim()]; };
+  // 2026-12-30: a lead that moved to another RM since the 17:00 email is listed under that RM (nowRM, SlaEngine.gs) - once, also when that RM
+  // already had an entry of their own for it in this email.
+  const seen = {}, resultByEntry = new Map(), snapshotEntries = [];
+  loggedEntries.slice().sort(function (a, b) { return ((resultOf(a) || {}).nowRM ? 1 : 0) - ((resultOf(b) || {}).nowRM ? 1 : 0); }).forEach(function (e) {
+    const result = resultOf(e), shown = result && result.nowRM ? Object.assign({}, e, { RM: result.nowRM, TL: result.nowTL }) : e;
+    if (seen[leadRmKeyGs_(shown)] && shown !== e) return;
+    seen[leadRmKeyGs_(shown)] = true;
+    resultByEntry.set(shown, result);
+    snapshotEntries.push(shown);
+  });
+  const resultFor = function (e) { return resultByEntry.get(e); };
 
   const byRM = {}; // RM -> { TL, rows: [] }
   snapshotEntries.forEach(function (entry) {
@@ -1023,7 +1034,7 @@ function sendOvernightMorningEmailsBody_(opts) {
   const win = overnightWindowGs_(now);
   // The ONE whole-sheet read of the run (email audit P8 / F8): Section 1's candidates AND every bucket's Checkpoint 1 are
   // judged against this snapshot (passed to sendCombinedMorningEmail_ below).
-  const leadsData = readLeadsTab_(ss);
+  const leadsData = readEmailLeadsGs_(ss); // each lead under its current RM
   const { colIndex, dataRows } = leadsData;
   lap('read leads tab (readLeadsTab_)', (dataRows ? dataRows.length : 0) + ' rows');
   // EI-13 (audit 2026-10-13, overnight half): an empty leads tab (a failed import, a renamed tab) looked exactly like a quiet
@@ -2173,7 +2184,7 @@ function sendOvernightFollowupEmails_(opts) {
   if (!todaysRuns.length) return;
 
   // The ONE whole-sheet read of the run (email audit P8 / F8) — Section 1's classification AND every bucket's Checkpoint 2 use it.
-  const leadsData = readLeadsTab_(ss);
+  const leadsData = readEmailLeadsGs_(ss); // each lead under its current RM
   const { colIndex, dataRows } = leadsData;
   lap('read leads tab (readLeadsTab_)', (dataRows ? dataRows.length : 0) + ' rows');
   // buildMovementLogMapsGs_ (MovementTracker.gs) reads Movement_Log ONCE
@@ -2251,8 +2262,15 @@ function sendOvernightFollowupEmails_(opts) {
     // guard still skips sending anything for that bucket).
     const resolvedRows = [];
     const unresolvedRows = [];
+    const listed = {}; // two RMs' entries for one lead that is with one of them now: listed once (2026-12-30)
     issueLog.forEach(function (entry) {
       const row = rowFor(entry);
+      if (row) {
+        const key = leadRmKeyGs_({ lead_id: entry.lead_id, RM: getVal_(row, colIndex, 'RM') });
+        if (listed[key] && key !== leadRmKeyGs_(entry)) return;
+        if (key !== leadRmKeyGs_(entry) && issueLog.some(function (o) { return leadRmKeyGs_(o) === key; })) return; // the RM's own entry is the one listed
+        listed[key] = true;
+      }
       if (!row) { resolvedRows.push({ lead_id: entry.lead_id, RM: '', stage: '(not found)', detail: 'No longer in sheet' }); return; }
       const recheck = recheckLoggedLeadGs_(row, colIndex, now, baselineMap); // D-1: the same re-check as the 17:00 checkpoints (SlaEngine.gs)
       const stage = recheck.stage;

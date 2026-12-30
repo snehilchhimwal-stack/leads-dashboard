@@ -638,3 +638,5 @@ Record committed for DOC-029; `docs/INDEX.md` `GS-010` → `Closed +
 Monitored`, `Last Verified` 2026-09-10, links + the two-trigger schedule
 (and the timezone outlier) recorded; `CFG-051`..`053`, `EXC-079`..`083`.
 No `docs/changes/` record (DOC-029).
+
+**2026-12-30** (owner: only the current RM in the emails; `docs/changes/2026-12-30-current-rm-in-emails.md`): the 10:00 and 13:00 jobs read through `readEmailLeadsGs_`; a follow-up on a lead that moved is shown once, under the RM who has it now.

@@ -96,6 +96,18 @@ function runWastedLeadsTests_() {
     TestAssertEqual_(groups('4b'), 'V1 rearrange,V4 newDay,V5 close', 'wastedLeadsFindGs_: 4b = re-arrange / new day / close; an entry EDITED 5 h ago is not silent');
     TestAssertContains_(found.items.filter(function (i) { return i.id === 'V1'; })[0].detail, 'Re-arrange needed', 'wastedLeadsFindGs_: 4b tells the RM to re-arrange');
     TestAssertEqual_([wastedCompareCountGs_(found.items, '4a'), wastedCompareCountGs_(found.items, '4b')], [4, 1], 'wastedCompareCountGs_: only what MySQL can work out (4a: O6, O7 and the 4n leads O2, O3; 4b: V1)');
+    {
+      // 2026-12-30 (owner: only the current RM): the RM and TL columns name who the CRM has the lead assigned to; checks and counts do not move.
+      const H2 = HEAD.concat(['crm_assigned_rm']), h2 = wastedHeaderIndexGs_(H2), at = function (k) { return h2[k]; };
+      const base = rows.filter(function (r) { return r[at('lead_id')] === 'S1'; })[0];
+      const mk = function (o, crm) { const r = base.concat([crm]); Object.keys(o).forEach(function (k) { r[at(k)] = o[k]; }); return r; };
+      const who = function (rs) { return wastedLeadsFindGs_(rs, h2, now).items.map(function (i) { return i.id + ':' + i.rm + ':' + i.tl; }).join(); };
+      const lead = { rm: 'RM A', tl: 'TL A' }, second = { rm: 'RM B', tl: 'TL B', is_primary_row: 'No' };
+      TestAssertEqual_(who([mk(lead, 'RM B'), mk(second, 'RM B')]), 'S1:RM B:TL B', 'current RM: the lead is shown with the RM it is assigned to and that RM\'s TL');
+      TestAssertEqual_(who([mk(lead, 'RM C')]), 'S1:RM C:', 'current RM: an RM with no other lead in the import - no TL rather than a wrong one');
+      TestAssertEqual_(who([mk(lead, '')]) + '|' + who([mk(lead, 'rm  a .')]), 'S1:RM A:TL A|S1:RM A:TL A', 'current RM: nobody assigned, or the same person written differently - as it was');
+      TestAssertEqual_(who([mk(lead, 'RM B'), mk(Object.assign({ lead_closing_reason: 'Budget' }, second), 'RM B')]), 'S1:RM A:TL A', 'current RM: closed by the assigned RM - the RM who has it open');
+    }
     const u1 = found.items.filter(function (i) { return i.check === '2' && i.id === 'U1'; })[0];
     const n1 = found.items.filter(function (i) { return i.check === '2' && i.id === 'N1'; })[0];
     TestAssertEqual_(u1.accountable, 'CH of Thane', 'wastedLeadsFindGs_: an unowned lead is the region CH\'s (owner, 2026-12-22)');
