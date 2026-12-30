@@ -43,7 +43,10 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Who may stop the flashing | `saRequireManagerOf_` in `Access.gs`; the buttons: `flashButton` in `ClientTodo.html` |
 | The to-do screen / the team table (on a phone: a block per person, only by `Styles.html`) | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |
-| Loading, refresh, "view as" | `ClientMain.html` |
+| Loading, refresh, "view as"; which list is shown at once because it was loaded in the last 5 minutes (`heldList`) | `ClientMain.html` |
+| What is loaded when: the lists (`salesAppLoad`) / the text of one client's history, only when it is opened (`salesAppHistory`) | `Api.gs`, `saHistoryLine_` in `History.gs` |
+| How many cards are drawn at once (25, more on scrolling) | `CARDS_AT_ONCE` in `ClientTodo.html` |
+| Why a load is slow | the app project's Executions page: each `salesAppLoad` writes "load: open .., people .., queue .., log .., work .. ms" (`saStopwatch_`) |
 
 ## Test
 

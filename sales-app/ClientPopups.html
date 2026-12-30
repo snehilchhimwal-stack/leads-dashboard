@@ -50,10 +50,10 @@ function closePopup(x){
 function openPopup(x){
   const only = !x.lead && (x.k.leads || x.group.some) && { leads: x.group.items.map(i => i.rmKey + '|' + i.leadId) };
   const show = x.lead ? { search: x.lead.leadId, filters: x.k.team ? { rm: x.lead.rm } : {} } : only ? { filters: Object.assign({}, x.k.show && x.k.show.filters, only) } : x.k.show || { filters: { reminder: x.group.ref } };
-  const rmKey = x.k.team ? '*' : '', here = hasList(rmKey);
+  const rmKey = x.k.team ? '*' : '';
   closePopup(x);
   go(Object.assign({ rmKey, screen: 'todo', filter: 'all' }, show));
-  if (here) render(); else loadFresh();
+  showList();
 }
 function renderPopups(){
   const list = popupList(), more = list.length - POPUPS_SHOWN;

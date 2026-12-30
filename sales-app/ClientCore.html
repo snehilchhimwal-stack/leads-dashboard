@@ -1,8 +1,8 @@
 <script>
 /* ClientCore - shared by every screen: state, server calls, element building, times, copying. No screen code here. */
 const App = {
-  data: null, listOf: null, screen: 'todo', viewAs: '', rmKey: '',
-  filter: 'due', filters: {}, filterAlert: '', filtersOpen: false, search: '', openForm: '', formText: '', sort: { by: 'urgent', dir: -1 }, folded: new Set(), picked: new Set(), openReminders: new Set(), openHistory: new Set(), // formText: what is typed in the open form; listOf: whose leads data holds (an rmKey); filtersOpen: on a phone, folded: the teams closed in the Team tab, picked: the RMs chosen there
+  data: null, held: {}, screen: 'todo', viewAs: '', rmKey: '',
+  filter: 'due', filters: {}, filterAlert: '', filtersOpen: false, search: '', openForm: '', formText: '', sort: { by: 'urgent', dir: -1 }, folded: new Set(), picked: new Set(), openReminders: new Set(), openHistory: new Set(), // formText: what is typed in the open form; held: the lists loaded lately, by rmKey (ClientMain); filtersOpen: on a phone, folded: the teams closed in the Team tab, picked: the RMs chosen there
 };
 const $ = id => document.getElementById(id);
 
@@ -19,11 +19,14 @@ function h(tag, attrs, ...kids){
   return el;
 }
 
+const READS = ['salesAppLoad', 'salesAppHistory', 'salesAppShareWithDev'];
 /* Calls one of the functions in Api.gs. Rejects with a message that can be shown as it is. */
 function callServer(name, req){
+  const changed = () => { if (!READS.includes(name)) App.held = {}; }; // no list loaded before a change, or while it was being saved, may be shown again
+  changed();
   return new Promise((resolve, reject) => {
     google.script.run
-      .withSuccessHandler(r => r && r.ok ? resolve(r.data) : reject(new Error((r && r.error) || 'No answer from the server. Try again.')))
+      .withSuccessHandler(r => changed() || r && r.ok ? resolve(r.data) : reject(new Error((r && r.error) || 'No answer from the server. Try again.')))
       .withFailureHandler(() => reject(new Error("Can't reach the server. Check your connection and refresh.")))
       [name](Object.assign({ viewAs: App.viewAs }, req));
   });

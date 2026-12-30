@@ -11,7 +11,7 @@
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
 const SERVER_FILES = ['Config', 'Util', 'Access', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Popups', 'Important', 'TeamReminders', 'MissedReminders', 'Api'];
-const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetImportant', 'salesAppSetReminder', 'salesAppShareWithDev'];
+const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppHistory', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetImportant', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
 const text = path => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); });
@@ -21,6 +21,7 @@ function fakeSheet(name, rows) {
   const sheet = {
     name, rows: rows.map(r => r.slice()),
     getLastRow: () => sheet.rows.length, getLastColumn: () => Math.max(0, ...sheet.rows.map(r => r.length)), getMaxRows: () => 1000, setFrozenRows() {},
+    getDataRange: () => { if (!sheet.rows.length) return { getValues: () => [['']] }; return sheet.getRange(1, 1, sheet.rows.length, sheet.getLastColumn()); },
     getRange: (r, c, n, w) => ({
       getValues: () => Array.from({ length: n }, (_, i) => Array.from({ length: w }, (_, j) => (sheet.rows[r - 1 + i] || [])[c - 1 + j] ?? '')),
       setValues: v => v.forEach((row, i) => { sheet.rows[r - 1 + i] = row.slice(); }), setNumberFormat() {},
@@ -81,7 +82,7 @@ async function makeServer(queueHeaders) {
     { getScriptProperties: () => ({ getProperty: k => fake.props[k] ?? null }) },
     { getActiveUser: () => ({ getEmail: () => fake.email }) },
     { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()), base64Decode: t => atob(t), newBlob: (data, type, name) => ({ data, type, name }) }, {},
-    { error: m => { fake.lastError = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } },
+    { error: m => { fake.lastError = m; }, log: m => { fake.logged = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } },
     { getService: () => ({ getUrl: () => { if (fake.noUrl) throw new Error('no permission'); return 'https://app.example.test/exec'; } }) },
     { getScriptLock: () => ({ tryLock: ms => { if (!(ms >= 5000)) throw new Error('waits too short'); if (fake.lock.busy) return false; fake.lock.held = true; fake.lock.flushed = false; return true; },
       releaseLock: () => { if (!fake.lock.flushed) throw new Error('released before the row was written'); fake.lock.held = false; } }) });
@@ -197,21 +198,26 @@ function serverTests({ fake, run, source }) {
   const past = JSON.stringify([{ lead: '600000', rm: 'Zubin Other', project: 'Palm Court', at: hoursAgo(90), reason: 'Not interested', comment: 'CLOSED NOTE', notes: [[hoursAgo(95), 'Zubin Other', 'wanted 3BHK']] }]);
   const SAME = (rm, id, text) => lead(rm, id, { client_key: 'one client', closed_history: past, own_history: JSON.stringify([[hoursAgo(3), rm, text]]) });
   fake.reset([SAME('asha demo', '600001', 'ASHA NOTE'), SAME('bala demo', '600001', 'BALA NOTE'), SAME('cyrus demo', '600001', 'CYRUS NOTE'), SAME('asha demo', '600002', 'ASHA SECOND'), lead('bala demo', '600009', { own_history: JSON.stringify([[hoursAgo(3), 'bala demo', 'ANOTHER CLIENT']]) })]);
-  const told = (email, o) => { const r = JSON.stringify(load(email, o).data.leads); return ['ASHA NOTE', 'ASHA SECOND', 'BALA NOTE', 'CYRUS NOTE', 'CLOSED NOTE'].filter(t => r.includes(t)); };
+  const told = (email, o) => { const r = load(email, o).data.leads.map(l => JSON.stringify(as(email, 'salesAppHistory', { viewAs: (o || {}).viewAs, rmKey: l.rmKey, leadId: l.leadId }))).join(); return ['ASHA NOTE', 'ASHA SECOND', 'BALA NOTE', 'CYRUS NOTE', 'CLOSED NOTE'].filter(t => r.includes(t)); };
   eq(told('asha@example.test'), ['ASHA NOTE', 'ASHA SECOND', 'CLOSED NOTE'], 'client history: an RM gets their own and the closed ones');
   eq(told('cyrus@example.test'), ['CYRUS NOTE', 'CLOSED NOTE'], 'client history: so does the RM of another team');
   eq(told('tara@example.test', { rmKey: '*' }), ['ASHA NOTE', 'ASHA SECOND', 'BALA NOTE', 'CLOSED NOTE'], 'client history: the TL gets both of their RMs, not the other team');
   eq(told('other@example.test', { rmKey: '*' }), ['CYRUS NOTE', 'CLOSED NOTE'], 'client history: and the other TL only theirs');
   eq(told('chand@example.test', { rmKey: 'asha demo' }).length, 5, 'client history: the head above both teams gets all');
   eq(told('chand@example.test', { viewAs: 'tara lead', rmKey: '*' }).includes('CYRUS NOTE'), false, 'client history: viewing as a TL is limited like the TL');
-  const box = load('tara@example.test', { rmKey: 'asha demo' }).data.leads[0].history;
+  const opened = (email, rmKey, leadId, o) => as(email, 'salesAppHistory', Object.assign({ rmKey, leadId }, o)), box = opened('tara@example.test', 'asha demo', '600001').data;
+  eq(/NOTE|SECOND|3BHK|Zubin/.test(JSON.stringify(load('admin@example.test', { rmKey: '*' }))), false, 'split loading: the list never carries the text of a history');
+  const line = (email, i) => load(email, email.startsWith('asha') ? {} : { rmKey: 'asha demo' }).data.leads[i].history;
+  eq([line('tara@example.test', 0), line('asha@example.test', 0)], [{ closed: 1, others: ['bala demo'], more: 1, rm: 'asha demo' }, { closed: 1, others: [], more: 1, rm: 'asha demo' }], 'split loading: only its folded line, which names nobody the person may not see');
+  eq([opened('asha@example.test', 'bala demo', '600001').error, opened('tara@example.test', 'cyrus demo', '600001').error, opened('asha@example.test', 'asha demo', '600009').error, opened('tara@example.test', 'cyrus demo', '600001', { viewAs: 'chand head' }).ok, opened('stranger@example.test', 'asha demo', '600001').ok],
+    [OUT, OUT, 'That lead is no longer on this list. Refresh and try again.', false, false], 'split loading: the history of a lead opens only for those who may see the lead');
   eq([box.closed.length, box.open.map(p => p.rm + ':' + p.leads.map(x => x.leadId))], [1, ['asha demo:600001,600002', 'bala demo:600001']], 'client history: under each RM\'s name, this lead\'s RM first, another client left out');
   eq(/clientKey|ownHistory|closedHistory|hideTotals|one client/.test(JSON.stringify(load('admin@example.test', { rmKey: '*' }))), false, 'client history: the raw fields are not sent to the page');
   fake.reset([lead('asha demo', '1', { hide_totals: true, calls: 9, team_suggestion: 'TL ADVICE' })]);
   const kept = load('tara@example.test', { rmKey: 'asha demo' }).data.leads[0];
   eq([kept.calls, kept.contact, kept.lastTouchAt, kept.suggestion], [undefined, 'Unknown', '', 'TL ADVICE'], 'client history: totals with another team in them are not sent to the TL');
   const noKey = t => fake.reset([lead('asha demo', '1', { client_key: '', own_history: t }), lead('bala demo', '2', { client_key: '', own_history: '[["x","y","OTHER"]]' })]);
-  noKey('not json'); eq(load('tara@example.test', { rmKey: 'asha demo' }).data.leads[0].history, { closed: [], open: [{ rm: 'asha demo', leads: [{ leadId: '1', project: PROJECTS[1], stage: 'Suspect', notes: [] }] }] }, 'client history: a list from before this change, or a broken one, joins nobody');
+  noKey('not json'); eq(load('tara@example.test', { rmKey: 'asha demo' }).data.leads[0].history, null, 'client history: nothing to open, no line'); eq(opened('tara@example.test', 'asha demo', '1').data, { closed: [], open: [{ rm: 'asha demo', leads: [{ leadId: '1', project: PROJECTS[1], stage: 'Suspect', notes: [] }] }] }, 'client history: a list from before this change, or a broken one, joins nobody');
   fake.reset();
 
   // Who sees what
@@ -435,7 +441,7 @@ function serverTests({ fake, run, source }) {
   eq(ids(load('asha@example.test')).includes('800000'), false, 'queue: rows left from an older build are ignored');
   delete fake.sheets.App_Queue;
   eq([load('asha@example.test').data.builtAt, ids(load('asha@example.test'))], ['', []], 'queue: a missing tab is an empty list, not an error');
-  fake.sheets.RM_Hierarchy.getLastRow = () => { throw new Error('secret detail'); };
+  fake.sheets.RM_Hierarchy.getDataRange = () => { throw new Error('secret detail'); };
   eq(load('asha@example.test').error, 'Something went wrong on our side. Try again in a minute.', 'an unexpected error never shows its detail');
   fake.reset();
   { // Remind team
@@ -812,10 +818,49 @@ async function screenTests({ fake }) {
   w = await openApp('tara@example.test'); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('All open leads');
   const hist = () => $$('.card').find(c => /asha demo/i.test(c.querySelector('.facts').textContent) && c.querySelector('.history')).querySelector('.history');
   eq([$$('.history').length, hist().open, hist().querySelector('summary').textContent], [2, false, 'Client history: 1 closed lead, also open with Bala Demo'], 'client history: folded, says what is in it; none on a client without any');
-  hist().querySelector('summary').click(); await until(() => w.eval('App.openHistory.size') === 1);
+  const calls = []; window.__delay = fn => { calls.push(fn); return 20; };
+  window.__offline = true; hist().querySelector('summary').click(); await until(() => hist().querySelector('button'));
+  eq([/Can't reach the server/.test(hist().textContent), hist().open], [true, true], 'split loading: a history that cannot load says so and offers to try again');
+  window.__offline = false; hist().querySelector('button').click(); await until(() => hist().querySelector('h3'));
   eq([...hist().querySelectorAll('h3')].map(x => x.textContent), ['Closed leads of this client', 'Asha Demo', 'Bala Demo'], 'client history: the closed ones first, then each RM by name');
   eq([/Low budget/.test(hist().textContent), /wants 2BHK <b>now<\/b>/.test(hist().textContent), hist().querySelectorAll('li b b').length], [true, true, 0], 'client history: text is shown as text');
-  press('All open leads'); eq(hist().open, true, 'client history: stays open when the list is drawn again');
+  press('All open leads'); await until(() => hist().querySelector('h3')); eq([hist().open, calls], [true, ['salesAppHistory', 'salesAppHistory']], 'client history: stays open when the list is drawn again, and is not fetched twice');
+  window.__delay = null;
+
+  // Split loading: one load for the first screen, no waiting for a list that is here, cards in parts
+  const asked = [], T = n => asked.splice(0).join(' '), wait = ms => new Promise(r => setTimeout(r, ms));
+  window.__delay = (fn, req) => { asked.push(fn.replace('salesApp', '') + ':' + (req.rmKey || 'me')); return 20; };
+  const MANY = Array.from({ length: 70 }, (_, i) => lead('asha demo', String(700000 + i), URGENT));
+  fake.reset(MANY.concat(lead('bala demo', '710000', URGENT), lead('bala demo', '710001', {}))); fake.sheets.App_Log = undefined;
+  w = await openApp('tara@example.test'); d = w.document; await until(() => $('#filters'));
+  eq([T(), $('#tabTeam').getAttribute('aria-current')], ['Load:me', 'true'], 'split loading: a manager without own leads gets the Team tab and its leads in one load');
+  eq(/^load: open \d+, people \d+, queue \d+, log \d+, work \d+ ms$/.test(fake.logged), true, 'split loading: the time of each part is written down, without names');
+  press('Team leads'); eq([$$('.card').length >= 25, T()], [true, ''], 'split loading: Team leads opens at once');
+  const few = $$('.card').length, all = () => $$('.card').map(c => c.dataset.lead);
+  eq([few < 71, /^Show more \(\d+ left\)$/.test($('#moreCards').textContent), /To do \(71\)/.test($('main').textContent), /these 71 leads/.test($('main').textContent)], [true, true, true, true], 'split loading: some cards are drawn, every count is of the whole list');
+  while ($('#moreCards')) $('#moreCards').click();
+  eq([all().length, new Set(all()).size, all().slice(0, 70).join() === MANY.map(l => l.lead_id).join()], [71, 71, true], 'split loading: the rest follows, each lead once and in order');
+  w.eval('render()'); eq($$('.card').length, 71, 'split loading: drawing the same list again keeps your place');
+  $('#search').value = '7000'; $('#search').dispatchEvent(new w.Event('input')); eq(all().length <= 50, true, 'split loading: another list starts at the top');
+  $('#search').value = '700069'; $('#search').dispatchEvent(new w.Event('input')); eq(all(), ['700069'], 'split loading: search finds a lead that was not drawn yet');
+  press('Team'); press('Bala Demo'); eq([all(), $('main h2').textContent], [['710000'], 'Bala Demo'], 'split loading: a person of the team opens at once');
+  await wait(80); eq([T(), all()], ['Load:bala demo', ['710000']], 'split loading: and the full list follows in the background');
+  press('← Back to team'); eq([!!$('#filters'), T()], [true, ''], 'split loading: back to the team without loading');
+  press('Asha Demo'); press('Remind me'); const typing = $('.form textarea'); typing.value = 'half typed'; typing.focus(); await wait(80);
+  eq([T(), $('.form textarea') === typing, typing.value], ['Load:asha demo', true, 'half typed'], 'split loading: a background answer does not touch a form somebody is typing in');
+  $('.form').requestSubmit($('.form .btn.main')); await until(() => !$('.form')); await wait(60); T();
+  press('← Back to team'); await until(() => T().includes('Load:*')); await until(() => $('#filters'));
+  eq(w.eval('App.data.leads.filter(l => l.myReminder).length'), 1, 'split loading: after a change nothing older is shown again');
+  // slow lines: a list on its way is waited for, and a late answer never lands on another screen
+  window.__delay = (fn, req) => { asked.push(fn.replace('salesApp', '') + ':' + (req.rmKey || 'me')); return req.rmKey === '*' ? 300 : 20; };
+  fake.reset([lead('tara lead', '1', URGENT), lead('bala demo', '2', URGENT)]);
+  w = await openApp('tara@example.test'); d = w.document; T(); press('Team'); press('Team leads'); await until(() => $('.card'));
+  eq([T(), all().sort()], ['Load:*', ['1', '2']], 'split loading: pressing Team leads while they are on their way does not start again');
+  press('My to-do'); eq([all(), $('#tabTodo').getAttribute('aria-current')], [['1'], 'true'], 'split loading: my own list at once');
+  await wait(80); T(); press('Team leads'); $('#refresh').click(); press('My to-do'); await wait(500);
+  eq([T(), all(), $('#tabTodo').getAttribute('aria-current'), $('#refresh').disabled], ['Load:*', ['1'], 'true', false], 'split loading: an answer for a list they left is kept for later, not drawn');
+  w.eval("Object.values(App.held).forEach(x => { x.loadedAt -= 6 * 60000 })"); T(); press('Team leads'); eq([$('main').textContent, T()], ['Loading…', 'Load:*'], 'split loading: a list older than five minutes is loaded again');
+  window.__delay = null;
   fake.reset();
 
   // "Assigned" for everyone; "One RM" / "Shared with" and the filter for managers only
@@ -1057,7 +1102,7 @@ async function screenTests({ fake }) {
       [TL, 'salesAppDecide', () => Object.assign({ accept: true, text: 'x', disputeId: as(TL, 'salesAppLoad', A('')).data.leads.find(l => l.leadId === '2').alert.id }, A('2'))],
       [RM, 'salesAppReminderDone', () => Object.assign({ reminderId: as(RM, 'salesAppLoad', {}).data.leads.find(l => l.leadId === '3').reminder.id }, A('3'))],
       [TL, 'salesAppEndTeamReminder', () => ({ id: as(TL, 'salesAppLoad', {}).data.reminders.sent[0].id })]];
-    eq(saves.map(s => s[1]).concat('doGet', 'salesAppLoad', 'salesAppShareWithDev').sort(), PUBLIC_FUNCTIONS, 'F10: this list has every function that saves');
+    eq(saves.map(s => s[1]).concat('doGet', 'salesAppHistory', 'salesAppLoad', 'salesAppShareWithDev').sort(), PUBLIC_FUNCTIONS, 'F10: this list has every function that saves');
     const size = () => fake.sheets.App_Log ? fake.sheets.App_Log.rows.length : 1;
     eq(saves.map(([who, fn, req]) => {
       const r = typeof req === 'function' ? req() : req, before = size();

@@ -56,6 +56,29 @@ function renderListTools(){
     renderFilters());
 }
 
+/* Only the first cards are drawn; the next ones follow when somebody scrolls near the end. Drawing hundreds at once is slow on a phone.
+   Every count, filter and button still works on the whole list. */
+const CARDS_AT_ONCE = 25;
+const cardsShown = { of: '', count: CARDS_AT_ONCE }; // of: which list; the same list drawn again keeps its length, so nobody loses their place
+let moreSeen = null;
+function cardsWithMore(list){
+  const of = JSON.stringify([App.viewAs, App.rmKey, App.filter, App.filters, App.search.trim()]);
+  if (cardsShown.of !== of) Object.assign(cardsShown, { of, count: CARDS_AT_ONCE });
+  if (moreSeen) moreSeen.disconnect();
+  const words = () => 'Show more (' + (list.length - cardsShown.count) + ' left)';
+  const cards = list.slice(0, cardsShown.count).map(renderCard);
+  if (list.length <= cardsShown.count) return cards;
+  const more = h('button', { class: 'btn', type: 'button', id: 'moreCards', onclick: () => {
+    more.before(...list.slice(cardsShown.count, cardsShown.count + CARDS_AT_ONCE).map(renderCard));
+    cardsShown.count += CARDS_AT_ONCE;
+    if (list.length <= cardsShown.count) { moreSeen.disconnect(); more.remove(); return; }
+    more.textContent = words();
+    moreSeen.unobserve(more); moreSeen.observe(more); // asks again: the button may still be in view
+  } }, words());
+  moreSeen = new IntersectionObserver(seen => { if (seen.some(s => s.isIntersecting)) more.click(); }, { rootMargin: '1200px' });
+  moreSeen.observe(more);
+  return cards.concat(more);
+}
 function renderCards(){
   const words = App.search.trim(), chosen = chosenFilters();
   const list = App.data.leads
@@ -65,7 +88,7 @@ function renderCards(){
   const nothing = chosen.length ? 'No lead ' + (words ? 'found for "' + words + '"' : 'here') + ' has ' + chosen.join(', ') + '.' + (without ? ' Without the filters: ' + plural(without, 'lead') + '.' : '')
     : Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + words + '".'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Use "Remind me" on a lead to add one.', all: 'No open leads.' }[App.filter];
-  return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? list.map(renderCard) : h('p', { class: 'empty' }, nothing));
+  return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? cardsWithMore(list) : h('p', { class: 'empty' }, nothing));
 }
 
 /* l.unassigned: nobody is assigned in the CRM. Sent to managers only (saUnassigned_, History.gs). */

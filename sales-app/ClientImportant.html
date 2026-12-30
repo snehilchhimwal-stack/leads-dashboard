@@ -32,7 +32,7 @@ function openMark(leads, on, done){
 }
 
 /* Choosing RMs in the Team tab: a box before each name, and one before a team's name for everyone in it. */
-const mayPick = key => !App.data.me.readOnly && hasList('*') && isManagerOf(key);
+const mayPick = key => !App.data.me.readOnly && hasTeam() && isManagerOf(key);
 function pickBox(keys, name){
   const all = keys.filter(mayPick), chosen = all.filter(k => App.picked.has(k));
   if (!all.length) return null;

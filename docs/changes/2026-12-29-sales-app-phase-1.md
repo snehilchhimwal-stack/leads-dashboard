@@ -109,4 +109,11 @@ filter on it. An RM of another team is never named, and nothing about sharing is
 Corrected the same day (owner, lead 2304078, an Opportunity with the label): "Assigned" is only for Suspect and Not Updated leads (`salesAppStageCanBeAssignedGs_`).
 From Opportunity on there is no label, and in the managers' filter the lead is under "Other leads". Whose list a lead is on did not change.
 
+**Loading in parts (owner, 2026-12-30: "so that everything doesn't load at once"):** a load took 2.4 to 8.7 seconds on Google's side and a manager waited for two in a
+row; client histories were 36% of the text in `App_Queue` and went out with every load although they are folded. Now: (1) the list carries only the folded line of a
+history, and its text is fetched when somebody opens it, under the same access rules (`salesAppHistory`); (2) a manager without own leads gets the Team tab and its leads in
+one load; (3) one person's list, "My to-do" and "Team leads" open at once from what was loaded in the last 5 minutes, and anything saved in the app throws those copies away;
+(4) 25 cards are drawn at once, the rest on scrolling, while every count and button works on the whole list; (5) each tab is read with one call to Google, not three. The
+time of each part is written to the Executions page. No backend file and no column changed.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

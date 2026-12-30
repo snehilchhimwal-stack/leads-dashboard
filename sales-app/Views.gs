@@ -11,7 +11,7 @@ function saTodoView_(leads, logState, rmKeys, session) {
   const byClient = saHistoryIndex_(leads), byLead = saLeadIndex_(leads);
   return leads.filter(function (l) { return Object.prototype.hasOwnProperty.call(rmKeys, l.rmKey); }).map(function (l) {
     const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, theirs: {}, flashOff: null, cp: null, important: null };
-    return Object.assign(saForViewer_(l, s.cp, session), { history: saHistory_(l, byClient, session), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, myReminder: session.selfKeys.indexOf(l.rmKey) === -1 ? saMyReminder_(s, session, l.rmKey) : null, important: s.important, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) }, saUnassigned_(l, byLead, session));
+    return Object.assign(saForViewer_(l, s.cp, session), { history: saHistoryLine_(saHistory_(l, byClient, session)), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, myReminder: session.selfKeys.indexOf(l.rmKey) === -1 ? saMyReminder_(s, session, l.rmKey) : null, important: s.important, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) }, saUnassigned_(l, byLead, session));
   });
 }
 // An RM gets only what they did themselves (owner, 2026-12-29). What others in the team did, and a possible CP, go to the managers above. Totals that

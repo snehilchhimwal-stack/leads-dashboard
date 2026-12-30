@@ -29,7 +29,7 @@ function teamMatch(nodes, words){
 /* With filters on: the same rows, counting only the leads that match. */
 function teamRows(){
   const rows = App.data.team;
-  if (!hasList('*') || !chosenFilters().length) return rows;
+  if (!hasTeam() || !chosenFilters().length) return rows;
   const byKey = new Map(rows.map(r => [r.key, Object.assign({}, r, Object.fromEntries(TEAM_COLUMNS.slice(1).map(c => [c.key, 0])))]));
   App.data.leads.filter(l => matches(l, App.filters)).forEach(l => {
     const r = byKey.get(l.rmKey);
@@ -88,7 +88,7 @@ function renderTeam(){
       oninput: e => { const at = e.target.selectionStart; App.search = e.target.value; render(); $('search').focus(); $('search').setSelectionRange(at, at); } }),
       h('label', { class: 'sort-phone' }, 'Sort by ', h('select', { id: 'sortBy', onchange: e => { sortTeam(e.target.value); $('sortBy').focus(); } },
         TEAM_COLUMNS.map(c => h('option', { value: c.key, selected: by === c.key }, c.label))))),
-    hasList('*') ? renderFilters() : h('p', { class: 'hint', id: 'filtersWait' }, 'Loading the filters…'),
+    hasTeam() ? renderFilters() : h('p', { class: 'hint', id: 'filtersWait' }, 'Loading the filters…'),
     chosenFilters().length > 0 && h('p', { class: 'notice', id: 'teamFiltered' }, 'The numbers count only leads with ' + chosenFilters().join(', ') + '.'),
     renderPicked(),
     people.length ? h('div', { class: 'table-wrap' }, h('table', {},

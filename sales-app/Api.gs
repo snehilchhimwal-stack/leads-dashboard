@@ -14,16 +14,24 @@ function saAppUrl_() {
 }
 function saOpen_() { return SpreadsheetApp.openById(SA_SHEET_ID_); }
 
-// Everything one screen needs. req: { viewAs, rmKey } - rmKey empty = my own list, '*' = everyone I may see.
+// Everything one screen needs, except the text of the client histories (salesAppHistory). req: { viewAs, rmKey, orTeam } - rmKey empty = my own list,
+// '*' = everyone I may see. orTeam: a manager without leads of their own gets everyone at once, so that the first screen takes one load and not two.
 function salesAppLoad(req) {
   return saRespond_(function () {
+    const took = saStopwatch_('load');
     const r = req || {}, ss = saOpen_(), now = new Date();
+    took('open');
     const session = saSession_(ss, r.viewAs);
-    const all = r.rmKey === '*' && session.isManager;
+    took('people');
+    const queue = saReadQueue_(ss);
+    took('queue');
+    const noneOwn = !queue.leads.some(function (l) { return session.selfKeys.indexOf(l.rmKey) !== -1; });
+    const all = session.isManager && (r.rmKey === '*' || (!r.rmKey && !!r.orTeam && noneOwn));
     const rmKey = all ? '' : r.rmKey ? saKey_(r.rmKey) : session.selfKeys[0] || '';
     if (rmKey) saRequireRm_(session, rmKey);
 
-    const queue = saReadQueue_(ss), entries = saReadLog_(ss), logState = saLogState_(entries);
+    const entries = saReadLog_(ss), logState = saLogState_(entries);
+    took('log');
     saMarkSeen_(ss, session, all ? session.selfKeys[0] || '' : rmKey, queue.leads, logState, now); // the pop-up shows it on every screen
     saEndLeftMarks_(ss, session, queue, logState);
     const people = Object.assign({}, session.visible);
@@ -33,7 +41,7 @@ function salesAppLoad(req) {
     const leads = saWithAlerts_(queue.leads, logState);
     const team = session.isManager ? saTeamView_(people, leads, entries, logState, now) : [];
     const reminders = saTeamReminders_(entries, queue.leads, now), missed = session.isManager ? saMissedReminders_(leads, logState, session, now) : [];
-    return {
+    const answer = {
       appUrl: session.isManager ? saAppUrl_() : '',
       now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
       me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs, readOnly: session.readOnly },
@@ -47,6 +55,17 @@ function salesAppLoad(req) {
       reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
       everyone: session.viewable.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }), // the "View as" list
     };
+    took('work', true);
+    return answer;
+  });
+}
+
+// The client history of one lead, when somebody opens it on the card (History.gs decides what is in it). req: { viewAs, rmKey, leadId }.
+function salesAppHistory(req) {
+  return saRespond_(function () {
+    const r = req || {}, ss = saOpen_();
+    const session = saSession_(ss, r.viewAs), leads = saReadQueue_(ss).leads;
+    return saHistory_(saRequireLead_(ss, session, r, leads), saHistoryIndex_(leads), session);
   });
 }
 
@@ -179,11 +198,11 @@ function saAlertCall_(req) {
   return { req: r, ss: ss, session: session, lead: saWithAlerts_([lead], saLogState_(saReadLog_(ss)))[0] };
 }
 
-// The lead a request names, only if this session may see its RM and that RM really has it.
-function saRequireLead_(ss, session, req) {
+// The lead a request names, only if this session may see its RM and that RM really has it. leads: the queue, if it was read already.
+function saRequireLead_(ss, session, req, leads) {
   const rmKey = saKey_(req.rmKey), leadId = String(req.leadId || '').trim();
   saRequireRm_(session, rmKey);
-  const lead = saReadQueue_(ss).leads.filter(function (l) { return l.rmKey === rmKey && l.leadId === leadId; })[0];
+  const lead = (leads || saReadQueue_(ss).leads).filter(function (l) { return l.rmKey === rmKey && l.leadId === leadId; })[0];
   if (!lead) throw saFail_('That lead is no longer on this list. Refresh and try again.');
   return lead;
 }

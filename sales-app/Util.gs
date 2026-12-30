@@ -48,12 +48,22 @@ function saSave_(fn) {
   });
 }
 
+// Writes how long each part of a request took to the project's Executions page, e.g. "load: open 310, people 420, ...". Times only, no names or leads.
+function saStopwatch_(what) {
+  const parts = [];
+  let last = Date.now();
+  return function (part, end) {
+    parts.push(part + ' ' + (Date.now() - last));
+    last = Date.now();
+    if (end) console.log(what + ': ' + parts.join(', ') + ' ms');
+  };
+}
+
 // A tab as objects keyed by its header row; [] when the tab is missing or empty.
 function saReadTab_(ss, name) {
   const sheet = ss.getSheetByName(name);
-  const last = sheet ? sheet.getLastRow() : 0;
-  if (last < 2) return [];
-  const values = sheet.getRange(1, 1, last, sheet.getLastColumn()).getValues();
+  const values = sheet ? sheet.getDataRange().getValues() : []; // one question to Google, not three: each one takes time
+  if (values.length < 2) return [];
   const headers = values[0].map(function (h) { return String(h).trim(); });
   return values.slice(1).map(function (row) {
     const o = {};

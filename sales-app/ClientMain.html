@@ -31,18 +31,25 @@ function renderViewAs(){
   $('viewAs').value = App.viewAs;
 }
 
-let loadNo = 0;
-async function load(first){
+let loadNo = 0, waitingFor = ''; // waitingFor: whose list the newest request brings
+const whose = () => App.viewAs + '~' + App.rmKey;
+/* background: the screen already shows this list, so the answer is dropped if somebody has started to type or choose. */
+async function load(first, background){
   const asked = App.rmKey, mine = ++loadNo; // only the newest request may draw, so a slow old answer can't show the wrong person
+  waitingFor = whose();
   $('refresh').disabled = true;
   try {
-    const data = await callServer('salesAppLoad', { rmKey: asked });
+    const data = await callServer('salesAppLoad', { rmKey: asked, orTeam: !!first });
     if (mine !== loadNo) return;
+    const got = data.rm && data.rm.key === '*' ? '*' : asked;
+    data.loadedAt = Date.now();
+    App.held[got] = data;
+    if (App.rmKey !== asked || (background && busy())) return; // they moved on to a list that was here already
+    App.rmKey = got;
     App.data = data;
-    App.listOf = asked;
     dropLostForm();
     if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
-    if (first && data.me.isManager && !data.leads.length) App.screen = 'team';
+    if (first && data.me.isManager && (got === '*' || !data.leads.length)) App.screen = 'team';
     const typing = document.activeElement === $('search') && $('search').selectionStart;
     render();
     if (typing !== false && $('search')) { $('search').focus(); $('search').setSelectionRange(typing, typing); }
@@ -53,7 +60,7 @@ async function load(first){
     if (App.data && !first) toast(e.message);
     else $('main').replaceChildren(h('p', { class: 'empty' }, e.message));
   } finally {
-    if (mine === loadNo) $('refresh').disabled = false;
+    if (mine === loadNo) { waitingFor = ''; $('refresh').disabled = false; }
   }
 }
 function go(change){ Object.assign(App, { search: '', openForm: '', formText: '', filters: {} }, change); }
@@ -61,19 +68,41 @@ function go(change){ Object.assign(App, { search: '', openForm: '', formText: ''
 function loadFresh(first){
   App.data = null;
   $('main').replaceChildren(h('p', { class: 'empty' }, 'Loading…'));
-  load(first);
+  if (waitingFor !== whose()) load(first); // else it is on its way already
 }
-const hasList = key => !!App.data && App.rmKey === key && App.listOf === key;
+/* A list that was loaded lately, or null. One person's list can also be taken out of everybody's: only the messages from their manager are missing in
+   it (part: true), and those follow in the background. */
+function heldList(key){
+  const fresh = d => d && Date.now() - d.loadedAt < REFRESH_MINUTES * 6e4 ? d : null, all = fresh(App.held['*']);
+  if (fresh(App.held[key])) return App.held[key];
+  if (!all || key === '*') return null;
+  const who = key || all.me.key, row = all.team.find(r => r.key === who);
+  if (who && !row) return null;
+  return Object.assign({}, all, { part: true, leads: all.leads.filter(l => l.rmKey === who), rm: row ? { key: who, name: row.name, flashOff: row.flashOff } : null, reminders: Object.assign({}, all.reminders, { mine: [] }) });
+}
+/* Is everybody's list the one on the screen now? */
+const hasTeam = () => App.rmKey === '*' && !!App.data && !!App.data.rm && App.data.rm.key === '*';
+/* Shows the list of App.rmKey: at once if it is here, else after loading. */
+function showList(){
+  const held = heldList(App.rmKey);
+  if (!held) return loadFresh();
+  App.data = held;
+  render();
+  if (held.part) load(false, true);
+}
 /* filters: from the Team table, so that the person's list opens with the same ones. */
 function openRm(key, filters){
-  const ready = key === '*' && hasList(key);
   go(Object.assign({ rmKey: key, screen: 'todo', filter: 'due' }, filters && Object.values(filters).some(Boolean) && { filter: 'all', filters: Object.assign({}, filters) }));
-  if (ready) render(); else loadFresh();
+  showList();
 }
 /* The table itself comes with every load; its filters need everybody's leads, which follow in the background. */
-function needTeamLeads(){ if (!hasList('*')) { App.rmKey = '*'; load(); } }
-function showTeam(){ go({ screen: 'team' }); if (App.data) { render(); needTeamLeads(); } else { App.rmKey = '*'; loadFresh(); } }
-function showMine(){ go({ screen: 'todo' }); if (hasList('')) render(); else { App.rmKey = ''; loadFresh(); } }
+function needTeamLeads(){
+  if (hasTeam()) return;
+  App.rmKey = '*';
+  if (heldList('*')) { App.data = App.held['*']; render(); } else if (waitingFor !== whose()) load();
+}
+function showTeam(){ go({ screen: 'team' }); if (App.data) { render(); needTeamLeads(); } else { App.rmKey = '*'; showList(); } }
+function showMine(){ go({ screen: 'todo', rmKey: '' }); showList(); }
 
 $('tabTodo').addEventListener('click', showMine);
 $('tabTeam').addEventListener('click', showTeam);
@@ -83,6 +112,7 @@ $('viewAs').addEventListener('change', e => {
   go({ viewAs: e.target.value, rmKey: '', screen: 'todo' });
   $('popups').replaceChildren(); // they were about somebody else
   App.picked.clear();
+  App.held = {};
   loadFresh(true);
 });
 /* Not while somebody types or picks from a list: drawing the page again would close it. */

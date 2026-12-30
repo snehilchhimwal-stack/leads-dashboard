@@ -30,6 +30,14 @@ function saHistory_(lead, byClient, session) {
   };
 }
 
+// What the folded line on the card says; the history itself follows when it is opened (salesAppHistory). null: there is nothing to open.
+// { closed: how many, others: the other RMs with an open lead, more: this RM's other open leads, rm }
+function saHistoryLine_(history) {
+  const mine = history.open[0], others = history.open.slice(1).map(function (p) { return p.rm; }), more = mine.leads.length - 1;
+  if (!history.closed.length && !others.length && !more && !mine.leads[0].notes.length) return null;
+  return { closed: history.closed.length, others: others, more: more, rm: mine.rm };
+}
+
 // ---- Nobody assigned in the CRM: is the lead with one RM or shared? (owner, 2026-12-30: "only visible to TL") ----
 function saLeadIndex_(leads) {
   const byLead = {};
