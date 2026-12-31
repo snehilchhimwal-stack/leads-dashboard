@@ -22,7 +22,7 @@ const SALES_APP_PROPOSED_KINDS_ = [
   ['Meeting', /\b(meet|meeting|hpop)\b/],
   ['Call', /\b(call\s*back|callback|call|cb|connect)\b/],
 ];
-const SALES_APP_PROPOSED_NOT_ = /\b(yesterday|visited|cancel\w*|postpon\w*|denied|refused|declined|uncommitted|was\s+(originally\s+)?(scheduled|planned)\s+for|(visit|sv|meeting|vc|call|hpop)\s+(is\s+|was\s+|already\s+)*(done|completed|over)|(won'?t|can'?t|cannot|didn'?t|not|never)\s+(be\s+)?(able|possible|interested|com(e|ing)|visit(ing)?|going|go|want|willing|planning|meet))\b/;
+const SALES_APP_PROPOSED_NOT_ = /\b(yesterday|visited|cancel\w*|postpon\w*|denied|refused|declined|uncommitted|no\s+(concrete|clear|firm|specific)\s+(next\s+step|commitment|plan|date|day)|was\s+(originally\s+)?(scheduled|planned)\s+for|(visit|sv|meeting|vc|call|hpop)\s+(is\s+|was\s+|already\s+)*(done|completed|over)|(won'?t|can'?t|cannot|didn'?t|not|never)\s+(be\s+)?(able|possible|interested|com(e|ing)|visit(ing)?|going|go|want|willing|planning|meet|commit(ted)?|confirm(ed)?|agree(d)?))\b/;
 const SALES_APP_PROPOSED_OVER_ = /\b((visit|sv)\s+(is\s+|was\s+|already\s+)*(done|completed)|visited|not\s+interested|cancel\w*|already\s+(bought|purchased|booked))\b/;
 
 // ---- Days as 'YYYY-MM-DD' text, so that no time zone is involved ----
@@ -74,6 +74,12 @@ function salesAppDaysOfTextGs_(text, base) {
 }
 
 function salesAppGapGs_(a, b) { return Math.max(0, a.at - b.end, b.at - a.end); }
+// At most 160 characters of a sentence, always with the words at `from` to `to` in it.
+function salesAppQuoteGs_(text, from, to) {
+  if (text.length <= 160) return text;
+  const start = to <= 154 ? 0 : Math.max(0, Math.min(from - 20, text.length - 154));
+  return (start ? '...' : '') + text.slice(start, start + 154).trim() + (start + 154 < text.length ? '...' : '');
+}
 // What one note plans: { what, from, to, text: the words it was read from } or null. ts: when it was written.
 function salesAppPlanOfNoteGs_(note, ts) {
   const parts = String(note || '').replace(/\\n/g, '\n').split(/[.;!?\n।]+(?=\s|$)|\s+-\s+(?=\*\*)/).map(function (p) { return p.replace(/\*+/g, '').trim(); }).filter(Boolean);
@@ -86,7 +92,7 @@ function salesAppPlanOfNoteGs_(note, ts) {
     const nearest = function (list, x) { return list.reduce(function (a, b) { return a && salesAppGapGs_(a, x) <= salesAppGapGs_(b, x) ? a : b; }, null); };
     for (let k = 0; k < kinds.length; k++) { // the day next to it, unless something else is nearer to that day: "call on Saturday for the Sunday visit"
       const day = nearest(days, kinds[k]);
-      if (salesAppGapGs_(day, kinds[k]) <= SALES_APP_PROPOSED_NEAR_ && nearest(kinds, day) === kinds[k]) return { what: kinds[k].what, from: day.from, to: day.to, text: parts[i].length > 160 ? parts[i].slice(0, 157) + '...' : parts[i] };
+      if (salesAppGapGs_(day, kinds[k]) <= SALES_APP_PROPOSED_NEAR_ && nearest(kinds, day) === kinds[k]) return { what: kinds[k].what, from: day.from, to: day.to, text: salesAppQuoteGs_(parts[i], Math.min(day.at, kinds[k].at), Math.max(day.end, kinds[k].end)) };
     }
   }
   return null;
