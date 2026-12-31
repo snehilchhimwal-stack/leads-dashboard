@@ -27,8 +27,9 @@ function setPlan(change){ App.plan = Object.assign({}, App.plan, change); render
 
 function renderActivities(){
   const leads = App.data.leads.filter(l => passesFilters(l)), count = plan => leads.filter(l => plansIn(l, plan).length).length;
+  const noDay = noDayLeads().length;
   const chip = (key, change, label) => h('button', { class: 'chip', type: 'button', 'data-plan': Object.values(change)[0] || 'every', 'aria-pressed': String(App.plan[key] === change[key]), onclick: () => setPlan(change) },
-    label + ' (' + count(Object.assign({}, App.plan, change)) + ')', key === 'period' && h('small', {}, ' ' + periodDates(change.period)));
+    label + ' (' + count(Object.assign({}, App.plan, change)) + ')', key === 'period' && h('small', {}, ' ' + periodDates(change.period)), change.period === 'today' && noDay > 0 && h('small', { class: 'also' }, '+ ' + noDay + ' no day fixed'));
   const row = (name, ...chips) => h('div', { class: 'bar plans', role: 'group', 'aria-label': name }, h('span', { class: 'row-name' }, name), ...chips);
   const when = missed => Object.entries(PERIODS).filter(([period]) => period.startsWith('missed') === missed).map(([period, label]) => chip('period', { period }, label));
   return h('section', { id: 'activities' }, popupLeadsNote(), filterPanel(
@@ -42,10 +43,15 @@ function renderActivities(){
 
 /* Under today's list: the leads planned for "this week" or "the weekend" without a day, so that nobody has to look for them in another list. The first NODAY_SHOWN. */
 const NODAY_SHOWN = 10;
-function renderNoDay(leads){
+/* Also counted on the Today button and in the filter bar, so that "3 leads" does not look like all there is (owner). */
+function noDayLeads(){
+  const today = { period: 'today', kind: App.plan.kind }, plan = { period: 'noday', kind: App.plan.kind };
+  return App.data.leads.filter(l => passesFilters(l) && !plansIn(l, today).length && plansIn(l, plan).length);
+}
+function renderNoDay(){
   if (App.screen !== 'activities' || App.plan.period !== 'today') return null;
   const plan = { period: 'noday', kind: App.plan.kind }, until = l => plansIn(l, plan).map(p => p.to).sort()[0];
-  const list = leads.filter(l => !inPlan(l) && plansIn(l, plan).length).sort((a, b) => until(a).localeCompare(until(b)));
+  const list = noDayLeads().sort((a, b) => until(a).localeCompare(until(b)));
   return list.length > 0 && h('section', { id: 'noday' },
     h('h2', {}, 'No day fixed yet (' + list.length + ')'),
     h('p', { class: 'facts' }, 'The client named only a period, such as "this week". Call to fix a day.'),

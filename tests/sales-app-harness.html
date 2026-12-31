@@ -692,7 +692,7 @@ async function screenTests({ fake }) {
   const says = $('#filterButton'); says.click(); eq(over(), true, 'filter bar: a click or Enter opens it too'); says.click(); eq(over(), false, 'filter bar: and closes it');
   const mouseClick = () => { says.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); says.click(); };
   mouseClick(); mouseClick(); eq(over(), true, 'filter bar: a click just as the mouse opens it does not close it again'); await wait(520); mouseClick(); eq(over(), false, 'filter bar: later a mouse click on Close closes it');
-  w.frameElement.style.width = '1350px'; w.frameElement.style.height = '543px'; await until(() => w.innerHeight < 545); says.click(); eq([box('#filterOver').left >= 100, box('#filterOver').bottom <= w.innerHeight - 40], [true, true], 'filter bar: on a small laptop there is room beside and under the open filters for the mouse to leave');
+  w.frameElement.style.width = '1350px'; w.frameElement.style.height = '543px'; await until(() => w.innerHeight < 545); says.click(); eq([box('#filterOver').left >= 100, box('#filterBar').bottom + parseFloat($('#filterOver').style.maxHeight) <= w.innerHeight - 40], [true, true], 'filter bar: on a small laptop there is room beside and under the open filters for the mouse to leave');
   says.click(); w.frameElement.style.width = ''; w.frameElement.style.height = '700px'; await until(() => w.innerHeight > 690);
   says.click(); $('#search').focus(); move($('#filterOver')); await wait(200); move(d.body); await wait(450); eq(over(), true, 'filter bar: not closed while somebody types a search');
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' })); eq([over(), d.activeElement.id], [false, 'filterButton'], 'filter bar: Escape closes it');
@@ -846,7 +846,7 @@ async function screenTests({ fake }) {
   eq([rows.length, rows.every((x, i) => !i || x.top >= rows[i - 1].bottom)], [4, true], 'activities: on a card, when, who, the words and what to check are each on a row of their own');
   chip('comment').click(); chip('today').click(); eq([cardIds(), $('#cards .empty').textContent], [[], 'Nothing here for today.'], 'activities: an empty list says so');
   chip('visit').click(); $('#filter-stage').value = 'Opportunity'; $('#filter-stage').dispatchEvent(new w.Event('change')); eq([cardIds(), chip('today').textContent], [['1'], 'Today (1) ' + short(0)], 'activities: the filters work here too, also on the numbers');
-  eq(!!$('#noday'), false, 'activities: no group when every plan has a day');
+  eq([!!$('#noday'), !!$('.also'), /no day/.test($('#filterButton').textContent)], [false, false, false], 'activities: no group and no hint when every plan has a day');
   press('Team leads'); await until(() => $('#tabLeads').getAttribute('aria-current') === 'true'); eq([!!$('#activities'), $('#tabActivities').getAttribute('aria-current')], [false, 'false'], 'activities: another tab leaves it');
   $('#refresh').click(); await until(() => !$('#refresh').disabled); eq($$('.schedule').length, 0, 'activities: a closed summary stays closed after a refresh');
   w = await openApp('asha@example.test'); d = w.document; eq($$('.schedule').length, 0, 'activities: an RM gets no summary');
@@ -856,8 +856,10 @@ async function screenTests({ fake }) {
   w = await openApp('asha@example.test'); d = w.document; press('Activities'); await until(() => $('#noday'));
   const group = () => $$('#noday .card').map(c => c.dataset.lead).join();
   eq([$('[data-plan="today"]').textContent.startsWith('Today (2)'), cardIds().join(), group(), $('#noday h2').textContent, /No day fixed yet: call to fix one\.$/.test($('#noday .plan').textContent)], [true, '1,4,3,2', '3,2', 'No day fixed yet (2)', true], 'activities: an RM sees plans without a day under Today, the first to run out on top, not counted as today and none twice');
-  $('[data-plan="comment"]').click(); eq(group(), '4,2', 'activities: that group follows the kind too');
-  $('[data-plan="noday"]').click(); eq([cardIds().length, !!$('#noday')], [2, false], 'activities: No day fixed is also a list of its own');
+  const hints = () => [($('[data-plan="today"] .also') || {}).textContent, $('#filterButton .many').textContent];
+  eq(hints(), ['+ 2 no day fixed', '2 leads + 2 no day fixed'], 'activities: the Today button and the filter bar say how many more there are without a day');
+  $('[data-plan="comment"]').click(); eq(hints(), ['+ 2 no day fixed', '0 leads + 2 no day fixed'], 'activities: the hint follows the kind'); eq(group(), '4,2', 'activities: that group follows the kind too');
+  $('[data-plan="noday"]').click(); eq([cardIds().length, !!$('#noday'), hints()], [2, false, ['+ 2 no day fixed', '2 leads']], 'activities: No day fixed is also a list of its own');
   fake.reset(Array.from({ length: 12 }, (_, i) => lead('bala demo', String(i + 1), T(vague(1))))); fake.sheets.App_Log = undefined;
   w = await openApp('tara@example.test'); d = w.document;
   eq([line('Today'), /,0,12,0$/.test(line('No day fixed'))], ['', true], 'activities: the pop-up has them on a line of their own, not under Today');

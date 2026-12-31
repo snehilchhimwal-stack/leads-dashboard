@@ -90,7 +90,7 @@ function renderCards(){
     : App.screen === 'activities' ? 'Nothing here for ' + PERIODS[App.plan.period].toLowerCase() + '.'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Use "Remind me" on a lead to add one.', all: 'No open leads.' }[App.filter];
   return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? cardsWithMore(list) : h('p', { class: 'empty' }, nothing),
-    renderNoDay(App.data.leads.filter(l => passesFilters(l))));
+    renderNoDay());
 }
 
 /* l.unassigned: nobody is assigned in the CRM. Sent to managers only (saUnassigned_, History.gs). */

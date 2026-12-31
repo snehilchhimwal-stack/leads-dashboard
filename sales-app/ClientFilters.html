@@ -88,7 +88,8 @@ function filterWords(){
 }
 function drawWords(){
   const words = filterWords(), count = App.screen === 'team' ? 0 : App.data.leads.filter(l => inList(l) && passesFilters(l)).length;
-  $('filterButton').replaceChildren(h('b', {}, 'Filters'), h('span', { class: 'words' }, words.map(t => h('span', { class: 'pill' }, t))), App.screen === 'team' ? '' : h('span', { class: 'many' }, plural(count, 'lead')), h('span', { class: 'fold' }, '▾'));
+  const noDay = App.screen === 'activities' && App.plan.period === 'today' ? noDayLeads().length : 0;
+  $('filterButton').replaceChildren(h('b', {}, 'Filters'), h('span', { class: 'words' }, words.map(t => h('span', { class: 'pill' }, t))), App.screen === 'team' ? '' : h('span', { class: 'many' }, plural(count, 'lead'), noDay > 0 && h('b', {}, ' + ' + noDay + ' no day fixed')), h('span', { class: 'fold' }, '▾'));
 }
 const BAR_ROOM = 56; // the bar and a little space under it
 let homeHeight = 0, openedAt = 0, openedWith = ''; // the room the open panel had in the page; what was chosen when it opened
