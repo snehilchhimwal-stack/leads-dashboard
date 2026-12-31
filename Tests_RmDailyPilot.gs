@@ -290,6 +290,9 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(twice(helloCall, bought), 'Booked Elsewhere', 'only hello: a clear copy of the same call still wins');
     TestAssertContains_(hintOf(withTx), '2 BHK', 'transcripts: facts the customer gave on the call (BHK) reach the suggestion');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a', 'RM', ' Call_Transcripts '] }).call_transcripts, 2, 'quality: the transcripts column is found by its header');
+    TestAssertEqual_([ago(20), ago(50)].map(function (edited) {
+      const r = rmPilotDueReasonGs_(['Opportunity', ago(400), edited], rmPilotColIndexGs_({ colIndex: { current_stage: 0, last_connect_time: 1 }, headers: ['current_stage', 'last_connect_time', 'last_log_updated_at'] }), now);
+      return r ? r.label : null; }), [null, 'No update for 2 days'], 'due: an update kept on an older visit entry counts from its edit time');
     TestAssertEqual_(rmPilotColIndexGs_({ colIndex: { RM: 4 }, headers: ['a'] }).call_transcripts, undefined, 'quality: an old-format tab (no transcripts column) still works');
     TestFixture_bind_(TestRP_world_(rows));
     TestAssertEqual_(readLeadsTab_(SpreadsheetApp.getActiveSpreadsheet()).headers.length > 20, true, 'quality: readLeadsTab_ returns the header row');

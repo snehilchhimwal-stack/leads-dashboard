@@ -71,14 +71,9 @@ function salesAppTeamKeysGs_(byRmNameLower, tls) {
   return out;
 }
 
-// Newest of the last comment, last call and assignment, or null. Pure.
+// Newest of the last comment, last call, last edit of the newest entry and assignment, or null: the same rule as the RM email. Pure.
 function salesAppLastTouchGs_(row, colIndex) {
-  const times = [
-    latestCommentTimestamp_(getVal_(row, colIndex, 'internal_status_comments'), getVal_(row, colIndex, 'stage_comments')),
-    parseSlaDateGs_(getVal_(row, colIndex, 'last_connect_time')),
-    parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at')),
-  ].filter(function (d) { return d instanceof Date && !isNaN(d.getTime()); }).map(function (d) { return d.getTime(); });
-  return times.length ? new Date(Math.max.apply(null, times)) : null;
+  return rmPilotLastUpdateGs_(row, colIndex);
 }
 
 // ---- What the RM did, and what others did (owner, 2026-12-29) ----

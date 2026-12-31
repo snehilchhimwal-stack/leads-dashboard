@@ -4,7 +4,7 @@
  */
 function TestSA_world_(rows) {
   const header = TestFixture_leadsHeader_().concat(['row_scope', 'next_followup_at']);
-  ['call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at', 'last_visit_status', 'last_visit_status_at', 'last_visit_date', 'presale_rm'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
+  ['last_log_updated_at', 'call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at', 'last_visit_status', 'last_visit_status_at', 'last_visit_date', 'presale_rm'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
   const ss = TestMockSpreadsheet_({
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
@@ -36,6 +36,8 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(issue({ lead_assigned_at: ago(5), call_attempts: 4 }), "Behind on Today's Calls/due", 'reason: the emails\' target of 5 calls, not the pilot\'s 2; listed, not flashed');
     TestAssertEqual_(issue({ lead_assigned_at: ago(72), call_attempts: 12 }), 'Stuck 48h+/due', 'reason: Stuck 48h+ as in the emails; listed, not flashed');
     TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(30) }), 'No update for 30 hours/due/urgent', 'reason: an opportunity with nothing logged for a day');
+    TestAssertEqual_([ago(20), ago(50), ''].map(function (edited) { return issue({ current_stage: 'Opportunity', lead_assigned_at: ago(500), last_connect_time: ago(400), last_log_updated_at: edited }); }),
+      ['', 'No update for 2 days/due/urgent', 'No update for 16 days/due/urgent'], 'reason: an update kept on an older visit entry counts from its edit time');
     TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2) }), '', 'reason: an opportunity called 2 hours ago is not due');
     TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2), next_followup_at: '2026-12-28 18:00:00' }), 'Follow-up date passed/due/urgent', 'reason: the CRM follow-up date was yesterday');
     TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2), next_followup_at: '2026-12-29 09:00:00' }), '', 'reason: a follow-up dated today has not passed yet');

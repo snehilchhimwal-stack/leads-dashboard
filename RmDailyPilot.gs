@@ -104,6 +104,16 @@ function rmPilotSlaFlagsGs_(row, colIndex, now) {
   return flags;
 }
 
+// When anything was last logged on a lead, or null: the newest comment, the last call, the assignment, or the last EDIT of the newest log entry.
+// The edit time matters once a visit is logged: the CRM then keeps later updates on that same entry, whose own date stays that of the visit
+// (lead 2287691, 2026-12-31: updated the evening before, yet listed as "No update for 15 days"). Pure.
+function rmPilotLastUpdateGs_(row, colIndex) {
+  const times = [latestCommentTimestamp_(getVal_(row, colIndex, 'internal_status_comments'), getVal_(row, colIndex, 'stage_comments'))]
+    .concat(['last_connect_time', 'last_log_updated_at', 'lead_assigned_at'].map(function (c) { return parseSlaDateGs_(getVal_(row, colIndex, c)); }))
+    .filter(function (d) { return d instanceof Date && !isNaN(d.getTime()); }).map(function (d) { return d.getTime(); });
+  return times.length ? new Date(Math.max.apply(null, times)) : null;
+}
+
 // Why this open lead needs action today, or null. Below Opportunity: the pilot's own SLA above (shared priority order).
 // Opportunity and above (never flagged by those checks): nothing logged - no comment, no call - for 24 hours, counted from the
 // newest comment, the last call, or else when the lead was given. Returns { rank, label }. Pure.
@@ -114,14 +124,9 @@ function rmPilotDueReasonGs_(row, colIndex, now) {
     if (!issue) return null;
     return { rank: ISSUE_PRIORITY_GS_.indexOf(issue), label: issue.label };
   }
-  const touches = [
-    latestCommentTimestamp_(getVal_(row, colIndex, 'internal_status_comments'), getVal_(row, colIndex, 'stage_comments')),
-    parseSlaDateGs_(getVal_(row, colIndex, 'last_connect_time')),
-    parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at')),
-  ].filter(function (d) { return d instanceof Date && !isNaN(d.getTime()); });
-  if (!touches.length) return null;
-  const last = Math.max.apply(null, touches.map(function (d) { return d.getTime(); }));
-  const hours = (now.getTime() - last) / 36e5;
+  const last = rmPilotLastUpdateGs_(row, colIndex);
+  if (!last) return null;
+  const hours = (now.getTime() - last.getTime()) / 36e5;
   if (hours < RM_PILOT_NO_UPDATE_HOURS_) return null;
   return { rank: ISSUE_PRIORITY_GS_.length, label: 'No update for ' + rmPilotAgeTextGs_(hours) };
 }
@@ -165,6 +170,8 @@ function rmPilotColIndexGs_(data) {
   if (i !== -1) ci.call_transcripts = i;
   const s = heads.indexOf('last_call_summary'); // 2026-12-19 (phase B2)
   if (s !== -1 && ci.last_call_summary === undefined) ci.last_call_summary = s;
+  const e = heads.indexOf('last_log_updated_at'); // 2026-12-31: see rmPilotLastUpdateGs_
+  if (e !== -1) ci.last_log_updated_at = e;
   return ci;
 }
 function rmPilotBuildGs_(rmName, data, now) {
