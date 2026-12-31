@@ -1,9 +1,9 @@
 <script>
 /* ClientActivities - the Activities tab, the line about a planned visit on a card, and the managers' summary pop-up.
    Which period a plan falls in is decided on the server (Activities.gs), so the tab and the pop-up always agree. */
-const PERIODS = { missed: 'Missed', missedweek: 'Missed last week', missed15: 'Missed last 15 days', missedmonth: 'Missed last month', today: 'Today', tomorrow: 'Tomorrow', weekend: 'This weekend', week: 'This week', nextweek: 'Next week' };
+const PERIODS = { missed: 'Missed', missedweek: 'Missed last week', missed15: 'Missed last 15 days', missedmonth: 'Missed last month', today: 'Today', noday: 'No day fixed', tomorrow: 'Tomorrow', weekend: 'This weekend', week: 'This week', nextweek: 'Next week' };
 const PLAN_KINDS = { crm: 'All in CRM', visit: 'Visit', revisit: 'Revisit', vc: 'Video call', hpop: 'HPOP', comment: 'Proposed, in comment', call: 'Proposed, in call' };
-const POPUP_COLUMNS = { crm: 'In CRM', comment: 'In comment', call: 'In call' }, POPUP_PERIODS = ['missed', 'today', 'tomorrow', 'weekend', 'week', 'nextweek'];
+const POPUP_COLUMNS = { crm: 'In CRM', comment: 'In comment', call: 'In call' }, POPUP_PERIODS = ['missed', 'today', 'noday', 'tomorrow', 'weekend', 'week', 'nextweek'];
 
 /* The dates of a period, as the server counts them: "31 Dec", "21 - 27 Dec", "28 Dec - 3 Jan", "up to 30 Dec". */
 function periodDates(period){
@@ -36,18 +36,35 @@ function renderActivities(){
     renderCards());
 }
 
+/* Under today's list: the leads planned for "this week" or "the weekend" without a day, so that nobody has to look for them in another list. The first NODAY_SHOWN. */
+const NODAY_SHOWN = 10;
+function renderNoDay(leads){
+  if (App.screen !== 'activities' || App.plan.period !== 'today') return null;
+  const plan = { period: 'noday', kind: App.plan.kind }, until = l => plansIn(l, plan).map(p => p.to).sort()[0];
+  const list = leads.filter(l => !inPlan(l) && plansIn(l, plan).length).sort((a, b) => until(a).localeCompare(until(b)));
+  return list.length > 0 && h('section', { id: 'noday' },
+    h('h2', {}, 'No day fixed yet (' + list.length + ')'),
+    h('p', { class: 'facts' }, 'The client named only a period, such as "this week". Call to fix a day.'),
+    list.slice(0, NODAY_SHOWN).map(renderCard),
+    list.length > NODAY_SHOWN && btn('Show all ' + list.length, () => setPlan({ period: 'noday' })));
+}
+
 /* "Sat 2 Jan, 16:30", "Sat 2 Jan to Sun 3 Jan". */
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const planDay = day => DAYS[new Date(day + 'T00:00:00Z').getUTCDay()] + ' ' + dateTime(day);
 const planWhen = p => (p.to === p.from ? withClock(planDay(p.from), p.time) : planDay(p.from) + ' to ' + planDay(p.to));
-/* On every card. */
+/* On every card: a block for each plan, and in it a row for each statement (when, who, the words, what to check). */
 function renderPlans(l){
   return l.plans.map(p => {
     const missed = p.periods.includes('missed');
-    if (p.crm) return h('p', { class: 'plan', 'data-kind': p.kind }, h('span', { class: 'pill ' + (missed ? 'alert' : 'ok') }, missed ? 'Missed ' + PLAN_KINDS[p.kind].replace(/^[VR]/, c => c.toLowerCase()) : PLAN_KINDS[p.kind] + ' planned'),
-      ' ' + planWhen(p) + (p.by ? ', arranged by ' + p.by : '') + '.' + (missed ? ' The CRM still says "Arranged".' : ''));
-    return h('p', { class: 'plan', 'data-kind': p.kind }, h('span', { class: 'pill wait' }, PLAN_KINDS[p.kind]),
-      ' ' + p.what + (missed ? ' was proposed for ' : ', ') + planWhen(p) + '. ' + (p.kind === 'call' ? 'Call' : 'Comment') + (p.by ? ' by ' + p.by : '') + ', ' + niceTime(p.said) + ': "' + p.text + '" Not in the CRM, please check.');
+    const row = (cls, text) => text && h('span', { class: cls }, ' ' + text);
+    const what = p.crm ? (missed ? 'Missed ' + PLAN_KINDS[p.kind].replace(/^[VR]/, c => c.toLowerCase()) : PLAN_KINDS[p.kind] + ' planned') : PLAN_KINDS[p.kind];
+    return h('div', { class: 'plan', 'data-kind': p.kind },
+      h('span', { class: 'pill ' + (!p.crm ? 'wait' : missed ? 'alert' : 'ok') }, what),
+      row('plan-when', p.crm ? planWhen(p) : p.what + (missed ? ' was proposed for ' : ', ') + planWhen(p)),
+      row('plan-by', p.crm ? p.by && 'Arranged by ' + p.by : (p.kind === 'call' ? 'Call' : 'Comment') + (p.by ? ' by ' + p.by : '') + ', ' + niceTime(p.said) + ':'),
+      row('plan-said', !p.crm && '"' + p.text + '"'),
+      row('plan-note', p.crm ? missed && 'The CRM still says "Arranged".' : 'Not in the CRM, please check.' + (p.periods.includes('noday') ? ' No day fixed yet: call to fix one.' : '')));
   });
 }
 

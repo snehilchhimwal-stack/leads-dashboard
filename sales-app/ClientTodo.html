@@ -89,13 +89,16 @@ function renderCards(){
     : Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + words + '".'
     : App.screen === 'activities' ? 'Nothing here for ' + PERIODS[App.plan.period].toLowerCase() + '.'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Use "Remind me" on a lead to add one.', all: 'No open leads.' }[App.filter];
-  return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? cardsWithMore(list) : h('p', { class: 'empty' }, nothing));
+  return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? cardsWithMore(list) : h('p', { class: 'empty' }, nothing),
+    renderNoDay(App.data.leads.filter(l => passesFilters(l))));
 }
 
 /* l.unassigned: nobody is assigned in the CRM. Sent to managers only (saUnassigned_, History.gs). */
 const isShared = l => !!l.unassigned && (l.unassigned.names.length > 0 || l.unassigned.away);
 const sharedPill = l => l.unassigned && h('span', { class: 'pill' + (isShared(l) ? ' wait' : '') }, isShared(l) ? 'Shared with ' + l.unassigned.names.concat(l.unassigned.away ? ['another team'] : []).join(', ') : 'One RM');
 const byWhom = l => l.rmKey === App.data.me.key ? ' by you' : ' by ' + l.rm;
+/* One row per sentence. No "lookbehind" in the pattern: older iPhones cannot read it and would show no page at all. */
+const sentences = text => text.replace(/([.!?]) +(?=[A-Z])/g, '$1\n').split('\n');
 function renderCard(l){
   const flashing = isFlashing(l), theirs = isManagerOf(l.rmKey);
   const facts = [App.rmKey === '*' && l.rm, l.project, l.source,
@@ -118,7 +121,7 @@ function renderCard(l){
     renderAlert(l),
     l.reminder && l.reminder.comment && h('p', { class: 'facts' }, (theirs ? "RM's reminder note: " : 'Reminder note: ') + l.reminder.comment),
     l.myReminder && l.myReminder.comment && h('p', { class: 'facts' }, 'Your reminder note: ' + l.myReminder.comment),
-    l.suggestion && l.alert.state !== 'accepted' && h('p', { class: 'next' }, h('b', {}, 'Next step: '), l.suggestion),
+    l.suggestion && l.alert.state !== 'accepted' && h('div', { class: 'next' }, h('b', {}, 'Next step: '), sentences(l.suggestion).map(t => h('span', {}, t + ' '))),
     l.notes.length > 0 && h('ul', { class: 'notes' }, l.notes.map(n => h('li', {}, h('b', {}, n.by + ', ' + niceTime(n.at) + ': '), n.comment))),
     renderHistory(l),
     App.openForm.startsWith(cardKey(l) + '|') ? renderForm(l) : renderActions(l));

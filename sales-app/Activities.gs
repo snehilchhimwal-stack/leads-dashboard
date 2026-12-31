@@ -5,17 +5,24 @@
  * SalesAppActivities.gs finds those). Plain follow-ups are not activities (owner). An RM gets ownPlans, the managers above them teamPlans.
  * The periods overlap on purpose: a visit tomorrow is also this week. Days are IST and compare as text.
  */
-const SA_PERIODS_ = ['missed', 'missedweek', 'missed15', 'missedmonth', 'today', 'tomorrow', 'weekend', 'week', 'nextweek'];
+const SA_PERIODS_ = ['missed', 'missedweek', 'missed15', 'missedmonth', 'today', 'noday', 'tomorrow', 'weekend', 'week', 'nextweek'];
 
 // { period: [first day, last day] }. "Last month" is the last 30 days, so that last week is always in it (owner). A week runs from Monday to Sunday; on a Saturday or Sunday "this weekend" is the one going on.
 function saPeriodDays_(today) {
   const add = function (n) { return new Date(Date.parse(today + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); };
   const monday = -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7);
-  return { missed: ['', add(-1)], missedweek: [add(monday - 7), add(monday - 1)], missed15: [add(-15), add(-1)], missedmonth: [add(-30), add(-1)], today: [today, today], tomorrow: [add(1), add(1)], weekend: [add(monday + 5), add(monday + 6)], week: [add(monday), add(monday + 6)], nextweek: [add(monday + 7), add(monday + 13)] };
+  return { missed: ['', add(-1)], missedweek: [add(monday - 7), add(monday - 1)], missed15: [add(-15), add(-1)], missedmonth: [add(-30), add(-1)], today: [today, today], noday: [today, add(monday + 6)], tomorrow: [add(1), add(1)], weekend: [add(monday + 5), add(monday + 6)], week: [add(monday), add(monday + 6)], nextweek: [add(monday + 7), add(monday + 13)] };
 }
-// Missed: the last possible day is over. Otherwise any day in common.
+// Missed: the last possible day is over. Today, tomorrow and the weekend: planned for exactly then, so "will come next week" is not a visit today (owner).
+// No day fixed: a plan over several days ("next week", "this weekend") that is going on or starts by Sunday; the tab shows these under Today as well (owner).
+// A week: any day in common, so that a plan without an exact day is always in one of the two.
 function saPeriodsOf_(from, to, days) {
-  return SA_PERIODS_.filter(function (p) { return p.indexOf('missed') === 0 ? to >= days[p][0] && to <= days[p][1] : from <= days[p][1] && to >= days[p][0]; });
+  return SA_PERIODS_.filter(function (p) {
+    const first = days[p][0], last = days[p][1];
+    if (p.indexOf('missed') === 0) return to >= first && to <= last;
+    if (p === 'noday') return from < to && from <= last && to >= first;
+    return p === 'week' || p === 'nextweek' ? from <= last && to >= first : from >= first && to <= last;
+  });
 }
 // The CRM's names: Visit, Revisit, HPOP, Video Presentation.
 function saActivityKind_(what) {

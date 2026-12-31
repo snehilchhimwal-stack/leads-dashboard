@@ -135,4 +135,9 @@ and Missed last month (the calendar month before). The pop-up counts In CRM, In 
 **Dates on every period (owner, 2026-12-31):** each button and pop-up row shows the dates it counts, sent by the server (`planDays`). "Missed last month" is now the last 30
 days, not the calendar month before, so that it always contains "Missed last week"; "Missed last 15 days" is new.
 
+**A plan without an exact day (owner, 2026-12-31):** "can come next week" was listed under Today, because today is inside that week. Today, Tomorrow and This weekend now need the
+whole planned range to be on those days; This week and Next week still take any day in common, so such a plan is always in one of them.
+They stay in sight as "No day fixed": a group under Today's list (first ten, for RMs and managers), a line in the managers' pop-up, a button of its own, and a hint on the card.
+On a card each plan and the next step is a block with a line above it, and each statement in it has its own row (owner: "very hard to differentiate where one statement ends").
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

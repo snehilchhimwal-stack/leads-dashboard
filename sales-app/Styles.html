@@ -84,9 +84,15 @@ th{font-size:13px;font-weight:650;color:var(--soft)}
 .pill.alert{background:var(--alert-bg);color:var(--alert)}
 .pill.ok{background:#dcf1e4;color:#14532d}
 .pill.wait{background:var(--wait-bg);color:var(--wait)}
-.plan{margin-top:8px;font-size:14px;overflow-wrap:anywhere}
+.plan,.next{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.plan{font-size:14px}
+.plan-when{margin-left:4px;font-weight:650}
+.plan-by,.plan-said,.plan-note{display:block;margin-top:5px}
+.plan-by{color:var(--soft)}
+.plan-said{padding:4px 10px;border-left:3px solid var(--line);background:var(--bg)}
+.plan-note{color:var(--wait)}
 .facts{margin-top:4px;font-size:13.5px;color:var(--soft)}
-.next{margin-top:10px;max-width:75ch}
+.next span{display:block;margin-top:3px}
 .next b,.notes b{font-weight:650}
 .notes{margin:10px 0 0;padding:0;list-style:none;font-size:13.5px}
 .history{margin-top:10px;font-size:13.5px}
@@ -200,6 +206,8 @@ tr>.in4{padding-left:126px;background-position:104px 0}
 
 .toast{z-index:6;position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);padding:11px 18px;border-radius:8px;background:var(--ink);color:#fff;font-weight:600;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+#noday{display:grid;gap:12px;margin-top:20px}
+#noday h2{font-size:18px}
 #activities [data-plan] small{display:block;font-size:12px;font-weight:400;opacity:.8}
 .schedule th small{color:var(--soft);font-size:12px;white-space:nowrap}
 @media (max-width:640px){#activities [data-plan]{padding:6px 9px;font-size:13px;min-height:36px}#activities .bar{gap:6px}}
