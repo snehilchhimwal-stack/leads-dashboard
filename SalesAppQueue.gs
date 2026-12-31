@@ -42,7 +42,9 @@ const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'projec
   // SalesAppActivities.gs: the visits arranged and the ones only proposed, for the RM and for the managers above.
   'own_plans', 'team_plans',
   // The client's name as the CRM has it (owner, 2026-12-31).
-  'client_name'];
+  'client_name',
+  // What of the lead was not read yet ('comments 3 of 5'), else empty: such a lead has no issue, advice or activity (owner, 2026-12-31).
+  'not_read'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 // Listed, but not flashed: these are not one missed action the RM can clear at once.
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
@@ -280,7 +282,8 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
     const open = !rmPilotIsClosedGs_(c.row, colIndex);
     const isOpp = isOppOrAbove_(stage, getVal_(c.row, colIndex, 'closing_reason'), getVal_(c.row, colIndex, 'lead_closing_reason'));
     const flags = computeSlaFlags_(c.row, colIndex, now, null);
-    const reason = open ? salesAppDueReasonGs_(c.row, colIndex, now, flags) : null;
+    const notRead = String(getVal_(c.row, colIndex, LEADS_UNREAD_COLUMN_GS_) || '');
+    const reason = open && !notRead ? salesAppDueReasonGs_(c.row, colIndex, now, flags) : null;
     const urgent = !!reason && SALES_APP_NOT_URGENT_.indexOf(reason.label) === -1;
     const nextAt = parseSlaDateGs_(getVal_(c.row, colIndex, 'next_followup_at'));
     const visits = {};
@@ -289,8 +292,8 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
       rm_key: c.rmKey, rm: c.rm, open: open, due: !!reason,
       urgent: urgent && !(nextAt && nextAt > now), // as the app counts it: a follow-up still to come does not flash (saPlanned_, sales-app/Queue.gs)
       opp: isOpp, sevenDay: c.sevenDay,
-      notUpdated: flags.isNotUpdated, followupPassed: open && salesAppFollowupPassedGs_(c.row, colIndex, now),
-      callsJudged: flags.isOpenLead && !!c.at && now.getTime() - c.at.getTime() >= LEAD_GRACE_HOURS_ * 36e5, callsBehind: flags.underCalledToday,
+      notUpdated: flags.isNotUpdated && !notRead, followupPassed: open && !notRead && salesAppFollowupPassedGs_(c.row, colIndex, now),
+      callsJudged: flags.isOpenLead && !notRead && !!c.at && now.getTime() - c.at.getTime() >= LEAD_GRACE_HOURS_ * 36e5, callsBehind: flags.underCalledToday,
       visitsToday: Object.keys(visits).length,
     });
     if (!open) return;
@@ -298,7 +301,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
     const own = salesAppOwnHistoryGs_(c.row, colIndex, c.rmKey, knownKeys);
     const calls = Math.max((SLA_CALL_GROUP_BY_ROW_.get(c.row) || { total: 0 }).total, Number(getVal_(c.row, colIndex, 'call_attempts')) || 0);
     leads.push({
-      row: c.row, rm_key: c.rmKey, rm: c.rm, lead_id: c.id, client_name: String(getVal_(c.row, colIndex, 'client') || '').replace(/\s+/g, ' ').trim(),
+      not_read: notRead, row: c.row, rm_key: c.rmKey, rm: c.rm, lead_id: c.id, client_name: String(getVal_(c.row, colIndex, 'client') || '').replace(/\s+/g, ' ').trim(),
       project: String(getVal_(c.row, colIndex, 'project') || '').trim(), region: String(getVal_(c.row, colIndex, 'region') || '').trim(),
       source: teamOtherSourceLabelGs_(String(getVal_(c.row, colIndex, 'group_source') || '').trim(), ''),
       stage: overnightStatusLabelGs_(String(stage || '').trim()), stage_rank: rmPilotStageRankGs_(stage),
@@ -311,6 +314,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
   // The history still knows every RM with an open claim, so nobody gets to read more than before.
   salesAppAddHistoryGs_(leads, (data.dataRows || []).concat(data.pipelineRows || [], current7.added, currentPipe.added), colIndex, byRmNameLower, knownKeys);
   salesAppAddPlansGs_(leads, colIndex, byRmNameLower, knownKeys, now);
+  leads.forEach(function (l) { if (l.not_read) l.cp_flag = l.own_plans = l.team_plans = ''; });
   leads.sort(function (a, b) {
     return (b.urgent - a.urgent) || (b.due - a.due) || a.stage_rank - b.stage_rank || a.issue_rank - b.issue_rank || a.lead_id.localeCompare(b.lead_id);
   });
@@ -375,7 +379,12 @@ function salesAppShrunkGs_(ss, count, now) {
 }
 function buildSalesAppQueue_(now, opts) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const built = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), now, opts);
+  const data = readLeadsTab_(ss);
+  // Nothing is judged before everything is read (EmailInfra.gs): the app keeps its last good list and ops are told.
+  const stop = leadsReadStopGs_(data.readCheck, now);
+  if (stop) { Logger.log('Sales app: STOPPED, the last list is kept - ' + stop); return null; }
+  leadsUnreadAlertGs_((data.readCheck && data.readCheck.unread) || [], now);
+  const built = salesAppBuildQueueGs_(data, loadRmHierarchyAndEmails_(ss), now, opts);
   // An empty leads tab means the import is part-way through a refresh: keep the last good list.
   if (!built.leads.length) { Logger.log('Sales app: no open leads read - the previous list is kept.'); return null; }
   if (opts && opts.auto && salesAppShrunkGs_(ss, built.leads.length, now)) { Logger.log('Sales app: only ' + built.leads.length + ' open leads read, less than half of the last list - kept for now.'); return null; }

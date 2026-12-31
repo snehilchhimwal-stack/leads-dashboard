@@ -4,7 +4,7 @@
  */
 function TestSA_world_(rows) {
   const header = TestFixture_leadsHeader_().concat(['row_scope', 'next_followup_at']);
-  ['last_log_updated_at', 'call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at', 'last_visit_status', 'last_visit_status_at', 'last_visit_date', 'presale_rm'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
+  ['comments_total', 'transcripts_total', 'last_log_updated_at', 'call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at', 'last_visit_status', 'last_visit_status_at', 'last_visit_date', 'presale_rm'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
   const ss = TestMockSpreadsheet_({
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
@@ -28,7 +28,12 @@ function runSalesAppQueueTests_() {
 
     // ---- the client's name ----
     TestAssertEqual_([one({ client: '  Test   Client ' }).client_name, one({ client: '' }).client_name], ['Test Client', ''], 'client: the name from the import, spaces tidied; blank when the CRM has none');
-    TestAssertEqual_(SALES_APP_QUEUE_HEADERS_.indexOf('client_name'), SALES_APP_QUEUE_HEADERS_.length - 1, 'client: the new column is the last one');
+    TestAssertEqual_(SALES_APP_QUEUE_HEADERS_.slice(-2), ['client_name', 'not_read'], 'client: new columns come at the end');
+
+    // ---- a lead that is not fully read is listed, but not judged (owner, 2026-12-31) ----
+    const short = function (total) { const l = one({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(90), comments_total: total, transcripts_total: 0, refreshed_at: '2026-12-29 13:45:00',
+      last_visit_status: 'Visit Arranged', last_visit_status_at: ago(90), last_visit_date: ago(-20), internal_status_comments: 'Test RM One: [Ringing] x - 2026-12-25 20:00' }); return [l.not_read, l.issue, l.due, l.urgent, !!l.own_plans, !!l.suggestion]; };
+    TestAssertEqual_([short(1), short(2)], [['', 'No update for 3 days', true, true, true, true], ['comments 1 of 2', '', false, false, false, false]], 'not fully read: no alert, no advice, no activity');
 
     // ---- why a lead is on the list ----
     TestAssertEqual_(issue({ lead_assigned_at: ago(1), call_attempts: 0 }), '', 'reason: inside the 3-hour grace, open but not due');
@@ -329,6 +334,12 @@ function runSalesAppQueueTests_() {
       auto._sheets['leads']._data = allRows.slice(0, 3);
       buildSalesAppQueue_(at('16:31'));
       TestAssertEqual_(listed(), 1, 'by hand: the list is always replaced');
+
+      const total = auto._sheets['leads']._data[1].indexOf('comments_total'), listedAt = function () { return auto._sheets[SALES_APP_QUEUE_SHEET_]._data[1][0]; };
+      auto._sheets['leads']._data = allRows.map(function (r, i) { const c = r.slice(); if (i > 1) c[total] = 9; return c; });
+      const before = listedAt();
+      TestAssertEqual_([buildSalesAppQueueScheduled(at('17:00')), listedAt() === before], ['kept', true], 'not fully read: the whole list is stopped and the last one stays');
+      auto._sheets['leads']._data = allRows;
 
       // The import in parts: transcripts caught mid-refresh would hide whose call it was.
       const parts = TestSA_world_(three);

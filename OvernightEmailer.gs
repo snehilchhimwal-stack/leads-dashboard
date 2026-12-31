@@ -2271,6 +2271,7 @@ function sendOvernightFollowupEmails_(opts) {
         if (key !== leadRmKeyGs_(entry) && issueLog.some(function (o) { return leadRmKeyGs_(o) === key; })) return; // the RM's own entry is the one listed
         listed[key] = true;
       }
+      if (!row && leadNotReadGs_(entry.lead_id)) return; // not fully read: neither resolved nor still open (EmailInfra.gs)
       if (!row) { resolvedRows.push({ lead_id: entry.lead_id, RM: '', stage: '(not found)', detail: 'No longer in sheet' }); return; }
       const recheck = recheckLoggedLeadGs_(row, colIndex, now, baselineMap); // D-1: the same re-check as the 17:00 checkpoints (SlaEngine.gs)
       const stage = recheck.stage;

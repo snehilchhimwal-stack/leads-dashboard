@@ -1402,7 +1402,7 @@ function emailJobAutoRecoverGs_(job, recoverName) {
   if (typeof fn !== 'function') { Logger.log('watchdog: ' + recoverName + ' is not in this project - no automatic recovery for ' + job); return null; }
   let outcome;
   try {
-    const late = leadsImportProblemGs_(SpreadsheetApp.getActiveSpreadsheet(), new Date());
+    const late = leadsImportProblemGs_(SpreadsheetApp.getActiveSpreadsheet(), new Date()) || leadsReadProblemGs_(SpreadsheetApp.getActiveSpreadsheet());
     const ran = late ? null : fn();
     outcome = late
       ? recoverName + '() ' + EMAIL_AUTO_RECOVER_SKIPPED_ + ' - it waits until every leads import is updated (' + late + '). The watchdog will try again next hour.'
@@ -1938,10 +1938,30 @@ function leadsPartsAlertGs_(ss, now, held) {
   return problem;
 }
 
-// First step of an email job: true = a tab is late or missing, ops have been told, send nothing now. A failed check never blocks a job.
+// First step of an email job: true = a tab is late or missing, or not everything was read; ops have been told, send nothing now. A failed look at the
+// refresh times never blocks a job; the job's own reading (readEmailLeadsGs_) stops it when the leads cannot be read or are not fully read.
 function emailJobMustWaitGs_(held) {
-  try { return !!leadsPartsAlertGs_(SpreadsheetApp.getActiveSpreadsheet(), new Date(), held); }
-  catch (e) { Logger.log(held + ': the import check failed (' + e + ') - not waiting.'); return false; }
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), now = new Date();
+  try { if (leadsPartsAlertGs_(ss, now, held)) return true; }
+  catch (e) { Logger.log(held + ': the import check failed (' + e + ') - not waiting.'); }
+  return !!leadsReadStopGs_({ problem: leadsReadProblemGs_(ss) }, now, held);
+}
+// Reads all leads, comments and transcripts and says why nothing may be judged, or ''. The data is handed to the next readEmailLeadsGs_ of the same
+// run, so a job still reads the big tabs once. A reading that fails is left to the job: it fails there, sends nothing and alerts as before.
+let LEADS_READ_AHEAD_ = null; // { ss, data }
+function leadsReadProblemGs_(ss) {
+  LEADS_READ_AHEAD_ = null;
+  try {
+    const data = readLeadsTab_(ss), problem = (data.readCheck || {}).problem || '';
+    if (!problem) LEADS_READ_AHEAD_ = { ss: ss, data: data };
+    return problem;
+  } catch (e) { Logger.log('leadsReadProblemGs_: the leads could not be read (' + e + ') - left to the job itself.'); return ''; }
+}
+function leadsReadAheadGs_(ss) {
+  const ahead = LEADS_READ_AHEAD_;
+  LEADS_READ_AHEAD_ = null; // used once
+  const id = function (s) { return typeof s.getId === 'function' ? s.getId() : ''; };
+  return ahead && (ahead.ss === ss || (!!id(ss) && id(ahead.ss) === id(ss))) ? ahead.data : null;
 }
 
 // Watchdog: starts the email jobs that wait, once every tab is fresh. Returns the names started. Never throws.
@@ -1951,12 +1971,103 @@ function resumeWaitingEmailJobsGs_(now) {
     const rec = schedule[job].waitUntil && readEmailJobRunGs_(job);
     return rec && rec.status === 'waiting' && rec.day === istDayKeyGs_(now) && !emailLateCutoffPassedGs_(now, schedule[job].waitUntil[0], schedule[job].waitUntil[1]);
   });
-  if (!waiting.length || leadsImportProblemGs_(SpreadsheetApp.getActiveSpreadsheet(), now)) return [];
+  if (!waiting.length || leadsImportProblemGs_(SpreadsheetApp.getActiveSpreadsheet(), now) || leadsReadProblemGs_(SpreadsheetApp.getActiveSpreadsheet())) return [];
   waiting.forEach(function (job) {
     Logger.log('watchdog: all leads imports are updated - starting ' + job + ', which was waiting.');
     try { globalThis[job](); } catch (e) { Logger.log('watchdog: ' + job + ' failed after its wait (it alerted ops itself): ' + e); }
   });
   return waiting;
+}
+
+// ============ EVERYTHING READ BEFORE A LEAD IS JUDGED (owner, 2026-12-31) ============
+// "Ensure that all comments and all call transcripts are read for each lead, before they are given under overdue or highlighted for anything or
+// activity in both app and email ... if not stop the process." The import says how many comments (comments_total) and transcribed calls
+// (transcripts_total, calls_transcribed) the CRM has for a lead; the script counts what is in the cells.
+//   one lead short      the app lists it as "Not fully read yet" with no alert, advice or activity; the emails leave it out; ops get one alert a day
+//   the import has no such counts, or more than LEADS_UNREAD_STOP_SHARE_GS_ of the leads are short      nothing is judged: the emails wait like for a
+//                       late import, the app keeps its last list, ops get an URGENT alert
+// A single import from before v10 (no refreshed_at column) has neither tabs nor counts and is not checked.
+const LEADS_UNREAD_COLUMN_GS_ = 'not_fully_read'; // added to every row by readLeadsTab_: '' = all read, else what is missing
+const LEADS_UNREAD_STOP_SHARE_GS_ = 0.05;
+const LEADS_READ_ALERT_PROPERTY_ = 'LEADS_READ_ALERTED';
+const LEADS_UNREAD_ALERT_PROPERTY_ = 'LEADS_UNREAD_ALERTED';
+let LEADS_UNREAD_NOW_ = {}; // lead ids the last readEmailLeadsGs_ of this run left out
+
+// Joins a long transcript text back into one cell and adds the not_fully_read column. Changes headers and rows. Returns { total, unread: [{ id, why }],
+// problem: '' or why nothing can be judged }.
+function leadsReadCheckGs_(headers, rows) {
+  const heads = leadsPartHeadsGs_(headers);
+  const at = function (h) { return heads.indexOf(h); };
+  const tx = at('call_transcripts'), more = [at('call_transcripts_2'), at('call_transcripts_3')].filter(function (i) { return i !== -1; });
+  const idCol = at('lead_id'), comments = at('internal_status_comments'), needed = at('refreshed_at') !== -1;
+  const missing = needed ? ['comments_total', 'transcripts_total'].filter(function (h) { return at(h) === -1; }) : [];
+  const entries = function (v, sep) { const t = String(v == null ? '' : v); return t.trim() ? t.split(sep).length : 0; };
+  const number = function (row, h) { return at(h) === -1 ? 0 : Number(row[at(h)]) || 0; };
+  const seen = {}, unread = [];
+  let total = 0;
+  headers.push(LEADS_UNREAD_COLUMN_GS_);
+  rows.forEach(function (row) {
+    if (tx !== -1) more.forEach(function (i) { if (row[i]) { row[tx] = String(row[tx]) + row[i]; row[i] = ''; } });
+    const why = [];
+    if (needed && !missing.length) {
+      const c = entries(comments === -1 ? '' : row[comments], ' | '), cAll = number(row, 'comments_total');
+      const t = entries(tx === -1 ? '' : row[tx], ' || '), tAll = Math.max(number(row, 'transcripts_total'), number(row, 'calls_transcribed'));
+      if (c < cAll) why.push('comments ' + c + ' of ' + cAll);
+      if (t < tAll) why.push('call transcripts ' + t + ' of ' + tAll);
+    }
+    row.push(why.join(', '));
+    const id = String(idCol === -1 || row[idCol] == null ? '' : row[idCol]).trim();
+    if (!id || seen[id]) return;
+    seen[id] = true;
+    total++;
+    if (why.length) unread.push({ id: id, why: why.join(', ') });
+  });
+  const problem = missing.length ? 'the import does not say how much there is to read (no column ' + missing.join(', ') + ')'
+    : unread.length > total * LEADS_UNREAD_STOP_SHARE_GS_ ? unread.length + ' of ' + total + ' leads are not fully read (for example ' + unread[0].id + ': ' + unread[0].why + ')' : '';
+  return { total: total, unread: unread, problem: problem };
+}
+
+// The stop: '' = go on, else why nothing may be judged now. One URGENT email to ops a day per reason; with `held` (an email job that starts waiting) always.
+function leadsReadStopGs_(check, now, held) {
+  const props = PropertiesService.getScriptProperties();
+  const problem = (check && check.problem) || '';
+  if (!problem) { if (props.getProperty(LEADS_READ_ALERT_PROPERTY_)) props.deleteProperty(LEADS_READ_ALERT_PROPERTY_); return ''; }
+  const marker = istDayKeyGs_(now) + '|' + (/no column/.test(problem) ? 'columns' : 'share');
+  if (held || props.getProperty(LEADS_READ_ALERT_PROPERTY_) !== marker) {
+    notifyOpsAlertGs_('URGENT: comments or call transcripts not fully read - ' + (held ? held + ' WAITING' : 'app and emails stopped'), [
+      'Why: ' + problem + '.',
+      '',
+      'No lead is marked overdue or highlighted until everything is read: the emails wait and the RM / TL app keeps its last list.',
+      'What to do: open Region Wise Leads and refresh the imports "leads", "leads_calls" and "leads_transcripts" in Coefficient, in that order.',
+      'Everything goes on by itself at the next watchdog run. An email that is still waiting at its late-send limit is not sent that day, and you are told.',
+    ], { immediate: true });
+    props.setProperty(LEADS_READ_ALERT_PROPERTY_, marker);
+  }
+  return problem;
+}
+// Tells ops once a day which leads are left out because they are not fully read. Never throws.
+function leadsUnreadAlertGs_(unread, now) {
+  try {
+    if (!unread.length) return;
+    Logger.log(unread.length + ' lead(s) left out, not fully read: ' + unread.slice(0, 20).map(function (u) { return u.id + ' (' + u.why + ')'; }).join('; '));
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty(LEADS_UNREAD_ALERT_PROPERTY_) === istDayKeyGs_(now)) return;
+    props.setProperty(LEADS_UNREAD_ALERT_PROPERTY_, istDayKeyGs_(now));
+    notifyOpsAlertGs_(unread.length + ' lead(s) not fully read - left out of the emails, no alerts in the app', unread.slice(0, 50).map(function (u) { return u.id + ': ' + u.why; })
+      .concat('', 'They are judged again as soon as all their comments and call transcripts are in the Sheet.'));
+  } catch (e) { Logger.log('leadsUnreadAlertGs_: ' + e); }
+}
+// true: this lead is only missing from the emails' leads because it is not fully read - so it is neither resolved nor still open.
+function leadNotReadGs_(leadId) { return Object.prototype.hasOwnProperty.call(LEADS_UNREAD_NOW_, String(leadId == null ? '' : leadId).trim()); }
+// Leaves out the rows that are not fully read. Changes nothing in `data`.
+function fullyReadLeadsGs_(data, now) {
+  LEADS_UNREAD_NOW_ = {};
+  const unread = (data.readCheck && data.readCheck.unread) || [], at = leadsPartHeadsGs_(data.headers).indexOf(LEADS_UNREAD_COLUMN_GS_);
+  if (!unread.length || at === -1) return data;
+  unread.forEach(function (u) { LEADS_UNREAD_NOW_[u.id] = true; });
+  leadsUnreadAlertGs_(unread, now);
+  const read = function (row) { return !row[at]; };
+  return Object.assign({}, data, { dataRows: (data.dataRows || []).filter(read), pipelineRows: (data.pipelineRows || []).filter(read) });
 }
 
 // ============ CALL QUALITY BY CALLER (owner, 2026-12-23: "Call quality score must go in email, especially highlighting those with poor
@@ -2029,6 +2140,7 @@ function readLeadsTab_(ss) {
     if (lastRow < 3) return { colIndex: {}, dataRows: [], headers: [] };
     const joined = joinLeadsPartsGs_(ss, src.getRange(2, 1, 1, lastCol).getValues()[0], src.getRange(3, 1, lastRow - 2, lastCol).getValues(),
       [LEADS_CALLS_TAB_GS_, LEADS_TRANSCRIPTS_TAB_GS_]);
+    const readCheck = leadsReadCheckGs_(joined.headers, joined.rows); // 2026-12-31: was everything read?
     const headerRow = joined.headers;
     const colIndex = buildColIndex_(headerRow);
     // 2026-12-19 (phase A): Pipeline rows (leads import v6/v7) are kept apart - every existing email reads the 7-day rows only.
@@ -2043,7 +2155,7 @@ function readLeadsTab_(ss) {
     const sumCol = headerRow.map(function (h) { return String(h || '').trim().toLowerCase(); }).indexOf('last_call_summary');
     if (sumCol !== -1 && colIndex.last_call_summary === undefined) colIndex.last_call_summary = sumCol;
     // headers (2026-12-12): the raw header row, so a reader can find a column no shared alias lists (the RM pilot's call_transcripts).
-    return { colIndex: colIndex, dataRows: dataRows, headers: headerRow, pipelineRows: split.pipelineRows, parts: joined.parts };
+    return { colIndex: colIndex, dataRows: dataRows, headers: headerRow, pipelineRows: split.pipelineRows, parts: joined.parts, readCheck: readCheck };
   }, 'readLeadsTab_');
 }
 
@@ -2080,8 +2192,12 @@ function rmHomeFinderGs_(rows, colIndex) {
   });
   return function (rm) { return home[normPersonName_(rm)] || null; };
 }
-// The leads tab as every email reads it.
-function readEmailLeadsGs_(ss) { return currentRmLeadsGs_(readLeadsTab_(ss)); }
+// The leads tab as every email reads it: only leads whose comments and call transcripts were all read, each under its current RM.
+function readEmailLeadsGs_(ss) {
+  const data = leadsReadAheadGs_(ss) || readLeadsTab_(ss);
+  if (data.readCheck && data.readCheck.problem) throw new Error('Leads not fully read: ' + data.readCheck.problem);
+  return currentRmLeadsGs_(fullyReadLeadsGs_(data, new Date()));
+}
 
 // 2026-11-02 (user request): a lead moved to another RM keeps the SAME lead_id, and the old RM's row stays in the sheet but
 // stops updating - it kept showing up in the emails. When one lead_id has rows under two or more RMs, only the rows of the RM

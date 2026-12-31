@@ -7,8 +7,9 @@
  *   'Pipeline' = the team's open leads in Opportunity+ entered in the last 30 days. Unowned leads and Meta forms are in part 4.
  * COLUMNS: v9's, same names and order, without the call-transcript columns (parts 2 and 3) and the Meta form columns (part 4).
  *   Last one since 2026-12-24, for the Stale Leads checks: other_lead_visit_done_at.
- *   crm_assigned_rm (2026-12-29, always the last column) = who the CRM has the lead assigned to now, blank for nobody or someone who left. RM stays the
+ *   crm_assigned_rm (2026-12-29) = who the CRM has the lead assigned to now, blank for nobody or someone who left. RM stays the
  *   claimer / assignee of the row. The RM / TL app lists a lead under crm_assigned_rm (SalesAppQueue.gs).
+ *   comments_total (2026-12-31, always the last column) = entries in internal_status_comments, so the scripts can check they read them all.
  * No Coefficient parameter tokens (double-curly-brace syntax) anywhere, comments included.
  * Every change gets an entry at the top of sql/CHANGELOG.md in the same commit.
  */
@@ -114,26 +115,54 @@ ish_ranked AS (
     LEFT JOIN calling_status cst ON cst.id = h.calling_status
     WHERE h.deleted_at IS NULL
 ),
+-- 2026-12-31: EVERY comment of a lead. Once a visit is logged, the CRM keeps the later call comments in engage.comments only, and just edits the
+-- visit's own entry above. So: the status history, plus each comment that is neither in it nor a stage change (those are in stage_comments).
+log_all AS (
+    SELECT lead_id, id, created_at, by_name, call_status_name, comment_clean, 0 AS extra
+    FROM ish_ranked
+    UNION ALL
+    SELECT c.object_id, c.id, c.created_at,
+           COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), ''), 'Unknown'),
+           NULLIF(TRIM(c.calling_status), ''),
+           TRIM(REPLACE(REPLACE(REPLACE(COALESCE(c.comments, ''), '\r', ' '), '\n', ' '), '|', '/')), 1
+    FROM engage.comments c
+    JOIN scope s ON s.lead_id = c.object_id
+    LEFT JOIN users u ON u.id = c.user_id
+    WHERE c.type = 1 AND c.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM internal_status_history h WHERE h.lead_id = c.object_id AND h.deleted_at IS NULL
+                        AND h.created_at BETWEEN c.created_at - INTERVAL 10 SECOND AND c.created_at + INTERVAL 10 SECOND)
+      AND NOT EXISTS (SELECT 1 FROM object_stages o WHERE o.object_id = c.object_id AND o.deleted_at IS NULL
+                        AND o.created_at BETWEEN c.created_at - INTERVAL 10 SECOND AND c.created_at + INTERVAL 10 SECOND)
+),
+log_ranked AS (
+    SELECT a.*, ROW_NUMBER() OVER (PARTITION BY lead_id ORDER BY created_at, extra, id) AS n_asc,
+           ROW_NUMBER() OVER (PARTITION BY lead_id ORDER BY (extra = 0 OR call_status_name IS NOT NULL) DESC, created_at DESC, extra DESC, id DESC) AS rn
+    FROM log_all a
+),
+-- Oldest first. Built as JSON (keys sorted), because GROUP_CONCAT is cut at 5,120 characters on this server. comments_total: how many there are, so
+-- that the scripts can check that they read them all.
 ish_agg AS (
-    SELECT lead_id,
-           GROUP_CONCAT(CONCAT(by_name, ': ',
+    SELECT t.lead_id, t.comments_total,
+           LEFT(REPLACE(SUBSTRING(CAST(t.arr AS CHAR), 3, CHAR_LENGTH(CAST(t.arr AS CHAR)) - 4), '", "', ' | '), 49000) AS internal_status_comments
+    FROM (
+        SELECT lead_id, COUNT(*) AS comments_total,
+               JSON_EXTRACT(JSON_OBJECTAGG(LPAD(n_asc, 6, '0'),
+                   REPLACE(REPLACE(REGEXP_REPLACE(CONCAT(by_name, ': ',
                                CASE WHEN call_status_name IS NULL THEN comment_clean
                                     WHEN comment_clean = '' THEN CONCAT('[', call_status_name, ']')
                                     ELSE CONCAT('[', call_status_name, '] ', comment_clean) END,
-                               ' - ', DATE_FORMAT(created_at, '%Y-%m-%d %H:%i'))
-                        ORDER BY created_at, id SEPARATOR ' | ') AS internal_status_comments
-    FROM ish_ranked
-    WHERE rn <= 50   -- newest 50 entries: the server's group_concat_max_len is 5120 chars, and an
-                     -- oldest-first list that overflows would lose the NEWEST entries, not the oldest
-    GROUP BY lead_id
+                               ' - ', DATE_FORMAT(created_at, '%Y-%m-%d %H:%i')), '[[:cntrl:]]', ' '), '"', ''''), '\\', '/')), '$.*') AS arr
+        FROM log_ranked
+        GROUP BY lead_id
+    ) t
 ),
 ish_last AS (
-    SELECT r.lead_id, r.created_at AS last_connect_time, r.comment_clean AS last_comment, cs.name AS last_connect,
+    SELECT n.lead_id, n.created_at AS last_connect_time, n.comment_clean AS last_comment, n.call_status_name AS last_connect,
            r.followup_date AS next_followup_at,  -- v6
            r.updated_at AS last_log_updated_at   -- v9: the CRM keeps editing a visit-status entry in place
-    FROM ish_ranked r
-    LEFT JOIN calling_status cs ON cs.id = r.calling_status
-    WHERE r.rn = 1
+    FROM log_ranked n
+    LEFT JOIN ish_ranked r ON r.lead_id = n.lead_id AND r.rn = 1
+    WHERE n.rn = 1
 ),
 
 -- Stage history: one row per lead
@@ -349,7 +378,8 @@ SELECT
     il.last_log_updated_at,                                                                               -- v9
     NOW()                                                                          AS refreshed_at,       -- v10
     ov.other_lead_visit_done_at,                                                                          -- 2026-12-24
-    NULLIF(TRIM(CONCAT(COALESCE(uac.first_name, ''), ' ', COALESCE(uac.last_name, ''))), '') AS crm_assigned_rm   -- 2026-12-29
+    NULLIF(TRIM(CONCAT(COALESCE(uac.first_name, ''), ' ', COALESCE(uac.last_name, ''))), '') AS crm_assigned_rm,   -- 2026-12-29
+    COALESCE(ia.comments_total, 0)                                                  AS comments_total     -- 2026-12-31
 FROM base b
 JOIN leads l                     ON l.id = b.lead_id
 LEFT JOIN users u                ON u.id = b.userid

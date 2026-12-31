@@ -114,6 +114,7 @@ function renderCard(l){
       l.stage !== l.issue && h('span', { class: 'pill' }, l.stage),
       l.issue && h('span', { class: 'pill ' + (l.urgent ? 'alert' : 'wait') }, l.issue),
       l.assigned && h('span', { class: 'pill ok' }, 'Assigned'),
+      l.notRead && h('span', { class: 'pill', title: 'Read so far: ' + l.notRead }, 'Not fully read yet'),
       sharedPill(l),
       l.reminder && h('span', { class: 'pill ' + (reminderDue(l) ? 'alert' : 'wait') }, (theirs ? "RM's reminder " : 'Reminder ') + niceTime(l.reminder.at)),
       l.myReminder && h('span', { class: 'pill ' + (myReminderDue(l) ? 'alert' : 'wait') }, 'Your reminder ' + niceTime(l.myReminder.at)),

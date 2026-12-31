@@ -1205,6 +1205,15 @@ async function screenTests({ fake }) {
     eq([role('role@example.test'), role('city@example.test')], ['RH', 'City Lead'], 'role shown: RH for Snehil, everyone else as in RM_Hierarchy');
     fake.sheets.RM_Hierarchy.rows.length = before;
   }
+  { // A lead that is not fully read yet: listed, with a label, and never highlighted
+    const old = { followup_at: ist(Date.now() + 864e5).slice(0, 16), last_touch_at: ist(Date.now() - 20 * 864e5).slice(0, 16) };
+    fake.reset([lead('asha demo', '970001', Object.assign({ not_read: 'comments 3 of 5' }, old)), lead('asha demo', '970002', old)]); fake.sheets.App_Log = undefined;
+    w = await openApp('asha@example.test'); d = w.document;
+    [...$$('button')].find(b => b.textContent.startsWith('All open')).click();
+    const of = id => $('[data-lead="' + id + '"]');
+    eq(['970001', '970002'].map(id => [/Not fully read yet/.test(of(id).textContent), !!of(id).querySelector('.quiet')]), [[true, false], [false, true]], 'not fully read: a label instead of a highlight');
+    fake.reset(); fake.sheets.App_Log = undefined;
+  }
   { // The client's name
     const named = (rm, id, name) => lead(rm, id, Object.assign({}, URGENT, { client_name: name }));
     fake.reset([named('asha demo', '960001', '<b>Meera</b> Client'), named('asha demo', '960002', ''), named('cyrus demo', '960003', 'Hidden Client')]); delete fake.sheets.App_Log;

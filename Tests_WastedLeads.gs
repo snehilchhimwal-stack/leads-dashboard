@@ -292,8 +292,8 @@ function runWastedLeadsTests_() {
     const imports = function (o) { // hours since each tab was refreshed; undefined = no such tab, null = empty tab
       const tabs = {};
       Object.keys(o).forEach(function (n) {
-        const h = ['lead_id', 'refreshed_at'];
-        tabs[n] = TestMockSheet_(n, o[n] === null ? [['', ''], h] : [['', ''], h, [1, fresh(o[n])]]);
+        const h = ['lead_id', 'refreshed_at', n === 'leads' ? 'comments_total' : n === 'leads_transcripts' ? 'transcripts_total' : 'x'];
+        tabs[n] = TestMockSheet_(n, o[n] === null ? [['', '', ''], h] : [['', '', ''], h, [1, fresh(o[n]), 0]]);
       });
       return TestMockSpreadsheet_(tabs);
     };
@@ -353,6 +353,53 @@ function runWastedLeadsTests_() {
       sendOvernightMorningEmails_ = jobsWas[0];
       sendRmDailyPilot = jobsWas[1];
       if (jobsWas[2]) sendOvernightMorningEmails = jobsWas[2];
+    }
+
+    // ---- everything read before a lead is judged (owner, 2026-12-31) ----
+    {
+      const long = new Array(45001).join('a');
+      const checked = function (rows, heads) {
+        const h = (heads || ['lead_id', 'internal_status_comments', 'refreshed_at', 'comments_total', 'call_transcripts', 'call_transcripts_2', 'transcripts_total', 'calls_transcribed']).slice();
+        const c = leadsReadCheckGs_(h, rows);
+        return { c: c, h: h, why: rows.map(function (r) { return r[h.length - 1]; }) };
+      };
+      const two = 'RM One: a - 2026-12-29 10:00 | RM One: b - 2026-12-30 10:00', good = function (id) { return [id, two, 'x', 2, 'T1 || T2', '', 2, 2]; };
+      const many = function (bad) { const l = [bad]; for (let i = 2; i <= 40; i++) l.push(good(i)); return l; };
+      const say = function (row) { return checked(many(row)).why[0]; };
+      TestAssertEqual_([say(good(1)), say([1, two, 'x', 3, 'T1 || T2', '', 2, 2]), say([1, '', 'x', 1, 'T1 || T2', '', 2, 2]), say([1, two, 'x', 2, 'T1 || T2', '', 2, 3]), say([1, two, 'x', 2, '', '', 1, '']), say([1, '', 'x', 0, '', '', '', ''])],
+        ['', 'comments 2 of 3', 'comments 0 of 1', 'call transcripts 2 of 3', 'call transcripts 0 of 1', ''], 'all read: a lead short of a comment or a transcript is named, one without any is fine');
+      const cut = [[1, two, 'x', 2, long + ' |', '| T2', 2, 2]], joinedTx = checked(cut);
+      TestAssertEqual_([joinedTx.why[0], cut[0][4].length, cut[0][5]], ['', 45006, ''], 'all read: a text that goes on in the next column is one text again, also when the cut is inside a separator');
+      TestAssertEqual_(checked(many([1, two, 'x', 3, '', '', 0, 0])).c, { total: 40, unread: [{ id: '1', why: 'comments 2 of 3' }], problem: '' }, 'all read: one lead of 40 short does not stop everything');
+      TestAssertContains_(checked([[1, two, 'x', 3, '', '', 0, 0], good(2)]).c.problem, '1 of 2 leads are not fully read (for example 1: comments 2 of 3)', 'all read: more than 5% short stops everything');
+      TestAssertContains_(checked([[1, 'x']], ['lead_id', 'refreshed_at']).c.problem, 'comments_total, transcripts_total', 'all read: an import without the counts stops everything');
+      TestAssertEqual_(checked([[1, two]], ['lead_id', 'internal_status_comments']).c.problem, '', 'all read: the old single import is not checked');
+
+      const tabs = function (short) { // 40 leads; `short`: how many have a comment the cell does not
+        const rows = [['', '', '', '', '', ''], ['lead_id', 'RM', 'row_scope', 'internal_status_comments', 'refreshed_at', 'comments_total']];
+        for (let i = 1; i <= 40; i++) rows.push([i, 'A', '7 days', two, new Date(), i <= short ? 3 : 2]);
+        const part = function (n, h) { return TestMockSheet_(n, [['', '', ''], h, [1, new Date(), '']]); };
+        return TestMockSpreadsheet_({ leads: TestMockSheet_('leads', rows), leads_calls: part('leads_calls', ['lead_id', 'refreshed_at', 'last_call_summary']),
+          leads_transcripts: part('leads_transcripts', ['lead_id', 'refreshed_at', 'transcripts_total']), leads_unassigned: part('leads_unassigned', ['lead_id', 'refreshed_at', 'pool_id']) });
+      };
+      const was = SpreadsheetApp.getActiveSpreadsheet, sent = function (fn) { const k = TestGmailLog_.sent.length; fn(); return TestGmailLog_.sent.slice(k); };
+      try {
+        let read = null;
+        const daily = sent(function () { read = readEmailLeadsGs_(tabs(1)); readEmailLeadsGs_(tabs(1)); });
+        TestAssertEqual_([read.dataRows.length, leadNotReadGs_(1), leadNotReadGs_(2), daily.length], [39, true, false, 1], 'all read: the emails leave the lead out and one email a day says so');
+        TestAssertEqual_([daily[0].to, /1: comments 2 of 3/.test(JSON.stringify(daily[0]))], ['ops@test', true], 'all read: the daily email names the lead and what is missing');
+        TestAssertEqual_([readEmailLeadsGs_(tabs(0)).dataRows.length, leadNotReadGs_(1)], [40, false], 'all read: it is back once everything was read');
+        const go = function (n, held) { SpreadsheetApp.getActiveSpreadsheet = function () { return tabs(n); }; return emailJobMustWaitGs_(held); };
+        let waits = null;
+        const first = sent(function () { waits = [go(0, ''), go(1, ''), go(10, '')]; });
+        TestAssertEqual_([waits, first.length, (first[0] || {}).to], [[false, false, true], 1, 'ops@test'], 'all read: an email job waits when too many leads are short, and an URGENT email goes out');
+        TestAssertEqual_(sent(function () { go(10, ''); }).length, 0, 'all read: the same stop is not reported again the same day');
+        const urgent = sent(function () { go(10, '13:00 follow-up emails'); });
+        TestAssert_(urgent.length === 1 && /URGENT.*not fully read.*13:00.*WAITING/.test(urgent[0].subject), 'all read: the urgent email names the email that waits');
+        let error = '';
+        try { readEmailLeadsGs_(tabs(10)); } catch (e) { error = e.message; }
+        TestAssertContains_(error, 'not fully read', 'all read: an email started by hand stops too');
+      } finally { SpreadsheetApp.getActiveSpreadsheet = was; LEADS_UNREAD_NOW_ = {}; }
     }
 
     // the shared reader of every email, and the snapshot's

@@ -1230,7 +1230,7 @@ function untouchedSinceMorningGs_(morning, ctx) {
   let handled = 0;
   morning.leads.forEach(function (e) {
     const row = rowFor(e);
-    if (!row) { handled++; return; }
+    if (!row) { if (!leadNotReadGs_(e.lead_id)) handled++; return; } // not fully read (EmailInfra.gs): not handled either
     const re = recheckLoggedLeadGs_(row, ctx.colIndex, ctx.now, ctx.baselineMap);
     if (!re.open || re.oppOrAbove || teamOtherRowHashGs_(row, ctx.colIndex) !== e.h) { handled++; return; }
     still.push({ lead_id: e.lead_id, RM: re.RM || e.RM, source: e.source, status: overnightStatusLabelGs_(re.stage),

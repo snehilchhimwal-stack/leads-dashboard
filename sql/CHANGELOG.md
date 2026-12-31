@@ -7,6 +7,23 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
+## 2026-12-31 - v10_1_leads: every call comment, new last column comments_total; v10_3_transcripts: every transcript of every lead of the tab
+
+Owner: a lead commented on 29 and 30 December was shown as not updated for 15 days, then: "ensure that all comments and all call transcripts are read for each lead,
+before they are given under overdue or highlighted for anything or activity in both app and email ... if not stop the process".
+Cause: once a visit is logged, the CRM keeps later call comments only in `engage.comments` (type 1); `internal_status_history` just gets a new updated_at. The import
+read only the history: about 5,900 comments on 734 leads were missing.
+- Leads: internal_status_comments now also has the `engage.comments` entries that are not already a history or stage entry (within 10 seconds). It is built without
+  GROUP_CONCAT, which cuts at 5,120 characters. comments_total = how many there are.
+- Transcripts: Pipeline leads are included (4,172 transcripts were missing); a text over 45,000 characters goes on in call_transcripts_2 and _3; the phone's second
+  transcript field is used when the first is empty; transcripts_total = how many there are.
+The scripts compare the totals with what they read (EmailInfra.gs, leadsReadCheckGs_). WITHOUT the two total columns they stop, so paste both queries first.
+Tested in Metabase: leads, the same 12,509 rows / 9,749 leads and the same checksum over the other columns, 79,587 comments, totals match on every lead, 7.4 s against
+5.8 s. Transcripts: 5,716 leads, 13,539 calls, 18.9 million characters (was about 9.9), totals match on every lead, 9.1 s.
+Not readable: about 1,550 recorded calls of 30 seconds or more were never transcribed by the CRM.
+PASTE `coefficient_leads_import_v10_1_leads_LIVE_2026-12-31.sql` (tab leads) and `coefficient_leads_import_v10_3_transcripts.sql` (tab leads_transcripts).
+Rollback for the leads tab: `..._LIVE_2026-12-29.sql`, together with the scripts of before.
+
 ## 2026-12-29 - v10_1_leads: one new last column, crm_assigned_rm (rows and RM unchanged)
 
 Owner: lead 2287811 shows another RM's name in the app, then: "i only want lead with current in app, but i need all in [the Sheet], so why change the sql code, can you

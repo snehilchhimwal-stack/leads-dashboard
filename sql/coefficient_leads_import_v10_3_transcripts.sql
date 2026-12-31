@@ -3,9 +3,9 @@
  * v10 splits the one large query (v9) into four, so that no single refresh loads the CRM replica for long.
  * Parts: 1 leads, 2 leads_calls, 3 leads_transcripts, 4 leads_unassigned, 5 leads_check_counts (once a day). The scripts join 2 and 3 to 1 by lead_id
  * (EmailInfra.gs joinLeadsPartsGs_, js/core-sheets-fetch.js joinLeadsCalls) and find columns by header name: keep the names. Header in row 2, as in "leads".
- * ROWS: one per '7 days' lead of the "leads" tab with a transcribed call. Pipeline leads are left out: v9 built their text and
- *   then blanked it. call_transcripts = "2026-12-11 14:05 Phone RM Name [quality 2.6/5]: text || ...", newest first, cut at
- *   45,000 characters (a cell holds 50,000).
+ * ROWS: one per lead of the "leads" tab with a transcribed call (2026-12-31: Pipeline leads too). call_transcripts = "2026-12-11 14:05 Phone RM Name
+ *   [quality 2.6/5]: text || ...", newest first. A cell holds 50,000 characters, so a longer text goes on in call_transcripts_2 and _3 (45,000 each).
+ *   transcripts_total = how many calls that is, so the scripts can check that they read them all.
  * PRIVACY: transcripts are what the customer and the RM said. Keep this tab out of any shared copy. No phone column is read.
  * No Coefficient parameter tokens (double-curly-brace syntax) anywhere, comments included.
  * Every change gets an entry at the top of sql/CHANGELOG.md in the same commit.
@@ -41,6 +41,17 @@ scope_all AS (
     WHERE al.assign_to IN (SELECT child_id FROM FilterTeam)
       AND al.deleted_at IS NULL
       AND al.created_at >= CURDATE() - INTERVAL 6 DAY
+    UNION
+    SELECT l.id                                                                        -- Pipeline leads
+    FROM object_stages curr
+    JOIN leads l ON l.lead_stage_id = curr.id AND l.deleted_at IS NULL AND l.closing_reason IS NULL
+    LEFT JOIN assign_leads al ON al.id = l.assign_id AND al.deleted_at IS NULL
+                             AND al.assign_to IN (SELECT child_id FROM FilterTeam)
+    WHERE curr.stage_id IN (3, 4, 5, 6, 15)
+      AND curr.created_at >= CURDATE() - INTERVAL 30 DAY                                -- PIPELINE_DAYS
+      AND (al.id IS NOT NULL
+           OR EXISTS (SELECT 1 FROM lead_claims lc WHERE lc.lead_id = l.id AND lc.deleted_at IS NULL
+                        AND lc.user_id IN (SELECT child_id FROM FilterTeam)))
 ),
 scope AS (                                             -- without the regions part 1 leaves out
     SELECT a.lead_id
@@ -79,22 +90,28 @@ ranked AS (
 -- newest first. (GROUP_CONCAT is cut at 5,120 characters on this server; v9's window JSON_ARRAYAGG built every lead's full
 -- text once per CALL.)
 per_lead AS (
-    SELECT r.lead_id,
+    SELECT r.lead_id, COUNT(*) AS n,
            JSON_EXTRACT(JSON_OBJECTAGG(LPAD(r.rn, 6, '0'),
                TRIM(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
                    CONCAT(DATE_FORMAT(r.call_at, '%Y-%m-%d %H:%i'), ' ', IF(r.src = 'P', 'Phone', 'Dialer'), ' ',
                           COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), ''), 'Unknown'),
                           CASE WHEN r.q IS NOT NULL THEN CONCAT(' [quality ', r.q, '/5]') ELSE '' END, ': ',
-                          COALESCE(tp.indic_transcript, td.indic_transcript, td.sarvam_transcripts, '')),
+                          COALESCE(tp.indic_transcript, tp.sarvam_transcript, td.indic_transcript, td.sarvam_transcripts, '')),
                    '\r', ' '), '\n', ' '), CHAR(9), ' '), '|', '/'), '"', ''''), '\\', '/'))), '$.*') AS arr
     FROM ranked r
     LEFT JOIN users u ON u.id = r.user_id
     LEFT JOIN engage.device_call_transcripts tp ON r.src = 'P' AND tp.device_call_log_id = r.tid
     LEFT JOIN engage.call_detail_transcripts td ON r.src = 'D' AND td.call_detail_id = r.tid
     GROUP BY r.lead_id
+),
+texts AS (
+    SELECT p.lead_id, p.n, REPLACE(SUBSTRING(CAST(p.arr AS CHAR), 3, CHAR_LENGTH(CAST(p.arr AS CHAR)) - 4), '", "', ' || ') AS t
+    FROM per_lead p
 )
-
-SELECT p.lead_id,
-       LEFT(REPLACE(SUBSTRING(CAST(p.arr AS CHAR), 3, CHAR_LENGTH(CAST(p.arr AS CHAR)) - 4), '", "', ' || '), 45000) AS call_transcripts,
-       NOW() AS refreshed_at
-FROM per_lead p;
+SELECT lead_id,
+       LEFT(t, 45000)              AS call_transcripts,
+       NOW()                       AS refreshed_at,
+       SUBSTRING(t, 45001, 45000)  AS call_transcripts_2,
+       SUBSTRING(t, 90001, 45000)  AS call_transcripts_3,
+       n                           AS transcripts_total
+FROM texts;

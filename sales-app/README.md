@@ -21,6 +21,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Sign-in and who sees whom; who may "view as" whom (admin: anyone in the app; a manager: only people below them, look only) | `Access.gs` |
 | Reading the list; when a planned follow-up stops the flashing | `Queue.gs` (`saPlanned_`) |
 | What happens after "Done in CRM" or "Disagree" | `Alerts.gs` (the rules) / `ClientAlerts.html` (words, buttons, forms) |
+| "Not fully read yet": a lead whose comments or call transcripts are not all in the Sheet | `leadsReadCheckGs_` in `EmailInfra.gs`, `not_read` in `SalesAppQueue.gs` |
 | Which RM a lead is listed for (the CRM's assigned RM, import column `crm_assigned_rm`) | `salesAppCurrentRmRowsGs_` in `SalesAppQueue.gs` |
 | "Assigned" on a Suspect or Not Updated lead the CRM has assigned to that RM (everyone) | `assigned` and `salesAppStageCanBeAssignedGs_` in `SalesAppHistory.gs`; the pill in `ClientTodo.html` |
 | "One RM" / "Shared with ..." on a lead nobody is assigned to in the CRM (managers only; another team is never named) | `holders` in `SalesAppHistory.gs`; `saUnassigned_` in `History.gs`; `sharedPill` in `ClientTodo.html` |
