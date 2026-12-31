@@ -67,14 +67,94 @@ function renderFilters(){
       rest.length > 0 && h('optgroup', { label: 'No lead with your other choices' }, rest.map(n => h('option', { value: n, disabled: true }, n)))));
   };
   const active = Object.values(App.filters).filter(Boolean).length;
-  const toggle = () => { App.filtersOpen = !App.filtersOpen; render(); $('filtersToggle').focus(); };
-  // On a phone the filters are folded behind this button (Styles.html); a wider screen hides the button and always shows them.
-  return h('div', { id: 'filterBox', class: 'filter-box' + (App.filtersOpen ? ' open' : '') },
-    h('button', { class: 'chip', id: 'filtersToggle', type: 'button', 'aria-expanded': String(App.filtersOpen), 'aria-controls': 'filters', onclick: toggle },
-      (App.filtersOpen ? 'Hide filters' : 'Filters') + (active ? ' (' + active + ' on)' : '')),
+  return h('div', { id: 'filterBox' },
     alert && h('p', { class: 'notice', id: 'filterAlert', role: 'alert' }, alert),
-    App.filters.leads && h('p', { class: 'notice', id: 'popupLeads' }, 'Only the leads of the pop-up are shown. ', btn('Show all', () => { App.filters = {}; render(); })),
     h('div', { class: 'filters', id: 'filters' }, Object.entries(LEAD_FILTERS).filter(([, f]) => !f.only || f.only()).map(pick),
       active > 0 && h('button', { class: 'btn', type: 'button', onclick: () => { App.filters = {}; render(); } }, 'Clear filters')));
+}
+
+/* The filter bar, the same on every screen. A screen puts everything that chooses its leads in filterPanel(). The panel starts open, in the page, and simply scrolls
+   away with it; from then on, or after "Done", the slim bar under the tabs says what is chosen (App.filtersFolded: after "Done", and from the start on a phone).
+   A mouse over the bar, a tap or Enter opens the panel on top of the leads (App.filtersOver), so that they do not move. */
+const isPhone = () => window.matchMedia('(max-width:600px),(max-width:950px) and (pointer:coarse)').matches;
+const filterPanel = (...kids) => h('div', { id: 'filterHome' }, h('div', { id: 'filterPanel' }, ...kids, btn('Done', () => { App.filtersFolded = true; closeFilters(); showBar(); })));
+const popupLeadsNote = () => App.filters.leads && h('p', { class: 'notice', id: 'popupLeads' }, 'Only the leads of the pop-up are shown. ', btn('Show all', () => { App.filters = {}; render(); }));
+
+/* What the bar says: ['Today', 'Visit', 'Stage: Opportunity']. */
+function filterWords(){
+  const words = App.search.trim();
+  return (words ? ['Search: ' + words] : App.screen === 'team' ? [] : App.screen === 'activities' ? [PERIODS[App.plan.period], PLAN_KINDS[App.plan.kind] || 'All activities'] : [FILTERS[App.filter].label])
+    .concat(App.filters.reminder ? ['Team reminder'] : [], chosenFilters());
+}
+function drawWords(){
+  const words = filterWords(), count = App.screen === 'team' ? 0 : App.data.leads.filter(l => inList(l) && passesFilters(l)).length;
+  $('filterButton').replaceChildren(h('b', {}, 'Filters'), h('span', { class: 'words' }, words.map(t => h('span', { class: 'pill' }, t))), App.screen === 'team' ? '' : h('span', { class: 'many' }, plural(count, 'lead')), h('span', { class: 'fold' }, '▾'));
+}
+const BAR_ROOM = 56; // the bar and a little space under it
+let homeHeight = 0, openedWith = ''; // the room the open panel had in the page; what was chosen when it opened
+/* After every drawing of the page: a new panel was made in the page, and goes on top if that is where it was. */
+function drawFilterBar(){
+  const home = $('filterHome'), panel = home && home.querySelector('#filterPanel'), over = $('filterOver'), at = over.scrollTop;
+  if (!home) App.filtersOver = false;
+  over.replaceChildren(...(App.filtersOver ? [panel] : []));
+  if (home) drawWords();
+  if (App.filtersOver) { home.style.height = homeHeight + 'px'; over.scrollTop = at; }
+  showBar();
+}
+function showBar(){
+  const home = $('filterHome');
+  document.body.classList.toggle('folded', !!home && App.filtersFolded);
+  const away = !!home && (App.filtersFolded || home.getBoundingClientRect().bottom < $('stick').getBoundingClientRect().bottom + BAR_ROOM);
+  if (home && !away && App.filtersOver) return closeFilters(); // scrolled back to where it belongs
+  $('filterBar').hidden = !away;
+  $('filterOver').hidden = !App.filtersOver;
+  $('filterButton').setAttribute('aria-expanded', String(App.filtersOver));
+  if ($('filterButton').lastChild) $('filterButton').lastChild.textContent = App.filtersOver ? 'Close ▴' : '▾';
+  if (App.filtersOver) $('filterOver').style.maxHeight = Math.max(160, window.innerHeight - $('filterBar').getBoundingClientRect().bottom - 12) + 'px';
+}
+function openFilters(){
+  if (App.filtersOver || $('filterBar').hidden) return;
+  const home = $('filterHome');
+  homeHeight = home.offsetHeight; home.style.height = homeHeight + 'px';
+  openedWith = filterWords().join('|');
+  App.filtersOver = true;
+  $('filterOver').replaceChildren($('filterPanel'));
+  showBar();
+}
+function closeFilters(){
+  if (!App.filtersOver) return;
+  App.filtersOver = false;
+  if ($('filterOver').contains(document.activeElement)) document.activeElement.blur(); // a box with the cursor in it stops the hourly refresh
+  $('filterHome').append($('filterPanel')); $('filterHome').style.height = '';
+  showBar();
+  // Somebody far down a list who chose something else starts at the top of the new list.
+  const list = $('cards') || document.querySelector('.table-wrap'), top = $('filterBar').hidden ? 0 : $('filterButton').getBoundingClientRect().bottom + 8;
+  if (list && filterWords().join('|') !== openedWith && list.getBoundingClientRect().top < top) window.scrollTo(0, window.scrollY + list.getBoundingClientRect().top - top);
+}
+{
+  let inside = false, timer = 0, by = '';
+  const within = e => e.composedPath().includes($('filterBar')); // not contains(): choosing something draws the panel again
+  document.addEventListener('pointermove', e => { // a real move: a bar that appears under a resting mouse does not open
+    if (e.pointerType !== 'mouse' || within(e) === inside) return;
+    inside = !inside;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (inside) openFilters(); else if (document.activeElement === $('search')) inside = true; /* still typing: ask again at the next move */ else closeFilters();
+    }, inside ? 150 : 350);
+  });
+  document.addEventListener('pointerdown', e => { by = e.pointerType; if (by !== 'mouse' && !within(e)) closeFilters(); });
+  document.addEventListener('click', e => { if (!within(e)) closeFilters(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && App.filtersOver) { closeFilters(); $('filterButton').focus(); } });
+  $('filterButton').addEventListener('click', () => { if (!App.filtersOver) openFilters(); else if (by !== 'mouse') closeFilters(); by = ''; });
+  window.addEventListener('scroll', showBar, { passive: true });
+  // Styles.html needs the height of the dark header (on a phone it scrolls away and only the tabs stay); what gets the focus in the page must not end up under the bar (--under).
+  const measure = () => {
+    const root = document.documentElement.style;
+    root.setProperty('--head', $('head').getBoundingClientRect().height + 'px'); // offsetHeight is rounded and would leave a thin line
+    root.setProperty('--under', $('stick').offsetHeight - (isPhone() ? $('head').offsetHeight : 0) + BAR_ROOM + 'px');
+    showBar();
+  };
+  new ResizeObserver(measure).observe($('stick'));
+  window.addEventListener('resize', measure);
 }
 </script>

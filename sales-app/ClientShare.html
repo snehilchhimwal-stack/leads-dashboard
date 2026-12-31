@@ -36,6 +36,8 @@ async function capturePage(){
     else el.setAttribute('value', typed[i].value);
   });
   body.querySelectorAll('script,dialog,.toast,.popups').forEach(el => el.remove());
+  // In the picture nothing scrolls, so what stays at the top of the screen is put where it is now.
+  body.querySelector('#stick').setAttribute('style', 'position:relative;top:' + ($('stick').getBoundingClientRect().top + window.scrollY) + 'px');
   body.setAttribute('style', 'margin-top:-' + window.scrollY + 'px;min-height:' + (hgt + window.scrollY) + 'px');
   const css = h('style', {}, [...document.querySelectorAll('style')].map(s => s.textContent).join('\n'));
   const xml = [css, body].map(el => new XMLSerializer().serializeToString(el)).join('');

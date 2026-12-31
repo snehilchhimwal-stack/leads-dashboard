@@ -46,14 +46,14 @@ function renderTodo(){
 /* The tabs, the search box and the filters above the cards. */
 function renderListTools(){
   const d = App.data;
-  return h('div', {},
+  return h('div', {}, popupLeadsNote(), filterPanel(
     h('div', { class: 'bar' },
       Object.entries(FILTERS).map(([key, f]) => h('button', {
         class: 'chip', type: 'button', 'aria-pressed': String(App.filter === key), onclick: () => setTab(key),
       }, f.label + ' (' + d.leads.filter(l => f.test(l) && passesFilters(l)).length + ')')),
       h('input', { type: 'search', id: 'search', 'aria-label': 'Search by lead ID, project or stage', placeholder: 'Search lead ID, project or stage', value: App.search,
-        oninput: e => { App.search = e.target.value; $('filterBox').replaceWith(renderFilters()); $('cards').replaceWith(renderCards()); } })),
-    renderFilters());
+        oninput: e => { App.search = e.target.value; $('filterBox').replaceWith(renderFilters()); $('cards').replaceWith(renderCards()); drawWords(); } })),
+    renderFilters()));
 }
 
 /* Only the first cards are drawn; the next ones follow when somebody scrolls near the end. Drawing hundreds at once is slow on a phone.

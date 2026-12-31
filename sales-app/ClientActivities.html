@@ -1,7 +1,7 @@
 <script>
 /* ClientActivities - the Activities tab, the line about a planned visit on a card, and the managers' summary pop-up.
    Which period a plan falls in is decided on the server (Activities.gs), so the tab and the pop-up always agree. */
-const PERIODS = { missed: 'Missed', missedweek: 'Missed last week', missed15: 'Missed last 15 days', missedmonth: 'Missed last month', today: 'Today', noday: 'No day fixed', tomorrow: 'Tomorrow', weekend: 'This weekend', week: 'This week', nextweek: 'Next week' };
+const PERIODS = { today: 'Today', noday: 'No day fixed', tomorrow: 'Tomorrow', weekend: 'This weekend', week: 'This week', nextweek: 'Next week', missed: 'Missed', missedweek: 'Missed last week', missed15: 'Missed last 15 days', missedmonth: 'Missed last month' };
 const PLAN_KINDS = { crm: 'All in CRM', visit: 'Visit', revisit: 'Revisit', vc: 'Video call', hpop: 'HPOP', comment: 'Proposed, in comment', call: 'Proposed, in call' };
 const POPUP_COLUMNS = { crm: 'In CRM', comment: 'In comment', call: 'In call' }, POPUP_PERIODS = ['missed', 'today', 'noday', 'tomorrow', 'weekend', 'week', 'nextweek'];
 
@@ -28,11 +28,14 @@ function renderActivities(){
   const leads = App.data.leads.filter(l => passesFilters(l)), count = plan => leads.filter(l => plansIn(l, plan).length).length;
   const chip = (key, change, label) => h('button', { class: 'chip', type: 'button', 'data-plan': Object.values(change)[0] || 'every', 'aria-pressed': String(App.plan[key] === change[key]), onclick: () => setPlan(change) },
     label + ' (' + count(Object.assign({}, App.plan, change)) + ')', key === 'period' && h('small', {}, ' ' + periodDates(change.period)));
-  return h('section', { id: 'activities' },
-    h('div', { class: 'bar', role: 'group', 'aria-label': 'When' }, Object.entries(PERIODS).map(([period, label]) => chip('period', { period }, label))),
-    h('div', { class: 'bar', role: 'group', 'aria-label': 'What' }, chip('kind', { kind: '' }, 'All activities'), Object.entries(PLAN_KINDS).map(([kind, label]) => chip('kind', { kind }, label))),
+  const row = (name, ...chips) => h('div', { class: 'bar plans', role: 'group', 'aria-label': name }, h('span', { class: 'row-name' }, name), ...chips);
+  const when = missed => Object.entries(PERIODS).filter(([period]) => period.startsWith('missed') === missed).map(([period, label]) => chip('period', { period }, label));
+  return h('section', { id: 'activities' }, popupLeadsNote(), filterPanel(
+    row('Coming up', ...when(false)),
+    row('Missed', ...when(true)),
+    row('Activity', chip('kind', { kind: '' }, 'All activities'), ...Object.entries(PLAN_KINDS).map(([kind, label]) => chip('kind', { kind }, label))),
+    renderFilters()),
     App.plan.period.startsWith('missed') && !['comment', 'call'].includes(App.plan.kind) && h('p', { class: 'notice' }, 'A missed activity may have happened without being updated in the CRM. Ask the RM, then update the CRM.'),
-    renderFilters(),
     renderCards());
 }
 

@@ -37,7 +37,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | What the page may call | `Api.gs` - the only file with public functions; all others end in `_` |
 | Colours, layout, flashing | `Styles.html` |
 | Copying, times, server calls | `ClientCore.html` |
-| The filters above a list and above the Team table (its numbers then count only the matching leads: `teamRows` in `ClientTeam.html`): they offer only what fits together, and a clash is not applied but explained (on a phone, folded behind one button) | `ClientFilters.html` |
+| The filters above a list and above the Team table (its numbers then count only the matching leads: `teamRows` in `ClientTeam.html`): they offer only what fits together, and a clash is not applied but explained (the bar at the top that says what is chosen and opens them, on every screen: the end of the same file) | `ClientFilters.html` |
 | The Activities tab and the managers' summary: the periods (a week is Monday to Sunday), who gets which plans, the counts / the screens | `Activities.gs` / `ClientActivities.html` |
 | What counts as a planned visit, and what is read as "Proposed, not in CRM" from a comment or a call summary | `SalesAppActivities.gs` in the backend project |
 | The pop-up alerts: who is told what / how many at once, the words, what they open | `Popups.gs` / `ClientPopups.html` |

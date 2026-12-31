@@ -140,4 +140,8 @@ whole planned range to be on those days; This week and Next week still take any 
 They stay in sight as "No day fixed": a group under Today's list (first ten, for RMs and managers), a line in the managers' pop-up, a button of its own, and a hint on the card.
 On a card each plan and the next step is a block with a line above it, and each statement in it has its own row (owner: "very hard to differentiate where one statement ends").
 
+**Header and filter bar stay at the top (owner, 2026-12-31):** on every screen the header, the tabs and a slim bar with the chosen filters stay while the leads scroll. The filters
+start open in the page; once they are scrolled away, or after "Done", the bar opens them on top of the leads when the mouse is over it, or with a tap or Enter. On a phone they start
+folded and the dark header scrolls away. The Activities periods are in two rows, Coming up and Missed. "Share screenshot with dev" shows the bar where it was.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

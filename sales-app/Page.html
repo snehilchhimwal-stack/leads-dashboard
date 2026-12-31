@@ -7,7 +7,8 @@
 <?!= saInclude_('Styles') ?>
 </head>
 <body>
-<header class="top">
+<div id="stick">
+<header class="top" id="head">
   <div class="top-who"><h1 id="title">Sales to-do</h1><p id="subtitle"></p></div>
   <label class="view-as" id="viewAsWrap" hidden>View as <select id="viewAs"></select></label>
   <button class="btn" id="share" type="button">Share screenshot with dev</button>
@@ -19,6 +20,11 @@
   <button type="button" id="tabLeads">Team leads</button>
   <button type="button" id="tabActivities">Activities</button>
 </nav>
+<div id="filterBar" hidden>
+  <button type="button" id="filterButton" aria-expanded="false" aria-controls="filterOver"></button>
+  <div id="filterOver" hidden></div>
+</div>
+</div>
 <main id="main"><p class="empty">Loading your leads…</p></main>
 <div class="popups" id="popups"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

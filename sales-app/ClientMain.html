@@ -23,6 +23,7 @@ function render(){
     ...renderMissed(),
     App.screen === 'team' ? renderTeam() : App.screen === 'activities' ? renderActivities() : renderTodo(),
   ].filter(Boolean));
+  drawFilterBar();
 }
 function renderViewAs(){
   const d = App.data;
@@ -60,16 +61,17 @@ async function load(first, background){
   } catch (e) {
     if (mine !== loadNo) return;
     if (App.data && !first) toast(e.message);
-    else $('main').replaceChildren(h('p', { class: 'empty' }, e.message));
+    else showOnly(e.message);
   } finally {
     if (mine === loadNo) { waitingFor = ''; $('refresh').disabled = false; }
   }
 }
-function go(change){ Object.assign(App, { search: '', openForm: '', formText: '', filters: {} }, change); }
+function showOnly(text){ $('main').replaceChildren(h('p', { class: 'empty' }, text)); drawFilterBar(); }
+function go(change){ Object.assign(App, { filtersFolded: isPhone(), filtersOver: false, search: '', openForm: '', formText: '', filters: {} }, change); }
 /* Clears the screen before another person's leads load, so nobody's list is ever shown under someone else's name. */
 function loadFresh(first){
   App.data = null;
-  $('main').replaceChildren(h('p', { class: 'empty' }, 'Loading…'));
+  showOnly('Loading…');
   if (waitingFor !== whose()) load(first); // else it is on its way already
 }
 /* A list that was loaded lately, or null. One person's list can also be taken out of everybody's: only the messages from their manager are missing in
@@ -133,6 +135,7 @@ function start(hash){
   if (started) return;
   started = true;
   const number = numberFromHash(hash);
+  App.filtersFolded = isPhone();
   if (number) showNumber(number);
   load(!number);
 }

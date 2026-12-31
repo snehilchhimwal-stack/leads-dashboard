@@ -45,8 +45,23 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
 .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;margin-bottom:14px}
 .filters label{display:grid;gap:3px;min-width:0;font-size:13px;font-weight:600;color:var(--soft)}
 .filters select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-size:14px}
-#filtersToggle{display:none;margin-bottom:14px}
-@media (max-width:600px){#filtersToggle{display:block}.filter-box:not(.open) .filters{display:none}}
+/* The header, the tabs and the filter bar stay at the top; on a phone the dark header scrolls away (--head, --under: ClientFilters). */
+#stick{position:sticky;top:0;z-index:4}
+@media (max-width:600px),(max-width:950px) and (pointer:coarse){#stick{top:calc(-1 * var(--head,0px))}}
+main *{scroll-margin-top:var(--under,0px)} /* not for the bar itself: the page would jump when it gets the focus */
+#filterBar{position:absolute;top:100%;left:0;right:0;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 3px 8px rgba(22,32,46,.08)}
+#filterButton{display:flex;align-items:center;gap:10px;width:100%;max-width:1080px;height:44px;margin:0 auto;padding:0 20px;border:0;background:none;text-align:left}
+#filterButton b{font-weight:650}
+#filterButton .words{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#filterButton .words .pill{margin-right:6px}
+#filterButton .many{color:var(--soft);font-size:13.5px;white-space:nowrap}
+#filterOver{position:absolute;top:100%;left:0;right:0;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 14px 28px rgba(22,32,46,.22)}
+#filterOver #filterPanel{max-width:1080px;margin:0 auto;padding:14px 20px}
+#filterHome #filterPanel{margin-bottom:14px}
+.folded #filterHome{display:none}
+.folded main{padding-top:62px}
+.plans{position:relative;padding-left:86px}
+.row-name{position:absolute;left:0;top:9px;font-size:13px;font-weight:600;color:var(--soft)}
 /* An iPhone zooms the page in when a box with text under 16px is tapped. */
 @media (max-width:600px),(pointer:coarse){input,select,textarea{font-size:16px!important}}
 th{font-size:13px;font-weight:650;color:var(--soft)}
@@ -208,7 +223,7 @@ tr>.in4{padding-left:126px;background-position:104px 0}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 #noday{display:grid;gap:12px;margin-top:20px}
 #noday h2{font-size:18px}
-#activities [data-plan] small{display:block;font-size:12px;font-weight:400;opacity:.8}
+[data-plan] small{display:block;font-size:12px;font-weight:400;opacity:.8}
 .schedule th small{color:var(--soft);font-size:12px;white-space:nowrap}
-@media (max-width:640px){#activities [data-plan]{padding:6px 9px;font-size:13px;min-height:36px}#activities .bar{gap:6px}}
+@media (max-width:640px){[data-plan]{padding:6px 9px;font-size:13px;min-height:36px}.plans{gap:6px;padding-left:0}.row-name{position:static;flex:0 0 100%}}
 </style>
