@@ -158,7 +158,7 @@ MEDIUM #2; `CLAUDE.md` (duplication gotcha).
   `latestCommentTimestamp_`), `GS-004`
   (`EmailInfra.gs` — `readLeadsTab_`, added 2026-09-23 for FN-270 —
   `computeSlaFlags_`/`primaryIssueGs_` still have no dependency on it)
-- **Used By:** `GS-001` (`AllIssuesEmailer.gs`), `GS-003`, `GS-024`
+- **Used By:** `GS-001` (`AllIssuesEmailer.gs`), `GS-003`, `GS-024`, `GS-027`
   (`DailyRmIssueLog.gs`), `GS-004` (`EmailInfra.gs` — `readLeadsTab_` also
   calls `indexCustomerCallTotalsGs_` since 2026-11-02; a file-level
   circular reference alongside FN-270's pre-existing `GS-004` dependency

@@ -42,9 +42,10 @@ Paste together with `SalesAppQueue.gs`; each needs the other.
 ## Relationships
 
 - **Depends On:** `GS-024`
-- **Used By:** `GS-024`
+- **Used By:** `GS-024`, `GS-027`
 
 ## Version / change reference
 
+- 2026-12-31 - each lead also carries `may_read` and `presales_key`, for `GS-027`.
 - 2026-12-30 - `assigned` (the "Assigned" label) only for Suspect and Not Updated leads.
 - 2026-12-29 - created. Change record `docs/changes/2026-12-29-sales-app-phase-1.md`.

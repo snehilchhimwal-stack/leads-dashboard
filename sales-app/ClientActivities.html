@@ -1,0 +1,57 @@
+<script>
+/* ClientActivities - the Activities tab, the line about a planned visit on a card, and the managers' summary pop-up.
+   Which period a plan falls in is decided on the server (Activities.gs), so the tab and the pop-up always agree. */
+const PERIODS = { missed: 'Missed', today: 'Today', tomorrow: 'Tomorrow', weekend: 'This weekend', week: 'This week (Mon to Sun)', nextweek: 'Next week' };
+const PLAN_KINDS = { visit: 'Visits', followup: 'CRM follow-ups', proposed: 'Proposed, not in CRM' };
+
+/* Does the lead have a plan in this period? kind '' = any. */
+const plansIn = (l, plan) => l.plans.filter(p => p.periods.includes(plan.period) && (!plan.kind || p.kind === plan.kind));
+const inPlan = l => plansIn(l, App.plan).length > 0;
+const planTime = l => plansIn(l, App.plan).map(p => p.from + ' ' + (p.time || '99')).sort()[0] || '';
+/* Soonest first; of what was missed, the latest first. */
+const byPlan = (a, b) => (App.plan.period === 'missed' ? -1 : 1) * planTime(a).localeCompare(planTime(b));
+
+function openActivities(plan){
+  go({ screen: 'activities', rmKey: App.data && !App.data.me.isManager ? '' : '*', plan: Object.assign({ period: 'today', kind: '' }, plan) });
+  showList();
+}
+function setPlan(change){ App.plan = Object.assign({}, App.plan, change); render(); }
+
+function renderActivities(){
+  const leads = App.data.leads.filter(l => passesFilters(l)), count = plan => leads.filter(l => plansIn(l, plan).length).length;
+  const chip = (key, change, label) => h('button', { class: 'chip', type: 'button', 'data-plan': Object.values(change)[0] || 'every', 'aria-pressed': String(App.plan[key] === change[key]), onclick: () => setPlan(change) },
+    label + ' (' + count(Object.assign({}, App.plan, change)) + ')');
+  return h('section', { id: 'activities' },
+    h('div', { class: 'bar', role: 'group', 'aria-label': 'When' }, Object.entries(PERIODS).map(([period, label]) => chip('period', { period }, label))),
+    h('div', { class: 'bar', role: 'group', 'aria-label': 'What' }, chip('kind', { kind: '' }, 'Everything'), Object.entries(PLAN_KINDS).map(([kind, label]) => chip('kind', { kind }, label))),
+    App.plan.period === 'missed' && App.plan.kind !== 'followup' && h('p', { class: 'notice' }, 'A missed visit may have happened without being updated in the CRM. Ask the RM, then update the CRM.'),
+    renderFilters(),
+    renderCards());
+}
+
+/* "Sat 2 Jan, 16:30", "Sat 2 Jan to Sun 3 Jan". */
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const planDay = day => DAYS[new Date(day + 'T00:00:00Z').getUTCDay()] + ' ' + dateTime(day);
+const planWhen = p => (p.to === p.from ? withClock(planDay(p.from), p.time) : planDay(p.from) + ' to ' + planDay(p.to));
+/* On every card. The CRM follow-up date is among its facts already. */
+function renderPlans(l){
+  return l.plans.filter(p => p.kind !== 'followup').map(p => {
+    const missed = p.periods.includes('missed');
+    if (p.kind === 'visit') return h('p', { class: 'plan', 'data-kind': 'visit' }, h('span', { class: 'pill ' + (missed ? 'alert' : 'ok') }, missed ? 'Missed ' + p.what.toLowerCase() : p.what + ' planned'),
+      ' ' + planWhen(p) + (p.by ? ', arranged by ' + p.by : '') + '.' + (missed ? ' The CRM still says "Arranged".' : ''));
+    return h('p', { class: 'plan', 'data-kind': 'proposed' }, h('span', { class: 'pill wait' }, 'Proposed, not in CRM'),
+      ' ' + p.what + (missed ? ' was proposed for ' : ', ') + planWhen(p) + '. ' + (p.call ? 'Call' : 'Comment') + (p.by ? ' by ' + p.by : '') + ', ' + niceTime(p.said) + ': "' + p.text + '" Please check.');
+  });
+}
+
+/* The pop-up: a small table whose every number opens that list. */
+function renderSchedule(group, close){
+  const cell = (period, kind) => {
+    const n = group.counts[period][kind];
+    return h('td', {}, n ? h('button', { class: 'num', type: 'button', 'aria-label': PERIODS[period] + ', ' + PLAN_KINDS[kind] + ': ' + n, onclick: () => { close(); openActivities({ period, kind }); } }, String(n)) : '0');
+  };
+  return h('table', { class: 'schedule' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Planned'), h('th', {}, 'Visits'), h('th', {}, 'Follow-ups'), h('th', {}, 'Proposed'))),
+    h('tbody', {}, Object.keys(PERIODS).filter(p => group.counts[p]).map(p => h('tr', {}, h('th', { scope: 'row' }, PERIODS[p].replace(/ \(.*/, '')), Object.keys(PLAN_KINDS).map(k => cell(p, k))))));
+}
+</script>

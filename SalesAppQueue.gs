@@ -6,7 +6,7 @@
  * and writes the App_Queue tab; the app only reads that tab.
  *
  * To add or change a to-do rule: salesAppDueReasonGs_. To add a field to the cards: SALES_APP_QUEUE_HEADERS_ + salesAppQueueRowGs_.
- * Who may read whose history on a client: SalesAppHistory.gs. The daily KPI history lives in SalesAppKpi.gs. Nothing here sends an email or changes an existing tab.
+ * Who may read whose history on a client: SalesAppHistory.gs. Planned and proposed activities: SalesAppActivities.gs. The daily KPI history lives in SalesAppKpi.gs. Nothing here sends an email or changes an existing tab.
  */
 
 // Read-only helper FIRST in the file (the editor's Run button can run the previously selected function). Writes nothing.
@@ -38,7 +38,9 @@ const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'projec
   'client_key', 'hide_totals', 'own_history', 'closed_history',
   // assigned: true when the CRM has the lead assigned to this RM (everyone sees it); empty when the import does not say. holders: how many RMs have
   // the lead open while nobody is assigned to it, else empty (managers only).
-  'assigned', 'holders'];
+  'assigned', 'holders',
+  // SalesAppActivities.gs: the visits arranged and the ones only proposed, for the RM and for the managers above.
+  'own_plans', 'team_plans'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 // Listed, but not flashed: these are not one missed action the RM can clear at once.
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
@@ -311,6 +313,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
   });
   // The history still knows every RM with an open claim, so nobody gets to read more than before.
   salesAppAddHistoryGs_(leads, (data.dataRows || []).concat(data.pipelineRows || [], current7.added, currentPipe.added), colIndex, byRmNameLower, knownKeys);
+  salesAppAddPlansGs_(leads, colIndex, byRmNameLower, knownKeys, now);
   leads.sort(function (a, b) {
     return (b.urgent - a.urgent) || (b.due - a.due) || a.stage_rank - b.stage_rank || a.issue_rank - b.issue_rank || a.lead_id.localeCompare(b.lead_id);
   });

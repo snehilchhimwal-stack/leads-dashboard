@@ -16,7 +16,7 @@ const SALES_APP_NOTE_CHARS_ = 220;
 // The shared column index plus the columns only this feature reads.
 function salesAppColIndexGs_(data) {
   const ci = rmPilotColIndexGs_(data), heads = leadsPartHeadsGs_(data.headers);
-  ['lead_closed_at', 'lead_closing_comment', 'presale_rm', 'crm_assigned_rm'].forEach(function (h) { if (heads.indexOf(h) !== -1) ci[h] = heads.indexOf(h); });
+  ['lead_closed_at', 'lead_closing_comment', 'presale_rm', 'crm_assigned_rm', 'last_visit_status_at'].forEach(function (h) { if (heads.indexOf(h) !== -1) ci[h] = heads.indexOf(h); });
   return ci;
 }
 
@@ -128,6 +128,8 @@ function salesAppAddHistoryGs_(leads, rows, colIndex, byRmNameLower, knownKeys) 
     l.assigned = known ? !!assignedTo && salesAppRmKeyGs_(assignedTo, knownKeys) === l.rm_key && salesAppStageCanBeAssignedGs_(getVal_(l.row, colIndex, 'current_stage')) : '';
     l.holders = !known || assignedTo ? '' : all.filter(function (c) { return c.open && c.id === l.lead_id; }).length;
     l.managerRow = mgr.row;
+    l.presales_key = mgr.presales;
+    l.may_read = function (authorKey) { return salesAppMayReadGs_(all, l.lead_id, authorKey, team, mgr.presales); }; // SalesAppActivities.gs
     l.hide_totals = mgr.hidden;
     if (mgr.elsewhere) l.calls = Number(getVal_(l.row, colIndex, 'call_attempts')) || 0; // not the client's total over every RM
     const sign = (signs[l.client_key] || []).filter(function (s) { return !s.by || salesAppMayReadGs_(all, s.id, s.by, team, s.id === l.lead_id ? mgr.presales : ''); })

@@ -4,7 +4,7 @@
  */
 function TestSA_world_(rows) {
   const header = TestFixture_leadsHeader_().concat(['row_scope', 'next_followup_at']);
-  ['call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
+  ['call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at', 'last_visit_status', 'last_visit_status_at', 'last_visit_date', 'presale_rm'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
   const ss = TestMockSpreadsheet_({
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
@@ -256,6 +256,48 @@ function runSalesAppQueueTests_() {
     buildSalesAppQueue_(now, { tls: [] });
     TestAssertEqual_(Object.keys(failed).length + '/' + flaky._sheets[SALES_APP_QUEUE_SHEET_].getLastRow() + '/' + flaky._sheets[SALES_APP_KPI_SHEET_].getLastRow(), '2/2/2',
       'run: a Sheets timeout while creating either tab is retried, with no duplicate rows');
+
+    // ---- planned and proposed activities (SalesAppActivities.gs) ----
+    const planned = function (text, written) { const p = salesAppPlanOfNoteGs_(text, (written || '2026-12-24') + ' 10:00'); return p ? p.what + ' ' + p.from + (p.to === p.from ? '' : '..' + p.to) : '-'; }; // 24 Dec 2026 is a Thursday
+    [['Will come on Saturday in first half', 'Visit 2026-12-26'], ['He said he will visit sunday need to CB tommorow', 'Visit 2026-12-27'], ['Call again on Saturday for sunday visit', 'Visit 2026-12-27'], ['Saturday morning call back for visit confirmation', 'Call 2026-12-26'], ['Said will visit in January 2nd week', 'Visit 2027-01-08..2027-01-14'], ['visit 1st week of jan', 'Visit 2027-01-01..2027-01-07'], ['Sv done on sunday', '-'], ['Client planned a site visit for sunday second half', 'Visit 2026-12-27'],
+      ['Come on Saturday or Sunday', 'Visit 2026-12-26..2026-12-27'], ['visit this weekend', 'Visit 2026-12-26..2026-12-27'], ['visit next weekend', 'Visit 2027-01-02..2027-01-03'], ['Client come next week for kanjurmarg', 'Visit 2026-12-28..2027-01-03'],
+      ['Meeting on 4th January at office', 'Meeting 2027-01-04'], ['VC on Jan 2', 'Video call 2027-01-02'], ['revisit day after tomorrow', 'Revisit 2026-12-26'], ['call back on monday', 'Call 2026-12-28'], ['will visit by 5th', 'Visit 2027-01-05'],
+      ['visit thursday', 'Visit 2026-12-31'], ['Not available today. Will visit tomorrow', 'Visit 2026-12-25'], ['site visit scheduled for same day (2026-12-24)', 'Visit 2026-12-24'], ['Reason: Site visit was originally scheduled for today', '-'], ['a weekend visit, declined by client', '-'], ['asked for price\\nClient agreed to a weekend site visit (Saturday/Sunday)', 'Visit 2026-12-26..2026-12-27'], ['agreed to a Saturday morning callback to discuss a site visit', 'Call 2026-12-26'],
+      ['Visit done on sunday', '-'], ['visited today', '-'], ['not interested to visit on sunday', '-'], ['will not come on sunday', '-'], ['cancelled sunday visit', '-'], ['visit on 20 dec', '-'], ['will come back to Mumbai by 4th January', '-'],
+      ['Looking for 2 bhk', '-'], ['wants 2 decent flats, will visit', '-'], ['visit 22nd floor flat', '-'], ['will visit soon', '-'], ['visit on 31 feb', '-'], ['', '-']].forEach(function (c) { TestAssertEqual_(planned(c[0]), c[1], 'proposed day: "' + c[0] + '"'); });
+    TestAssertEqual_([planned('visit this weekend', '2026-12-27'), planned('visit next week', '2026-12-27')].join(), 'Visit 2026-12-26..2026-12-27,Visit 2026-12-28..2027-01-03', 'proposed day: written on a Sunday, the weekend is this one and next week starts tomorrow');
+
+    const plans = function (rows, rm) { const l = build(rows.map(function (o) { return Object.assign({ lead_id: 'P1', client_id: 'P', current_stage: 'Opportunity', lead_assigned_at: ago(200), last_connect_time: ago(2) }, o); })).leads.filter(function (x) { return !rm || x.rm_key === rm; })[0];
+      const show = function (t) { return JSON.parse(t || '[]').map(function (p) { return p.k + ' ' + p.what + ' ' + p.from + (p.to === p.from ? '' : '..' + p.to) + (p.time ? ' ' + p.time : '') + ' ' + p.by; }).join('+') || '-'; };
+      return show(l.own_plans) + ' | ' + show(l.team_plans); };
+    const V = { last_visit_status: 'Visit Arranged', last_visit_status_at: '2026-12-28 11:05:33', last_visit_date: '2027-01-02 16:30:00' };
+    const visitBy = function (name) { return Object.assign({ internal_status_comments: name + ':  - 2026-12-28 11:05' }, V); };
+    const seenV = 'visit Visit 2027-01-02 16:30 ';
+    TestAssertEqual_(plans([visitBy('Test RM One')]), seenV + 'Test RM One | ' + seenV + 'Test RM One', 'visit: the RM\'s own, for the RM and the managers above');
+    TestAssertEqual_(plans([V]), seenV + ' | ' + seenV, 'visit: nobody else on the lead, so the author need not be known');
+    TestAssertEqual_(plans([visitBy('Test A1 One')]), seenV + 'Test A1 One | ' + seenV + 'Test A1 One', 'visit: arranged by the RM\'s own TL, the RM must know');
+    TestAssertEqual_(plans([visitBy('Test RM Two')]), '- | ' + seenV + 'Test RM Two', 'visit: arranged by another RM of the team, only the manager sees it');
+    TestAssertEqual_(plans([visitBy('Test RM Three'), Object.assign({ RM: 'Test RM Three' }, visitBy('Test RM Three'))], 'test rm one'), '- | -', 'visit: arranged by another team\'s RM who has the lead open, nobody here sees it');
+    TestAssertEqual_(plans([Object.assign(visitBy('Hana Presales'), { presale_rm: 'Hana Presales' })]).split(' | ')[1], seenV + 'Hana Presales', 'visit: arranged by presales, the manager sees it');
+    TestAssertEqual_(plans([Object.assign({}, V, { last_visit_status: 'Visit Done' })]), '- | -', 'visit: done is no longer planned');
+    TestAssertEqual_(plans([Object.assign({}, V, { last_visit_status: 'Video Call Arranged' })]).split(' | ')[0], 'visit Video Call 2027-01-02 16:30 ', 'visit: a video call is one too');
+
+    const noted = function (o) { return plans([Object.assign({ internal_status_comments: 'Test RM One: [Call Connected] Will visit on saturday - 2026-12-28 10:00' }, o)]); };
+    TestAssertEqual_(noted({}), 'proposed Visit 2027-01-02 Test RM One | proposed Visit 2027-01-02 Test RM One', 'proposed: from a comment');
+    TestAssertEqual_(noted(V), seenV + ' | ' + seenV, 'proposed: not when the CRM has the visit');
+    TestAssertEqual_(noted(Object.assign({}, V, { last_visit_status_at: '2026-12-20 09:00:00', last_visit_date: '2026-12-21 10:00:00' })).split('+').length, 3, 'proposed: a new day after an old visit is listed next to it');
+    TestAssertEqual_(noted(Object.assign({}, V, { last_visit_date: '2027-01-05 10:00:00' })).split(' | ')[0], 'visit Visit 2027-01-05 10:00 ', 'proposed: not when the CRM got a visit after the comment, also for another day');
+    TestAssertEqual_(noted({ internal_status_comments: 'Test RM One: Will visit on saturday - 2026-12-28 10:00 | Test RM One: Not interested now - 2026-12-29 10:00' }), '- | -', 'proposed: a later "not interested" ends it');
+    TestAssertEqual_(noted({ internal_status_comments: 'Test RM One: Will visit on saturday - 2026-12-28 10:00 | Test RM One: Ringing - 2026-12-29 10:00' }).split(' | ')[0], 'proposed Visit 2027-01-02 Test RM One', 'proposed: a later call without an answer does not');
+    TestAssertEqual_(noted({ internal_status_comments: 'Test RM One: will visit tomorrow - 2026-12-20 10:00' }), '- | -', 'proposed: dropped a week after the day passed');
+    TestAssertEqual_(noted({ internal_status_comments: 'Test RM One: will visit tomorrow - 2026-12-21 10:00' }).split(' | ')[0], 'proposed Visit 2026-12-22 Test RM One', 'proposed: until then it is listed as missed');
+    TestAssertEqual_(noted({ internal_status_comments: 'Test RM Two: Will visit on saturday - 2026-12-28 10:00' }), '- | proposed Visit 2027-01-02 Test RM Two', 'proposed: another RM\'s comment is for the manager only');
+    TestAssertEqual_(noted({ internal_status_comments: 'Test RM One: call back on saturday - 2026-12-28 10:00' }).split(' | ')[0], 'proposed Call 2027-01-02 Test RM One', 'proposed: a call without any CRM follow-up');
+    TestAssertEqual_(noted({ internal_status_comments: 'Test RM One: call back on saturday - 2026-12-28 10:00', next_followup_at: '2026-12-30 11:00:00' }), '- | -', 'proposed: a CRM follow-up covers a call');
+    const talk = { internal_status_comments: '', call_transcripts: '2026-12-28 12:00 Phone Test RM One [quality 2.6/5]: hello', last_call_summary: '**Client Summary** - **Intent Level**: warm - **Next Steps**: Client agreed to a site visit on Saturday.' };
+    TestAssertEqual_(noted(talk).split(' | ')[0], 'proposed Visit 2027-01-02 Test RM One', 'proposed: from the summary of the newest call, counted from the day of the call');
+    TestAssertEqual_(noted(Object.assign({}, talk, { call_transcripts: '' })), '- | -', 'proposed: a summary without its call has no date, so it is left out');
+    TestAssertEqual_(noted(Object.assign({}, talk, { call_transcripts: '2026-12-28 12:00 Phone Test RM Two: hello' })).split(' | ')[0], '-', 'proposed: another RM\'s call is not for the RM');
 
     // ---- the automatic build (a step of emailJobWatchdog) ----
     const at = function (hhmm) { return new Date('2026-12-29T' + hhmm + ':00+05:30'); };

@@ -48,9 +48,10 @@ Paste into the live Apps Script project, then follow `sales-app/README.md`.
 
 ## Relationships
 
-- **Depends On:** `GS-001`, `GS-002`, `GS-004`, `GS-005`, `GS-011`, `GS-012`, `GS-023`, `GS-025`, `GS-026`, `SHEET-001`, `SHEET-027`
-- **Used By:** `GS-004`, `GS-025`, `GS-026`, `SHEET-027`
+- **Depends On:** `GS-001`, `GS-002`, `GS-004`, `GS-005`, `GS-011`, `GS-012`, `GS-023`, `GS-025`, `GS-026`, `GS-027`, `SHEET-001`, `SHEET-027`
+- **Used By:** `GS-004`, `GS-025`, `GS-026`, `GS-027`, `SHEET-027`
 
 ## Version / change reference
 
+- 2026-12-31 - two columns at the end, `own_plans` and `team_plans` (`GS-027`).
 - 2026-12-29 - created (RM / TL app, Phase 1). Change record `docs/changes/2026-12-29-sales-app-phase-1.md`.

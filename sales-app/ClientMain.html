@@ -6,10 +6,12 @@ function render(){
   const d = App.data;
   $('title').textContent = d.me.viewAs ? 'Viewing as ' + d.me.name : d.me.name;
   $('subtitle').textContent = d.me.role + (d.dataAt ? ' · CRM data from ' + niceTime(d.dataAt) : '');
-  $('tabs').hidden = !d.me.isManager;
+  $('tabs').hidden = false;
+  $('tabTeam').hidden = $('tabLeads').hidden = !d.me.isManager;
   $('tabTodo').setAttribute('aria-current', String(App.screen === 'todo' && !App.rmKey));
-  $('tabTeam').setAttribute('aria-current', String(App.screen === 'team' || (!!App.rmKey && App.rmKey !== '*')));
+  $('tabTeam').setAttribute('aria-current', String(App.screen === 'team' || App.screen === 'todo' && (!!App.rmKey && App.rmKey !== '*')));
   $('tabLeads').setAttribute('aria-current', String(App.screen === 'todo' && App.rmKey === '*'));
+  $('tabActivities').setAttribute('aria-current', String(App.screen === 'activities'));
   App.remindersShown = remindersDueNow();
   renderViewAs();
   const old = d.dataAt && d.dataAt < istText(Date.now() - STALE_MINUTES * 6e4);
@@ -19,7 +21,7 @@ function render(){
     d.me.readOnly && h('p', { class: 'notice', id: 'lookOnly' }, 'You see what ' + d.me.name + ' sees. You can look, but not change anything here. ',
       btn('Back to my screen', () => { $('viewAs').value = ''; $('viewAs').dispatchEvent(new Event('change')); })),
     ...renderMissed(),
-    App.screen === 'team' ? renderTeam() : renderTodo(),
+    App.screen === 'team' ? renderTeam() : App.screen === 'activities' ? renderActivities() : renderTodo(),
   ].filter(Boolean));
 }
 function renderViewAs(){
@@ -107,6 +109,7 @@ function showMine(){ go({ screen: 'todo', rmKey: '' }); showList(); }
 $('tabTodo').addEventListener('click', showMine);
 $('tabTeam').addEventListener('click', showTeam);
 $('tabLeads').addEventListener('click', () => openRm('*'));
+$('tabActivities').addEventListener('click', () => openActivities());
 $('refresh').addEventListener('click', () => load());
 $('viewAs').addEventListener('change', e => {
   go({ viewAs: e.target.value, rmKey: '', screen: 'todo' });

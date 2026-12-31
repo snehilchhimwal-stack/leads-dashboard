@@ -10,7 +10,7 @@
  *   sales-app-harness.html              the tests (window.__harnessResults, same contract as frontend-harness.html)
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
-const SERVER_FILES = ['Config', 'Util', 'Access', 'KeptList', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Popups', 'Important', 'TeamReminders', 'MissedReminders', 'Api'];
+const SERVER_FILES = ['Config', 'Util', 'Access', 'KeptList', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Activities', 'Popups', 'Important', 'TeamReminders', 'MissedReminders', 'Api'];
 const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppHistory', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetImportant', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
@@ -99,7 +99,7 @@ async function makeServer(queueHeaders) {
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientImportant', 'ClientHistory', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientPopups', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientImportant', 'ClientHistory', 'ClientActivities', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientPopups', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
@@ -444,6 +444,29 @@ function serverTests({ fake, run, source }) {
   eq([share('asha@example.test').ok, share('bala@example.test').ok, fake.mail.length], [false, true, 11], 'share: 10 a day per person');
   delete fake.props.SALES_APP_DEV_EMAIL; fake.mail.length = 0;
 
+  // Planned activities (Activities.gs)
+  {
+  const of = (from, to, today) => run.saPeriodsOf_(from, to || from, run.saPeriodDays_(today || '2026-12-31')).join(); // a Thursday; the week is 28 Dec to 3 Jan
+  eq([['2026-12-30'], ['2026-12-31'], ['2027-01-01'], ['2027-01-02'], ['2027-01-03'], ['2027-01-04'], ['2027-01-10'], ['2027-01-11'], ['2026-12-27'], ['2027-01-04', '2027-01-10'], ['2026-12-30', '2026-12-31']].map(x => of(...x)),
+    ['missed,week', 'today,week', 'tomorrow,week', 'weekend,week', 'weekend,week', 'nextweek', 'nextweek', '', 'missed', 'nextweek', 'today,week'], 'activities: a week runs Monday to Sunday; periods overlap; a range is missed only when its last day is over');
+  eq([of('2027-01-02', '', '2027-01-02'), of('2027-01-02', '', '2027-01-03'), of('2027-01-04', '', '2027-01-03'), of('2027-01-09', '', '2027-01-04')], ['today,weekend,week', 'missed,weekend,week', 'tomorrow,nextweek', 'weekend,week'], 'activities: on a Sunday the week is not over, on a Monday a new one starts');
+  const day = n => ist(Date.now() + n * 864e5).slice(0, 10), V = (by, n) => ({ k: 'visit', what: 'Visit', from: day(n), to: day(n), time: '16:30', by }), P = (by, n) => ({ k: 'proposed', what: 'Visit', from: day(n), to: day(n), time: '', by, said: day(-1) + ' 10:00', call: false, text: 'will come' });
+  const T = list => JSON.stringify(list);
+  fake.reset([lead('asha demo', '1', { own_plans: T([V('Asha Demo', 0)]), team_plans: T([V('Asha Demo', 0), P('OTHER RM', 1)]), followup_at: day(0) + ' 23:59' }), lead('bala demo', '2', { own_plans: '', team_plans: T([V('Tara Lead', -2)]) }),
+    lead('cyrus demo', '3', { own_plans: T([V('Cyrus Demo', 0)]), team_plans: T([V('Cyrus Demo', 0)]) }), lead('tara lead', '4', { own_plans: T([V('Tara Lead', 1)]), team_plans: T([V('Tara Lead', 1), P('CHAND NOTE', 1)]) }), lead('bala demo', '5', { own_plans: 'rubbish', team_plans: '' })]); fake.sheets.App_Log = undefined;
+  const plans = (email, o) => load(email, o).data.leads.map(l => l.leadId + ':' + l.plans.map(p => p.kind + '/' + (p.by || '')).join('+')).join(' '), raw = (email, o) => JSON.stringify(load(email, o).data.leads);
+  eq([plans('asha@example.test'), /OTHER RM|ownPlans|teamPlans/.test(raw('asha@example.test'))], ['1:visit/Asha Demo+followup/', false], 'activities: an RM gets only their own list, and nothing of the managers\' one');
+  eq([plans('bala@example.test'), /16:30/.test(raw('bala@example.test'))], ['2: 5:', false], 'activities: nothing for the RM when only the manager may see it; unreadable text is no plan');
+  eq(plans('tara@example.test', { rmKey: '*' }), '1:visit/Asha Demo+proposed/OTHER RM+followup/ 2:visit/Tara Lead 4:visit/Tara Lead 5:', 'activities: a TL gets the team\'s list, for their own lead only their own, and no other team');
+  const counts = (email, o) => (load(email, o).data.popups.find(g => g.kind === 'schedule') || {}).counts, c = counts('tara@example.test');
+  eq([c.today, c.tomorrow, c.missed], [{ visit: 1, followup: 1, proposed: 0 }, { visit: 1, followup: 0, proposed: 1 }, { visit: 1, followup: 0, proposed: 0 }], 'activities: the pop-up counts what the TL may see, own leads included');
+  eq([counts('asha@example.test') || null, counts('admin@example.test').today.visit, counts('admin@example.test', { viewAs: 'tara lead' }).today.visit], [null, 2, 1], 'activities: no pop-up for an RM; an admin counts everyone, and in "view as" that person\'s team');
+  const listed = load('tara@example.test', { rmKey: '*' }).data.leads;
+  eq(Object.entries(c).every(([period, kinds]) => Object.entries(kinds).every(([kind, n]) => listed.filter(l => l.plans.some(p => p.kind === kind && p.periods.includes(period))).length === n)), true, 'activities: every number in the pop-up is the length of its list');
+  fake.reset([lead('asha demo', '1', {})]); eq(counts('tara@example.test') || null, null, 'activities: no pop-up when nothing is planned');
+  fake.reset();
+  }
+
   // The kept list (KeptList.gs)
   {
   fake.reset([lead('asha demo', '1', { suggestion: 'Say नमस्ते – ₹2 Cr' }), lead('asha demo', '2', { followup_at: hoursAgo(-1), urgent: true, due: true }), lead('bala demo', '3', URGENT)]); fake.sheets.App_Log = undefined;
@@ -550,7 +573,7 @@ async function screenTests({ fake }) {
   const press = label => { const b = $$('button').find(x => x.textContent.startsWith(label)); if (!b) throw new Error('no button ' + label); b.click(); };
   eq(cardIds(), ['900001', '900002', '900003'], 'screen: the to-do list shows the due leads, overdue first');
   eq([$('.alarm strong').textContent, $$('.card.flash').length], ['2', 2], 'screen: the big alarm counts the overdue leads and each one flashes');
-  eq([$('#tabs').hidden, $('#viewAsWrap').hidden], [true, true], 'screen: an RM gets no Team tab and no "view as"');
+  eq([$('#tabTeam').hidden && $('#tabLeads').hidden, $('#tabActivities').hidden, $('#viewAsWrap').hidden], [true, false, true], 'screen: an RM gets no Team tab and no "view as"');
 
   // Double-click copies the lead ID
   let copied = [];
@@ -754,6 +777,30 @@ async function screenTests({ fake }) {
   eq($$('.popup').length, 0, 'pop-ups: "view as" clears them at once'); await until(() => /Bala/i.test($('#title').textContent));
   eq(popped().length, 2, 'pop-ups: and shows that person\'s');
   fake.reset(); fake.sheets.App_Log = undefined;
+
+  // The Activities tab and the managers' summary
+  {
+  const day = n => ist(Date.now() + n * 864e5).slice(0, 10), plan = (k, n, o) => Object.assign({ k, what: 'Visit', from: day(n), to: day(n), time: k === 'visit' ? '16:30' : '', by: 'Asha Demo', said: day(-1) + ' 10:00', call: false, text: 'Will come <b>soon</b>' }, o), T = (...list) => ({ own_plans: JSON.stringify(list), team_plans: JSON.stringify(list) });
+  fake.reset([lead('asha demo', '1', Object.assign({ stage: 'Opportunity' }, T(plan('visit', 0, { time: '18:00' })))), lead('asha demo', '2', T(plan('visit', 0, { time: '09:00' }), plan('proposed', 1))), lead('bala demo', '3', { followup_at: day(0) + ' 12:00' }), lead('bala demo', '4', T(plan('visit', -3))), lead('bala demo', '5', T(plan('visit', -1))), lead('bala demo', '6', {})]); fake.sheets.App_Log = undefined;
+  w = await openApp('tara@example.test'); d = w.document;
+  const line = name => $$('.schedule tr').filter(r => r.textContent.startsWith(name)).map(r => [...r.cells].map(x => x.textContent).join()).join(), number = t => $$('.schedule button').find(b => b.getAttribute('aria-label').startsWith(t));
+  eq([line('Planned'), line('Today'), line('Tomorrow'), line('Missed'), popped()[0]], ['Planned,Visits,Follow-ups,Proposed', 'Today,2,1,0', 'Tomorrow,0,0,1', 'Missed,2,0,0', 'Planned in your team. Tap a number to open it.'], 'activities: the TL\'s pop-up has a line per period');
+  eq($('.schedule').getBoundingClientRect().right <= $('.popup').getBoundingClientRect().right && $('.popup').getBoundingClientRect().right <= w.innerWidth, true, 'activities: the whole pop-up is on the screen');
+  number('Today, Visits').click(); await until(() => $('#activities') && $('.card'));
+  eq([cardIds(), $('#tabActivities').getAttribute('aria-current'), $('#tabLeads').getAttribute('aria-current'), $$('.schedule').length], [['2', '1'], 'true', 'false', 0], 'activities: a number opens exactly that list, the earliest first, and the pop-up is gone');
+  const chip = key => $('[data-plan="' + key + '"]');
+  eq([chip('today').getAttribute('aria-pressed'), chip('visit').textContent, chip('missed').textContent, chip('week').textContent.startsWith('This week (Mon to Sun)')], ['true', 'Visits (2)', 'Missed (2)', true], 'activities: the periods and kinds with their numbers');
+  chip('every').click(); eq(cardIds(), ['2', '3', '1'], 'activities: everything of today, by time');
+  chip('missed').click(); eq([cardIds(), $('.card .plan').textContent.startsWith('Missed visit '), /still says "Arranged"/.test($('.card .plan').textContent), /may have happened/.test($('#activities .notice').textContent)], [['5', '4'], true, true, true], 'activities: missed, the latest first, and the card says so');
+  chip('tomorrow').click(); eq([cardIds(), $$('.card .plan').map(p => p.dataset.kind), /Proposed, not in CRM.*Comment by Asha Demo.*"Will come <b>soon<\/b>" Please check\./.test($$('.card .plan')[1].textContent), $('.card .plan b')], [['2'], ['visit', 'proposed'], true, null], 'activities: a proposal has its own label, who said it, and stays plain text');
+  chip('proposed').click(); chip('today').click(); eq([cardIds(), $('#cards .empty').textContent], [[], 'Nothing here for today.'], 'activities: an empty list says so');
+  chip('visit').click(); $('#filter-stage').value = 'Opportunity'; $('#filter-stage').dispatchEvent(new w.Event('change')); eq([cardIds(), chip('today').textContent], [['1'], 'Today (1)'], 'activities: the filters work here too, also on the numbers');
+  press('Team leads'); await until(() => $('#tabLeads').getAttribute('aria-current') === 'true'); eq([!!$('#activities'), $('#tabActivities').getAttribute('aria-current')], [false, 'false'], 'activities: another tab leaves it');
+  $('#refresh').click(); await until(() => !$('#refresh').disabled); eq($$('.schedule').length, 0, 'activities: a closed summary stays closed after a refresh');
+  w = await openApp('asha@example.test'); d = w.document; eq($$('.schedule').length, 0, 'activities: an RM gets no summary');
+  press('Activities'); await until(() => $('#activities')); eq([cardIds(), $('#title').textContent], [['2', '1'], 'Asha Demo'], 'activities: but has the tab, with only their own leads');
+  fake.reset(); fake.sheets.App_Log = undefined;
+  }
 
   // "Mark as important" on the page
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', {}), lead('asha demo', '3', URGENT)]); fake.sheets.App_Log = undefined;
@@ -1080,8 +1127,8 @@ async function screenTests({ fake }) {
   w = await openApp('tara@example.test'); d = w.document;
   eq([$('#viewAsWrap').hidden, [...$('#viewAs').options].map(o => o.textContent.replace(/ \(.*/, ''))], [false, ['Myself', 'Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling']], 'manager view as: the list on the screen');
   $('#viewAs').value = 'asha demo'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => $('.card'));
-  eq([$('#title').textContent, $('#tabs').hidden, cardIds().length, $$('.card .actions').length, !!$('#lookOnly')], ['Viewing as Asha Demo', true, 3, 0, true], 'manager view as: the RM\'s screen, without buttons that change something');
-  press('Back to my screen'); await until(() => !$('#tabs').hidden);
+  eq([$('#title').textContent, $('#tabTeam').hidden, cardIds().length, $$('.card .actions').length, !!$('#lookOnly')], ['Viewing as Asha Demo', true, 3, 0, true], 'manager view as: the RM\'s screen, without buttons that change something');
+  press('Back to my screen'); await until(() => !$('#tabTeam').hidden);
   eq([$('#title').textContent, $('#viewAs').value], ['Tara Lead', ''], 'manager view as: and back');
 
   // Remind team: the manager filters, sends, and each RM gets only their own leads
@@ -1321,7 +1368,7 @@ async function screenTests({ fake }) {
   w = await openApp('admin@example.test'); d = w.document;
   eq([$('#viewAsWrap').hidden, $('#tabTeam').getAttribute('aria-current')], [false, 'true'], 'admin: "view as" is there, and the team opens first');
   $('#viewAs').value = 'asha demo'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => $('.card'));
-  eq([$('#title').textContent, $('#tabs').hidden, cardIds().length], ['Viewing as Asha Demo', true, 3], 'admin: viewing as an RM shows the RM\'s own screen');
+  eq([$('#title').textContent, $('#tabTeam').hidden, cardIds().length], ['Viewing as Asha Demo', true, 3], 'admin: viewing as an RM shows the RM\'s own screen');
 }
 
 (async () => {

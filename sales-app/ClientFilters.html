@@ -24,6 +24,7 @@ const passesFilters = (l, except) => (!App.filters.number || numberLeads(App.fil
 /* The leads of the open tab, or, while searching, every open lead that has the words. In the Team tab: those of the people in the table. */
 function inList(l){
   if (App.screen === 'team') return teamShown().has(l.rmKey);
+  if (App.screen === 'activities') return inPlan(l);
   const words = App.search.trim().toLowerCase();
   return words ? [l.leadId, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l);
 }
@@ -41,7 +42,7 @@ function setFilter(key, value){
   if (!value) { Object.assign(App, change); render(); }
   else {
     const others = chosenFilters(key);
-    if (App.search.trim()) others.push('the search "' + App.search.trim() + '"'); else if (App.screen !== 'team' && App.filter !== 'all') others.push('the tab "' + FILTERS[App.filter].label + '"');
+    if (App.search.trim()) others.push('the search "' + App.search.trim() + '"'); else if (App.screen === 'activities') others.push('"' + PERIODS[App.plan.period] + (App.plan.kind ? ', ' + PLAN_KINDS[App.plan.kind] : '') + '"'); else if (App.screen !== 'team' && App.filter !== 'all') others.push('the tab "' + FILTERS[App.filter].label + '"');
     changeList(change, 'Not applied: no lead has "' + LEAD_FILTERS[key].label + ': ' + value + '"' + (others.length ? ' together with ' + others.join(', ') : '') + '.');
   }
   const el = $('filter-' + key);

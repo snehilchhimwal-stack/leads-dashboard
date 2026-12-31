@@ -130,7 +130,7 @@ Part 4 §4.1; `CLAUDE.md` (duplication gotcha); `GS-013`
 ## Relationships
 
 - **Depends On:** `GS-002` (`Core.gs`) — the only dependency
-- **Used By:** `GS-001` (`AllIssuesEmailer.gs`), `GS-006`, `GS-024`
+- **Used By:** `GS-001` (`AllIssuesEmailer.gs`), `GS-006`, `GS-024`, `GS-027`
   (`InteractionHistoryLogger.gs`), `GS-010` (`OvernightEmailer.gs`),
   `GS-012` (`SlaEngine.gs` — `latestCommentTimestamp_`),
   `GS-013` (`UnmatchedCommentLogger.gs`),

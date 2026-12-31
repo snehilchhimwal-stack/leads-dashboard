@@ -121,4 +121,11 @@ time of each part is written to the Executions page. No backend file and no colu
 the copy only if it is of that build, so new leads never wait. Sign-in, access and `App_Log` are still read on every load. Without a usable copy the tab is read as before.
 Not solved by this: now and then Google needs about 9 seconds just to open the Sheet.
 
+**Activities (owner, 2026-12-31):** a tab for everyone and, for managers, one summary pop-up of what is planned: missed, today, tomorrow, this weekend, this week (Monday to
+Sunday) and next week. Three kinds, never added together: visits (visit, revisit, video call or HPOP the CRM has as "Arranged"), CRM follow-ups, and "Proposed, not in CRM":
+a day named only in a comment or in the AI summary of the newest call, with nothing in the CRM for it, shown with the words it was read from and "Please check". Every number
+opens exactly that list. An RM sees their own; a manager the people below them; what another team's RM planned on an open lead is shown to nobody else. A missed visit
+means that its day passed and the CRM still says "Arranged"; it may have happened. New backend file `SalesAppActivities.gs`, two new columns at the end of `App_Queue`. Not
+possible with today's import: more than the newest visit entry per lead.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

@@ -62,7 +62,7 @@ const CARDS_AT_ONCE = 25;
 const cardsShown = { of: '', count: CARDS_AT_ONCE }; // of: which list; the same list drawn again keeps its length, so nobody loses their place
 let moreSeen = null;
 function cardsWithMore(list){
-  const of = JSON.stringify([App.viewAs, App.rmKey, App.filter, App.filters, App.search.trim()]);
+  const of = JSON.stringify([App.viewAs, App.rmKey, App.screen, App.plan, App.filter, App.filters, App.search.trim()]);
   if (cardsShown.of !== of) Object.assign(cardsShown, { of, count: CARDS_AT_ONCE });
   if (moreSeen) moreSeen.disconnect();
   const words = () => 'Show more (' + (list.length - cardsShown.count) + ' left)';
@@ -83,10 +83,11 @@ function renderCards(){
   const words = App.search.trim(), chosen = chosenFilters();
   const list = App.data.leads
     .filter(l => passesFilters(l) && inList(l))
-    .sort((a, b) => !!b.important - !!a.important || isFlashing(b) - isFlashing(a) || (reminderDue(b) || myReminderDue(b)) - (reminderDue(a) || myReminderDue(a)) || b.quiet - a.quiet); // the server's order otherwise
+    .sort(App.screen === 'activities' ? byPlan : (a, b) => !!b.important - !!a.important || isFlashing(b) - isFlashing(a) || (reminderDue(b) || myReminderDue(b)) - (reminderDue(a) || myReminderDue(a)) || b.quiet - a.quiet); // the server's order otherwise
   const without = chosen.length ? App.data.leads.filter(inList).length : 0; // leads the filters keep out
   const nothing = chosen.length ? 'No lead ' + (words ? 'found for "' + words + '"' : 'here') + ' has ' + chosen.join(', ') + '.' + (without ? ' Without the filters: ' + plural(without, 'lead') + '.' : '')
     : Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + words + '".'
+    : App.screen === 'activities' ? 'Nothing here for ' + PERIODS[App.plan.period].toLowerCase() + '.'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Use "Remind me" on a lead to add one.', all: 'No open leads.' }[App.filter];
   return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? cardsWithMore(list) : h('p', { class: 'empty' }, nothing));
 }
@@ -112,6 +113,7 @@ function renderCard(l){
       l.myReminder && h('span', { class: 'pill ' + (myReminderDue(l) ? 'alert' : 'wait') }, 'Your reminder ' + niceTime(l.myReminder.at)),
       l.urgent && flashOff(l) && h('span', { class: 'pill' }, 'Flashing stopped by ' + flashOff(l).by)),
     h('p', { class: 'facts' }, facts.filter(Boolean).join(' · ')),
+    renderPlans(l),
     l.quiet && h('p', { class: 'notice quiet' }, 'Follow-up is on ' + dateTime(l.followupAt) + '. No contact in the last ' + QUIET_DAYS + ' days.'),
     renderAlert(l),
     l.reminder && l.reminder.comment && h('p', { class: 'facts' }, (theirs ? "RM's reminder note: " : 'Reminder note: ') + l.reminder.comment),

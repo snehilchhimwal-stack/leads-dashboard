@@ -2,7 +2,7 @@
 /* ClientCore - shared by every screen: state, server calls, element building, times, copying. No screen code here. */
 const App = {
   data: null, held: {}, screen: 'todo', viewAs: '', rmKey: '',
-  filter: 'due', filters: {}, filterAlert: '', filtersOpen: false, search: '', openForm: '', formText: '', sort: { by: 'urgent', dir: -1 }, folded: new Set(), picked: new Set(), openReminders: new Set(), openHistory: new Set(), // formText: what is typed in the open form; held: the lists loaded lately, by rmKey (ClientMain); filtersOpen: on a phone, folded: the teams closed in the Team tab, picked: the RMs chosen there
+  filter: 'due', plan: { period: 'today', kind: '' }, filters: {}, filterAlert: '', filtersOpen: false, search: '', openForm: '', formText: '', sort: { by: 'urgent', dir: -1 }, folded: new Set(), picked: new Set(), openReminders: new Set(), openHistory: new Set(), // formText: what is typed in the open form; held: the lists loaded lately, by rmKey (ClientMain); filtersOpen: on a phone, folded: the teams closed in the Team tab, picked: the RMs chosen there
 };
 const $ = id => document.getElementById(id);
 

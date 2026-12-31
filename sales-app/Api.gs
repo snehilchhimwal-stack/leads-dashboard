@@ -47,11 +47,11 @@ function salesAppLoad(req) {
       me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs, readOnly: session.readOnly },
       rm: all ? { key: '*', name: 'All RMs', flashOff: null }
         : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey, flashOff: saRmFlashOff_(logState, rmKey) } : null,
-      leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session),
+      leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session, now),
       team: team,
       missed: missed,
       nextReminder: saNextReminder_(leads, logState, session, now),
-      popups: saPopups_(leads, logState, session, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now),
+      popups: saPopups_(leads, logState, session, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now).concat(saSchedulePopup_(leads, session, now)),
       reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
       everyone: session.viewable.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }), // the "View as" list
     };

@@ -63,7 +63,7 @@ const PRODUCTION_FILES = [
   'FollowupTracker.gs',
   'RmDailyPilot.gs',
   'WastedLeads.gs',
-  'SalesAppQueue.gs', 'SalesAppHistory.gs',
+  'SalesAppQueue.gs', 'SalesAppHistory.gs', 'SalesAppActivities.gs',
   'SalesAppKpi.gs',
 ];
 

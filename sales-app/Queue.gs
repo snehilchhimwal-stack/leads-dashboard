@@ -42,6 +42,7 @@ function saLeadOfRow_(r) {
     teamSuggestion: saUncell_(r.team_suggestion), cpFlag: saUncell_(r.cp_flag), // managers only: saForViewer_ (Views.gs)
     hideTotals: saBool_(r.hide_totals), clientKey: saUncell_(r.client_key), ownHistory: saUncell_(r.own_history), closedHistory: saUncell_(r.closed_history), // only through History.gs
     assigned: r.assigned === '' || r.assigned === undefined ? null : saBool_(r.assigned), // null: not known
+    ownPlans: saUncell_(r.own_plans), teamPlans: saUncell_(r.team_plans), // only through saPlans_ (Activities.gs)
     holders: Number(r.holders) || 0, // managers only: saUnassigned_ (History.gs)
   };
 }
