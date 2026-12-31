@@ -7,6 +7,7 @@ const POPUP_COLUMNS = { crm: 'In CRM', comment: 'In comment', call: 'In call' },
 
 /* The dates of a period, as the server counts them: "31 Dec", "21 - 27 Dec", "28 Dec - 3 Jan", "up to 30 Dec". */
 function periodDates(period){
+  if (!App.data.planDays[period]) return ''; // for a minute after a new version, Google may still answer with the old one
   const [from, to] = App.data.planDays[period], a = dateTime(from || to), b = dateTime(to);
   return !from ? 'up to ' + b : from === to ? b : (a.split(' ')[1] === b.split(' ')[1] ? a.split(' ')[0] : a) + ' - ' + b;
 }

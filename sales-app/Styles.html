@@ -55,7 +55,7 @@ main *{scroll-margin-top:var(--under,0px)} /* not for the bar itself: the page w
 #filterButton .words{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #filterButton .words .pill{margin-right:6px}
 #filterButton .many{color:var(--soft);font-size:13.5px;white-space:nowrap}
-#filterOver{position:absolute;top:100%;left:0;right:0;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 14px 28px rgba(22,32,46,.22)}
+#filterOver{position:absolute;top:100%;left:0;right:0;max-width:1080px;margin:0 auto;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 14px 28px rgba(22,32,46,.22)}
 #filterOver #filterPanel{max-width:1080px;margin:0 auto;padding:14px 20px}
 #filterHome #filterPanel{margin-bottom:14px}
 .folded #filterHome{display:none}
@@ -224,6 +224,7 @@ tr>.in4{padding-left:126px;background-position:104px 0}
 #noday{display:grid;gap:12px;margin-top:20px}
 #noday h2{font-size:18px}
 [data-plan] small{display:block;font-size:12px;font-weight:400;opacity:.8}
+.schedule tbody th{white-space:nowrap}
 .schedule th small{color:var(--soft);font-size:12px;white-space:nowrap}
 @media (max-width:640px){[data-plan]{padding:6px 9px;font-size:13px;min-height:36px}.plans{gap:6px;padding-left:0}.row-name{position:static;flex:0 0 100%}}
 </style>

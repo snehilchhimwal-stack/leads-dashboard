@@ -690,6 +690,10 @@ async function screenTests({ fake }) {
   move(d.body); await until(() => !over()); await wait(60);
   eq([Math.abs(box('#cards').top - box('#filterButton').bottom - 8) < 2, d.activeElement.id === 'filter-stage', shown('#filterBar')], [true, false, true], 'filter bar: the mouse away closes it, and a new choice starts at the top of its list');
   const says = $('#filterButton'); says.click(); eq(over(), true, 'filter bar: a click or Enter opens it too'); says.click(); eq(over(), false, 'filter bar: and closes it');
+  const mouseClick = () => { says.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); says.click(); };
+  mouseClick(); mouseClick(); eq(over(), true, 'filter bar: a click just as the mouse opens it does not close it again'); await wait(520); mouseClick(); eq(over(), false, 'filter bar: later a mouse click on Close closes it');
+  w.frameElement.style.width = '1350px'; w.frameElement.style.height = '543px'; await until(() => w.innerHeight < 545); says.click(); eq([box('#filterOver').left >= 100, box('#filterOver').bottom <= w.innerHeight - 40], [true, true], 'filter bar: on a small laptop there is room beside and under the open filters for the mouse to leave');
+  says.click(); w.frameElement.style.width = ''; w.frameElement.style.height = '700px'; await until(() => w.innerHeight > 690);
   says.click(); $('#search').focus(); move($('#filterOver')); await wait(200); move(d.body); await wait(450); eq(over(), true, 'filter bar: not closed while somebody types a search');
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' })); eq([over(), d.activeElement.id], [false, 'filterButton'], 'filter bar: Escape closes it');
   await down(1500); says.click(); $('#filter-stage').focus(); d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' })); await wait(60); eq(Math.round(w.scrollY), 1500, 'filter bar: the cursor going into it and back does not move the page');
@@ -834,7 +838,7 @@ async function screenTests({ fake }) {
   const only = kind => { chip(kind).click(); return cardIds().join(); };
   eq([only('visit'), only('revisit'), only('hpop'), only('vc'), only('call'), only('comment'), only('every')], ['2,1', '7', '6', '', '6', '', '2,6,7,1'], 'activities: each kind by itself; lead 3 has only a follow-up and is not listed');
   const kept = w.eval('App').data.planDays, dates = (from, to) => { w.eval('App').data.planDays = { x: [from, to] }; return w.eval("periodDates('x')"); };
-  eq([dates('2026-12-31', '2026-12-31'), dates('2026-12-28', '2027-01-03'), dates('2026-12-21', '2026-12-27'), dates('', '2026-12-30')], ['31 Dec', '28 Dec - 3 Jan', '21 - 27 Dec', 'up to 30 Dec'], 'activities: the dates on the buttons'); w.eval('App').data.planDays = kept;
+  eq([dates('2026-12-31', '2026-12-31'), dates('2026-12-28', '2027-01-03'), dates('2026-12-21', '2026-12-27'), dates('', '2026-12-30')], ['31 Dec', '28 Dec - 3 Jan', '21 - 27 Dec', 'up to 30 Dec'], 'activities: the dates on the buttons'); eq(w.eval("periodDates('unknown')"), '', 'activities: a period the server does not know yet does not stop the page'); w.eval('App').data.planDays = kept;
   chip('missedmonth').click(); eq(cardIds(), ['5', '4'], 'activities: last month has what was missed this week too');
   chip('missed').click(); eq([cardIds(), $('.card .plan').textContent.startsWith('Missed video call '), /still says "Arranged"/.test($('.card .plan').textContent), /may have happened/.test($('#activities .notice').textContent)], [['5', '4'], true, true, true], 'activities: missed, the latest first, and the card says so');
   chip('tomorrow').click(); eq([cardIds(), $$('.card .plan').map(p => p.dataset.kind), /Proposed, in comment.*Comment by Asha Demo.*"Will come <b>soon<\/b>" Not in the CRM, please check\./.test($$('.card .plan')[1].textContent), $('.card .plan b')], [['2'], ['visit', 'comment'], true, null], 'activities: a proposal has its own label, who said it, and stays plain text');

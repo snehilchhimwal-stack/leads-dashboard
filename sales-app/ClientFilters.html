@@ -91,7 +91,7 @@ function drawWords(){
   $('filterButton').replaceChildren(h('b', {}, 'Filters'), h('span', { class: 'words' }, words.map(t => h('span', { class: 'pill' }, t))), App.screen === 'team' ? '' : h('span', { class: 'many' }, plural(count, 'lead')), h('span', { class: 'fold' }, '▾'));
 }
 const BAR_ROOM = 56; // the bar and a little space under it
-let homeHeight = 0, openedWith = ''; // the room the open panel had in the page; what was chosen when it opened
+let homeHeight = 0, openedAt = 0, openedWith = ''; // the room the open panel had in the page; what was chosen when it opened
 /* After every drawing of the page: a new panel was made in the page, and goes on top if that is where it was. */
 function drawFilterBar(){
   const home = $('filterHome'), panel = home && home.querySelector('#filterPanel'), over = $('filterOver'), at = over.scrollTop;
@@ -110,13 +110,13 @@ function showBar(){
   $('filterOver').hidden = !App.filtersOver;
   $('filterButton').setAttribute('aria-expanded', String(App.filtersOver));
   if ($('filterButton').lastChild) $('filterButton').lastChild.textContent = App.filtersOver ? 'Close ▴' : '▾';
-  if (App.filtersOver) $('filterOver').style.maxHeight = Math.max(160, window.innerHeight - $('filterBar').getBoundingClientRect().bottom - 12) + 'px';
+  if (App.filtersOver) $('filterOver').style.maxHeight = Math.max(160, window.innerHeight - $('filterBar').getBoundingClientRect().bottom - (isPhone() ? 12 : 48)) + 'px'; // on a computer there must be room beside and under it: the mouse goes there to close it
 }
 function openFilters(){
   if (App.filtersOver || $('filterBar').hidden) return;
   const home = $('filterHome');
   homeHeight = home.offsetHeight; home.style.height = homeHeight + 'px';
-  openedWith = filterWords().join('|');
+  openedWith = filterWords().join('|'); openedAt = Date.now();
   App.filtersOver = true;
   $('filterOver').replaceChildren($('filterPanel'));
   showBar();
@@ -145,7 +145,7 @@ function closeFilters(){
   document.addEventListener('pointerdown', e => { by = e.pointerType; if (by !== 'mouse' && !within(e)) closeFilters(); });
   document.addEventListener('click', e => { if (!within(e)) closeFilters(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && App.filtersOver) { closeFilters(); $('filterButton').focus(); } });
-  $('filterButton').addEventListener('click', () => { if (!App.filtersOver) openFilters(); else if (by !== 'mouse') closeFilters(); by = ''; });
+  $('filterButton').addEventListener('click', () => { if (!App.filtersOver) openFilters(); else if (by !== 'mouse' || Date.now() - openedAt > 500) closeFilters(); by = ''; }); // a click right after the mouse opened it was meant to open it
   window.addEventListener('scroll', showBar, { passive: true });
   // Styles.html needs the height of the dark header (on a phone it scrolls away and only the tabs stay); what gets the focus in the page must not end up under the bar (--under).
   const measure = () => {
