@@ -5,14 +5,13 @@
  * SalesAppActivities.gs finds those). Plain follow-ups are not activities (owner). An RM gets ownPlans, the managers above them teamPlans.
  * The periods overlap on purpose: a visit tomorrow is also this week. Days are IST and compare as text.
  */
-const SA_PERIODS_ = ['missed', 'missedweek', 'missedmonth', 'today', 'tomorrow', 'weekend', 'week', 'nextweek'];
+const SA_PERIODS_ = ['missed', 'missedweek', 'missed15', 'missedmonth', 'today', 'tomorrow', 'weekend', 'week', 'nextweek'];
 
-// { period: [first day, last day] }. "Last month" is the calendar month before this one. A week runs from Monday to Sunday; on a Saturday or Sunday "this weekend" is the one going on.
+// { period: [first day, last day] }. "Last month" is the last 30 days, so that last week is always in it (owner). A week runs from Monday to Sunday; on a Saturday or Sunday "this weekend" is the one going on.
 function saPeriodDays_(today) {
   const add = function (n) { return new Date(Date.parse(today + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); };
   const monday = -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7);
-  const lastMonth = new Date(Date.parse(today.slice(0, 8) + '01T00:00:00Z') - 864e5).toISOString().slice(0, 10);
-  return { missed: ['', add(-1)], missedweek: [add(monday - 7), add(monday - 1)], missedmonth: [lastMonth.slice(0, 8) + '01', lastMonth], today: [today, today], tomorrow: [add(1), add(1)], weekend: [add(monday + 5), add(monday + 6)], week: [add(monday), add(monday + 6)], nextweek: [add(monday + 7), add(monday + 13)] };
+  return { missed: ['', add(-1)], missedweek: [add(monday - 7), add(monday - 1)], missed15: [add(-15), add(-1)], missedmonth: [add(-30), add(-1)], today: [today, today], tomorrow: [add(1), add(1)], weekend: [add(monday + 5), add(monday + 6)], week: [add(monday), add(monday + 6)], nextweek: [add(monday + 7), add(monday + 13)] };
 }
 // Missed: the last possible day is over. Otherwise any day in common.
 function saPeriodsOf_(from, to, days) {

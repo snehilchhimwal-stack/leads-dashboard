@@ -132,4 +132,7 @@ possible with today's import: more than the newest visit entry per lead.
 HPOP (as the CRM names them; "All in CRM" is the four together), "Proposed, in comment" and "Proposed, in call", and two more periods: Missed last week (Monday to Sunday)
 and Missed last month (the calendar month before). The pop-up counts In CRM, In comment and In call.
 
+**Dates on every period (owner, 2026-12-31):** each button and pop-up row shows the dates it counts, sent by the server (`planDays`). "Missed last month" is now the last 30
+days, not the calendar month before, so that it always contains "Missed last week"; "Missed last 15 days" is new.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.

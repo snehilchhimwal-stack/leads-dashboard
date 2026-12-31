@@ -51,6 +51,7 @@ function salesAppLoad(req) {
       team: team,
       missed: missed,
       nextReminder: saNextReminder_(leads, logState, session, now),
+      planDays: saPeriodDays_(saStamp_(now).slice(0, 10)), // the dates the Activities tab shows
       popups: saPopups_(leads, logState, session, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now).concat(saSchedulePopup_(leads, session, now)),
       reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
       everyone: session.viewable.map(function (p) { return { key: p.key, name: p.name, role: p.role }; }), // the "View as" list
