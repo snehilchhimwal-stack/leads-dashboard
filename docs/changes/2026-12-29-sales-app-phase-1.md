@@ -152,3 +152,7 @@ included: team Pre Sales here, still Commercial in HR Live). Both new joiners ar
 The rank is the highest place in which somebody's RM_Hierarchy row names the person. Who may view whom did not change (`Access.gs`). New file `ClientViewAs.html`.
 
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.
+
+**Admin and own screen apart (owner, 2026-12-31):** an admin who is also in RM_Hierarchy (Snehil Chhimwal, RH of Pre Sales) has two entries on top of "View as": "Admin (everyone)", which opens
+first and is headed Admin, and "My own screen", headed with their role and team, with only their own team's leads. The server decides both (`ownKey`, `ownView` in `Access.gs`).
+A due reminder shown on the own screen counts as seen. Everybody else is unchanged: an RM sees their own open leads, a TL their team.

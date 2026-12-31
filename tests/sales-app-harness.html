@@ -1205,6 +1205,29 @@ async function screenTests({ fake }) {
     eq([role('role@example.test'), role('city@example.test')], ['RH', 'City Lead'], 'role shown: RH for Snehil, everyone else as in RM_Hierarchy');
     fake.sheets.RM_Hierarchy.rows.length = before;
   }
+  { // An admin who is also a manager: the admin screen and their own one are separate
+    fake.reset(LEADS.concat(['remo rep', 'lena lead', 'adi region'].map((k, i) => lead(k, '95000' + i, URGENT))));
+    fake.sheets.RM_Hierarchy.rows.push(['North', 'RH', 'Adi Region', '', '', '', '', false, '', 'admin@example.test'], ['North', 'A1', 'Lena Lead', '', '', 'Adi Region', '', false, '', 'lena@example.test'],
+      ['North', 'S1', 'Remo Rep', 'Lena Lead', '', 'Adi Region', '', false, '', 'remo@example.test']);
+    const see = (email, req) => { fake.email = email; const a = __server.run.salesAppLoad(req); return a.data ? [a.data.me.role, a.data.me.ownView, [...new Set(a.data.leads.map(l => l.rmKey))].sort().join()] : a.error; };
+    eq(see('admin@example.test', { viewAs: 'adi region', rmKey: '*' }), ['RH', true, 'adi region,lena lead,remo rep'], 'own screen: only the admin\'s own team');
+    const all = see('admin@example.test', { rmKey: '*' });
+    eq([all[0], all[1], /asha demo/.test(all[2]) && /remo rep/.test(all[2])], ['Admin', false, true], 'admin screen: everyone, called Admin');
+    eq(see('admin@example.test', { viewAs: 'lena lead', rmKey: '*' }), ['A1', false, 'lena lead,remo rep'], 'own screen: somebody else\'s is not it');
+    eq(see('lena@example.test', { rmKey: '*' }), ['A1', false, 'lena lead,remo rep'], 'own screen: a TL sees the team');
+    eq([see('remo@example.test', {}), see('remo@example.test', { rmKey: 'lena lead' })], [['S1', false, 'remo rep'], "You can't open that person's leads."], 'own screen: an RM sees only their own leads');
+    delete fake.sheets.App_Log; // a due reminder shown on the own screen was seen by the person it is for
+    fake.email = 'admin@example.test'; __server.run.salesAppSetReminder({ viewAs: 'adi region', rmKey: 'adi region', leadId: '950002', text: 'Call' });
+    fake.sheets.App_Log.rows[1][6] = hoursAgo(0.2); see('admin@example.test', { viewAs: 'adi region' });
+    eq(fake.sheets.App_Log.rows.slice(1).map(x => x[2]), ['reminder', 'reminder_seen'], 'own screen: a due reminder shown there counts as seen');
+    w = await openApp('admin@example.test'); d = w.document;
+    eq([$('#title').textContent, /^Admin/.test($('#subtitle').textContent), $('#viewAs .who').textContent], ['Adi Region', true, 'Admin (everyone)'], 'admin screen: says so');
+    $('#viewAs').click();
+    eq($$('.view-row').slice(0, 2).map(r => (r.querySelector('.who') || r).textContent), ['Admin (everyone)', 'My own screen'], 'view as: both are on top');
+    $$('.view-row')[1].click(); await until(() => /^RH/.test($('#subtitle').textContent));
+    eq([$('#title').textContent, /^RH · North team/.test($('#subtitle').textContent), !!$('#lookOnly')], ['Adi Region', true, false], 'own screen: their name, rank and team, and nothing is locked');
+    fake.reset(); fake.sheets.App_Log = undefined;
+  }
   { // The "View as" list: filters, ranks, closing
     const list = email => { fake.email = email; return __server.run.salesAppLoad({}).data.everyone; };
     eq([list('admin@example.test').map(p => p.name + ':' + p.rank).filter(t => /Head|Lead|Asha/.test(t)).sort(), list('admin@example.test').find(p => p.key === 'asha demo').under],
@@ -1213,7 +1236,7 @@ async function screenTests({ fake }) {
     fake.sheets.RM_Hierarchy.rows.push(['South', 'TM', 'Moni Middle', '', '', '', 'Chand Head', false, '', ''], ['South', 'S1', 'Zed Demo', '', 'Moni Middle', 'Rana Region', '', false, '', ''], ['South', 'RH', 'Rana Region', '', '', '', '', false, '', '']);
     w = await openApp('admin@example.test'); d = w.document; $('#viewAs').click();
     const shown = () => $$('.view-row').map(r => (r.querySelector('.who') || r).textContent), choose = (id, v) => { $(id).value = v; $(id).dispatchEvent(new w.Event('change')); };
-    eq([shown()[0], $$('#viewList h2').map(x => x.textContent)], ['Myself (everyone)', ['All (1)', 'North (5)', 'South (7)']], 'view as: grouped by team, with how many');
+    eq([shown()[0], $$('#viewList h2').map(x => x.textContent)], ['Admin (everyone)', ['All (1)', 'North (5)', 'South (7)']], 'view as: grouped by team, with how many');
     eq($$('.view-row .rank').map(b => b.textContent).sort(), ['CH', 'RH', 'TL', 'TL', 'TM'], 'view as: a badge on every manager, none on an RM');
     eq(new Set(['ch', 'rh', 'tm', 'tl'].map(r => w.getComputedStyle($('.rank.' + r)).backgroundColor)).size, 4, 'view as: every rank has its own colour');
     choose('#view-team', 'South'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead', 'Cyrus Demo', 'Dev One', 'Esha Two', 'Zed Demo'], 'view as: one team only, the highest rank first');

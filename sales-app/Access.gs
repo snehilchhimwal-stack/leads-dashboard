@@ -88,9 +88,12 @@ function saSession_(ss, viewAs) {
   const inReach = isAdmin ? people : people.filter(function (p) { return own[p.key]; }); // a manager never sees more than their own team
   const visible = seesAll ? saVisible_(people, people) : saVisible_(inReach, self);
   const selfKeys = self.map(function (p) { return p.key; });
+  // An admin who also has a place in the hierarchy has two separate screens: Admin (everyone), and their own (only their team).
+  const ownKey = isAdmin ? (saInTeams_(signedIn)[0] || { key: '' }).key : '';
   return {
+    ownKey: ownKey, ownView: !!viewAs && !!ownKey && selfKeys.indexOf(ownKey) !== -1,
     email: email, isAdmin: isAdmin, viewAs: viewAs ? saKey_(viewAs) : '', seesAll: seesAll, readOnly: !!viewAs && !isAdmin, viewable: viewable, people: people, visible: visible, selfKeys: selfKeys,
-    name: self.length ? self[0].name : email, role: self.length ? self[0].role : 'Admin',
+    name: self.length ? self[0].name : email, role: seesAll || !self.length ? 'Admin' : self[0].role, team: seesAll || !self.length ? '' : self[0].team,
     actorName: signedIn.length ? signedIn[0].name : email, // who really pressed the button, also in "view as"
     isManager: seesAll || Object.keys(visible).some(function (k) { return selfKeys.indexOf(k) === -1; }),
   };

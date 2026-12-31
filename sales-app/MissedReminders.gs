@@ -5,7 +5,7 @@
  */
 // Called on every load. Only the RM's own app counts, never a manager's look or "view as".
 function saMarkSeen_(ss, session, rmKey, leads, logState, now) {
-  if (session.viewAs || !rmKey || session.selfKeys.indexOf(rmKey) === -1) return;
+  if ((session.viewAs && !session.ownView) || !rmKey || session.selfKeys.indexOf(rmKey) === -1) return;
   leads.filter(function (l) { return l.rmKey === rmKey; }).forEach(function (l) {
     const s = logState[l.rmKey + '|' + l.leadId], due = s && s.reminder;
     if (!due || due.seen || due.at > saStamp_(now)) return;

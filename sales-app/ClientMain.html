@@ -4,8 +4,8 @@ const REFRESH_MINUTES = 5, STALE_MINUTES = 180;
 
 function render(){
   const d = App.data;
-  $('title').textContent = d.me.viewAs ? 'Viewing as ' + d.me.name : d.me.name;
-  $('subtitle').textContent = d.me.role + (d.dataAt ? ' · CRM data from ' + niceTime(d.dataAt) : '');
+  $('title').textContent = d.me.viewAs && !d.me.ownView ? 'Viewing as ' + d.me.name : d.me.name;
+  $('subtitle').textContent = (d.me.ownView ? d.me.role + ' · ' + d.me.team + ' team' : d.me.role) + (d.dataAt ? ' · CRM data from ' + niceTime(d.dataAt) : '');
   $('tabs').hidden = false;
   $('tabTeam').hidden = $('tabLeads').hidden = !d.me.isManager;
   $('tabTodo').setAttribute('aria-current', String(App.screen === 'todo' && !App.rmKey));
