@@ -92,7 +92,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Loan','Executive','Siddhi Kate','Zahid Shaikh','','','Mayur Panjari'],
   ['Pune','S1','Santosh Khandare','','','Sachindra Wadane','Sourabh Sareen'],
   ['Central','S1','Khushal Soni','','Sanket Patil','Rajkumar Ombase','Sanjyota Bhosale'], // 2026-11-03 HR Live: Sachin Rana left
-  ['Pune','A1','Omkar Ghate','','','','Sourabh Sareen'], // 2026-12-21 HR Live (user: follow HR Live): TM Ayaz Bagwan no longer above them
+  ['Pune','A1','Omkar Ghate','','','Sachindra Wadane','Sourabh Sareen'], // 2026-12-28 HR Live: under RH Sachindra Wadane
   ['Pune','S1','Akshay More','','Rahul Poudel','','Sourabh Sareen'], // was under A1 Prathamesh A Pande — he left 2026-08-31, primary now falls through to his own senior, TM Rahul Poudel
   ['Loan','BDM','Yogesh Choudhari','','','','Mayur Panjari'],
   ['Thane','S1','Avinash Khare','Ganesh Saroj','','Swapnil Gowalkar','Bipin More'],

@@ -803,7 +803,7 @@ function runRmHierarchySyncTests_() {
         const byName = {};
         real.forEach(function (p) { byName[p.name] = p; });
         sanketPins.forEach(function (p) { byName[p.name] = p; });
-        TestAssertEqual_(real.map(function (p) { return p.name; }).sort(), ['Aarya Sadanam', 'Aditya Shedge', 'Anand Tripathi', 'Angad Yadav', 'Anmol Sah', 'Firoj Shaikh', 'G Anand Kumar', 'G Kumar', 'Gaurav Lavate', 'Krishna Patil', 'Lovkesh Pandey', 'Manan Bhatt', 'Omkar Ghate', 'Pritesh Shankhat', 'Priya Chaubey', 'Rajesh Gugulothu', 'Sachin Rana', 'Sanket Yadav', 'Shaikh Wasim Shaikh Harun', 'Shubham Raj', 'Tharun Chalumuri', 'Tisha Valecha', 'Vadlapudi Divya', 'Wasim Shaikh', 'Zoya Fathima'], '2026-12-21: + Priya Chaubey leaver, + 6 Pune pins, - Balamurali Sivakumar (left); real pins: 2026-10-19 + 2026-11-03 Sachin Rana team + 2026-11-11 HR Live reassignments + 2026-11-13 Zoya Fathima team / leavers (Bangalore four removed: HR matches)');
+        TestAssertEqual_(real.map(function (p) { return p.name; }).sort(), ['Aarya Sadanam', 'Aditya Shedge', 'Anand Tripathi', 'Angad Yadav', 'Anmol Sah', 'Firoj Shaikh', 'G Anand Kumar', 'G Kumar', 'Gaurav Lavate', 'Krishna Patil', 'Lovkesh Pandey', 'Manan Bhatt', 'Pritesh Shankhat', 'Priya Chaubey', 'Rajesh Gugulothu', 'Sachin Rana', 'Sanket Yadav', 'Shaikh Wasim Shaikh Harun', 'Shubham Raj', 'Tanvi Agarwadkar', 'Tharun Chalumuri', 'Tisha Valecha', 'Vadlapudi Divya', 'Wasim Shaikh', 'Zoya Fathima'], '2026-12-21: + Priya Chaubey leaver, + 6 Pune pins, - Balamurali Sivakumar (left); real pins: 2026-10-19 + 2026-11-03 Sachin Rana team + 2026-11-11 HR Live reassignments + 2026-11-13 Zoya Fathima team / leavers (Bangalore four removed: HR matches)');
         ['Zoya Fathima', 'Angad Yadav', 'Lovkesh Pandey', 'Vadlapudi Divya', 'G Anand Kumar', 'G Kumar', 'Tharun Chalumuri', 'Rajesh Gugulothu'].forEach(function (n) { TestAssert_(byName[n].leaver === true && RMSYNC_CONFIRMED_LEAVERS_.indexOf(n) !== -1, 'real pins: ' + n + ' is a pinned, confirmed leaver'); });
         TestAssert_(RM_HIERARCHY_RAW_.every(function (r) { return [r[3], r[4], r[5], r[6]].every(function (v) { return normPersonName_(v) !== 'zoya fathima'; }); }), 'real pins: nobody in RM_HIERARCHY_RAW_ still reports to Zoya Fathima');
         // 2026-12-21: Balamurali Sivakumar left (his standing-exception pin is gone); Priya Chaubey left while HR Live still lists her.
@@ -811,11 +811,11 @@ function runRmHierarchySyncTests_() {
         TestAssert_(byName['Priya Chaubey'].leaver === true && RMSYNC_CONFIRMED_LEAVERS_.indexOf('Priya Chaubey') !== -1 && RMSYNC_CONFIRMED_LEAVERS_.indexOf('Suresh Rajoriya') !== -1, 'real pins: Priya Chaubey is a pinned leaver, Suresh Rajoriya a confirmed leaver');
         // 2026-12-21 (user: follow HR Live): the Pune pins that have a RM_HIERARCHY_RAW_ row equal it, and none names Ayaz Bagwan.
         TestAssertEqual_(byName['Gaurav Lavate'].set.tl, 'Manisha rathod', 'real pins: Gaurav Lavate is under Manisha rathod (owner, 2026-12-31)');
-        ['Omkar Ghate', 'Firoj Shaikh', 'Wasim Shaikh', 'Shaikh Wasim Shaikh Harun', 'Aarya Sadanam', 'Gaurav Lavate'].forEach(function (n) {
+        ['Firoj Shaikh', 'Wasim Shaikh', 'Shaikh Wasim Shaikh Harun', 'Aarya Sadanam', 'Gaurav Lavate', 'Tanvi Agarwadkar'].forEach(function (n) {
           const rr = RM_HIERARCHY_RAW_.filter(function (r) { return normPersonName_(r[2]) === normPersonName_(n); })[0];
           TestAssertEqual_([rr[3], rr[4], rr[5], rr[6]], [byName[n].set.tl, byName[n].set.tm, byName[n].set.rh, byName[n].set.ch], 'real pins: ' + n + '\'s pin equals the RM_HIERARCHY_RAW_ row');
         });
-        ['Omkar Ghate', 'Firoj Shaikh', 'Wasim Shaikh', 'Shaikh Wasim Shaikh Harun', 'Anand Tripathi', 'Krishna Patil'].forEach(function (n) {
+        ['Firoj Shaikh', 'Wasim Shaikh', 'Shaikh Wasim Shaikh Harun', 'Anand Tripathi', 'Krishna Patil'].forEach(function (n) {
           TestAssertEqual_(byName[n].was, ['Ayaz Bagwan'], 'real pins: ' + n + ' was under Ayaz Bagwan');
         });
         TestAssert_(byName['Sanket Yadav'].leaver === true, 'real pins: Sanket Yadav is a pinned leaver');

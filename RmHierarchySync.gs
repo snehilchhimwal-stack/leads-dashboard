@@ -1014,8 +1014,8 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   // Suresh Rajoriya and 16 others are gone from HR Live (confirmed leavers, no pin needed). Balamurali Sivakumar left, so his
   // standing-exception manager pin (2026-11-13 / 2026-12-14) was removed.
   { name: 'Priya Chaubey', leaver: true, since: '2026-12-21', why: 'left (user-confirmed 2026-12-21) - HR Live still lists her' },
-  // 2026-12-21 (user: follow HR Live): Pune TM Ayaz Bagwan is no longer above these five; HR Live lists A1 Omkar Ghate / CH Sourabh Sareen.
-  { name: 'Omkar Ghate', set: { tl: '', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: reports to Sourabh Sareen (user: follow HR Live)' },
+  // 2026-12-21 (user: follow HR Live): Pune TM Ayaz Bagwan is no longer above these four; HR Live lists A1 Omkar Ghate / CH Sourabh Sareen.
+  // Omkar Ghate's own pin was removed 2026-12-31: HR Live has had them under RH Sachindra Wadane since (synced 2026-12-28), and applying the old pin would undo that.
   { name: 'Firoj Shaikh', set: { tl: '', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: reports to Sourabh Sareen (user: follow HR Live)' },
   { name: 'Wasim Shaikh', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   { name: 'Shaikh Wasim Shaikh Harun', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'leads-sheet spelling of Wasim Shaikh (same change)' },
@@ -1025,6 +1025,8 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Aditya Shedge', set: { tl: 'Kundan Singh', tm: '', rh: '', ch: 'Rahul Gandhi' }, was: ['Prathmesh S Pandey'], since: '2026-12-21', why: 'user: under Kundan Singh (HR Live)' },
   { name: 'Krishna Patil', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   // 2026-12-26 (user, Unmatched RMs alert): Pre Sales intern. HR Live files interns under their own team, which the sync cannot place.
+  // 2026-12-31: the nightly sync had put Snehil Chhimwal in Tanvi's CH column; HR Live and the rest of the team have them as RH.
+  { name: 'Tanvi Agarwadkar', set: { tl: 'Manisha rathod', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-31', why: 'new joiner under Manisha rathod, RH Snehil Chhimwal (HR Live)' },
   { name: 'Gaurav Lavate', add: true, team: 'Pre Sales', hrTeam: 'Intern - Pre Sales', role: 'S3', set: { tl: 'Manisha rathod', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-31', why: 'new joiner, Pre Sales intern; user: under Manisha rathod' },
   { name: 'Anmol Sah', add: true, team: 'Central', hrTeam: 'Intern Central', role: 'S1', set: { tl: '', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-12-26', why: 'new joiner, Central intern (HR Live)' },
 ];
