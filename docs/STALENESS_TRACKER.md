@@ -113,7 +113,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `RmHierarchy.gs` | `292afd7` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
 | `RmHierarchySync.gs` | `292afd7` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
 | `SlaEngine.gs` | `ada2fae` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
-| `SalesAppActivities.gs` | `0b9951a` | 2026-12-31 | read directly from the live editor by hash-match (2026-12-31); `b3d5df1` placed, waiting for the save |
+| `SalesAppActivities.gs` | `b3d5df1` | 2026-12-31 | read directly from the live editor by hash-match (2026-12-31) |
 | `SalesAppHistory.gs` | `0b9951a` | 2026-12-31 | read directly from the live editor by hash-match (2026-12-31) |
 | `SalesAppKpi.gs` | `5ab4b96` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
 | `SalesAppQueue.gs` | `0b9951a` | 2026-12-31 | read directly from the live editor by hash-match (2026-12-31) |
