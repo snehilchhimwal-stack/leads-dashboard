@@ -368,6 +368,8 @@ function runWastedLeadsTests_() {
       const say = function (row) { return checked(many(row)).why[0]; };
       TestAssertEqual_([say(good(1)), say([1, two, 'x', 3, 'T1 || T2', '', 2, 2]), say([1, '', 'x', 1, 'T1 || T2', '', 2, 2]), say([1, two, 'x', 2, 'T1 || T2', '', 2, 3]), say([1, two, 'x', 2, '', '', 1, '']), say([1, '', 'x', 0, '', '', '', ''])],
         ['', 'comments 2 of 3', 'comments 0 of 1', 'call transcripts 2 of 3', 'call transcripts 0 of 1', ''], 'all read: a lead short of a comment or a transcript is named, one without any is fine');
+      TestAssertEqual_([say([1, two, 'x', 2, 'T1 || T2', '', new Date(1900, 0, 1), '']), say([1, two, 'x', 2, 'T1 || T2', '', new Date(1900, 0, 2), ''])], ['', 'call transcripts 2 of 3'],
+        'all read: a total that the Sheet shows as a date is still counted');
       const cut = [[1, two, 'x', 2, long + ' |', '| T2', 2, 2]], joinedTx = checked(cut);
       TestAssertEqual_([joinedTx.why[0], cut[0][4].length, cut[0][5]], ['', 45006, ''], 'all read: a text that goes on in the next column is one text again, also when the cut is inside a separator');
       TestAssertEqual_(checked(many([1, two, 'x', 3, '', '', 0, 0])).c, { total: 40, unread: [{ id: '1', why: 'comments 2 of 3' }], problem: '' }, 'all read: one lead of 40 short does not stop everything');

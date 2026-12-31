@@ -2002,7 +2002,11 @@ function leadsReadCheckGs_(headers, rows) {
   const idCol = at('lead_id'), comments = at('internal_status_comments'), needed = at('refreshed_at') !== -1;
   const missing = needed ? ['comments_total', 'transcripts_total'].filter(function (h) { return at(h) === -1; }) : [];
   const entries = function (v, sep) { const t = String(v == null ? '' : v); return t.trim() ? t.split(sep).length : 0; };
-  const number = function (row, h) { return at(h) === -1 ? 0 : Number(row[at(h)]) || 0; };
+  // The Sheet can show a count as a date (seen live 2026-12-31: transcripts_total 1 = 31 Dec 1899); the count is then the days since 30 Dec 1899.
+  const number = function (row, h) {
+    const v = at(h) === -1 ? 0 : row[at(h)];
+    return Object.prototype.toString.call(v) === '[object Date]' ? Math.round((v.getTime() - new Date(1899, 11, 30).getTime()) / 864e5) : Number(v) || 0;
+  };
   const seen = {}, unread = [];
   let total = 0;
   headers.push(LEADS_UNREAD_COLUMN_GS_);
