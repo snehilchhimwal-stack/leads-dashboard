@@ -2,19 +2,18 @@
  * SalesAppActivities.gs - the planned activities of each open lead for the RM / TL app (owner, 2026-12-31).
  *
  *   visit     a visit, revisit, video call or HPOP that the CRM has as "Arranged". The import holds the newest one per lead.
- *   proposed  a visit, meeting or call with a day that was only mentioned in a comment or in the AI summary of the newest call, with nothing in the CRM
+ *   proposed  a visit, revisit, video call or meeting with a day that was only mentioned in a comment or in the AI summary of the newest call, with nothing in the CRM
  *             for it. A guess from words, so the app always shows it as something to check.
- * The CRM follow-up date is the third kind; the app has it already (followup_at).
+ * A plain call or follow-up is no activity here (owner, 2026-12-31).
  *
  * own_plans: for the RM. team_plans: for the managers above. Both follow SalesAppHistory.gs: nobody gets what another team's RM did on an open lead.
  * SalesAppQueue.gs calls this while it builds App_Queue; sales-app/Activities.gs works out what is today, this weekend or missed. All pure.
  */
-const SALES_APP_PROPOSED_LOOK_BACK_DAYS_ = 30; // notes older than this are not read for a proposal
-const SALES_APP_PROPOSED_KEEP_DAYS_ = 7;       // a proposed day is still listed this long after it passed
+const SALES_APP_PROPOSED_LOOK_BACK_DAYS_ = 90; // notes older than this are not read for a proposal
 const SALES_APP_PROPOSED_NEAR_ = 60;           // characters between "visit" and "Saturday", at most
 const SALES_APP_WEEKDAYS_ = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const SALES_APP_MONTHS_ = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-// The most important first.
+// The most important first. A call is read only so that its day is not taken for the visit's.
 const SALES_APP_PROPOSED_KINDS_ = [
   ['Revisit', /\bre-?\s?visit\b/],
   ['Visit', /\b(site\s*visit|visit|visiting|sv)\b|\bcom(e|ing)\b(?!\s*(back|home|to know|under|with|sat|sun|mon|tue|wed|thu|fri|week))|\b(aayenge|ayenge|aaenge|aayega|aaunga|aayungi)\b/],
@@ -116,17 +115,18 @@ function salesAppPlanNotesGs_(row, colIndex) {
   return out.sort(function (a, b) { return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; });
 }
 // The newest proposal in the notes of `row`, or null. Not when a later note says it is over, when the CRM got a visit entry after it, or when the CRM
-// has something for that day. visit: salesAppVisitGs_. followupAt: Date or null.
-function salesAppProposedGs_(row, colIndex, visit, followupAt, now) {
+// has something for that day. Kept until the end of the month after its day, for "Missed last month". visit: salesAppVisitGs_.
+function salesAppProposedGs_(row, colIndex, visit, now) {
   const today = istDayKeyGs_(now), oldest = salesAppAddDaysGs_(today, -SALES_APP_PROPOSED_LOOK_BACK_DAYS_), notes = salesAppPlanNotesGs_(row, colIndex);
+  const lastMonth = salesAppAddDaysGs_(today.slice(0, 8) + '01', -1).slice(0, 8) + '01';
   for (let i = 0; i < notes.length; i++) {
     const n = notes[i];
     if (n.ts.slice(0, 10) < oldest) return null;
     const p = salesAppPlanOfNoteGs_(n.text, n.ts);
     if (!p) { if (!n.call && SALES_APP_PROPOSED_OVER_.test(fixSpellingGs_(n.text.toLowerCase()))) return null; continue; }
-    if (p.to < salesAppAddDaysGs_(today, -SALES_APP_PROPOSED_KEEP_DAYS_)) return null;
+    if (p.what === 'Call') continue;
+    if (p.to < lastMonth) return null;
     if (visit && (visit.loggedAt >= n.ts || (visit.at.slice(0, 10) >= p.from && visit.at.slice(0, 10) <= p.to))) return null;
-    if (p.what === 'Call' && followupAt && istDayKeyGs_(followupAt) >= (p.from < today ? p.from : today)) return null; // the follow-up date covers a call
     return { k: 'proposed', what: p.what, from: p.from, to: p.to, time: '', by: n.by, said: n.ts, call: n.call, text: p.text };
   }
   return null;
@@ -165,7 +165,7 @@ function salesAppAddPlansGs_(leads, colIndex, byRmNameLower, knownKeys, now) {
       if (!l.own.others || (key && (key === l.rm_key || (above[l.rm_key] || []).indexOf(key) !== -1 || key === l.presales_key))) own.push(plan);
       if (key ? l.may_read(key) : !l.hide_totals) team.push(plan);
     }
-    const mine = salesAppProposedGs_(l.own.row, colIndex, visit, l.followup_at, now), theirs = salesAppProposedGs_(l.managerRow, colIndex, visit, l.followup_at, now);
+    const mine = salesAppProposedGs_(l.own.row, colIndex, visit, now), theirs = salesAppProposedGs_(l.managerRow, colIndex, visit, now);
     if (mine) own.push(mine);
     if (theirs) team.push(theirs);
     l.own_plans = own.length ? JSON.stringify(own) : '';

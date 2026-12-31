@@ -19,8 +19,8 @@ The Activities tab and the managers' summary of the RM / TL app (owner, 2026-12-
 - `salesAppVisitGs_`, `salesAppVisitByGs_`: the newest visit entry, and who entered it (the status-log entry of the same minute).
 - `salesAppDaysOfTextGs_`, `salesAppPlanOfNoteGs_`: the activity and the day named in a text, counted from the day it was written. Each activity goes with the day
   nearest to it ("call on Saturday for the Sunday visit" is a visit on Sunday).
-- `salesAppProposedGs_`: the newest proposal of the last 30 days. Dropped when a later note says it is over, when the CRM got a visit after it or has one on that
-  day, when a CRM follow-up covers a proposed call, and 7 days after the day passed.
+- `salesAppProposedGs_`: the newest proposed visit, revisit, video call or meeting of the last 90 days; a plain call is no activity (owner). Dropped when a later
+  note says it is over, when the CRM got a visit after it or has one on that day, and when its day is before last month.
 - `salesAppAddPlansGs_`: fills `own_plans` (for the RM) and `team_plans` (for the managers above) of `App_Queue`, under the rule of `GS-026`.
 
 What is today, this weekend or missed is worked out by the app at the moment of loading (`sales-app/Activities.gs`), not here.
@@ -54,5 +54,6 @@ team's list on 2026-12-31.
 
 ## Version / change reference
 
+- 2026-12-31 - proposed calls left out; proposals kept from the first day of last month on (was: 7 days), for "Missed last month".
 - 2026-12-31 - `b3d5df1`: "did not commit" and "no next step agreed" are no proposal; a long sentence is quoted around the words it was read from.
 - 2026-12-31 - created. Change record `docs/changes/2026-12-29-sales-app-phase-1.md`.

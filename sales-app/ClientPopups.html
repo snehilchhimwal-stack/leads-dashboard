@@ -5,7 +5,7 @@
 const POPUPS_SHOWN = 2;
 /* The most pressing first. show: the list the pop-up opens. leads: no filter says exactly which leads it counts, so it opens those by name. */
 const POPUP_KINDS = [
-  { kind: 'schedule', team: true, many: () => 'Planned in your team. Tap a number to open it.' }, // its table: ClientActivities
+  { kind: 'schedule', team: true, many: () => 'Visits, revisits, video calls and HPOP in your team. Tap a number to open it.' }, // its table: ClientActivities
   { kind: 'reminder', team: true, leads: true, one: i => 'Your reminder: lead ' + i.leadId + ' of ' + i.rm + '.' + (i.note ? ' ' + i.note : ''), many: n => n + ' of your reminders about team leads are due.' },
   { kind: 'reminder', leads: true, one: i => 'Reminder: contact lead ' + i.leadId + ' now.' + (i.note ? ' ' + i.note : ''), many: n => n + ' of your reminders are due.' },
   { kind: 'message', many: (n, g) => 'Message from ' + g.by + ': ' + g.text + ' ' + plural(n, 'lead') + ', finish by ' + niceTime(g.until) + '.' },

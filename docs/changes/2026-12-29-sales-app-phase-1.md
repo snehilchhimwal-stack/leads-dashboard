@@ -128,4 +128,8 @@ opens exactly that list. An RM sees their own; a manager the people below them; 
 means that its day passed and the CRM still says "Arranged"; it may have happened. New backend file `SalesAppActivities.gs`, two new columns at the end of `App_Queue`. Not
 possible with today's import: more than the newest visit entry per lead.
 
+**Activities, only real activities (owner, 2026-12-31):** follow-ups and plain calls are gone from the tab and the pop-up. The choices are Visit, Revisit, Video call and
+HPOP (as the CRM names them; "All in CRM" is the four together), "Proposed, in comment" and "Proposed, in call", and two more periods: Missed last week (Monday to Sunday)
+and Missed last month (the calendar month before). The pop-up counts In CRM, In comment and In call.
+
 **Status:** private test, first deployed 2026-12-29. Steps in `sales-app/README.md`.
