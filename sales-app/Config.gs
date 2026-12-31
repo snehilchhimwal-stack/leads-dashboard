@@ -15,6 +15,8 @@ const SA_TLS_ = ['Rajkumar Ombase', 'Snehil Chhimwal'];
 // One person under two spellings: { other spelling: the name to use }. Their leads are shown together and the other name is not listed.
 // The RM_Hierarchy row of the other spelling must stay: the lead emails need it.
 const SA_SAME_PERSON_ = { 'Ajay Borhade': 'Ajay Boharde', 'Shivani Pathak Nri': 'Shivani Pathak', 'Snehil chhimwal 1': 'Snehil Chhimwal' };
+// The role to show, where it differs from the one in RM_Hierarchy. The row itself must stay "City Lead": the lead emails need it.
+const SA_ROLE_SHOWN_ = { 'Snehil Chhimwal': 'RH' };
 const SA_COMMENT_MAX_ = 1000;
 const SA_SAVE_WAIT_SECONDS_ = 20; // how long a save waits for another person's save (saSave_)
 const SA_REMINDER_MINUTES_ = 60; // "Remind me" on a lead: the only choice (owner, 2026-12-29); the words are in ClientAlerts.html

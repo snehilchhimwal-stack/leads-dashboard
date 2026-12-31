@@ -16,7 +16,7 @@ function saReadPeople_(ss) {
   const add = function (p) { if (p.key && p.key === saPersonKey_(p.key) && !byKey[p.key]) { byKey[p.key] = p; people.push(p); } };
   rows.forEach(function (r) {
     add({
-      key: saKey_(r.name), name: String(r.name || '').trim(), role: String(r.role || '').trim(), team: String(r.team || '').trim(),
+      key: saKey_(r.name), name: String(r.name || '').trim(), role: SA_ROLE_SHOWN_[String(r.name || '').trim()] || String(r.role || '').trim(), team: String(r.team || '').trim(),
       email: String(r.email || '').trim().toLowerCase(), chain: SA_CHAIN_.map(function (c) { return saPersonKey_(r[c]); }).filter(Boolean),
     });
   });

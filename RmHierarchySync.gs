@@ -58,6 +58,9 @@ const RMSYNC_FIELD_COL_ = { tl: 4, tm: 5, rh: 6, ch: 7 }; // 1-based columns in 
 const RMSYNC_SALES_ROLES_ = ['s1', 's2', 's3', 'a1', 'tl', 'tm', 'rh', 'rm', 'bdm', 'cluster head', 'city lead', 'commercial head'];
 const RMSYNC_OUT_OF_SCOPE_TEAMS_ = ['magnet (mumbai)', 'magnet pune'];
 const RMSYNC_ROLE_TO_FIELD_ = { 'a1': 'tl', 'tl': 'tl', 'tm': 'tm', 'rh': 'rh', 'cluster head': 'ch', 'city lead': 'ch', 'commercial head': 'ch', 'leadership': 'ch' };
+// People whose place in the chain is not the one their role gives. Snehil Chhimwal's role "City Lead" has to stay (the emails use it for
+// the leads they hold), but they are an RH (owner, 2026-12-31). Without this the sync put them in a new joiner's CH column.
+const RMSYNC_TIER_AS_ = { 'snehil chhimwal': 'rh' };
 const RMSYNC_FIELD_LABEL_ = { tl: 'TL', tm: 'TM', rh: 'RH', ch: 'CH' };
 // 2026-12-17 (user): standing Cluster Heads. HR Live's CH/CL column is "-" for every Bangalore and Hyderabad person (Mukesh Mishra
 // is only their P&L), so the sync used to leave CH blank on every new joiner there and the CH-level emails and the 6:30 pm summary
@@ -281,7 +284,7 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
   const hrList = Object.keys(people).map(function (k) { return people[k]; });
   const roleByKey = {};
   const nameByKey = {};
-  rows.forEach(function (r) { const k = normPersonName_(r.name); roleByKey[k] = r.role.toLowerCase(); nameByKey[k] = r.name; });
+  rows.forEach(function (r) { const k = normPersonName_(r.name); roleByKey[k] = RMSYNC_TIER_AS_[k] || r.role.toLowerCase(); nameByKey[k] = r.name; });
   const canon = function (name) { return nameByKey[normPersonName_(name)] || name; };
 
   // Pinned, user-confirmed changes (2026-10-19, RULE-092): a pending manager pin protects its row from being "fixed" back to HR;

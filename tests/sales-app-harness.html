@@ -1198,6 +1198,13 @@ async function screenTests({ fake }) {
   press('Back to my screen'); await until(() => !$('#tabTeam').hidden);
   eq([$('#title').textContent, $('#viewAs').dataset.who], ['Tara Lead', ''], 'manager view as: and back');
 
+  { // The role to show can differ from RM_Hierarchy
+    const before = fake.sheets.RM_Hierarchy.rows.length;
+    fake.sheets.RM_Hierarchy.rows.push(['North', 'City Lead', 'Snehil Chhimwal', '', '', '', '', false, '', 'role@example.test'], ['North', 'City Lead', 'Other City', '', '', '', '', false, '', 'city@example.test']);
+    const role = email => { fake.email = email; return __server.run.salesAppLoad({}).data.me.role; };
+    eq([role('role@example.test'), role('city@example.test')], ['RH', 'City Lead'], 'role shown: RH for Snehil, everyone else as in RM_Hierarchy');
+    fake.sheets.RM_Hierarchy.rows.length = before;
+  }
   { // The "View as" list: filters, ranks, closing
     const list = email => { fake.email = email; return __server.run.salesAppLoad({}).data.everyone; };
     eq([list('admin@example.test').map(p => p.name + ':' + p.rank).filter(t => /Head|Lead|Asha/.test(t)).sort(), list('admin@example.test').find(p => p.key === 'asha demo').under],

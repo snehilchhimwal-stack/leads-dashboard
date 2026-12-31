@@ -174,6 +174,22 @@ function runRmHierarchySyncTests_() {
       TestAssertEqual_(classifyRmSyncJoinerGs_({ chainNames: ['Test A1b'] }, roles).fields, { tl: 'Test A1b' }, 'classifyRmSyncJoinerGs_: the role "TL" maps to the same field as "A1"');
     }
 
+    // ---- 2026-12-31: Snehil Chhimwal is an RH, whatever the role on their row says ----
+    {
+      const person = function (name, chain) { return { rawName: name, code: 'T1', team: 'Pre Sales', role: 'S1', exited: false, chainNames: chain, hasCh: true, email: '' }; };
+      const row = function (n, role, name) { return { rowNumber: n, team: 'Pre Sales', role: role, name: name, tl: '', tm: '', rh: '', ch: '', excluded: false, note: '', email: '' }; };
+      const people = {};
+      people['test pre joiner'] = person('Test Pre Joiner', ['Test Pre A1', 'Snehil Chhimwal']);
+      people['test pre blank'] = person('Test Pre Blank', ['Snehil Chhimwal']);
+      const rows = [row(2, 'City Lead', 'Snehil Chhimwal'), row(3, 'A1', 'Test Pre A1'), row(4, 'S1', 'Test Pre Blank'), row(5, 'City Lead', 'Test Other Head')];
+      people['test other joiner'] = person('Test Other Joiner', ['Test Other Head']);
+      const plan = computeRmHierarchySyncPlanGs_({ people: people }, rows, null);
+      const placed = function (n) { const j = plan.newJoiners.filter(function (x) { return x.name === n; })[0]; return j ? [j.tl, j.rh, j.ch].join('/') : 'not added'; };
+      TestAssertEqual_(placed('Test Pre Joiner'), 'Test Pre A1/Snehil Chhimwal/', 'plan: a new joiner gets Snehil Chhimwal as RH, never as CH');
+      TestAssertEqual_(placed('Test Other Joiner'), '//Test Other Head', 'plan: any other City Lead is still a CH');
+      TestAssertEqual_(plan.fixes.map(function (f) { return f.name + ':' + f.field + ':' + f.newValue; }), ['Test Pre Blank:rh:Snehil Chhimwal'], 'plan: a blank chain is filled in the RH column too');
+    }
+
     // ---- 2026-11-03: a leaver who is still somebody's manager is listed at the top, every night ----
     {
       const tabRows = rmSyncTestTabRows_().concat([['Pune', 'A1', 'Test A1 Old', '', 'Test TM Pune', 'Test RH Pune', 'Test CH Pune', false, '', '']]);
