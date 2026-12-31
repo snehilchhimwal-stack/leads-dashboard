@@ -26,7 +26,7 @@ function inList(l){
   if (App.screen === 'team') return teamShown().has(l.rmKey);
   if (App.screen === 'activities') return inPlan(l);
   const words = App.search.trim().toLowerCase();
-  return words ? [l.leadId, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l);
+  return words ? [l.leadId, l.client, l.project, l.stage].join(' ').toLowerCase().includes(words) : FILTERS[App.filter].test(l);
 }
 /* What is chosen now, in words: ['Stage: Opportunity', ...]. */
 const chosenFilters = except => (App.filters.people ? ['RMs chosen: ' + App.filters.people.length] : []).concat(App.filters.leads ? ['the pop-up you opened'] : []).concat(Object.entries(LEAD_FILTERS).filter(([key]) => key !== except && App.filters[key]).map(([key, f]) => f.label + ': ' + App.filters[key]));

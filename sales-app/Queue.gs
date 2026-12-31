@@ -34,7 +34,7 @@ function saPlanned_(lead, now) {
 }
 function saLeadOfRow_(r) {
   return {
-    rmKey: saPersonKey_(r.rm_key), rm: saOneName_(saUncell_(r.rm)), leadId: saUncell_(r.lead_id), project: saUncell_(r.project), region: saUncell_(r.region),
+    rmKey: saPersonKey_(r.rm_key), rm: saOneName_(saUncell_(r.rm)), leadId: saUncell_(r.lead_id), client: saUncell_(r.client_name), project: saUncell_(r.project), region: saUncell_(r.region),
     source: saUncell_(r.source), stage: saUncell_(r.stage), issue: saUncell_(r.issue), due: saBool_(r.due), urgent: saBool_(r.urgent),
     calls: Number(r.calls) || 0, contact: saUncell_(r.contact) || 'Unknown', assignedAt: saStamp_(r.assigned_at), lastTouchAt: saStamp_(r.last_touch_at), followupAt: saStamp_(r.followup_at),
     suggestion: saUncell_(r.suggestion), dataAt: saStamp_(r.data_at) || saStamp_(r.built_at), issueSince: saStamp_(r.issue_since),

@@ -156,3 +156,6 @@ The rank is the highest place in which somebody's RM_Hierarchy row names the per
 **Admin and own screen apart (owner, 2026-12-31):** an admin who is also in RM_Hierarchy (Snehil Chhimwal, RH of Pre Sales) has two entries on top of "View as": "Admin (everyone)", which opens
 first and is headed Admin, and "My own screen", headed with their role and team, with only their own team's leads. The server decides both (`ownKey`, `ownView` in `Access.gs`).
 A due reminder shown on the own screen counts as seen. Everybody else is unchanged: an RM sees their own open leads, a TL their team.
+
+**Client name on every lead (owner, 2026-12-31):** the import already had it (column `client`), so the SQL is unchanged. `SalesAppQueue.gs` writes it as the last App_Queue column,
+`client_name`; the app shows it next to the lead ID on the card, in search, reminders and pop-ups. Sent only with leads the person may see. A list built before this has no names.

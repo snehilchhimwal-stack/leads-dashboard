@@ -1205,6 +1205,19 @@ async function screenTests({ fake }) {
     eq([role('role@example.test'), role('city@example.test')], ['RH', 'City Lead'], 'role shown: RH for Snehil, everyone else as in RM_Hierarchy');
     fake.sheets.RM_Hierarchy.rows.length = before;
   }
+  { // The client's name
+    const named = (rm, id, name) => lead(rm, id, Object.assign({}, URGENT, { client_name: name }));
+    fake.reset([named('asha demo', '960001', '<b>Meera</b> Client'), named('asha demo', '960002', ''), named('cyrus demo', '960003', 'Hidden Client')]); delete fake.sheets.App_Log;
+    w = await openApp('asha@example.test'); d = w.document;
+    const names = () => $$('.card').map(c => (c.querySelector('.client') || { textContent: '-' }).textContent);
+    eq(names(), ['<b>Meera</b> Client', '-'], 'client: the name on the card, as plain text; nothing when the CRM has none');
+    $('#search').value = 'meera'; $('#search').dispatchEvent(new w.Event('input')); eq(cardIds(), ['960001'], 'client: search finds the name');
+    fake.email = 'asha@example.test'; eq(/Hidden Client/.test(JSON.stringify(__server.run.salesAppLoad({}))), false, 'client: nobody else\'s clients are sent');
+    __server.run.salesAppSetReminder({ rmKey: 'asha demo', leadId: '960001', text: 'Call' }); fake.sheets.App_Log.rows[1][6] = hoursAgo(0.2);
+    w = await openApp('tara@example.test'); d = w.document;
+    eq([/lead 960001 \(<b>Meera<\/b> Client\), due/.test($('[data-missed]').textContent), [...$$('.popup')].some(x => /960001 \(<b>Meera<\/b> Client\)/.test(x.textContent))], [true, true], 'client: named in the manager\'s reminder and pop-up');
+    fake.reset(); fake.sheets.App_Log = undefined;
+  }
   { // An admin who is also a manager: the admin screen and their own one are separate
     fake.reset(LEADS.concat(['remo rep', 'lena lead', 'adi region'].map((k, i) => lead(k, '95000' + i, URGENT))));
     fake.sheets.RM_Hierarchy.rows.push(['North', 'RH', 'Adi Region', '', '', '', '', false, '', 'admin@example.test'], ['North', 'A1', 'Lena Lead', '', '', 'Adi Region', '', false, '', 'lena@example.test'],

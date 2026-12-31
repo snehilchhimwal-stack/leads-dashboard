@@ -23,7 +23,7 @@ function saDirectManager_(people, rmKey) {
   return ((inApp[rmKey] || { chain: [] }).chain.filter(function (k) { return k !== rmKey && inApp[k]; })[0]) || '';
 }
 
-// [{ key, name, leads: [{ leadId, at, comment }] }] of the RMs directly below this session (an admin: of everyone). Pure.
+// [{ key, name, leads: [{ leadId, client, at, comment }] }] of the RMs directly below this session (an admin: of everyone). Pure.
 function saMissedReminders_(leads, logState, session, now) {
   const by = saStamp_(new Date(now.getTime() - SA_MISSED_MINUTES_ * 6e4)), out = {};
   leads.forEach(function (l) {
@@ -32,7 +32,7 @@ function saMissedReminders_(leads, logState, session, now) {
     if (!session.seesAll && session.selfKeys.indexOf(saDirectManager_(session.people, l.rmKey)) === -1) return;
     const p = session.visible[l.rmKey];
     out[l.rmKey] = out[l.rmKey] || { key: l.rmKey, name: p ? p.name : l.rm, leads: [] };
-    out[l.rmKey].leads.push({ leadId: l.leadId, at: due.at, comment: due.comment });
+    out[l.rmKey].leads.push({ leadId: l.leadId, client: l.client, at: due.at, comment: due.comment });
   });
   return Object.keys(out).map(function (k) { return out[k]; });
 }

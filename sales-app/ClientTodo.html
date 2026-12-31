@@ -10,6 +10,8 @@ const myReminderDue = l => !!l.myReminder && l.myReminder.at <= istNow();
 const isFlashing = l => reminderDue(l) || myReminderDue(l) || (l.urgent && !flashOff(l));
 /* Twin of saIsTodo_ in Views.gs. */
 const isTodo = l => l.due || l.quiet || !!l.important || reminderDue(l);
+/* A lead in a sentence: its ID and, when the CRM has one, the client's name. */
+const leadName = l => l.leadId + (l.client ? ' (' + l.client + ')' : '');
 const cardKey = l => l.rmKey + '|' + l.leadId;
 function flashButton(rmKey, leadId, off, text){
   if (App.data.me.readOnly) return null;
@@ -51,7 +53,7 @@ function renderListTools(){
       Object.entries(FILTERS).map(([key, f]) => h('button', {
         class: 'chip', type: 'button', 'aria-pressed': String(App.filter === key), onclick: () => setTab(key),
       }, f.label + ' (' + d.leads.filter(l => f.test(l) && passesFilters(l)).length + ')')),
-      h('input', { type: 'search', id: 'search', 'aria-label': 'Search by lead ID, project or stage', placeholder: 'Search lead ID, project or stage', value: App.search,
+      h('input', { type: 'search', id: 'search', 'aria-label': 'Search by client name, lead ID, project or stage', placeholder: 'Search client, lead ID, project or stage', value: App.search,
         oninput: e => { App.search = e.target.value; $('filterBox').replaceWith(renderFilters()); $('cards').replaceWith(renderCards()); drawWords(); } })),
     renderFilters()));
 }
@@ -107,6 +109,7 @@ function renderCard(l){
   return h('article', { class: 'card' + (l.important ? ' marked' : '') + (flashing ? ' urgent flash' : ''), 'data-lead': l.leadId, title: 'Double-click to copy the lead ID' },
     h('div', { class: 'card-head' },
       h('button', { class: 'lead-id', type: 'button', title: 'Copy lead ID', 'aria-label': 'Copy lead ID ' + l.leadId, onclick: () => copyLeadId(l.leadId) }, l.leadId),
+      l.client && h('b', { class: 'client' }, l.client),
       l.important && h('span', { class: 'pill marked' }, '★ Important'),
       l.stage !== l.issue && h('span', { class: 'pill' }, l.stage),
       l.issue && h('span', { class: 'pill ' + (l.urgent ? 'alert' : 'wait') }, l.issue),

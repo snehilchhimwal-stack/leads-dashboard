@@ -100,7 +100,7 @@ function dropLostForm(){
 function renderDueReminders(leads){
   const due = leads.filter(l => myReminderDue(l) || (reminderDue(l) && (App.rmKey !== '*' || !isManagerOf(l.rmKey)))), note = l => (myReminderDue(l) ? l.myReminder : l.reminder).comment;
   return due.length > 0 && h('div', { class: 'alarm flash', id: 'dueReminders', role: 'alert' },
-    h('span', {}, (due.length === 1 ? 'Reminder: contact lead ' : 'Reminders: contact leads ') + due.map(l => l.leadId + (note(l) ? ' (' + note(l) + ')' : '')).join(', ') + ' now.'),
+    h('span', {}, (due.length === 1 ? 'Reminder: contact lead ' : 'Reminders: contact leads ') + due.map(l => leadName(l) + (note(l) ? ' (' + note(l) + ')' : '')).join(', ') + ' now.'),
     btn(due.length === 1 ? 'Show lead' : 'Show leads', () => { App.filter = 'reminders'; App.filters = {}; App.search = ''; render(); }));
 }
 
@@ -108,7 +108,7 @@ function renderDueReminders(leads){
 function renderMissed(){
   return App.data.missed.map(p => h('div', { class: 'alarm flash', 'data-missed': p.key, role: 'alert' },
     h('span', {}, p.name + ' has not opened the app for ' + (p.leads.length === 1 ? 'a reminder' : p.leads.length + ' reminders') + ': '
-      + p.leads.map(l => 'lead ' + l.leadId + ', due ' + niceTime(l.at) + (l.comment ? ' (' + l.comment + ')' : '')).join('; ') + '.'),
+      + p.leads.map(l => 'lead ' + leadName(l) + ', due ' + niceTime(l.at) + (l.comment ? ' (' + l.comment + ')' : '')).join('; ') + '.'),
     btn('Show', () => { go({ rmKey: p.key, screen: 'todo', filter: 'reminders' }); loadFresh(); })));
 }
 

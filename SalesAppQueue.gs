@@ -40,7 +40,9 @@ const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'projec
   // the lead open while nobody is assigned to it, else empty (managers only).
   'assigned', 'holders',
   // SalesAppActivities.gs: the visits arranged and the ones only proposed, for the RM and for the managers above.
-  'own_plans', 'team_plans'];
+  'own_plans', 'team_plans',
+  // The client's name as the CRM has it (owner, 2026-12-31).
+  'client_name'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 // Listed, but not flashed: these are not one missed action the RM can clear at once.
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
@@ -301,7 +303,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
     const own = salesAppOwnHistoryGs_(c.row, colIndex, c.rmKey, knownKeys);
     const calls = Math.max((SLA_CALL_GROUP_BY_ROW_.get(c.row) || { total: 0 }).total, Number(getVal_(c.row, colIndex, 'call_attempts')) || 0);
     leads.push({
-      row: c.row, rm_key: c.rmKey, rm: c.rm, lead_id: c.id,
+      row: c.row, rm_key: c.rmKey, rm: c.rm, lead_id: c.id, client_name: String(getVal_(c.row, colIndex, 'client') || '').replace(/\s+/g, ' ').trim(),
       project: String(getVal_(c.row, colIndex, 'project') || '').trim(), region: String(getVal_(c.row, colIndex, 'region') || '').trim(),
       source: teamOtherSourceLabelGs_(String(getVal_(c.row, colIndex, 'group_source') || '').trim(), ''),
       stage: overnightStatusLabelGs_(String(stage || '').trim()), stage_rank: rmPilotStageRankGs_(stage),

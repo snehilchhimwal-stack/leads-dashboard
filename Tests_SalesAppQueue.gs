@@ -26,6 +26,10 @@ function runSalesAppQueueTests_() {
     const one = function (o) { return build([Object.assign({ lead_id: 'L1', client_id: 'C1' }, o)]).leads[0]; };
     const issue = function (o) { const l = one(o); return l ? l.issue + (l.due ? '/due' : '') + (l.urgent ? '/urgent' : '') : 'not listed'; };
 
+    // ---- the client's name ----
+    TestAssertEqual_([one({ client: '  Test   Client ' }).client_name, one({ client: '' }).client_name], ['Test Client', ''], 'client: the name from the import, spaces tidied; blank when the CRM has none');
+    TestAssertEqual_(SALES_APP_QUEUE_HEADERS_.indexOf('client_name'), SALES_APP_QUEUE_HEADERS_.length - 1, 'client: the new column is the last one');
+
     // ---- why a lead is on the list ----
     TestAssertEqual_(issue({ lead_assigned_at: ago(1), call_attempts: 0 }), '', 'reason: inside the 3-hour grace, open but not due');
     TestAssertEqual_(issue({ current_stage: 'Not Updated', lead_assigned_at: ago(5), call_attempts: 12 }), 'Not Updated/due/urgent', 'reason: Not Updated is urgent');
