@@ -10,11 +10,11 @@
  */
 const SA_CHAIN_ = ['tl', 'tm', 'rh', 'ch'];
 
-// [{ key, name, role, team, email, chain: [keys] }] from RM_Hierarchy, plus managers who are only in Manager_Directory.
+// [{ key, name, role, team, email, chain: [keys], rank }] from RM_Hierarchy, plus managers who are only in Manager_Directory.
 function saReadPeople_(ss) {
-  const people = [], byKey = {};
+  const people = [], byKey = {}, rows = saReadTab_(ss, SA_TABS_.people);
   const add = function (p) { if (p.key && p.key === saPersonKey_(p.key) && !byKey[p.key]) { byKey[p.key] = p; people.push(p); } };
-  saReadTab_(ss, SA_TABS_.people).forEach(function (r) {
+  rows.forEach(function (r) {
     add({
       key: saKey_(r.name), name: String(r.name || '').trim(), role: String(r.role || '').trim(), team: String(r.team || '').trim(),
       email: String(r.email || '').trim().toLowerCase(), chain: SA_CHAIN_.map(function (c) { return saPersonKey_(r[c]); }).filter(Boolean),
@@ -25,6 +25,10 @@ function saReadPeople_(ss) {
     if (byKey[key]) { if (!byKey[key].email) byKey[key].email = email; return; }
     add({ key: key, name: String(r.manager_name || '').trim(), role: String(r.roles || '').trim(), team: String(r.regions || '').trim(), email: email, chain: [] });
   });
+  // rank: the highest place (tl, tm, rh, ch) in which somebody's row names this person, '' = manages nobody.
+  const rank = {};
+  rows.forEach(function (r) { SA_CHAIN_.forEach(function (c, i) { const k = saPersonKey_(r[c]); if (k) rank[k] = Math.max(rank[k] === undefined ? -1 : rank[k], i); }); });
+  people.forEach(function (p) { p.rank = rank[p.key] === undefined ? '' : SA_CHAIN_[rank[p.key]]; });
   return people;
 }
 

@@ -19,19 +19,11 @@ function render(){
     !d.builtAt && h('p', { class: 'notice' }, 'The lead list has not been prepared yet.'),
     old && h('p', { class: 'notice' }, 'This lead data is more than ' + STALE_MINUTES / 60 + ' hours old. Check the CRM for the latest.'),
     d.me.readOnly && h('p', { class: 'notice', id: 'lookOnly' }, 'You see what ' + d.me.name + ' sees. You can look, but not change anything here. ',
-      btn('Back to my screen', () => { $('viewAs').value = ''; $('viewAs').dispatchEvent(new Event('change')); })),
+      btn('Back to my screen', () => switchView(''))),
     ...renderMissed(),
     App.screen === 'team' ? renderTeam() : App.screen === 'activities' ? renderActivities() : renderTodo(),
   ].filter(Boolean));
   drawFilterBar();
-}
-function renderViewAs(){
-  const d = App.data;
-  $('viewAsWrap').hidden = !d.everyone.length;
-  if (!d.everyone.length || $('viewAs').options.length) return;
-  const people = d.everyone.slice().sort((a, b) => a.name.localeCompare(b.name));
-  $('viewAs').append(h('option', { value: '' }, d.me.isAdmin ? 'Myself (everyone)' : 'Myself'), ...people.map(p => h('option', { value: p.key }, p.name + (p.role ? ' (' + p.role + ')' : ''))));
-  $('viewAs').value = App.viewAs;
 }
 
 let loadNo = 0, waitingFor = ''; // waitingFor: whose list the newest request brings
@@ -113,13 +105,6 @@ $('tabTeam').addEventListener('click', showTeam);
 $('tabLeads').addEventListener('click', () => openRm('*'));
 $('tabActivities').addEventListener('click', () => openActivities());
 $('refresh').addEventListener('click', () => load());
-$('viewAs').addEventListener('change', e => {
-  go({ viewAs: e.target.value, rmKey: '', screen: 'todo' });
-  $('popups').replaceChildren(); // they were about somebody else
-  App.picked.clear();
-  App.held = {};
-  loadFresh(true);
-});
 /* Not while somebody types or picks from a list: drawing the page again would close it. */
 const busy = () => !App.data || document.hidden || !!document.querySelector('#main .form') || document.activeElement === $('search') || document.activeElement.tagName === 'SELECT';
 setInterval(() => { if (!busy()) load(); }, REFRESH_MINUTES * 6e4);

@@ -13,7 +13,24 @@ button{cursor:pointer}
 .top h1{font-size:20px;font-weight:650}
 .top p{font-size:13px;color:#c3ccd8}
 .view-as{font-size:13px}
-.view-as select{max-width:210px;margin-left:4px;padding:7px;border-radius:6px;border:0;background:#fff;color:var(--ink)}
+#viewAsWrap{position:relative}
+#viewAs{display:inline-flex;align-items:center;gap:7px;max-width:240px;margin-left:4px;padding:7px 10px;border:0;border-radius:6px;background:#fff;color:var(--ink);font-size:14px}
+#viewAs .who{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#stick.front{z-index:30} /* above the pop-ups while the list is open */
+#viewAsPanel{position:absolute;top:calc(100% + 8px);right:0;z-index:1;width:min(460px,calc(100vw - 32px));max-height:min(620px,calc(100vh - 80px));overflow-y:auto;overscroll-behavior:contain;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);box-shadow:0 14px 28px rgba(22,32,46,.28)}
+.view-head{display:flex;gap:8px;margin-bottom:10px}
+.view-head input{flex:1;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:6px}
+#viewList h2{margin:12px 0 4px;font-size:13px;font-weight:650;color:var(--soft)}
+.view-row{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:7px 10px;border:0;border-left:4px solid transparent;border-radius:4px;background:none;text-align:left}
+.view-row .who{flex:1;min-width:0;overflow-wrap:anywhere}
+.view-row small{color:var(--soft)}
+.view-row:hover{background:var(--bg)}
+.view-row[aria-current=true]{outline:2px solid var(--go);outline-offset:-2px}
+/* Managers: one colour per rank, always with the letters too. */
+.view-row.ch,.view-row.rh,.view-row.tm,.view-row.tl{margin-bottom:2px;border-left-color:var(--rank);background:var(--rank-bg);font-weight:650}
+.rank{flex:none;min-width:30px;padding:2px 5px;border-radius:4px;background:var(--rank);color:#fff;font-size:12px;font-weight:700;text-align:center}
+.ch{--rank:#5b2a86;--rank-bg:#f1e9f8}.rh{--rank:#0b5f66;--rank-bg:#e2f0f1}.tm{--rank:#1f56a3;--rank-bg:#e6eefa}.tl{--rank:#8a5a00;--rank-bg:#fff3d6}
+@media (max-width:600px){#viewAsPanel{position:fixed;inset:0;width:auto;max-height:none;border:0;border-radius:0}}
 .btn{padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-weight:600}
 .btn:hover{border-color:var(--go)}
 .btn.main{background:var(--go);border-color:var(--go);color:#fff}

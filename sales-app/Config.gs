@@ -11,10 +11,10 @@ const SA_TABS_ = { queue: 'App_Queue', log: 'App_Log', people: 'RM_Hierarchy', m
 const SA_LOG_HEADERS_ = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 'remind_at', 'by_name', 'by_email', 'ref', 'issue', 'own_last_at', 'leads', 'facts']; // new columns go at the end
 // The managers (TL, TM, RH or CH) whose teams use the app, everyone below them included. Nobody outside them can open it, whatever SALES_APP_OPEN_TO says. [] = every team.
 // Same list as SALES_APP_TLS_ in SalesAppQueue.gs.
-const SA_TLS_ = ['Rajkumar Ombase'];
+const SA_TLS_ = ['Rajkumar Ombase', 'Snehil Chhimwal'];
 // One person under two spellings: { other spelling: the name to use }. Their leads are shown together and the other name is not listed.
 // The RM_Hierarchy row of the other spelling must stay: the lead emails need it.
-const SA_SAME_PERSON_ = { 'Ajay Borhade': 'Ajay Boharde' };
+const SA_SAME_PERSON_ = { 'Ajay Borhade': 'Ajay Boharde', 'Shivani Pathak Nri': 'Shivani Pathak', 'Snehil chhimwal 1': 'Snehil Chhimwal' };
 const SA_COMMENT_MAX_ = 1000;
 const SA_SAVE_WAIT_SECONDS_ = 20; // how long a save waits for another person's save (saSave_)
 const SA_REMINDER_MINUTES_ = 60; // "Remind me" on a lead: the only choice (owner, 2026-12-29); the words are in ClientAlerts.html

@@ -15,7 +15,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 |---|---|
 | Which leads are on the list, and why; what flashes | `SalesAppQueue.gs` (repo root) |
 | The saved daily KPIs | `SalesAppKpi.gs` (repo root) |
-| **Which teams use the app** (now: Rajkumar Ombase's, with the TL and TM below) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
+| **Which teams use the app** (now: Rajkumar Ombase's, with the TL and TM below, and Pre Sales = everyone under Snehil Chhimwal) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
 | Settings, tab names, limits | `Config.gs` |
 | One person under two spellings (shown as one) | `SA_SAME_PERSON_` in `Config.gs` |
 | Sign-in and who sees whom; who may "view as" whom (admin: anyone in the app; a manager: only people below them, look only) | `Access.gs` |
@@ -45,7 +45,8 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Who may stop the flashing | `saRequireManagerOf_` in `Access.gs`; the buttons: `flashButton` in `ClientTodo.html` |
 | The to-do screen / the team table (on a phone: a block per person, only by `Styles.html`) | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |
-| Loading, refresh, "view as"; which list is shown at once because it was loaded in the last 5 minutes (`heldList`) | `ClientMain.html` |
+| The "View as" list, its filters and the rank colours | `ClientViewAs.html` (the rank itself: `saReadPeople_` in `Access.gs`) |
+| Loading, refresh; which list is shown at once because it was loaded in the last 5 minutes (`heldList`) | `ClientMain.html` |
 | What is loaded when: the lists (`salesAppLoad`) / the text of one client's history, only when it is opened (`salesAppHistory`) | `Api.gs`, `saHistoryLine_` in `History.gs` |
 | How many cards are drawn at once (25, more on scrolling) | `CARDS_AT_ONCE` in `ClientTodo.html` |
 | The copy of the list that is kept between loads, until a newer list is built (never people, access or `App_Log`) | `KeptList.gs` |

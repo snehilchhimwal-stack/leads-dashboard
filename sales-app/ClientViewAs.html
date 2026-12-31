@@ -1,0 +1,85 @@
+<script>
+/* ClientViewAs - "View as": the button in the header and the list it opens, with a search box and filters. The server decides who is in the list
+   (Access.gs); nothing here can add anyone. A manager's rank comes from RM_Hierarchy: the highest place somebody's row names them in. */
+const RANKS = { ch: 'Cluster head', rh: 'Regional head', tm: 'Team manager', tl: 'Team lead' };
+const RANK_ORDER = ['ch', 'rh', 'tm', 'tl', ''];
+const ViewAs = { people: [], isAdmin: false, words: '', team: '', rank: '', under: '' };
+const VIEW_TESTS = {
+  team: (p, v) => p.team === v,
+  rank: (p, v) => v === 'managers' ? !!p.rank : v === 'rm' ? !p.rank : p.rank === v,
+  under: (p, v) => p.under.includes(v),
+  words: (p, v) => [p.name, p.role, p.team, RANKS[p.rank], p.rank].join(' ').toLowerCase().includes(v.trim().toLowerCase()),
+};
+/* The people who pass every filter that is set, with `change` on top of what is chosen. */
+const viewMatches = change => { const f = Object.assign({}, ViewAs, change); return ViewAs.people.filter(p => Object.keys(VIEW_TESTS).every(k => !f[k] || VIEW_TESTS[k](p, f[k]))); };
+
+function renderViewAs(){
+  const d = App.data, me = d.everyone.find(p => p.key === App.viewAs);
+  Object.assign(ViewAs, { people: d.everyone, isAdmin: d.me.isAdmin });
+  $('viewAsWrap').hidden = !d.everyone.length;
+  nameViewAs(me);
+}
+const myselfWords = () => ViewAs.isAdmin ? 'Myself (everyone)' : 'Myself';
+function nameViewAs(p){
+  $('viewAs').dataset.who = App.viewAs;
+  $('viewAs').replaceChildren(p ? rankBadge(p) : '', h('span', { class: 'who' }, p ? p.name : myselfWords()), h('span', { 'aria-hidden': 'true' }, '▾'));
+}
+const rankBadge = p => p.rank ? h('span', { class: 'rank ' + p.rank, title: RANKS[p.rank] }, p.rank.toUpperCase()) : '';
+
+function switchView(key){
+  closeViewAs();
+  go({ viewAs: key, rmKey: '', screen: 'todo' });
+  nameViewAs(ViewAs.people.find(p => p.key === key));
+  $('popups').replaceChildren(); // they were about somebody else
+  App.picked.clear();
+  App.held = {};
+  loadFresh(true);
+}
+
+function openViewAs(){
+  ViewAs.words = '';
+  const search = h('input', { type: 'search', id: 'viewSearch', placeholder: 'Search a name', 'aria-label': 'Search a name', oninput: e => { ViewAs.words = e.target.value; drawViewAs(); } });
+  $('viewAsPanel').replaceChildren(h('div', { class: 'view-head' }, search, h('button', { type: 'button', class: 'btn', onclick: closeViewAs }, 'Close')),
+    h('div', { class: 'filters', id: 'viewFilters' }), h('div', { id: 'viewList' }));
+  $('viewAsPanel').hidden = false;
+  $('viewAs').setAttribute('aria-expanded', 'true');
+  $('stick').classList.add('front');
+  drawViewAs();
+  startIn(search);
+}
+function closeViewAs(){
+  $('viewAsPanel').hidden = true;
+  $('viewAs').setAttribute('aria-expanded', 'false');
+  $('stick').classList.remove('front');
+}
+/* A filter with how many people each choice leaves; a choice that leaves nobody can't be picked. Left out when there is nothing to choose between. */
+function viewFilter(key, label, options){
+  if (options.filter(([v]) => ViewAs.people.some(p => VIEW_TESTS[key](p, v))).length < 2) return false;
+  return h('label', {}, label, h('select', { id: 'view-' + key, onchange: e => { ViewAs[key] = e.target.value; drawViewAs(); $('view-' + key).focus(); } },
+    h('option', { value: '' }, 'All'),
+    options.map(([v, text]) => { const n = viewMatches({ [key]: v }).length; return h('option', { value: v, selected: ViewAs[key] === v, disabled: !n && ViewAs[key] !== v }, text + ' (' + n + ')'); })));
+}
+function drawViewAs(){
+  const byName = (a, b) => a.name.localeCompare(b.name), people = ViewAs.people, teams = [...new Set(people.map(p => p.team))].filter(Boolean).sort();
+  const heads = people.filter(m => people.some(p => p.under.includes(m.key))).sort(byName);
+  $('viewFilters').replaceChildren(...[
+    viewFilter('team', 'Team', teams.map(t => [t, t])),
+    viewFilter('rank', 'Rank', [['managers', 'All managers']].concat(RANK_ORDER.filter(Boolean).map(r => [r, RANKS[r]]), [['rm', 'RMs']])),
+    viewFilter('under', 'Reports to', heads.map(m => [m.key, m.name])),
+  ].filter(Boolean));
+  const found = viewMatches({}).sort((a, b) => RANK_ORDER.indexOf(a.rank) - RANK_ORDER.indexOf(b.rank) || byName(a, b));
+  const row = (key, p, ...kids) => h('button', { type: 'button', class: 'view-row ' + (p ? p.rank : ''), 'data-view': key, 'aria-current': String(App.viewAs === key), onclick: () => switchView(key) }, kids);
+  const narrowed = ['words', 'team', 'rank', 'under'].some(k => ViewAs[k].trim());
+  $('viewList').replaceChildren(...[
+    !narrowed && row('', null, h('b', {}, myselfWords())),
+    ...teams.concat('').flatMap(t => {
+      const of = found.filter(p => p.team === t);
+      return of.length ? [h('h2', {}, (t || 'No team') + ' (' + of.length + ')'), ...of.map(p => row(p.key, p, rankBadge(p), h('span', { class: 'who' }, p.name), h('small', {}, RANKS[p.rank] || roleName(p))))] : [];
+    }),
+    !found.length && h('p', { class: 'empty' }, 'Nobody matches. ', h('button', { type: 'button', class: 'btn', onclick: () => { Object.assign(ViewAs, { team: '', rank: '', under: '' }); openViewAs(); } }, 'Clear filters')),
+  ].filter(Boolean));
+}
+$('viewAs').addEventListener('click', () => $('viewAsPanel').hidden ? openViewAs() : closeViewAs());
+document.addEventListener('pointerdown', e => { if (!$('viewAsPanel').hidden && !e.target.closest('#viewAsWrap')) closeViewAs(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('viewAsPanel').hidden) { closeViewAs(); $('viewAs').focus(); } });
+</script>

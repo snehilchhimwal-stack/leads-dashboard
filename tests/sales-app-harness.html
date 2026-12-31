@@ -99,7 +99,7 @@ async function makeServer(queueHeaders) {
 
 async function pageHtml() {
   const parts = {};
-  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientImportant', 'ClientHistory', 'ClientActivities', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientPopups', 'ClientShare', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
+  for (const n of ['Styles', 'ClientCore', 'ClientFilters', 'ClientAlerts', 'ClientRemind', 'ClientImportant', 'ClientHistory', 'ClientActivities', 'ClientTodo', 'ClientTeam', 'ClientNumbers', 'ClientPopups', 'ClientShare', 'ClientViewAs', 'ClientMain']) parts[n] = await text('../sales-app/' + n + '.html');
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
@@ -575,6 +575,7 @@ async function screenTests({ fake }) {
   let w = await openApp('asha@example.test'), d = w.document;
   const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
   const cardIds = () => $$('.card .lead-id').map(b => b.textContent);
+  const seeAs = key => { if ($('#viewAsPanel').hidden) $('#viewAs').click(); $('[data-view="' + key + '"]').click(); };
   const press = label => { const b = $$('button').find(x => x.textContent.startsWith(label)); if (!b) throw new Error('no button ' + label); b.click(); };
   eq(cardIds(), ['900001', '900002', '900003'], 'screen: the to-do list shows the due leads, overdue first');
   eq([$('.alarm strong').textContent, $$('.card.flash').length], ['2', 2], 'screen: the big alarm counts the overdue leads and each one flashes');
@@ -816,7 +817,7 @@ async function screenTests({ fake }) {
   w = await openApp('tara@example.test', '#show=urgent'); d = w.document;
   eq(popped(), [], 'pop-ups: not again in a tab opened from a number');
   w = await openApp('tara@example.test'); d = w.document;
-  $('#viewAs').value = 'bala demo'; $('#viewAs').dispatchEvent(new w.Event('change'));
+  seeAs('bala demo');
   eq($$('.popup').length, 0, 'pop-ups: "view as" clears them at once'); await until(() => /Bala/i.test($('#title').textContent));
   eq(popped().length, 2, 'pop-ups: and shows that person\'s');
   fake.reset(); fake.sheets.App_Log = undefined;
@@ -1070,9 +1071,9 @@ async function screenTests({ fake }) {
   eq(cardIds(), ['800001'], 'numbers: marked done today');
   await asTab('tara@example.test', '#show=nonsense');
   eq([!!$('#numberTitle'), $('#title').textContent], [false, 'Tara Lead'], 'numbers: an unknown link opens the normal screen');
-  await asTab('chand@example.test'); $('#viewAs').value = 'tara lead'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => /Viewing/.test($('#title').textContent)); press('Team');
+  await asTab('chand@example.test'); seeAs('tara lead'); await until(() => /Viewing/.test($('#title').textContent)); press('Team');
   const viewed = hashOf(link('[data-team="tara lead"]', 2)); await asTab('chand@example.test', viewed);
-  eq([$('#title').textContent, $('#viewAs').value, !!$('#lookOnly'), cardIds().length > 0], ['Viewing as Tara Lead', 'tara lead', true, true], 'numbers: "view as" goes along, still look only');
+  eq([$('#title').textContent, $('#viewAs').dataset.who, !!$('#lookOnly'), cardIds().length > 0], ['Viewing as Tara Lead', 'tara lead', true, true], 'numbers: "view as" goes along, still look only');
   fake.newList(); fake.sheets.App_Queue.rows.splice(fake.sheets.App_Queue.rows.findIndex(r => r.includes('800001')), 1);
   await asTab('tara@example.test', '#show=doneToday&person=asha+demo');
   eq([$$('.card').length, /no longer an open lead: 800001/.test($('#numberTitle').textContent)], [0, true], 'numbers: a lead done and gone since is named');
@@ -1191,11 +1192,36 @@ async function screenTests({ fake }) {
   // A manager's "view as"
   fake.reset(); fake.sheets.App_Log = undefined;
   w = await openApp('tara@example.test'); d = w.document;
-  eq([$('#viewAsWrap').hidden, [...$('#viewAs').options].map(o => o.textContent.replace(/ \(.*/, ''))], [false, ['Myself', 'Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling']], 'manager view as: the list on the screen');
-  $('#viewAs').value = 'asha demo'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => $('.card'));
+  eq([$('#viewAsWrap').hidden, ($('#viewAs').click(), $$('.view-row').map(o => (o.querySelector('.who') || o).textContent))], [false, ['Myself', 'Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling']], 'manager view as: the list on the screen');
+  seeAs('asha demo'); await until(() => $('.card'));
   eq([$('#title').textContent, $('#tabTeam').hidden, cardIds().length, $$('.card .actions').length, !!$('#lookOnly')], ['Viewing as Asha Demo', true, 3, 0, true], 'manager view as: the RM\'s screen, without buttons that change something');
   press('Back to my screen'); await until(() => !$('#tabTeam').hidden);
-  eq([$('#title').textContent, $('#viewAs').value], ['Tara Lead', ''], 'manager view as: and back');
+  eq([$('#title').textContent, $('#viewAs').dataset.who], ['Tara Lead', ''], 'manager view as: and back');
+
+  { // The "View as" list: filters, ranks, closing
+    const list = email => { fake.email = email; return __server.run.salesAppLoad({}).data.everyone; };
+    eq([list('admin@example.test').map(p => p.name + ':' + p.rank).filter(t => /Head|Lead|Asha/.test(t)).sort(), list('admin@example.test').find(p => p.key === 'asha demo').under],
+      [['Asha Demo:', 'Chand Head:ch', 'Other Lead:tl', 'Tara Lead:tl'], ['tara lead', 'chand head']], 'view as: each manager with the rank RM_Hierarchy gives them');
+    eq(/chand/i.test(JSON.stringify(list('tara@example.test'))), false, 'view as: a TL is not told who is above them');
+    fake.sheets.RM_Hierarchy.rows.push(['South', 'TM', 'Moni Middle', '', '', '', 'Chand Head', false, '', ''], ['South', 'S1', 'Zed Demo', '', 'Moni Middle', 'Rana Region', '', false, '', ''], ['South', 'RH', 'Rana Region', '', '', '', '', false, '', '']);
+    w = await openApp('admin@example.test'); d = w.document; $('#viewAs').click();
+    const shown = () => $$('.view-row').map(r => (r.querySelector('.who') || r).textContent), choose = (id, v) => { $(id).value = v; $(id).dispatchEvent(new w.Event('change')); };
+    eq([shown()[0], $$('#viewList h2').map(x => x.textContent)], ['Myself (everyone)', ['All (1)', 'North (5)', 'South (7)']], 'view as: grouped by team, with how many');
+    eq($$('.view-row .rank').map(b => b.textContent).sort(), ['CH', 'RH', 'TL', 'TL', 'TM'], 'view as: a badge on every manager, none on an RM');
+    eq(new Set(['ch', 'rh', 'tm', 'tl'].map(r => w.getComputedStyle($('.rank.' + r)).backgroundColor)).size, 4, 'view as: every rank has its own colour');
+    choose('#view-team', 'South'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead', 'Cyrus Demo', 'Dev One', 'Esha Two', 'Zed Demo'], 'view as: one team only, the highest rank first');
+    eq([...$('#view-rank').options].map(o => o.textContent + (o.disabled ? '-' : '')), ['All', 'All managers (3)', 'Cluster head (0)-', 'Regional head (1)', 'Team manager (1)', 'Team lead (1)', 'RMs (4)'], 'view as: what fits with the other filters, the rest cannot be chosen');
+    choose('#view-rank', 'managers'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: only managers');
+    choose('#view-rank', 'rm'); choose('#view-under', 'other lead'); eq([shown(), d.activeElement.id], [['Cyrus Demo', 'Dev One', 'Esha Two'], 'view-under'], 'view as: who reports to one manager');
+    const type = t => { $('#viewSearch').value = t; $('#viewSearch').dispatchEvent(new w.Event('input')); };
+    type('esha'); eq(shown(), ['Esha Two'], 'view as: search within the filters'); type('asha'); eq([shown(), /Nobody matches/.test($('#viewList').textContent)], [[], true], 'view as: nobody left says so');
+    press('Clear filters'); eq([shown().length, $('#viewSearch').value], [14, ''], 'view as: and one press brings everyone back');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' })); eq([$('#viewAsPanel').hidden, d.activeElement.id], [true, 'viewAs'], 'view as: Escape closes it');
+    $('#viewAs').click(); $('#main').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true })); eq($('#viewAsPanel').hidden, true, 'view as: so does a press beside it');
+    seeAs('tara lead'); eq([$('#viewAsPanel').hidden, $('#viewAs').textContent], [true, 'TLTara Lead▾'], 'view as: the button names the person at once'); await until(() => /Viewing/.test($('#title').textContent));
+    eq([$('#title').textContent, $('#viewAs .rank').textContent], ['Viewing as Tara Lead', 'TL'], 'view as: and that person\'s screen opens');
+    fake.reset(); fake.sheets.App_Log = undefined;
+  }
 
   // Remind team: the manager filters, sends, and each RM gets only their own leads
   const past = hoursAgo(5);
@@ -1291,7 +1317,7 @@ async function screenTests({ fake }) {
     // J6: a slow answer about one person after another was chosen
     begin([lead('asha demo', '1', URGENT), lead('bala demo', '2', URGENT)]); await open('admin@example.test');
     window.__delay = (fn, req) => req.viewAs === 'asha demo' ? 400 : 20;
-    const viewAs = key => { $('#viewAs').value = key; $('#viewAs').dispatchEvent(new w.Event('change')); };
+    const viewAs = key => { seeAs(key); };
     viewAs('asha demo'); viewAs('bala demo'); await until(() => $('.card')); await wait(500);
     eq([$('#title').textContent, cardIds()], ['Viewing as Bala Demo', ['2']], 'J6: a slow old answer never replaces the person chosen last');
 
@@ -1433,7 +1459,7 @@ async function screenTests({ fake }) {
   fake.reset();
   w = await openApp('admin@example.test'); d = w.document;
   eq([$('#viewAsWrap').hidden, $('#tabTeam').getAttribute('aria-current')], [false, 'true'], 'admin: "view as" is there, and the team opens first');
-  $('#viewAs').value = 'asha demo'; $('#viewAs').dispatchEvent(new w.Event('change')); await until(() => $('.card'));
+  seeAs('asha demo'); await until(() => $('.card'));
   eq([$('#title').textContent, $('#tabTeam').hidden, cardIds().length], ['Viewing as Asha Demo', true, 3], 'admin: viewing as an RM shows the RM\'s own screen');
 }
 

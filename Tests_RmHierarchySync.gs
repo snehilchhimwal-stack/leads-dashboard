@@ -692,6 +692,29 @@ function runRmHierarchySyncTests_() {
         TestAssertEqual_(backups().length, 1, 'reassign: a re-run makes no new backup');
         TestAssertEqual_(JSON.stringify(world.dir._data), dirBefore, 'reassign: Manager_Directory is never changed');
       }
+      // 2026-12-31: a pinned person without an email gets the HR sheet's one; nobody else, and never over an email that is there.
+      {
+        const tab = rmSyncTestTabRows_().concat([
+          ['Pune', 'S1', 'Pin S1 One', A1, '', RH, CH, false, '', ''], // managers already as confirmed, email missing
+          ['Pune', 'S1', 'Pin S1 Two', '', 'Pin New TM', '', '', false, '', 'kept@test.invalid'],
+          ['Pune', 'S1', 'Pin Not Pinned', '', '', '', CH, false, '', ''],
+        ]);
+        const people = rmSyncTestPeople_().concat([['Pin S1 One', 'Pin.One@test.invalid'], ['Pin S1 Two', 'new@test.invalid'], ['Pin Not Pinned', 'other@test.invalid'], ['Pin Added', 'added@test.invalid'], ['Pin Gone', 'gone@test.invalid']]
+          .map(function (p) { return { name: p[0], role: 'S1', team: 'Pune', chain: [], email: p[1], exit: p[0] === 'Pin Gone' ? '2026-10-01' : '' }; }));
+        const world = rmSyncTestWorld_({ people: people, tabRows: tab });
+        const emails = rmSyncHrEmailsGs_();
+        TestAssertEqual_([emails['pin s1 one'], emails['pin gone']], ['pin.one@test.invalid', undefined], 'pin email: read from the HR sheet, not for someone who left');
+        const withAdd = pins.concat([{ name: 'Pin Added', add: true, team: 'Pune', role: 'S1', set: { tl: A1, tm: '', rh: RH, ch: CH } }]);
+        const emailOf = function (n) { return rmSyncTestRow_(world.tab, n).email; };
+        TEST_MODE_OVERRIDE_EMAIL_ = TEST_EMAIL_PRIMARY_;
+        try { TestAssert_(applyRmHierarchyReassignmentsGs_(withAdd, { now: RMSYNC_TEST_THU_, emails: emails }).wouldChange.indexOf('Pin S1 One: email from the HR sheet') !== -1, 'pin email: the dry run says so'); } finally { TEST_MODE_OVERRIDE_EMAIL_ = ''; }
+        TestAssertEqual_(emailOf('Pin S1 One'), '', 'pin email: the dry run writes nothing');
+        const res = applyRmHierarchyReassignmentsGs_(withAdd, { now: RMSYNC_TEST_THU_, emails: emails });
+        TestAssertEqual_([res.emailed, res.changed, res.problems], [['Pin S1 One'], [], []], 'pin email: only the missing one is filled');
+        TestAssertEqual_(['Pin S1 One', 'Pin S1 Two', 'Pin Not Pinned', 'Pin Added'].map(emailOf), ['pin.one@test.invalid', 'kept@test.invalid', '', 'added@test.invalid'], 'pin email: an email already there stays, someone not pinned is left alone, a new row gets it');
+        TestAssertEqual_(backups().length, 1, 'pin email: the tab is backed up first');
+        TestAssertEqual_(applyRmHierarchyReassignmentsGs_(withAdd, { now: RMSYNC_TEST_THU_, emails: emails }).wouldChange, [], 'pin email: a re-run has nothing to do');
+      }
       // TEST MODE: says what it would change, writes nothing.
       {
         const world = rmSyncTestWorld_({ tabRows: rmSyncTestTabRows_().concat([['Pune', 'S1', 'Pin S1 One', '', 'Pin Old TM', '', CH, false, '', '']]) });
@@ -787,7 +810,8 @@ function runRmHierarchySyncTests_() {
         TestAssert_(!byName['Balamurali Sivakumar'] && RMSYNC_CONFIRMED_LEAVERS_.indexOf('Balamurali Sivakumar') !== -1, 'real pins: Balamurali Sivakumar is a confirmed leaver with no pin');
         TestAssert_(byName['Priya Chaubey'].leaver === true && RMSYNC_CONFIRMED_LEAVERS_.indexOf('Priya Chaubey') !== -1 && RMSYNC_CONFIRMED_LEAVERS_.indexOf('Suresh Rajoriya') !== -1, 'real pins: Priya Chaubey is a pinned leaver, Suresh Rajoriya a confirmed leaver');
         // 2026-12-21 (user: follow HR Live): the Pune pins that have a RM_HIERARCHY_RAW_ row equal it, and none names Ayaz Bagwan.
-        ['Omkar Ghate', 'Firoj Shaikh', 'Wasim Shaikh', 'Shaikh Wasim Shaikh Harun', 'Aarya Sadanam'].forEach(function (n) {
+        TestAssertEqual_(byName['Gaurav Lavate'].set.tl, 'Manisha rathod', 'real pins: Gaurav Lavate is under Manisha rathod (owner, 2026-12-31)');
+        ['Omkar Ghate', 'Firoj Shaikh', 'Wasim Shaikh', 'Shaikh Wasim Shaikh Harun', 'Aarya Sadanam', 'Gaurav Lavate'].forEach(function (n) {
           const rr = RM_HIERARCHY_RAW_.filter(function (r) { return normPersonName_(r[2]) === normPersonName_(n); })[0];
           TestAssertEqual_([rr[3], rr[4], rr[5], rr[6]], [byName[n].set.tl, byName[n].set.tm, byName[n].set.rh, byName[n].set.ch], 'real pins: ' + n + '\'s pin equals the RM_HIERARCHY_RAW_ row');
         });

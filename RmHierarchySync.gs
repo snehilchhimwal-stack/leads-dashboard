@@ -1025,7 +1025,7 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Aditya Shedge', set: { tl: 'Kundan Singh', tm: '', rh: '', ch: 'Rahul Gandhi' }, was: ['Prathmesh S Pandey'], since: '2026-12-21', why: 'user: under Kundan Singh (HR Live)' },
   { name: 'Krishna Patil', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   // 2026-12-26 (user, Unmatched RMs alert): Pre Sales intern. HR Live files interns under their own team, which the sync cannot place.
-  { name: 'Gaurav Lavate', add: true, team: 'Pre Sales', hrTeam: 'Intern - Pre Sales', role: 'S3', set: { tl: '', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-26', why: 'new joiner, Pre Sales intern (HR Live)' },
+  { name: 'Gaurav Lavate', add: true, team: 'Pre Sales', hrTeam: 'Intern - Pre Sales', role: 'S3', set: { tl: 'Manisha rathod', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-31', why: 'new joiner, Pre Sales intern; user: under Manisha rathod' },
   { name: 'Anmol Sah', add: true, team: 'Central', hrTeam: 'Intern Central', role: 'S1', set: { tl: '', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-12-26', why: 'new joiner, Central intern (HR Live)' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).
@@ -1108,7 +1108,17 @@ function rmSyncEvaluatePinsGs_(pins, pinsDone, hr, rows) {
 // One-off, console-run (2026-10-19): writes each manager pin's tl/tm/rh/ch onto the live RM_Hierarchy tab. Backup to Drive first (no
 // backup, no write); only rows whose name matches exactly (case/spaces ignored); a row already holding the values is left alone, so a
 // re-run writes nothing. TEST MODE writes nothing. Manager_Directory is only reported on (a pinned manager with no row / no email).
-// opts: { now }. Returns { changed, already, notFound, wouldChange, problems, backupUrl, directoryNotes, testMode }.
+// 2026-12-31: a pinned person whose row has no email gets the one of the HR sheet (opts.emails, rmSyncHrEmailsGs_): the RM / TL app signs people in
+// by it. An email already there is never changed.
+// opts: { now, emails: { normalised name: email } }. Returns { changed, emailed, already, notFound, wouldChange, problems, backupUrl, directoryNotes, testMode }.
+function rmSyncHrEmailsGs_() {
+  const out = {};
+  try {
+    const people = parseHrRosterGs_(readHrRosterValuesGs_()).people;
+    Object.keys(people).forEach(function (k) { if (!people[k].exited && people[k].email) out[k] = people[k].email.toLowerCase(); });
+  } catch (e) { Logger.log('Reassignment: the HR sheet could not be read, so no missing emails are filled: ' + e); }
+  return out;
+}
 function applyRmHierarchyReassignmentsGs_(pins, opts) {
   const options = opts || {};
   const testMode = !!TEST_MODE_OVERRIDE_EMAIL_;
@@ -1122,6 +1132,8 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
   const rows = readRmHierarchyRowsGs_(sheet);
   const todo = [];
   const adds = [];
+  const emails = options.emails || {}, noEmail = [];
+  result.emailed = [];
   result.added = [];
   managerPins.forEach(function (pin) {
     const key = normPersonName_(pin.name);
@@ -1136,6 +1148,7 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
       return;
     }
     matches.forEach(function (r) {
+      if (!r.email && emails[key]) noEmail.push({ row: r, email: emails[key] });
       const current = RMSYNC_FIELDS_.map(function (f) { return r[f]; });
       const teamChange = team && rmSyncStr_(r.team) !== team ? team : '';
       if (current.join('|') === target.join('|') && !teamChange) { result.already.push(r.name); return; }
@@ -1143,7 +1156,8 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
     });
   });
   result.wouldChange = todo.map(function (t) { return t.row.name + ': ' + rmSyncFieldsTextGs_(t.row) + ' -> ' + rmSyncFieldsTextGs_({ tl: t.target[0], tm: t.target[1], rh: t.target[2], ch: t.target[3] }) + (t.team ? ', team ' + (t.row.team || '(blank)') + ' -> ' + t.team : ''); })
-    .concat(adds.map(function (a) { return a.values[2] + ': new row (' + a.values[0] + ', ' + a.values[1] + ', ' + rmSyncFieldsTextGs_({ tl: a.values[3], tm: a.values[4], rh: a.values[5], ch: a.values[6] }) + ')'; }));
+    .concat(adds.map(function (a) { return a.values[2] + ': new row (' + a.values[0] + ', ' + a.values[1] + ', ' + rmSyncFieldsTextGs_({ tl: a.values[3], tm: a.values[4], rh: a.values[5], ch: a.values[6] }) + ')'; }))
+    .concat(noEmail.map(function (e) { return e.row.name + ': email from the HR sheet'; }));
 
   // Read-only: every pinned manager should have a Manager_Directory row with an email (only reported, never changed).
   const directorySheet = ss.getSheetByName(MANAGER_DIRECTORY_SHEET_);
@@ -1164,7 +1178,7 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
   if (result.notFound.length) Logger.log('Reassignment: not in RM_Hierarchy (nothing changed for them): ' + result.notFound.join(', ') + '.');
   if (result.already.length) Logger.log('Reassignment: already as confirmed (nothing to do): ' + result.already.join(', ') + '.');
   if (result.directoryNotes.length) Logger.log('Reassignment: Manager_Directory (not changed): ' + result.directoryNotes.join('; ') + '.');
-  if (!todo.length && !adds.length) { Logger.log('Reassignment: nothing to change.'); return result; }
+  if (!todo.length && !adds.length && !noEmail.length) { Logger.log('Reassignment: nothing to change.'); return result; }
   if (testMode) { Logger.log('Reassignment [TEST MODE]: would change ' + result.wouldChange.join('; ') + ' - nothing was written.'); return result; }
 
   // No backup, no write.
@@ -1185,10 +1199,16 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
     withRetry_(function () { sheet.getRange(r.rowNumber, 9, 1, 1).setValue(noteNow ? noteNow + ' | ' + addition : addition); }, 'reassignment note for ' + r.name);
     result.changed.push(r.name);
   });
+  noEmail.forEach(function (e) {
+    const now = sheet.getRange(e.row.rowNumber, 1, 1, RMSYNC_TAB_HEADER_.length).getValues()[0];
+    if (normPersonName_(now[2]) !== normPersonName_(e.row.name) || rmSyncStr_(now[9])) { result.problems.push('skipped the email of ' + e.row.name + ': row ' + e.row.rowNumber + ' changed since it was read - re-run'); return; }
+    withRetry_(function () { sheet.getRange(e.row.rowNumber, 10, 1, 1).setValue(e.email); }, 'email of ' + e.row.name + ' in RM_Hierarchy');
+    result.emailed.push(e.row.name);
+  });
   // 2026-11-13: pinned new rows (a new joiner the nightly sync cannot place), appended after the last row - never duplicated (a re-run
   // finds the row and leaves it alone).
   adds.forEach(function (a) {
-    const row = a.values.concat([false, 'added ' + day + ' (user-confirmed): ' + (a.pin.why || ''), '']);
+    const row = a.values.concat([false, 'added ' + day + ' (user-confirmed): ' + (a.pin.why || ''), emails[normPersonName_(a.pin.name)] || '']);
     withRetry_(function () { sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length).setValues([row]); }, 'add ' + a.values[2] + ' to RM_Hierarchy');
     result.added.push(a.values[2]);
   });
@@ -1203,12 +1223,12 @@ function applyRmHierarchyReassignmentsGs_(pins, opts) {
     const r = after.filter(function (a) { return a.rowNumber === t.row.rowNumber; })[0];
     if (!r || RMSYNC_FIELDS_.map(function (f) { return r[f]; }).join('|') !== t.target.join('|') || (t.team && r.team !== t.team)) result.problems.push('read-back mismatch: ' + t.row.name + ' is not ' + t.target.join(' / ') + (t.team ? ' (team ' + t.team + ')' : ''));
   });
-  Logger.log('Reassignment: changed ' + result.changed.length + ' row(s), added ' + result.added.length + ': ' + result.wouldChange.join('; ') + '. Backup: ' + result.backupUrl + (result.problems.length ? '. PROBLEMS: ' + result.problems.join('; ') : ''));
+  Logger.log('Reassignment: changed ' + result.changed.length + ' row(s), added ' + result.added.length + ', emails filled ' + result.emailed.length + ': ' + result.wouldChange.join('; ') + '. Backup: ' + result.backupUrl + (result.problems.length ? '. PROBLEMS: ' + result.problems.join('; ') : ''));
   return result;
 }
 
 // Run once from the editor (2026-10-19): applies the manager pins above to the live tab. Run it BEFORE removeRmHierarchyLeaversNow.
-function applyRmHierarchyReassignmentsNow() { return applyRmHierarchyReassignmentsGs_(rmSyncPinnedOverridesGs_(), {}); }
+function applyRmHierarchyReassignmentsNow() { return applyRmHierarchyReassignmentsGs_(rmSyncPinnedOverridesGs_(), { emails: rmSyncHrEmailsGs_() }); }
 
 // Dry run (2026-11-13): run this FIRST. Runs applyRmHierarchyReassignmentsNow + removeRmHierarchyLeaversNow in test mode - nothing is
 // written (no tab change, no backup, no state) - and logs exactly what each would do. The leaver part is read against the CURRENT tab,
@@ -1217,7 +1237,7 @@ function previewRmHierarchyChangesNow() {
   const prior = TEST_MODE_OVERRIDE_EMAIL_;
   TEST_MODE_OVERRIDE_EMAIL_ = TEST_MODE_OVERRIDE_EMAIL_ || 'dry-run (nothing is written)';
   try {
-    const a = applyRmHierarchyReassignmentsGs_(rmSyncPinnedOverridesGs_(), {});
+    const a = applyRmHierarchyReassignmentsGs_(rmSyncPinnedOverridesGs_(), { emails: rmSyncHrEmailsGs_() });
     const r = removeRmHierarchyLeaversGs_(RMSYNC_CONFIRMED_LEAVERS_, {});
     const lines = [
       'DRY RUN - nothing was written.',
