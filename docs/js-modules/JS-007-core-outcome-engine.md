@@ -43,17 +43,17 @@ core-fetch-and-render → …`).
 
 | ID | Function | Inputs | Outputs | Side effects | Calls | Called by | Reusable or feature-specific |
 |---|---|---|---|---|---|---|---|
-| FN-042 | `inferOutcome(comment)` `#L597` | a comment string | an outcome label (cached in `_inferOutcomeCache`) | populates the cache | `_inferOutcomeUncached` (FN-043) | `enrichLead` (`JS-006`), Audit, reports, RM Timeline | reusable — the classifier entry point |
-| FN-043 | `_inferOutcomeUncached(comment)` `#L604` | a comment | outcome label | none | `_signalMatches` (FN-046), walks `OUTCOME_RULES` | FN-042 | specific |
+| FN-042 | `inferOutcome(comment)` `#L889` | a comment string | an outcome label (cached in `_inferOutcomeCache`) | populates the cache | `_inferOutcomeUncached` (FN-043) | `enrichLead` (`JS-006`), Audit, reports, RM Timeline | reusable — the classifier entry point |
+| FN-043 | `_inferOutcomeUncached(comment)` `#L896` | a comment | outcome label | none | `_signalMatches` (FN-046), walks `OUTCOME_RULES` | FN-042 | specific |
 | FN-044 | `parseActionLog(text)` `#L81` | raw action-log text | `[{at, by, comment}]` entries (cached in `_actionLogCache`) | populates the cache | `parseDate` (`JS-006`) | `enrichLead` (`JS-006`), Audit (`JS-019`), RM Timeline (`JS-023`) | reusable |
 | FN-045 | `_editDistance(a, b)` / `_typoBudget(targetLen)` `#L119/#L165` | two strings / a length | edit distance / allowed budget (0 for ≤4, 1 for ≤8, 2 above) | none | — | `_wordsMatch` (FN-046) | reusable |
-| FN-046 | `_wordsMatch` / `_signalMatches(commentWords, signal)` `#L176/#L206` | tokenised comment + a signal | bool (typo-tolerant; since 2026-10-15 a target in `_EXACT_ONLY_SIGNAL_WORDS` matches only exactly - RULE-085) | none | FN-045, `_signalWordsOf` (cached) | FN-043 | specific — documented false-positive case ("busy"/"buy"/"bus") |
+| FN-046 | `_wordsMatch` / `_signalMatches(commentWords, signal)` `#L176/#L307` | tokenised comment + a signal | bool (typo-tolerant; since 2026-10-15 a target in `_EXACT_ONLY_SIGNAL_WORDS` matches only exactly - RULE-085) | none | FN-045, `_signalWordsOf` (cached) | FN-043 | specific — documented false-positive case ("busy"/"buy"/"bus") |
 | FN-047 | `combinedCommentsText(l)` / `hasAnyCommentField(l)` / `hasAnyNarrativeComment(l)` `#L30/#L45/#L61` | a lead | joined text / bools | none | — | `enrichLead` (`JS-006`), card renderers | reusable |
-| FN-048 | `suggestedFollowUp(l)` `#L846` | a lead | a follow-up text string | none | `latestFamilyOutcome` (FN-050), `FOLLOWUP_SUGGESTIONS` | Operations cards, reports | reusable |
-| FN-049 | `noCommentFollowUp(l)` / `unmatchedFollowUp(comment, loggedBy, ts)` `#L881/#L678` | a lead / a comment | fallback follow-up text | none | baseline `Map` | `suggestedFollowUp` (FN-048), unmatched-comment path | reusable |
-| FN-050 | `latestFamilyOutcome(l)` / `collateFamilyComments(row)` / `commentsForCopy(copy, fallbackRM)` / `sortCommentEntries(entries)` `#L731/#L812/#L776/#L797` | a lead / row | latest outcome / merged & sorted comment history | none | `parseActionLog` (FN-044), `inferOutcome` (FN-042) | card renderers, Audit, RM Timeline | reusable |
+| FN-048 | `suggestedFollowUp(l)` `#L1680` | a lead | a follow-up text string | none | `latestFamilyOutcome` (FN-050), `FOLLOWUP_SUGGESTIONS` | Operations cards, reports | reusable |
+| FN-049 | `noCommentFollowUp(l)` / `unmatchedFollowUp(comment, loggedBy, ts)` `#L1731/#L983` | a lead / a comment | fallback follow-up text | none | baseline `Map` | `suggestedFollowUp` (FN-048), unmatched-comment path | reusable |
+| FN-050 | `latestFamilyOutcome(l)` / `collateFamilyComments(row)` / `commentsForCopy(copy, fallbackRM)` / `sortCommentEntries(entries)` `#L1036/#L1117/#L1081/#L1102` | a lead / row | latest outcome / merged & sorted comment history | none | `parseActionLog` (FN-044), `inferOutcome` (FN-042) | card renderers, Audit, RM Timeline | reusable |
 | FN-051 | `istStamp` / `isoStampIST` | a Date | IST-formatted timestamp string | none | `istParts` (`JS-005`) | timestamps in cards, writeback | reusable |
-| FN-522 | `_hasToLetProperty(commentWords)` `#L224` (added 2026-10-15) | a tokenised comment | `true` when the words `to let` appear and the next word is not in `_TO_LET_NOT_PROPERTY_NEXT` (him/her/me/us/them/you/know) | none (pure) | - | the `Resale / Rental (Out of Scope)` rule's `test()` in `OUTCOME_RULES` | specific - **audit 2026-10-13 FE-3**; twin of `_hasToLetPropertyGs_` (`GS-005` FN-521) |
+| FN-522 | `_hasToLetProperty(commentWords)` `#L325` (added 2026-10-15) | a tokenised comment | `true` when the words `to let` appear and the next word is not in `_TO_LET_NOT_PROPERTY_NEXT` (him/her/me/us/them/you/know) | none (pure) | - | the `Resale / Rental (Out of Scope)` rule's `test()` in `OUTCOME_RULES` | specific - **audit 2026-10-13 FE-3**; twin of `_hasToLetPropertyGs_` (`GS-005` FN-521) |
 
 ## Business rules implemented — `RULE-XXX` sub-table
 

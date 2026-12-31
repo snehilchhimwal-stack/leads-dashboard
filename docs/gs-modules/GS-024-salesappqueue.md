@@ -21,6 +21,7 @@ the result.
 - `suggestion` is built from the RM's own entries only (`salesAppOwnHistoryGs_`); `team_suggestion` from everybody's.
 - `SALES_APP_TLS_`: the managers whose teams are in the app (now Rajkumar Ombase's, with the TL and TM below; `[]` = everyone). Same list as `SA_TLS_` in the app.
 - `salesAppBuildQueueGs_`: 7-day rows plus Opportunity+ pipeline rows, one copy per RM and lead (the newest), closed leads left out.
+- `not_read` (last queue column): what of the lead was not read yet; such a lead has no issue, advice or activity. If the whole import is not fully read, the last list is kept (`leadsReadStopGs_`, `EmailInfra.gs`).
 - `salesAppCurrentRmRowsGs_`: a lead is listed for the RM the CRM has it assigned to (import column `crm_assigned_rm`), whoever claimed it; without the column, as before.
 - `salesAppDueReasonGs_`: below Opportunity, the emails' own checks and priority (`computeSlaFlags_`, `primaryIssueGs_`: 5 / 10 calls, not
   the pilot's 2 / 4); Opportunity and above, nothing logged for 24 hours; otherwise the CRM follow-up date has passed. "Urgent" (flashes in

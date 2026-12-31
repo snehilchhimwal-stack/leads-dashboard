@@ -47,7 +47,7 @@ core-filters → …`). CLAUDE.md's documented list pair-swaps it with
 | FN-072 | `toggleActionLog(logId)` `#L80` | a registry key | expands/collapses that lead's action log | reads `_logLeadRegistry`; DOM write | `parseActionLog` / `istStamp` (`JS-007`) | `.log-toggle` clicks on issue cards | reusable |
 | FN-073 | `logToggleMarkup(l, logId)` `#L92` | a lead + key | the `.log-toggle` control markup; registers the lead in `_logLeadRegistry` | writes `_logLeadRegistry` | — | `renderAlertCard` (FN-074), Operations card renderers (`JS-012`) | reusable |
 | FN-074 | `renderAlertCard(l, idx, prefix)` `#L105` (was `(l, idx, prefix, requiredCalls)` until 2026-11-13) | a lead + context | one issue-card's HTML | none | `leadIdentityLine` (`JS-002`), `logToggleMarkup` (FN-073), `esc` (FN-070) | Operations issue lists (`JS-012`), Movement lists (`JS-021`) | reusable — the shared card template |
-| FN-075 | `toggleInlineDetail(btn)` / `initCollapsibleSectionInfo()` `#L127/#L143` | a button / — | toggles a section-info panel / wires all of them | DOM writes | — | `main.js` (`JS-011`) bootstrap; section-info clicks | reusable |
+| FN-075 | `toggleInlineDetail(btn)` / `initCollapsibleSectionInfo()` `#L133/#L149` | a button / — | toggles a section-info panel / wires all of them | DOM writes | — | `main.js` (`JS-011`) bootstrap; section-info clicks | reusable |
 | FN-076 | `truncationNotice(total, shown)` `#L73` | two counts | "N more not shown" HTML | none | — | list renderers hitting `MAX_CARDS` | reusable |
 
 ## Config constants — `CFG-XXX` sub-table

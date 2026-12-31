@@ -39,14 +39,14 @@ mostly doesn't matter.
 
 | ID | Function | Inputs | Outputs | Side effects | Calls | Called by | Reusable or feature-specific |
 |---|---|---|---|---|---|---|---|
-| FN-026 | `istWallToInstant(y, mo, d, h, mi, s)` `#L139` | IST wall-clock parts | a `Date` (correct instant) | none | — | everywhere a date is constructed | reusable |
-| FN-027 | `istParts(date)` `#L144` | a `Date` | `{y, mo, d, h, mi, s}` in IST | none | — | `istDateKey` (FN-030), `core-outcome-engine.js` timestamp formatters, many | reusable |
-| FN-028 | `istStartOfDay(date)` `#L152` | a `Date` | IST-midnight `Date` | none | `istParts` (FN-027), `istWallToInstant` (FN-026) | cohort windows, day grouping | reusable |
-| FN-029 | `istAddDays(date, n)` / `istSameDay(a, b)` `#L157/#L162` | date(s) | date / bool | none | `istParts` / `istWallToInstant` | calendars, windows | reusable |
-| FN-030 | `istDateKey(date)` `#L170` | a `Date` | `YYYY-MM-DD` IST string | none | `istParts` (FN-027) | Movement histories, cohort keys, RM Timeline, Audit | reusable — the canonical day key |
-| FN-031 | `relativeDayLabel(dayKey, todayKey)` `#L185` | two day keys | "Today (…)" / "Yesterday (…)" / "N days ago (…)" | none | — | card day headers | reusable |
-| FN-032 | `groupLeadsByCalendarDay(leadsArr, asOfDate)` `#L203` | lead list + as-of | `[{key, label, leads}]` groups | none | `istDateKey` (FN-030), `relativeDayLabel` (FN-031) | `renderCardsByDay` (FN-033), Operations / Movement lists | reusable |
-| FN-033 | `renderCardsByDay(group, cardFn)` `#L236` | a day group + a card renderer | HTML | none | `dayGroupHeaderHtml` (inner) | Operations / Movement / Morning card lists | reusable |
+| FN-026 | `istWallToInstant(y, mo, d, h, mi, s)` `#L144` | IST wall-clock parts | a `Date` (correct instant) | none | — | everywhere a date is constructed | reusable |
+| FN-027 | `istParts(date)` `#L149` | a `Date` | `{y, mo, d, h, mi, s}` in IST | none | — | `istDateKey` (FN-030), `core-outcome-engine.js` timestamp formatters, many | reusable |
+| FN-028 | `istStartOfDay(date)` `#L157` | a `Date` | IST-midnight `Date` | none | `istParts` (FN-027), `istWallToInstant` (FN-026) | cohort windows, day grouping | reusable |
+| FN-029 | `istAddDays(date, n)` / `istSameDay(a, b)` `#L162/#L167` | date(s) | date / bool | none | `istParts` / `istWallToInstant` | calendars, windows | reusable |
+| FN-030 | `istDateKey(date)` `#L175` | a `Date` | `YYYY-MM-DD` IST string | none | `istParts` (FN-027) | Movement histories, cohort keys, RM Timeline, Audit | reusable — the canonical day key |
+| FN-031 | `relativeDayLabel(dayKey, todayKey)` `#L190` | two day keys | "Today (…)" / "Yesterday (…)" / "N days ago (…)" | none | — | card day headers | reusable |
+| FN-032 | `groupLeadsByCalendarDay(leadsArr, asOfDate)` `#L208` | lead list + as-of | `[{key, label, leads}]` groups | none | `istDateKey` (FN-030), `relativeDayLabel` (FN-031) | `renderCardsByDay` (FN-033), Operations / Movement lists | reusable |
+| FN-033 | `renderCardsByDay(group, cardFn)` `#L241` | a day group + a card renderer | HTML | none | `dayGroupHeaderHtml` (inner) | Operations / Movement / Morning card lists | reusable |
 
 ## Config constants — `CFG-XXX` sub-table
 
@@ -60,8 +60,8 @@ mostly doesn't matter.
 | CFG-008 | `CONFIG.WORK_START_HOUR` / `WORK_END_HOUR` `#L44/#L45` | `9` / `19` | business-hours window for `businessMinutesBetween` | SLA timing on both runtimes; `GS-012` `WORK_START_HOUR_` / `WORK_END_HOUR_` |
 | CFG-009 | `CONFIG.FUNNEL_ORDER` `#L51` | 9-stage list | canonical funnel ordering | `canonicalStage` / `isOppOrAbove` (`JS-006`); `Core.gs` `FUNNEL_ORDER_` (ported verbatim) |
 | CFG-010 | `CONFIG.CLOSED_STAGE_EXACT` / `CLOSED_STAGE_STEMS` `#L85/#L86` | `['won','lost','junk','dead','not interested']` / `['cancel','close','reject']` | closed-stage detection | `isClosedStage` (`JS-006`); `Core.gs` `CLOSED_STAGE_EXACT_` / `_STEMS_` twins |
-| CFG-011 | `IST_OFFSET_MS` `#L135` | `330 * 60000` (+05:30, no DST) | the IST offset all helpers use | every IST helper here |
-| CFG-012 | `ISSUE_PRIORITY` `#L116` | ordered issue-type list (`followupOverdue` labelled "No follow up in last 4 hours" since 2026-10-19, was "Follow-up Overdue (4h Post-Connect)") | tie-break order for a lead's primary issue | Operations card ordering; `SlaEngine.gs` `primaryIssueGs_` shares the order |
+| CFG-011 | `IST_OFFSET_MS` `#L140` | `330 * 60000` (+05:30, no DST) | the IST offset all helpers use | every IST helper here |
+| CFG-012 | `ISSUE_PRIORITY` `#L121` | ordered issue-type list (`followupOverdue` labelled "No follow up in last 4 hours" since 2026-10-19, was "Follow-up Overdue (4h Post-Connect)") | tie-break order for a lead's primary issue | Operations card ordering; `SlaEngine.gs` `primaryIssueGs_` shares the order |
 
 ## Data lineage
 
