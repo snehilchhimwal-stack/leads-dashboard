@@ -144,8 +144,8 @@ On a card each plan and the next step is a block with a line above it, and each 
 start open in the page; once they are scrolled away, or after "Done", the bar opens them on top of the leads when the mouse is over it, or with a tap or Enter. On a phone they start
 folded and the dark header scrolls away. The Activities periods are in two rows, Coming up and Missed. "Share screenshot with dev" shows the bar where it was.
 
-**Pre Sales joins (owner, 2026-12-31):** the app also takes everyone under Snehil Chhimwal in RM_Hierarchy (Rajesh Muni's and Manisha rathod's people, so Aarya Sadanam of Commercial
-too). Both new joiners are under Manisha rathod: Tanvi Agarwadkar already was; Gaurav Lavate is a user-confirmed pin, as HR Live has them directly under Snehil Chhimwal.
+**Pre Sales joins (owner, 2026-12-31):** the app also takes everyone under Snehil Chhimwal in RM_Hierarchy (Rajesh Muni's and Manisha rathod's people, Aarya Sadanam
+included: team Pre Sales here, still Commercial in HR Live). Both new joiners are under Manisha rathod: Tanvi Agarwadkar already was; Gaurav Lavate is a user-confirmed pin, as HR Live has them directly under Snehil Chhimwal.
 `applyRmHierarchyReassignmentsNow` writes it to the tab and fills a pinned person's missing email from HR Live, without which nobody can sign in. Two aliases are shown as one person.
 
 **"View as" is a list with filters (owner, 2026-12-31):** search, Team, Rank and Reports to, grouped by team, managers first with one colour and letters per rank (CH, RH, TM, TL).

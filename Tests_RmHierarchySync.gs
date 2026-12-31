@@ -827,6 +827,8 @@ function runRmHierarchySyncTests_() {
         TestAssert_(byName['Priya Chaubey'].leaver === true && RMSYNC_CONFIRMED_LEAVERS_.indexOf('Priya Chaubey') !== -1 && RMSYNC_CONFIRMED_LEAVERS_.indexOf('Suresh Rajoriya') !== -1, 'real pins: Priya Chaubey is a pinned leaver, Suresh Rajoriya a confirmed leaver');
         // 2026-12-21 (user: follow HR Live): the Pune pins that have a RM_HIERARCHY_RAW_ row equal it, and none names Ayaz Bagwan.
         TestAssertEqual_(byName['Gaurav Lavate'].set.tl, 'Manisha rathod', 'real pins: Gaurav Lavate is under Manisha rathod (owner, 2026-12-31)');
+        TestAssertEqual_(['Aarya Sadanam', 'Gaurav Lavate', 'Tanvi Agarwadkar'].map(function (n) { return RM_HIERARCHY_RAW_.filter(function (r) { return r[2] === n; }).map(function (r) { return r[0] + '/' + r[3]; }).join(); }), ['Pre Sales/Manisha rathod', 'Pre Sales/Manisha rathod', 'Pre Sales/Manisha rathod'], 'real rows: Manisha rathod\'s three people are all in Pre Sales');
+        TestAssertEqual_([byName['Aarya Sadanam'].team, byName['Aarya Sadanam'].hrTeam], ['Pre Sales', 'Commercial'], 'real pins: Aarya Sadanam is in Pre Sales, also while HR Live says Commercial');
         ['Firoj Shaikh', 'Wasim Shaikh', 'Shaikh Wasim Shaikh Harun', 'Aarya Sadanam', 'Gaurav Lavate', 'Tanvi Agarwadkar'].forEach(function (n) {
           const rr = RM_HIERARCHY_RAW_.filter(function (r) { return normPersonName_(r[2]) === normPersonName_(n); })[0];
           TestAssertEqual_([rr[3], rr[4], rr[5], rr[6]], [byName[n].set.tl, byName[n].set.tm, byName[n].set.rh, byName[n].set.ch], 'real pins: ' + n + '\'s pin equals the RM_HIERARCHY_RAW_ row');

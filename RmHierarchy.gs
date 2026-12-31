@@ -230,7 +230,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Pune','S1','Akshay Dawle','Nayan Pabale','Rahul Poudel','','Sourabh Sareen'],
   ['Navi Mumbai','S1','Harshith S','','Sampada Pawar','','Vidya Jadhav'],
   ['Pune','S1','Buddhabhushan Wakode','Hitesh Choudhary','Rahul Poudel','','Sourabh Sareen'], // 2026-10-13 HR Live: under new A1 Hitesh Choudhary (role change 2026-10-09)
-  ['Commercial','S3','Aarya Sadanam','Manisha rathod','','Snehil Chhimwal',''], // 2026-10-13 (confirmed by the user): reports to Manisha rathod -> Snehil Chhimwal. 2026-12-21 (user): Neha Mishra removed as CH and from cc
+  ['Pre Sales','S3','Aarya Sadanam','Manisha rathod','','Snehil Chhimwal',''], // 2026-12-31 (user): Pre Sales, not Commercial. 2026-10-13 (confirmed by the user): reports to Manisha rathod -> Snehil Chhimwal. 2026-12-21 (user): Neha Mishra removed as CH and from cc
   ['Loan','BDM','Mohammad Azaz Izhar Ansari','','','','Mayur Panjari'],
   ['Loan','Executive','Priyanka Shede','Zahid Shaikh','','','Mayur Panjari'],
   ['Bangalore','S1','Vijay Kumar E','Rahan Khan','','Romen Singh','Mukesh Mishra'],

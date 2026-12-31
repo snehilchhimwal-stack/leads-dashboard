@@ -1024,7 +1024,8 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Shaikh Wasim Shaikh Harun', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'leads-sheet spelling of Wasim Shaikh (same change)' },
   { name: 'Anand Tripathi', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   // 2026-12-21 (user): Aarya Sadanam - Neha Mishra removed as CH (rest unchanged); Aditya Shedge is under Kundan Singh (HR Live).
-  { name: 'Aarya Sadanam', set: { tl: 'Manisha rathod', tm: '', rh: 'Snehil Chhimwal', ch: '' }, was: ['Neha Mishra'], since: '2026-12-21', why: 'user: remove Neha Mishra as CH' },
+  // 2026-12-31 (user): Aarya Sadanam is in our Pre Sales team; HR Live keeps them in Commercial, which counts as agreeing (hrTeam).
+  { name: 'Aarya Sadanam', team: 'Pre Sales', hrTeam: 'Commercial', set: { tl: 'Manisha rathod', tm: '', rh: 'Snehil Chhimwal', ch: '' }, was: ['Neha Mishra'], since: '2026-12-31', why: 'user: Pre Sales, under Manisha rathod' },
   { name: 'Aditya Shedge', set: { tl: 'Kundan Singh', tm: '', rh: '', ch: 'Rahul Gandhi' }, was: ['Prathmesh S Pandey'], since: '2026-12-21', why: 'user: under Kundan Singh (HR Live)' },
   { name: 'Krishna Patil', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   // 2026-12-26 (user, Unmatched RMs alert): Pre Sales intern. HR Live files interns under their own team, which the sync cannot place.
