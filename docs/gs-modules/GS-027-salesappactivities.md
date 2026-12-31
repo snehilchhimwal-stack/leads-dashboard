@@ -5,7 +5,7 @@
 | **Type** | `GS-` (see `../NAMING_CONVENTIONS.md`) |
 | **Location** | `SalesAppActivities.gs` |
 | **Owner** | Snehil |
-| **Component Status** | Built, not live yet |
+| **Component Status** | Live since 2026-12-31 |
 | **Record Status** | Draft |
 | **Last Verified** | 2026-12-31 - local suite |
 
@@ -54,4 +54,5 @@ team's list on 2026-12-31.
 
 ## Version / change reference
 
+- 2026-12-31 - `b3d5df1`: "did not commit" and "no next step agreed" are no proposal; a long sentence is quoted around the words it was read from.
 - 2026-12-31 - created. Change record `docs/changes/2026-12-29-sales-app-phase-1.md`.

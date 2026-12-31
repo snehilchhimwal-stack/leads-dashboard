@@ -113,9 +113,10 @@ snippet text itself is the same every time — only the embedded payload changes
 | `RmHierarchy.gs` | `292afd7` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
 | `RmHierarchySync.gs` | `292afd7` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
 | `SlaEngine.gs` | `ada2fae` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
-| `SalesAppHistory.gs` | `9b44118` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
+| `SalesAppActivities.gs` | `0b9951a` | 2026-12-31 | read directly from the live editor by hash-match (2026-12-31); `b3d5df1` placed, waiting for the save |
+| `SalesAppHistory.gs` | `0b9951a` | 2026-12-31 | read directly from the live editor by hash-match (2026-12-31) |
 | `SalesAppKpi.gs` | `5ab4b96` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
-| `SalesAppQueue.gs` | `3af5f64` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
+| `SalesAppQueue.gs` | `0b9951a` | 2026-12-31 | read directly from the live editor by hash-match (2026-12-31) |
 | `StaleLeads.gs` | `e6bdcb0` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
 | `UnmatchedCommentLogger.gs` | `935d5c2` | 2026-12-30 | read directly from the live editor by hash-match (2026-12-30) |
 
@@ -404,3 +405,4 @@ H. Raw control characters in .gs sources and .md docs: 0
 - 2026-12-29 - **RM / TL app: Team table fits its box on a computer, live in the web link (`8fd48da`).** All 29 app files matched by hash after a reload; seen on the live app with the tick boxes on. (Google strips CSS comments from the served page: look for a rule, not a comment, when checking a deploy.)
 - 2026-12-29 - **RM / TL app: important leads (golden), many at once, and filters in the Team tab, live in the web link (`0c75ec7`).** All 29 app files matched by hash after a reload. Checked on real leads: Stage filter 683 -> 405 open leads, two RMs chosen = 83 leads on the button, in the form and in the list. No real lead was marked (it would send pop-ups), so the mark itself is only tested in the harness.
 - 2026-12-29 - **RM / TL app: share form's text box on a phone fixed, live in the web link (`73702cd`).** All 27 app files matched by hash after a reload. The owner confirmed on a real phone that typing works; the fault never showed in a simulated phone.
+- 2026-12-31 - **RM / TL app: Activities tab and the managers' summary live (`0b9951a`), Version 28.** 59 backend and 32 app files matched by hash after a reload; first list with the new columns 11:46:28. All 18 numbers of the admin's summary equal a count made from `App_Queue`; one number opened exactly its list; viewed as a manager and as an RM (tab, no summary). Version 27 was an earlier deploy: read the version's time, not only its number. Found on real calls: "client did not commit" was read as a proposal; fixed in `b3d5df1`.
