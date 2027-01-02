@@ -5,7 +5,7 @@ const TEAM_COLUMNS = [
   { key: 'name', label: 'Name' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
   { key: 'failed', label: 'Still not done', hot: true }, { key: 'disputed', label: 'To decide', hot: true }, { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'doneToday', label: 'Marked done today' },
 ];
-const ROLE_NAMES = { A1: 'Team lead', TL: 'Team lead', TM: 'Team manager', RH: 'Regional head', CH: 'Cluster head', S1: 'RM', S2: 'RM', S3: 'RM' };
+const ROLE_NAMES = { A1: 'Area Manager', TL: 'Area Manager', TM: 'Territory Manager', RH: 'Regional Head', CH: 'Cluster Head', S1: 'RM', S2: 'RM', S3: 'RM' };
 const roleName = r => ROLE_NAMES[r.role] || r.role;
 const teamWords = r => [r.name, r.role, roleName(r), r.team].join(' ').toLowerCase();
 const flashCell = r => !isManagerOf(r.key) ? '–' : flashButton(r.key, '', r.flashOff, r.flashOff ? 'Turn on' : 'Stop');

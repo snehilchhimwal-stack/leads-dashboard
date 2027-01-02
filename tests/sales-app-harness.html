@@ -618,11 +618,11 @@ async function screenTests({ fake }) {
 
   // Disagree
   on('900002', 'Disagree').click();
-  press('Send to TL'); await until(() => $('.form .error').textContent);
+  press('Send to manager'); await until(() => $('.form .error').textContent);
   eq($('.form .error').textContent, 'Write why you disagree.', 'disagree: asks for the reason and stays open');
   $('#comment').value = 'Client asked for a call in March';
-  press('Send to TL'); await until(() => !$('.form'));
-  eq([cardOf('900002').classList.contains('flash'), /Asha Demo disagrees: Client asked for a call in March\. Waiting for your TL to decide\./.test(cardOf('900002').textContent), !!on('900002', 'Accept')], [false, true, false], 'disagree: waits for the TL, and the RM cannot decide it');
+  press('Send to manager'); await until(() => !$('.form'));
+  eq([cardOf('900002').classList.contains('flash'), /Asha Demo disagrees: Client asked for a call in March\. Waiting for your manager to decide\./.test(cardOf('900002').textContent), !!on('900002', 'Accept')], [false, true, false], 'disagree: waits for the TL, and the RM cannot decide it');
 
   // Reminder
   on('900001', 'Remind me').click();
@@ -746,7 +746,7 @@ async function screenTests({ fake }) {
   press('← Back to team');
   eq(teamNames().length, 5, 'team: and back');
   const titles = () => $$('[data-team] th').map(t => t.textContent);
-  eq(titles(), ["▾Tara Lead's teamTeam lead · 4 RMs"], 'team: a TL sees one team, with the size in words');
+  eq(titles(), ["▾Tara Lead's teamArea Manager · 4 RMs"], 'team: a TL sees one team, with the size in words');
   $('[data-team="tara lead"] button').click();
   eq([teamNames(), $('[data-team="tara lead"] button').getAttribute('aria-expanded'), $$('.totals b')[2].textContent !== '0'], [[], 'false', true], 'team: a team can be folded, the totals stay');
   $('[data-team="tara lead"] button').click();
@@ -1246,8 +1246,8 @@ async function screenTests({ fake }) {
     eq([$('#title').textContent, /^Admin/.test($('#subtitle').textContent), $('#viewAs .who').textContent], ['Adi Region', true, 'Admin (everyone)'], 'admin screen: says so');
     $('#viewAs').click();
     eq($$('.view-row').slice(0, 2).map(r => (r.querySelector('.who') || r).textContent), ['Admin (everyone)', 'My own screen'], 'view as: both are on top');
-    $$('.view-row')[1].click(); await until(() => /^RH/.test($('#subtitle').textContent));
-    eq([$('#title').textContent, /^RH · North team/.test($('#subtitle').textContent), !!$('#lookOnly')], ['Adi Region', true, false], 'own screen: their name, rank and team, and nothing is locked');
+    $$('.view-row')[1].click(); await until(() => /^Regional Head/.test($('#subtitle').textContent));
+    eq([$('#title').textContent, /^Regional Head · North team/.test($('#subtitle').textContent), !!$('#lookOnly')], ['Adi Region', true, false], 'own screen: their name, rank and team, and nothing is locked');
     fake.reset(); fake.sheets.App_Log = undefined;
   }
   { // The "View as" list: filters, ranks, closing
@@ -1259,10 +1259,10 @@ async function screenTests({ fake }) {
     w = await openApp('admin@example.test'); d = w.document; $('#viewAs').click();
     const shown = () => $$('.view-row').map(r => (r.querySelector('.who') || r).textContent), choose = (id, v) => { $(id).value = v; $(id).dispatchEvent(new w.Event('change')); };
     eq([shown()[0], $$('#viewList h2').map(x => x.textContent)], ['Admin (everyone)', ['All (1)', 'North (5)', 'South (7)']], 'view as: grouped by team, with how many');
-    eq($$('.view-row .rank').map(b => b.textContent).sort(), ['CH', 'RH', 'TL', 'TL', 'TM'], 'view as: a badge on every manager, none on an RM');
+    eq($$('.view-row .rank').map(b => b.textContent).sort(), ['AM', 'AM', 'CH', 'RH', 'TM'], 'view as: a badge on every manager, none on an RM');
     eq(new Set(['ch', 'rh', 'tm', 'tl'].map(r => w.getComputedStyle($('.rank.' + r)).backgroundColor)).size, 4, 'view as: every rank has its own colour');
     choose('#view-team', 'South'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead', 'Cyrus Demo', 'Dev One', 'Esha Two', 'Zed Demo'], 'view as: one team only, the highest rank first');
-    eq([...$('#view-rank').options].map(o => o.textContent + (o.disabled ? '-' : '')), ['All', 'All managers (3)', 'Cluster head (0)-', 'Regional head (1)', 'Team manager (1)', 'Team lead (1)', 'RMs (4)'], 'view as: what fits with the other filters, the rest cannot be chosen');
+    eq([...$('#view-rank').options].map(o => o.textContent + (o.disabled ? '-' : '')), ['All', 'All managers (3)', 'Cluster Head (0)-', 'Regional Head (1)', 'Territory Manager (1)', 'Area Manager (1)', 'RMs (4)'], 'view as: what fits with the other filters, the rest cannot be chosen');
     choose('#view-rank', 'managers'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: only managers');
     choose('#view-rank', 'rm'); choose('#view-under', 'other lead'); eq([shown(), d.activeElement.id], [['Cyrus Demo', 'Dev One', 'Esha Two'], 'view-under'], 'view as: who reports to one manager');
     const type = t => { $('#viewSearch').value = t; $('#viewSearch').dispatchEvent(new w.Event('input')); };
@@ -1270,8 +1270,8 @@ async function screenTests({ fake }) {
     press('Clear filters'); eq([shown().length, $('#viewSearch').value], [14, ''], 'view as: and one press brings everyone back');
     d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' })); eq([$('#viewAsPanel').hidden, d.activeElement.id], [true, 'viewAs'], 'view as: Escape closes it');
     $('#viewAs').click(); $('#main').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true })); eq($('#viewAsPanel').hidden, true, 'view as: so does a press beside it');
-    seeAs('tara lead'); eq([$('#viewAsPanel').hidden, $('#viewAs').textContent], [true, 'TLTara Lead▾'], 'view as: the button names the person at once'); await until(() => /Viewing/.test($('#title').textContent));
-    eq([$('#title').textContent, $('#viewAs .rank').textContent], ['Viewing as Tara Lead', 'TL'], 'view as: and that person\'s screen opens');
+    seeAs('tara lead'); eq([$('#viewAsPanel').hidden, $('#viewAs').textContent], [true, 'AMTara Lead▾'], 'view as: the button names the person at once'); await until(() => /Viewing/.test($('#title').textContent));
+    eq([$('#title').textContent, $('#viewAs .rank').textContent], ['Viewing as Tara Lead', 'AM'], 'view as: and that person\'s screen opens');
     fake.reset(); fake.sheets.App_Log = undefined;
   }
 

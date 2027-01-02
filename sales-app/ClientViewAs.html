@@ -1,14 +1,15 @@
 <script>
 /* ClientViewAs - "View as": the button in the header and the list it opens, with a search box and filters. The server decides who is in the list
    (Access.gs); nothing here can add anyone. A manager's rank comes from RM_Hierarchy: the highest place somebody's row names them in. */
-const RANKS = { ch: 'Cluster head', rh: 'Regional head', tm: 'Team manager', tl: 'Team lead' };
+const RANKS = { ch: 'Cluster Head', rh: 'Regional Head', tm: 'Territory Manager', tl: 'Area Manager' };
+const RANK_BADGE = { tl: 'AM' }; // owner, 2027-01-02: TL or A1 in the data = Area Manager, TM = Territory Manager
 const RANK_ORDER = ['ch', 'rh', 'tm', 'tl', ''];
 const ViewAs = { people: [], isAdmin: false, ownKey: '', words: '', team: '', rank: '', under: '' };
 const VIEW_TESTS = {
   team: (p, v) => p.team === v,
   rank: (p, v) => v === 'managers' ? !!p.rank : v === 'rm' ? !p.rank : p.rank === v,
   under: (p, v) => p.under.includes(v),
-  words: (p, v) => [p.name, p.role, p.team, RANKS[p.rank], p.rank].join(' ').toLowerCase().includes(v.trim().toLowerCase()),
+  words: (p, v) => [p.name, p.role, p.team, RANKS[p.rank], p.rank, RANK_BADGE[p.rank]].join(' ').toLowerCase().includes(v.trim().toLowerCase()),
 };
 /* The people who pass every filter that is set, with `change` on top of what is chosen. */
 const viewMatches = change => { const f = Object.assign({}, ViewAs, change); return ViewAs.people.filter(p => Object.keys(VIEW_TESTS).every(k => !f[k] || VIEW_TESTS[k](p, f[k]))); };
@@ -24,7 +25,7 @@ function nameViewAs(p){
   $('viewAs').dataset.who = App.viewAs;
   $('viewAs').replaceChildren(p ? rankBadge(p) : '', h('span', { class: 'who' }, p ? p.name : myselfWords()), h('span', { 'aria-hidden': 'true' }, '▾'));
 }
-const rankBadge = p => p.rank ? h('span', { class: 'rank ' + p.rank, title: RANKS[p.rank] }, p.rank.toUpperCase()) : '';
+const rankBadge = p => p.rank ? h('span', { class: 'rank ' + p.rank, title: RANKS[p.rank] }, RANK_BADGE[p.rank] || p.rank.toUpperCase()) : '';
 
 function switchView(key){
   closeViewAs();

@@ -47,6 +47,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | The to-do screen / the team table (on a phone: a block per person, only by `Styles.html`) | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |
 | The "View as" list, its filters and the rank colours | `ClientViewAs.html` (the rank itself: `saReadPeople_` in `Access.gs`) |
+| What a role is called on screen: A1 or TL = Area Manager (badge AM), TM = Territory Manager (owner, 2027-01-02); the data and the code keep TL / TM | `ROLE_NAMES` in `ClientTeam.html`, `RANKS` and `RANK_BADGE` in `ClientViewAs.html` |
 | Loading, refresh; which list is shown at once because it was loaded in the last 5 minutes (`heldList`) | `ClientMain.html` |
 | What is loaded when: the lists (`salesAppLoad`) / the text of one client's history, only when it is opened (`salesAppHistory`) | `Api.gs`, `saHistoryLine_` in `History.gs` |
 | How many cards are drawn at once (25, more on scrolling) | `CARDS_AT_ONCE` in `ClientTodo.html` |
