@@ -69,7 +69,7 @@ async function load(first, background){
 }
 function showOnly(text){ $('main').replaceChildren(h('p', { class: 'empty' }, text)); drawFilterBar(); }
 function go(change){ Object.assign(App, { filtersFolded: isPhone(), filtersOver: false, search: '', openForm: '', formText: '', filters: {} }, change); }
-/* One region at a time (owner, 2027-01-02): the team and its leads are loaded only once a region is chosen. Somebody whose people are all in one region has no list. */
+/* One region at a time (owner, 2027-01-02): the team and its leads are loaded only once a region is chosen. Admins only: for everybody else regions is empty. */
 /* The choice is a drop-down in the header, and before the first one also buttons in the page. For admins grouped by who can sign in. */
 function regionGroups(){
   const all = App.data.regions, t = App.data.teamsOpen;

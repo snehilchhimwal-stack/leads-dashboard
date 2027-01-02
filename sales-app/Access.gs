@@ -140,12 +140,13 @@ function saRequireRm_(session, rmKey) {
 
 // ---- One region at a time (owner, 2027-01-02): a region is the team column of RM_Hierarchy ----
 const SA_NOT_LISTED_ = 'Not in RM_Hierarchy'; // for admins: RMs with leads who are in no team
-// The regions this session can choose from; [] = there is nothing to choose, everybody is in one.
+// The regions to choose from. Admins only (owner, 2027-01-02): everybody else has their own team at once, also a manager above two regions. [] = no choice.
 function saRegions_(session) {
+  if (!session.seesAll) return [];
   const names = {};
   Object.keys(session.visible).forEach(function (k) { if (session.visible[k].listed && session.visible[k].team) names[session.visible[k].team] = true; });
   const list = Object.keys(names).sort();
-  return !session.isManager || list.length < 2 ? [] : session.seesAll ? list.concat(SA_NOT_LISTED_) : list;
+  return list.length < 2 ? [] : list.concat(SA_NOT_LISTED_);
 }
 // The people of one region, { key: person }: its team, and the managers above them who are only in Manager_Directory. '' or an unknown region: nobody. Only people this session may see.
 function saRegionPeople_(session, region) {

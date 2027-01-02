@@ -177,6 +177,8 @@ filter of the same day is gone. Known limit: the folded history line and "Shared
 **Region in the header, and a reload comes back to the same place (owner, 2027-01-02):** the region is a drop-down in the header; before one is chosen, Home shows the regions as
 buttons, for admins grouped by who can sign in. (A panel at the left was live for an hour; the owner found it took too much space.) The first region chosen always opens Home.
 Reloading the page gives the same tab, region, filters and place on the page; the app opened again later starts on Home. Text typed in a form is not kept.
+**Only admins choose a region (owner, 2027-01-02):** "for RM and manager's their Region is already defined". An RM opens their own list, a manager the whole own team on Home,
+also when it is in two regions; an admin who views as somebody sees the same as that person.
 **A half-written list is not used (2027-01-02):** Google writes `App_Queue` in parts. The app was opened while that ran, read half of it, and kept that for half an hour. Every row now
 says how many there are (`build_rows`); until all are there the app shows the last whole list.
 If the browser keeps nothing, or the place may not be seen any more, the app starts on Home.
