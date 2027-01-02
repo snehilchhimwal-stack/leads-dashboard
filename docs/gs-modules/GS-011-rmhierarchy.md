@@ -7,7 +7,7 @@
 | **Owner** | Snehil |
 | **Component Status** | Active |
 | **Record Status** | Closed + Monitored |
-| **Last Verified** | 2027-01-02 against commit `@@` - the data only: sourcing team in Pune, Shantanu Patil in Dubai, Mayur Panjari under Mukesh Mishra; before that 2026-10-19 against commit `2b67916` - Thane TM Sanket Yadav removed from `RM_HIERARCHY_RAW_` (left; address bounced 2026-10-19) and his three S1s reassigned (Mohit Manwani -> A1 Ganesh Saroj; Riyan Jamadar, Tisha Valecha -> A1 Mayuresh Jadhav), pinned in `GS-014` `RULE-092`; also covers `9007a85` (Ajay Boharde added) |
+| **Last Verified** | 2027-01-02 against commit `7a65950` - the data only: sourcing team in Pune, Shantanu Patil in Dubai, Mayur Panjari under Mukesh Mishra; before that 2026-10-19 against commit `2b67916` - Thane TM Sanket Yadav removed from `RM_HIERARCHY_RAW_` (left; address bounced 2026-10-19) and his three S1s reassigned (Mohit Manwani -> A1 Ganesh Saroj; Riyan Jamadar, Tisha Valecha -> A1 Mayuresh Jadhav), pinned in `GS-014` `RULE-092`; also covers `9007a85` (Ajay Boharde added) |
 
 ## Purpose / reason to exist
 

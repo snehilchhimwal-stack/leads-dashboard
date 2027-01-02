@@ -7,7 +7,7 @@
 | **Owner** | Snehil |
 | **Component Status** | Active (report-only until `enableRmHierarchySyncApplyNow` is run) |
 | **Record Status** | Closed + Monitored |
-| **Last Verified** | 2027-01-02 against commit `@@` - `RMSYNC_REGION_AS_`, standing CH for Dubai, Mayur Panjari's pin; before that 2027-01-02 against `0f603d2` - region, role and intern checks (see the version entry of that date); before that 2026-10-19 against `2b67916` (pinned changes, `RULE-092`) |
+| **Last Verified** | 2027-01-02 against commit `7a65950` - `RMSYNC_REGION_AS_`, standing CH for Dubai, Mayur Panjari's pin; before that 2027-01-02 against `0f603d2` - region, role and intern checks (see the version entry of that date); before that 2026-10-19 against `2b67916` (pinned changes, `RULE-092`) |
 
 ## Purpose / reason to exist
 
@@ -157,7 +157,7 @@ Apps Script backend; a time-driven job (23:15 IST) sharing the email jobs' lock,
 
 ## Version / change reference
 
-**2027-01-02** (`@@`, user: "correct all"): `RMSYNC_REGION_AS_` maps HR's Sourcing - Pune to Pune and NRI to Dubai, also for rows whose region still equals HR's name; Dubai joins `RMSYNC_STANDING_CH_BY_TEAM_`; Mayur Panjari is pinned under Mukesh Mishra as a standing exception.
+**2027-01-02** (`7a65950`, user: "correct all"): `RMSYNC_REGION_AS_` maps HR's Sourcing - Pune to Pune and NRI to Dubai, also for rows whose region still equals HR's name; Dubai joins `RMSYNC_STANDING_CH_BY_TEAM_`; Mayur Panjari is pinned under Mukesh Mishra as a standing exception.
 
 **2027-01-02** (`0f603d2`, user: "update nightly sync to all these issues too"): existing rows are also compared on REGION (written when HR's team is one of our regions, intern teams count as their region; else reported) and ROLE (only a higher sales role is written; a lower one is reported unless HR names them as somebody's manager). Interns in one of our regions are added as S1 (S3 in Pre Sales). The row of an old spelling is compared but never written. New pins: Akash A Ugale (both spellings) and Prajwal Shetty to Harbour; Wasim Shaikh (both spellings) to A1 Firoj Shaikh.
 
