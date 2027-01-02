@@ -87,7 +87,7 @@ async function makeServer(queueHeaders) {
     { openById: () => ss, flush: () => { fake.lock.flushed = true; } },
     { getScriptProperties: () => ({ getProperty: k => fake.props[k] ?? null }) },
     { getActiveUser: () => ({ getEmail: () => fake.email }) },
-    { getUuid: () => 'id-' + (++uuid), formatDate: d => ist(d.getTime()), base64Decode: t => atob(t), base64Encode: b => btoa(b), newBlob,
+    { getUuid: () => 'id-' + (++uuid), formatDate: d => { fake.formatted = (fake.formatted || 0) + 1; return ist(d.getTime()); }, base64Decode: t => atob(t), base64Encode: b => btoa(b), newBlob,
       gzip: b => newBlob('GZ' + b.getBytes(), 'application/x-gzip'), ungzip: b => { if (b.type !== 'application/x-gzip' || !b.getBytes().startsWith('GZ')) throw new Error('not zipped'); return newBlob(b.getBytes().slice(2)); } }, {},
     { error: m => { fake.lastError = m; }, log: m => { fake.logged = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } },
     { getService: () => ({ getUrl: () => { if (fake.noUrl) throw new Error('no permission'); return 'https://app.example.test/exec'; } }) },
@@ -537,6 +537,9 @@ function serverTests({ fake, run, source }) {
   const pieces = [...fake.cache.keys()]; before = reads(); eq([pieces.length > 3, load('asha@example.test').data.leads.length, reads() - before], [true, 450, 0], 'kept list: a long one is kept in pieces');
   fake.cache.delete(pieces[2]); eq([load('asha@example.test').data.leads.length, reads() - before], [450, 1], 'kept list: with a piece missing it is read again');
   fake.reset([lead('asha demo', '1', {})].concat(Array.from({ length: 450 }, (_, i) => lead('rm ' + i, String(1000 + i), {})))); load('asha@example.test'); eq([fake.cache.size, ids(load('asha@example.test')), load('admin@example.test', { rmKey: '*' }).data.leads.length], [0, ['1'], 451], 'kept list: one in too many pieces is not kept, and still shown');
+  fake.reset(Array.from({ length: 200 }, (_, i) => lead('asha demo', String(1000 + i), URGENT))); fake.formatted = 0; load('admin@example.test', { rmKey: '*' });
+  eq(fake.formatted < 5, true, 'speed: a load does not ask Google for the time once per lead');
+  eq([run.saStamp_(new Date('2026-12-31T18:29:59Z')), run.saStamp_(new Date('2026-12-31T18:30:00Z')), run.saStamp_(new Date(NaN)), run.saStamp_('2027-01-02T16:21:05')], ['2026-12-31 23:59', '2027-01-01 00:00', '', '2027-01-02 16:21'], 'times: IST, also across midnight');
   // Each RM's leads are a piece of their own
   fake.reset([lead('bala demo', '3', URGENT), lead('asha demo', '1', {}), lead('bala demo', '4', {}), lead('asha demo', '2', {})]); load('admin@example.test', { rmKey: '*' });
   fake.asked = []; before = reads(); eq([ids(load('asha@example.test')), fake.asked.length, reads() - before], [['1', '2'], 2, 0], 'kept list: an RM\'s load takes the index and their own piece only');

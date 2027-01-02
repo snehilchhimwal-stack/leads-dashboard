@@ -11,8 +11,9 @@ function saOneName_(name) {
 function saPersonKey_(name) { return saKey_(saOneName_(name)); }
 
 // "YYYY-MM-DD HH:mm" (IST) from a Date, or from the text already in a cell.
+// IST is always 5:30 ahead (no summer time), so this is plain arithmetic: asking Google (Utilities.formatDate) for every lead took most of a load.
 function saStamp_(v) {
-  if (v instanceof Date) return isNaN(v.getTime()) ? '' : Utilities.formatDate(v, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm');
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : new Date(v.getTime() + 198e5).toISOString().slice(0, 16).replace('T', ' ');
   return String(v === null || v === undefined ? '' : v).trim().replace('T', ' ').slice(0, 16);
 }
 // The moment of a "YYYY-MM-DD HH:mm" IST text, or null.
