@@ -165,7 +165,7 @@ people chosen in the Team tab. The leads are red and on top of the RM's list for
 A lead counts as done when the RM writes on it in the CRM or calls, or when it is no longer open with them. A lead has one running reminder at a time. No choice of deadline any more.
 
 **Every team in the app, opened region by region (owner, 2027-01-02: "all", "you first, then by region"):** `App_Queue` now has the open leads of every team (before: Rajkumar Ombase's and
-Pre Sales). Admins see them all; nobody new can sign in until their region is in the script property `SALES_APP_TEAMS`. The two first teams stay open. A Region filter, and for admins a line
+Pre Sales). Admins see them all; nobody new can sign in until their region is in the script property `SALES_APP_TEAMS`. The two first teams stayed open in the code until later that day; now the property alone decides (`Central, Harbour, Pre Sales`). A Region filter, and for admins a line
 in the Team tab: who can sign in, and a warning for a misspelled name. The kept list is now one piece per RM, so an RM's or manager's load reads only their own people's leads. With 6,000
 made-up leads the page gets 32 KB for an RM, 1.6 MB for a head with 1,500 leads and 6.6 MB for an admin with everything.
 

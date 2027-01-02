@@ -40,9 +40,9 @@ function saInTeams_(people) {
   return people.filter(function (p) { return [p.key].concat(p.chain).some(function (k) { return heads.indexOf(k) !== -1; }); });
 }
 
-// What is open now: SA_OPEN_TEAMS_ and the script property SALES_APP_TEAMS. Pure but for that property.
+// What is open now: the script property SALES_APP_TEAMS, nothing else (owner, 2027-01-02). Pure but for that property.
 function saOpenTeams_() {
-  return SA_OPEN_TEAMS_.concat(saProperty_('SALES_APP_TEAMS').split(/[,;\n]+/)).map(saKey_).filter(Boolean);
+  return saProperty_('SALES_APP_TEAMS').split(/[,;\n]+/).map(saKey_).filter(Boolean);
 }
 // { keys: { person key: true } of everyone who may sign in, unknown: [entries that are no team and no person, e.g. misspelled] }. entries: saOpenTeams_().
 // A team's name opens the team and the managers above its people; a manager's name opens that manager and the people below, nobody above. Pure.

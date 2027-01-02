@@ -15,7 +15,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 |---|---|
 | Which leads are on the list, and why; what is overdue | `SalesAppQueue.gs` (repo root) |
 | The saved daily KPIs | `SalesAppKpi.gs` (repo root) |
-| **Which teams may sign in** ("Open one more region" below) | the app's script property `SALES_APP_TEAMS`, no deployment; always open: `SA_OPEN_TEAMS_` in `Config.gs` (Rajkumar Ombase's and Snehil Chhimwal's = Pre Sales). The rules: `saOpenKeys_` in `Access.gs`; the line for admins: `teamsOpenNote` in `ClientTeam.html` |
+| **Which teams may sign in** ("Open one more region" below) | the app's script property `SALES_APP_TEAMS`, no deployment. No region is open in the code (owner, 2027-01-02): one that is not in the property is closed. The rules: `saOpenKeys_` in `Access.gs`; the line for admins: `teamsOpenNote` in `ClientTeam.html` |
 | Which teams' leads are in the app at all (now `[]` = every team; admins see them all) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
 | Settings, tab names, limits | `Config.gs` |
 | One person under two spellings (shown as one) | `SA_SAME_PERSON_` in `Config.gs` |

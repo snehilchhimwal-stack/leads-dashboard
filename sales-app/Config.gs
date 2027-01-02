@@ -4,7 +4,7 @@
  * Script properties (Project Settings), kept out of this public repo:
  *   SALES_APP_ADMINS   comma-separated emails that may open the app as anyone. Required for the private test.
  *   SALES_APP_OPEN_TO  who else may open it: empty = admins only | everyone = everybody in the open teams | emails (let in whatever their team) | both, comma-separated
- *   SALES_APP_TEAMS    the teams that are open besides SA_OPEN_TEAMS_, comma-separated, as written in the team column of RM_Hierarchy ("Pune, Navi Mumbai"),
+ *   SALES_APP_TEAMS    the regions whose people may sign in, comma-separated, as written in the team column of RM_Hierarchy ("Central, Pre Sales"); empty = none,
  *                      or a manager's name for only the people under them; all = every team. No new deployment needed.
  *   SALES_APP_DEV_EMAIL  who gets "Share with dev" (optional; empty = the first admin)
  */
@@ -14,8 +14,7 @@ const SA_LOG_HEADERS_ = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 're
 // The managers (TL, TM, RH or CH) whose teams are in the app at all, everyone below them included. [] = every team (owner, 2027-01-02).
 // Same list as SALES_APP_TLS_ in SalesAppQueue.gs.
 const SA_TLS_ = [];
-// Of those, the teams whose people may sign in: always these, plus the script property SALES_APP_TEAMS. Admins see every team, open or not (owner: "you first, then by region").
-const SA_OPEN_TEAMS_ = ['Rajkumar Ombase', 'Snehil Chhimwal'];
+// Who of those may sign in is decided only by the script property SALES_APP_TEAMS (owner, 2027-01-02). Admins see every team, open or not.
 // One person under two spellings: { other spelling: the name to use }. Their leads are shown together and the other name is not listed.
 // The RM_Hierarchy row of the other spelling must stay: the lead emails need it.
 const SA_SAME_PERSON_ = { 'Akash Ugale': 'Akash A Ugale', 'Ajay Borhade': 'Ajay Boharde', 'Shivani Pathak Nri': 'Shivani Pathak', 'Snehil chhimwal 1': 'Snehil Chhimwal' };

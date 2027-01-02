@@ -288,7 +288,7 @@ function serverTests({ fake, run, source }) {
   eq(out('asha', 'tara', 'cyrus', 'chand'), 'closed,closed,closed,closed', 'open teams: with an empty setting nobody of a new team gets in');
   eq([ids(load('admin@example.test', { rmKey: 'cyrus demo' })), load('admin@example.test', { viewAs: 'cyrus demo' }).ok], [['900020'], true], 'open teams: an admin sees them all the same');
   eq(as('asha@example.test', 'salesAppMarkDone', { rmKey: 'asha demo', leadId: '900001', text: 'Called' }).error, CLOSED, 'open teams: nor can they save anything');
-  eq(opened(), { open: [], part: [], closed: ['North', 'South'], unknown: ['rajkumar ombase', 'snehil chhimwal'] }, 'open teams: the admin is told which are closed');
+  eq(opened(), { open: [], part: [], closed: ['North', 'South'], unknown: [] }, 'open teams: the admin is told which are closed');
   set(' south ');
   eq(out('asha', 'tara', 'cyrus', 'other', 'chand'), 'closed,closed,in,in,in', 'open teams: a region lets in its people and the managers above them');
   eq([names(load('chand@example.test')).includes('Asha Demo'), opened().open, opened().closed], [true, ['South'], ['North']], 'open teams: a manager above two regions sees both');
@@ -306,7 +306,7 @@ function serverTests({ fake, run, source }) {
   eq(out('asha'), 'This app is still being tested and is not open to you yet.', 'open teams: "all" does not replace SALES_APP_OPEN_TO');
   fake.props.SALES_APP_OPEN_TO = 'everyone';
   eq([load('tara@example.test').data.teamsOpen, load('admin@example.test', { viewAs: 'tara lead' }).data.teamsOpen], [null, null], 'open teams: only the admin screen says it');
-  eq(run.saOpenTeams_().slice(0, 2), ['rajkumar ombase', 'snehil chhimwal'], 'open teams: the two first teams stay open whatever the setting says');
+  set(' Central, Harbour , Pre Sales'); eq(run.saOpenTeams_(), ['central', 'harbour', 'pre sales'], 'open teams: only what the setting says, no team is open in the code (owner, 2027-01-02)');
   }
 
   // One region at a time (owner, 2027-01-02)
