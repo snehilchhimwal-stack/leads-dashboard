@@ -740,14 +740,18 @@ function leadMonitorDataGs_(tab, now) {
 
   // C1 Pipeline watch
   const pipeOpen = pipe.filter(function (r) { return !closedStage(get(r, 'current_stage')); });
+  const followupDay = function (r) { // '' also for a date from before the RM was given the lead, as in the app (salesAppFollowupAtGs_)
+    const at = parseSlaDateGs_(get(r, 'next_followup_at')), given = parseSlaDateGs_(get(r, 'lead_assigned_at'));
+    return at && given && at < given ? '' : historyDayKeyGs_(get(r, 'next_followup_at'));
+  };
   const noCall = pipeOpen.map(function (r) {
     const d = daysSince(get(r, 'last_connect_time'));
-    const fu = historyDayKeyGs_(get(r, 'next_followup_at'));
+    const fu = followupDay(r);
     return { id: String(get(r, 'lead_id')).trim(), rm: String(get(r, 'rm')).trim(), stage: String(get(r, 'current_stage')).trim(), days: d,
       followup: fu, followupOverdue: !!(fu && fu < today) };
   }).filter(function (x) { return x.days === null || x.days >= 7; })
     .sort(function (a, b) { return (b.days === null ? 1e9 : b.days) - (a.days === null ? 1e9 : a.days) || (a.id < b.id ? -1 : 1); });
-  const followupOverdue = pipeOpen.filter(function (r) { const fu = historyDayKeyGs_(get(r, 'next_followup_at')); return fu && fu < today; }).length;
+  const followupOverdue = pipeOpen.filter(function (r) { const fu = followupDay(r); return fu && fu < today; }).length;
 
   // C1 Closure review (closed in the last 24 hours)
   const dayAgo = now.getTime() - 86400000;

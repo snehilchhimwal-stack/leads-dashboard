@@ -22,6 +22,7 @@ const RM_PILOT_SEND_TO_RM_PROP_ = 'RM_PILOT_SEND_TO_RM';
 const RM_PILOT_SOURCE_ORDER_ = ['google', 'meta', 'agency', 'magnet', 'homesfy', 'sms', 'webengage', 'portal', 'referral', 'telecalling', 'databank'];
 const RM_PILOT_ACTIVITY_ORDER_ = ['Visit Done', 'Revisit Done', 'HPOP Done', 'VC Done'];
 const RM_PILOT_NO_UPDATE_HOURS_ = 24;
+const RM_PILOT_QUIET_DAYS_ = 7; // the same days as SA_QUIET_DAYS_ of the app (sales-app/Config.gs)
 const RM_PILOT_ACTIVITY_DAYS_ = 30;
 const RM_PILOT_FRESH_HOURS_ = 48; // 2026-12-19: leads given or claimed this recently get their own first section
 // 2026-12-19: the pilot covers ALL the RM's open leads - the import's 7-day rows AND its row_scope Pipeline rows (Opportunity+ leads,
@@ -31,6 +32,14 @@ function rmPilotWithPipelineRowsGs_(data) {
   Object.keys(data || {}).forEach(function (k) { out[k] = data[k]; });
   out.dataRows = ((data && data.dataRows) || []).concat((data && data.pipelineRows) || []);
   return out;
+}
+// A follow-up is still to come in the CRM, so the lead waits for it: not in the email, as it is not overdue in the app. Unless nothing happened on it
+// for RM_PILOT_QUIET_DAYS_ days: moving the date forward does not hide a lead nobody works on (owner, 2027-01-02). Pure.
+function rmPilotPlannedGs_(row, colIndex, now) {
+  const next = parseSlaDateGs_(getVal_(row, colIndex, 'next_followup_at'));
+  if (!next || next <= now) return false;
+  const last = rmPilotLastUpdateGs_(row, colIndex);
+  return !!last && now.getTime() - last.getTime() <= RM_PILOT_QUIET_DAYS_ * 864e5;
 }
 const EMAIL_LEDGER_JOB_RM_PILOT_ = 'rmPilot';
 const RM_PILOT_KIND_ = 'rmpilot'; // once-a-day guard key per slot (wasChReportSentTodayGs_): rmpilot17 / rmpilot10 / rmpilot13
@@ -207,7 +216,7 @@ function rmPilotBuildGs_(rmName, data, now) {
     if (rmPilotIsClosedGs_(row, colIndex)) return;
     openCount++;
     const reason = rmPilotDueReasonGs_(row, colIndex, now);
-    if (!reason) return;
+    if (!reason || rmPilotPlannedGs_(row, colIndex, now)) return;
     due.push({
       lead_id: id, groupSource: gs, source: source, stage: overnightStatusLabelGs_(stage), stageRank: rmPilotStageRankGs_(stage),
       project: String(getVal_(row, colIndex, 'project') || '').trim(), reason: reason.label, reasonRank: reason.rank,
@@ -493,12 +502,13 @@ function rmPilotReportOptsGs_(rmName, built, follow) {
     ]), // visit tiles removed at the owner's request, 2026-12-12
     action: due.length ? (fresh.length ? 'Start with the leads assigned in the last ' + RM_PILOT_FRESH_HOURS_ + ' hours (first section), then work down the rest: ' : 'Work down the list from the top: ') +
       'each source starts with your highest-stage leads. Follow the suggested next step and log the outcome on the lead.'
-      : 'Nothing needs action right now - every open lead passes the SLA checks and every opportunity was updated in the last 24 hours.',
+      : 'Nothing needs action right now - every open lead passes the SLA checks or has a follow-up planned, and every other opportunity was updated in the last 24 hours.',
     sections: sections,
     footerNote: 'Sent only to ' + rmName + ' (pilot), at 5 PM, 10 AM and 1 PM. Covers all your open leads in the leads tab - those given or claimed in the last 7 days and your ' +
       'Opportunity-and-above pipeline. Leads given or claimed in the last ' + RM_PILOT_FRESH_HOURS_ + ' hours are listed first. ' +
       'Below Opportunity a lead is listed when it fails one of the Operations SLA checks; Opportunity and above when nothing was logged on it for ' +
-      RM_PILOT_NO_UPDATE_HOURS_ + ' hours. Sources in the order Google, Meta, Agency, Magnet, Homesfy, SMS, WebEngage, Portal, Referral, Telecalling, ' +
+      RM_PILOT_NO_UPDATE_HOURS_ + ' hours. A lead with a follow-up still to come in the CRM is left out until then, unless nothing happened on it for ' +
+      RM_PILOT_QUIET_DAYS_ + ' days. Sources in the order Google, Meta, Agency, Magnet, Homesfy, SMS, WebEngage, Portal, Referral, Telecalling, ' +
       'Databank; within each, the highest stage first; Opportunity and above in yellow. Your Call Quality = your own scored calls ' +
       'on the lead, newest first. The suggested follow-up reads every comment and call transcript on the lead.',
   };
@@ -704,7 +714,8 @@ function removeRmDailyPilotTrigger() {
 // Opens and replies cannot be seen from Apps Script, so "usage" = what happened to the leads the emails listed:
 //   - today's cycle (yesterday 5 PM, today 10 AM, 1 PM): sent or not, leads, carried forward vs cleared between them;
 //   - the LATEST list, lead by lead: worked since that email (a call or a dated comment after it) or not, and how many emails in a
-//     row it has been on. Lead ids, stages and sources only.
+//     row it has been on. Lead ids, stages and sources only. Closing the lead is work too (owner, 2027-01-02: 7 leads closed after the 5 PM
+//     email were reported as "Not touched"); a claim moved to another RM or closed by the CRM itself is neither.
 // Evidence: Email_Ledger rows of job rmPilot (ACCEPTED) and today's leads tab.
 const RM_PILOT_USAGE_SENT_PROPERTY_ = 'RM_PILOT_USAGE_SENT_DAY';
 const RM_PILOT_USAGE_LOOKBACK_DAYS_ = 8;
@@ -725,7 +736,16 @@ function rmPilotLastCommentAtGs_(text) {
   return best;
 }
 
-// Pure. input: { person, ledgerRows: [Email_Ledger rows as objects], leads: { id: { stage, source, lastCall, lastComment } }, now }.
+// Closing reasons the CRM writes itself: the RM did nothing.
+const RM_PILOT_CRM_CLOSED_RE_ = /^(moved claim|the lead has not been converted|clos(ing|ed) (this )?lead as )/i;
+// What one RM's own row says: { at: when it was given, call: their newest call, closed: null or { at, byCrm } }. Pure.
+function rmPilotUsageOwnGs_(row, colIndex, heads) {
+  const i = heads.indexOf('lead_closed_at'), reason = String(getVal_(row, colIndex, 'lead_closing_reason') || '').trim();
+  return { at: parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at')), call: parseSlaDateGs_(getVal_(row, colIndex, 'last_rm_call_at')),
+    closed: rmPilotIsClosedGs_(row, colIndex) ? { at: i === -1 ? null : parseSlaDateGs_(row[i]), byCrm: !reason || RM_PILOT_CRM_CLOSED_RE_.test(reason) } : null };
+}
+
+// Pure. input: { person, ledgerRows: [Email_Ledger rows as objects], leads: { id: { stage, source, lastCall, lastComment, own: { rm name: rmPilotUsageOwnGs_ } } }, now }.
 function rmPilotUsageDataGs_(input) {
   const now = input.now;
   const today = istDayKeyGs_(now);
@@ -762,18 +782,21 @@ function rmPilotUsageDataGs_(input) {
     let streak = 0;
     for (let i = sends.length - 1; i >= 0 && sends[i].ids.indexOf(id) !== -1; i--) streak++;
     const l = (input.leads || {})[id];
-    const last = l ? [l.lastCall, l.lastComment].filter(function (d) { return d instanceof Date; }).sort(function (a, b) { return b - a; })[0] || null : null;
-    return { id: id, inTab: !!l, stage: l ? l.stage : '', source: l ? l.source : '', streak: streak, lastActivity: last,
-      worked: !!(last && last > latest.at), workedToday: !!(last && istDayKeyGs_(last) === today) };
+    const own = (l && l.own && l.own[normPersonName_(person)]) || {}, closed = own.closed || null;
+    const last = l ? [l.lastCall, l.lastComment, own.call, closed && !closed.byCrm ? closed.at : null].filter(function (d) { return d instanceof Date; }).sort(function (a, b) { return b - a; })[0] || null : null;
+    const worked = !!(last && last > latest.at) || !!(closed && !closed.byCrm); // it was open in the email, so a closure came after the data of that email
+    return { id: id, inTab: !!l, stage: l ? l.stage : '', source: l ? l.source : '', streak: streak, lastActivity: last, closed: closed,
+      worked: worked, gone: !!closed && !worked, workedToday: !!(last && istDayKeyGs_(last) === today) };
   }).sort(function (a, b) { return (a.worked - b.worked) || (b.streak - a.streak) || (a.id < b.id ? -1 : 1); }) : [];
   return {
     person: person, today: today, cycle: cycle, steps: steps,
     latest: latest ? { label: RM_PILOT_SLOTS_[latest.slot].label, day: latest.day, at: latest.at, preview: latest.preview, count: latest.ids.length } : null,
     rows: rows,
     worked: rows.filter(function (r) { return r.worked; }).length,
-    untouched: rows.filter(function (r) { return r.inTab && !r.worked; }).length,
+    untouched: rows.filter(function (r) { return r.inTab && !r.worked && !r.gone; }).length,
+    gone: rows.filter(function (r) { return r.gone; }).length,
     notInTab: rows.filter(function (r) { return !r.inTab; }).length,
-    longStreak: rows.filter(function (r) { return r.streak >= 5; }).length,
+    longStreak: rows.filter(function (r) { return r.streak >= 5 && !r.closed; }).length,
   };
 }
 
@@ -787,21 +810,22 @@ function rmPilotUsageRenderGs_(d, now) {
   const cycleLines = d.cycle.map(function (c) { return c.label + ': ' + (c.sent ? c.ids.length + ' lead(s), sent ' + fmt(c.at, 'HH:mm') : 'not sent'); });
   const stepLines = d.steps.map(function (s) { return s.from + ' -> ' + s.to + ': ' + s.cleared + ' of ' + s.prev + ' cleared, ' + s.carried + ' carried forward, ' + s.added + ' new'; });
   const head = d.latest ? 'Latest email: ' + d.latest.label + ' ' + fmt(d.latest.at, 'd MMM HH:mm') + (d.latest.preview ? ' (preview only - the RM did not get it)' : '') + ' with ' + d.latest.count + ' lead(s). Since then: ' +
-    d.worked + ' worked (' + pct(d.worked, d.latest.count) + '), ' + d.untouched + ' not touched' + (d.notInTab ? ', ' + d.notInTab + ' no longer in the leads tab' : '') + '. ' +
-    d.longStreak + ' lead(s) have been on 5+ emails in a row.' : 'No pilot email has been sent yet.';
+    d.worked + ' worked (' + pct(d.worked, d.latest.count) + '), ' + d.untouched + ' not touched' + (d.gone ? ', ' + d.gone + ' moved to another RM or closed by the CRM' : '') + (d.notInTab ? ', ' + d.notInTab + ' no longer in the leads tab' : '') + '. ' +
+    d.longStreak + ' open lead(s) have been on 5+ emails in a row.' : 'No pilot email has been sent yet.';
+  const closedText = function (r, p) { return (r.gone ? 'moved to another RM or closed by the CRM' : 'closed') + (r.closed.at ? ' ' + fmt(r.closed.at, p) : ''); };
   const rowText = function (r) {
     return r.id + ' | ' + (r.inTab ? r.stage + ' | ' + r.source : 'not in the leads tab now') + ' | on ' + r.streak + ' email(s) in a row | ' +
-      (r.worked ? 'worked ' + fmt(r.lastActivity, 'd MMM HH:mm') : r.lastActivity ? 'not touched since (last ' + fmt(r.lastActivity, 'd MMM HH:mm') + ')' : 'no activity on record');
+      (r.closed ? closedText(r, 'd MMM HH:mm') : r.worked ? 'worked ' + fmt(r.lastActivity, 'd MMM HH:mm') : r.lastActivity ? 'not touched since (last ' + fmt(r.lastActivity, 'd MMM HH:mm') + ')' : 'no activity on record');
   };
   const plain = ['RM pilot usage - ' + d.person + ' - ' + dayLabel + ' (as of ' + fmt(now, 'HH:mm') + ' IST)', '', head, '', "Today's cycle:"].concat(cycleLines, stepLines, ['', 'Latest list, not touched first:'],
-    d.rows.map(rowText), ['', 'Opens and replies cannot be seen from Apps Script - "worked" = a call or a dated comment on the lead after the email was sent. Source: Email_Ledger and the leads tab.']);
+    d.rows.map(rowText), ['', 'Opens and replies cannot be seen from Apps Script - "worked" = a call, a dated comment or a change on the lead after the email was sent, or the RM closed it. Source: Email_Ledger and the leads tab.']);
   const card = function (v, label, bg, fg) {
     return '<td width="25%" style="padding:4px;"><div style="background:' + bg + '; border-radius:8px; padding:10px 6px; text-align:center; ' + FONT + '"><div style="font-size:22px; font-weight:700; color:' + fg + ';">' + v + '</div>' +
       '<div style="font-size:11px; color:#4b5563;">' + esc_(label) + '</div></div></td>';
   };
   const cards = d.latest ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>' +
     card(d.latest.count, 'on the ' + d.latest.label + ' list', '#e0e7ff', '#3730a3') + card(d.worked, 'worked since', '#dcfce7', '#047857') +
-    card(d.untouched, 'not touched', '#fee2e2', '#b91c1c') + card(d.longStreak, 'on 5+ emails in a row', '#fef3c7', '#92400e') + '</tr></table>' : '';
+    card(d.untouched, 'not touched', '#fee2e2', '#b91c1c') + card(d.longStreak, 'open, on 5+ emails in a row', '#fef3c7', '#92400e') + '</tr></table>' : '';
   const cell = function (v, style) { return '<td style="padding:3px 6px; color:#1f2937; ' + (style || '') + FONT + '">' + v + '</td>'; };
   const cycleHtml = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-collapse:collapse; font-size:12px; margin-top:6px;">' +
     '<tr style="background:#eef2ff;">' + ['Email', 'Leads', 'Sent at', 'Cleared from previous', 'Carried forward'].map(function (h) { return '<td style="padding:4px 6px; color:#4338ca; font-size:10px; text-transform:uppercase; font-weight:700; ' + FONT + '">' + h + '</td>'; }).join('') + '</tr>' +
@@ -813,10 +837,11 @@ function rmPilotUsageRenderGs_(d, now) {
   const listHtml = d.rows.length ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb; border-collapse:collapse; font-size:12px; margin-top:6px;">' +
     '<tr style="background:#eef2ff;">' + ['Lead', 'Stage', 'Source', 'Emails in a row', 'Since the email'].map(function (h) { return '<td style="padding:4px 6px; color:#4338ca; font-size:10px; text-transform:uppercase; font-weight:700; ' + FONT + '">' + h + '</td>'; }).join('') + '</tr>' +
     d.rows.map(function (r) {
-      const status = r.worked ? '<span style="color:#047857; font-weight:700;">Worked ' + fmt(r.lastActivity, 'd MMM HH:mm') + '</span>' :
+      const status = r.closed ? '<span style="color:' + (r.gone ? '#6b7280' : '#047857') + '; font-weight:700;">' + esc_(closedText(r, 'd MMM HH:mm').replace(/^./, function (x) { return x.toUpperCase(); })) + '</span>' :
+        r.worked ? '<span style="color:#047857; font-weight:700;">Worked ' + fmt(r.lastActivity, 'd MMM HH:mm') + '</span>' :
         !r.inTab ? '<span style="color:#6b7280;">Not in the leads tab now</span>' :
         '<span style="color:#b91c1c; font-weight:700;">Not touched</span>' + (r.lastActivity ? ' <span style="color:#6b7280;">(last ' + fmt(r.lastActivity, 'd MMM HH:mm') + ')</span>' : '');
-      return '<tr style="border-top:1px solid #f3f4f6;' + (!r.worked && r.inTab ? ' background:#fff7f7;' : '') + '">' + cell(esc_(r.id)) + cell(esc_(r.stage || '-')) + cell(esc_(r.source || '-')) +
+      return '<tr style="border-top:1px solid #f3f4f6;' + (!r.worked && !r.gone && r.inTab ? ' background:#fff7f7;' : '') + '">' + cell(esc_(r.id)) + cell(esc_(r.stage || '-')) + cell(esc_(r.source || '-')) +
         cell(r.streak, r.streak >= 5 ? 'font-weight:700; color:#b45309; ' : '') + cell(status) + '</tr>';
     }).join('') + '</table>' : '';
   const html = '<div style="' + FONT + ' max-width:680px; margin:0 auto; background:#ffffff; color:#1f2937;">' +
@@ -826,7 +851,7 @@ function rmPilotUsageRenderGs_(d, now) {
     '<div style="margin-top:10px; font-size:13px; color:#374151; ' + FONT + '">' + esc_(head) + '</div>' + cards +
     '<div style="margin-top:18px; font-size:14px; font-weight:700; ' + FONT + '">Today\'s cycle</div>' + cycleHtml +
     (d.rows.length ? '<div style="margin-top:18px; font-size:14px; font-weight:700; ' + FONT + '">Latest list (' + esc_(d.latest.label) + ') - not touched first</div>' + listHtml : '') +
-    '<div style="margin-top:16px; font-size:10.5px; color:#9ca3af; ' + FONT + '">Opens and replies cannot be seen from Apps Script - "worked" = a call or a dated comment on the lead after the email was sent. Source: Email_Ledger and the leads tab. To get this email again with the latest details, run sendRmPilotUsageReportNow in the script editor.</div>' +
+    '<div style="margin-top:16px; font-size:10.5px; color:#9ca3af; ' + FONT + '">Opens and replies cannot be seen from Apps Script - "worked" = a call, a dated comment or a change on the lead after the email was sent, or the RM closed it. Source: Email_Ledger and the leads tab. To get this email again with the latest details, run sendRmPilotUsageReportNow in the script editor.</div>' +
     '</div>';
   return { subject: subject, plainBody: plain.join('\n'), html: html };
 }
@@ -838,18 +863,21 @@ function buildRmPilotUsageReportsGs_(ss, now) {
   const ledger = ss.getSheetByName(EMAIL_LEDGER_SHEET_);
   const ledgerRows = ledger ? emailLedgerReadRowsGs_(ledger, EMAIL_LEDGER_HEADERS_, istDayKeyGs_(new Date(now.getTime() - RM_PILOT_USAGE_LOOKBACK_DAYS_ * 864e5))) : [];
   const tab = readLeadsTab_(ss);
-  const colIndex = rmPilotColIndexGs_(tab);
-  const leads = {};
+  const colIndex = rmPilotColIndexGs_(tab), heads = (tab.headers || []).map(function (h) { return String(h || '').trim().toLowerCase(); });
+  const leads = {}, owned = {};
   // The pilot lists can hold Opportunity+ leads that the import now files as row_scope Pipeline (readLeadsTab_ keeps those apart), so
   // both sets are looked up here - otherwise those leads would read as "not in the leads tab".
   (tab.dataRows || []).concat(tab.pipelineRows || []).forEach(function (row) {
     const id = String(getVal_(row, colIndex, 'lead_id') || '').trim();
     if (!id) return;
-    const lastCall = parseSlaDateGs_(getVal_(row, colIndex, 'last_connect_time'));
-    const lastComment = rmPilotLastCommentAtGs_(getVal_(row, colIndex, 'internal_status_comments'));
+    const newest = function (list) { return list.filter(Boolean).sort(function (a, b) { return b - a; })[0] || null; };
+    const lastCall = newest([parseSlaDateGs_(getVal_(row, colIndex, 'last_connect_time')), parseSlaDateGs_(getVal_(row, colIndex, 'last_log_updated_at'))]);
+    const lastComment = newest([rmPilotLastCommentAtGs_(getVal_(row, colIndex, 'internal_status_comments')), rmPilotLastCommentAtGs_(getVal_(row, colIndex, 'stage_comments'))]);
+    const key = normPersonName_(getVal_(row, colIndex, 'RM')), own = rmPilotUsageOwnGs_(row, colIndex, heads), owns = (owned[id] = owned[id] || {});
+    if (!owns[key] || (own.at && (!owns[key].at || own.at > owns[key].at))) owns[key] = own; // the newest copy, as in the email
     const prev = leads[id];
     const cand = { stage: overnightStatusLabelGs_(String(getVal_(row, colIndex, 'current_stage') || '').trim()),
-      source: teamOtherSourceLabelGs_(String(getVal_(row, colIndex, 'group_source') || '').trim(), ''), lastCall: lastCall, lastComment: lastComment };
+      source: teamOtherSourceLabelGs_(String(getVal_(row, colIndex, 'group_source') || '').trim(), ''), lastCall: lastCall, lastComment: lastComment, own: owns };
     if (!prev) { leads[id] = cand; return; }
     if (lastCall && (!prev.lastCall || lastCall > prev.lastCall)) prev.lastCall = lastCall;
     if (lastComment && (!prev.lastComment || lastComment > prev.lastComment)) prev.lastComment = lastComment;

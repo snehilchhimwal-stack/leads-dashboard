@@ -49,6 +49,19 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(reason({ current_stage: 'Opportunity', lead_assigned_at: ago(120), last_connect_time: ago(100) }), 'No update for 4 days', 'due: counted from the last call when there is no comment');
     TestAssertEqual_(reason({ current_stage: 'Opportunity', lead_assigned_at: ago(23) }), null, 'due: an opportunity given 23 hours ago with nothing yet is not due');
 
+    // ================= a follow-up still to come (owner, 2027-01-02) =================
+    {
+      const H2 = H.concat(['next_followup_at']), ci2 = buildColIndex_(H2);
+      const listed = function (o) { return rmPilotBuildGs_('Test RM One', { colIndex: ci2, headers: H2, dataRows: [TestFixture_leadRow_(H2, q(Object.assign({ lead_id: 'P', current_stage: 'Opportunity', lead_assigned_at: ago(500) }, o)))] }, now); };
+      const n = function (o) { return listed(o).due.length; };
+      TestAssertEqual_([n({ last_connect_time: ago(50) }), n({ last_connect_time: ago(50), next_followup_at: ago(-20) }), n({ last_connect_time: ago(50), next_followup_at: ago(1) })], [1, 0, 1],
+        'planned: an opportunity waits for its follow-up; without one, or when it has passed, it is listed');
+      TestAssertEqual_([n({ last_connect_time: ago(7 * 24 - 1), next_followup_at: ago(-20) }), n({ last_connect_time: ago(7 * 24 + 1), next_followup_at: ago(-20) })], [0, 1],
+        'planned: nothing for more than 7 days is listed all the same');
+      TestAssertEqual_([n({ current_stage: 'Not Updated', lead_assigned_at: ago(10), next_followup_at: ago(-20) }), n({ current_stage: 'Not Updated', lead_assigned_at: ago(10) })], [0, 1], 'planned: the same below Opportunity');
+      TestAssertEqual_(listed({ last_connect_time: ago(50), next_followup_at: ago(-20) }).openCount, 1, 'planned: it still counts as an open lead');
+    }
+
     // ================= visits from comments =================
     TestAssertEqual_(rmPilotActivityOfTextGs_('Site visit done with family'), 'Visit Done', 'visit: site visit done');
     TestAssertEqual_(rmPilotActivityOfTextGs_('[Call Connected] Revisit done, liked 2BHK'), 'Revisit Done', 'visit: revisit');
@@ -422,6 +435,33 @@ function runRmDailyPilotTests_() {
       TestAssertContains_(r.plainBody, 'A | Opportunity | Google | on 4 email(s) in a row | not touched since (last 19 Dec 12:05)', 'usage render: a not-touched row');
       TestAssertContains_(r.html, 'sendRmPilotUsageReportNow', 'usage html: says how to get it again now');
       TestAssertContains_(rmPilotUsageRenderGs_(rmPilotUsageDataGs_({ person: 'Test RM One', ledgerRows: [], leads: {}, now: NOW }), NOW).plainBody, 'No pilot email has been sent yet.', 'usage: nothing sent -> says so, no crash');
+      // closing is work; a moved claim or a closure by the CRM is not, and is not "not touched" either
+      const closedRow = function (reason, t) { return { stage: 'Not Updated', source: 'Meta', lastCall: null, lastComment: null, own: { 'test rm one': { at: null, call: null, closed: { at: at(t), byCrm: RM_PILOT_CRM_CLOSED_RE_.test(reason) } } } }; };
+      const dc = rmPilotUsageDataGs_({ person: 'Test RM One', ledgerRows: ledgerRows, now: NOW,
+        leads: { A: closedRow('Not Enquired', '2026-12-19T13:25'), E: closedRow('Moved claim', '2026-12-19T13:30'), F: closedRow('Low Budget', '2026-12-19T12:58') } });
+      TestAssertEqual_([dc.worked, dc.untouched, dc.gone, dc.longStreak], [2, 0, 1, 0], 'usage: closed by the RM = worked, also just before the email went out; moved away = neither');
+      const rc = rmPilotUsageRenderGs_(dc, NOW);
+      TestAssertContains_(rc.plainBody, 'in a row | closed 19 Dec 13:25', 'usage render: says when it was closed');
+      TestAssertContains_(rc.plainBody, '1 moved to another RM or closed by the CRM', 'usage render: the moved one in the headline');
+      TestAssertContains_(rc.html, '>Closed 19 Dec 13:25<', 'usage html: closed');
+      TestAssertEqual_(['Moved claim', 'The lead has not been converted into an opportunity within 7 days', 'Closing this lead as 4 distribution present', 'Closed lead as 4 users', 'Not Enquired', 'Ringing', 'Closed by client'].map(function (x) { return RM_PILOT_CRM_CLOSED_RE_.test(x); }),
+        [true, true, true, true, false, false, false], 'usage: which closing reasons the CRM writes itself');
+      const own = function (o) { return Object.assign({ stage: 'Suspect', source: 'Meta', lastCall: null, lastComment: null }, o); };
+      TestAssertEqual_(rmPilotUsageDataGs_({ person: 'Test RM One', ledgerRows: ledgerRows, now: NOW, leads: { A: own({ own: { 'test rm one': { call: at('2026-12-19T14:00'), closed: null } } }), E: own({ own: { 'test rm two': { call: at('2026-12-19T14:00'), closed: null } } }) } }).worked, 1,
+        'usage: the RM\'s own call without a comment counts, another RM\'s does not');
+      // the same from the real leads tab and the real ledger
+      const HU = TestFixture_leadsHeader_().concat(['lead_closed_at', 'last_rm_call_at']);
+      const world = TestRP_world_([]);
+      world._sheets['leads'] = TestMockSheet_('leads', [HU.map(function () { return ''; }), HU].concat([
+        { lead_id: 'A', current_stage: 'Not Updated', lead_assigned_at: '2026-12-16 18:42:00', lead_closing_reason: 'Not Enquired', lead_closed_at: '2026-12-19 13:25:41' },
+        { lead_id: 'E', current_stage: 'Suspect', lead_assigned_at: '2026-12-16 18:42:00', lead_closing_reason: 'Moved claim', lead_closed_at: '2026-12-19 13:30:00' },
+        { lead_id: 'F', current_stage: 'Suspect', lead_assigned_at: '2026-12-16 18:42:00', last_rm_call_at: '2026-12-19 15:00:00' },
+      ].map(function (o) { return TestFixture_leadRow_(HU, Object.assign({ last_connect: '', last_connect_time: '', internal_status_comments: '', stage_comments: '' }, o)); })));
+      world._sheets[EMAIL_LEDGER_SHEET_] = TestMockSheet_(EMAIL_LEDGER_SHEET_, [EMAIL_LEDGER_HEADERS_, EMAIL_LEDGER_HEADERS_.map(function (h) { const v = ledgerRows[3][h]; return v === undefined ? '' : v; })]);
+      PropertiesService.getScriptProperties().setProperty(RM_PILOT_PEOPLE_PROP_, 'Test RM One');
+      const real = buildRmPilotUsageReportsGs_(world, NOW)[0].data;
+      TestAssertEqual_(real.rows.map(function (x) { return x.id + ':' + (x.worked ? 'W' : x.gone ? 'G' : x.inTab ? 'N' : 'X'); }).sort().join(','), 'A:W,E:G,F:W', 'usage: read from the leads tab - closed, moved, called without a comment');
+
       const lc = rmPilotLastCommentAtGs_('2026-12-17 10:13 RM: called || 2026-12-19 09:05 RM: busy || 2026-12-18 22:00 x');
       TestAssertEqual_(lc && lc.toISOString(), '2026-12-19T03:35:00.000Z', 'usage: the latest dated comment (IST)');
       TestAssertEqual_(rmPilotLastCommentAtGs_('no dates'), null, 'usage: no dated comment -> null');

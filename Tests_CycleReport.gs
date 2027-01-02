@@ -465,6 +465,8 @@ function runCycleReportTests_() {
         TestAssertEqual_(m.noCall.map(function (x) { return x.id + ':' + x.days; }).join(','), 'P4:null,P1:18', 'monitor C1: no call for 7+ days, longest first (none on record first)');
         TestAssertEqual_(m.noCall14, 2, 'monitor C1: 14+ days count');
         TestAssertEqual_(m.followupOverdue, 1, 'monitor C1: CRM follow-up date passed');
+        const handed = function (given) { return leadMonitorDataGs_({ headers: H.concat('lead_assigned_at'), dataRows: [], pipelineRows: [pipelineRows[0].concat(given)] }, MNOW); };
+        TestAssertEqual_(['2026-12-05 10:00:00', '2026-12-18 10:00:00'].map(function (g) { const x = handed(g); return [x.followupOverdue, x.noCall[0].followupOverdue, x.noCall[0].followup]; }), [[1, true, '2026-12-10'], [0, false, '']], 'monitor C1: a date from before the RM was given the lead is not counted');
         TestAssertEqual_(m.closure.map(function (x) { return x.id + ':' + x.reason + ':' + x.intent; }).join(','), 'C1:Not Interested:buying', 'monitor C1: closed in the last 24h with AI intent only');
         TestAssertEqual_(m.quality.map(function (x) { return x.rm + ':' + x.avg + ':' + x.low + ':' + x.weakest; }).join(','), 'RM Q:2.5:2:Next step', 'monitor C2: call quality per RM (5+ scored leads only)');
         TestAssertEqual_(m.handoverBefore + '/' + m.handoverAfter, '1/0', 'monitor C2: handovers in the last 7 days only');

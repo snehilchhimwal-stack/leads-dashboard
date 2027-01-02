@@ -27,6 +27,10 @@ RM's leads in that tab: those given to them or claimed in the last 7 days.
   "No update" also counts the RM's own newest call without a comment (`last_rm_call_at`, 2027-01-02).
   Inactive-RM, Not Updated and No follow up in last 4 hours are unchanged. The shared `SlaEngine.gs` rules are not touched.
   Opportunity and above (never flagged by those checks): nothing logged - comment or call - for 24 hours.
+- Leave out a lead whose CRM follow-up (`next_followup_at`) is still to come, unless nothing happened on it for 7 days
+  (`rmPilotPlannedGs_`, owner 2027-01-02; the app leaves it out of overdue by the same date). It still counts as open.
+- Usage email: a lead is "worked" after a call, a dated comment, a change, or when the RM closed it. A claim moved to another RM or
+  closed by the CRM itself (`RM_PILOT_CRM_CLOSED_RE_`) is counted apart: neither worked nor "not touched".
 - Build one RM's list (`rmPilotBuildGs_`): each lead once (newest copy), closed leads (stage or closing reason) left out, sorted source
   -> stage (highest first) -> reason -> lead id, each with the shared Suggested Follow-up (`overnightFollowupHintGs_`).
 - Visits (`rmPilotActivitiesOfRowGs_`): the tab has no visit field, so dated comment entries that say a visit / revisit / HPOP / VC was

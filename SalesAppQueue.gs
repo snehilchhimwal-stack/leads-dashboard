@@ -242,8 +242,14 @@ function salesAppDueReasonGs_(row, colIndex, now, flags) {
   if (salesAppFollowupPassedGs_(row, colIndex, now)) return { label: SALES_APP_FOLLOWUP_PASSED_, rank: ISSUE_PRIORITY_GS_.length + 1 };
   return null;
 }
+// The CRM follow-up date, or null. One from before the RM was given the lead was set by an earlier RM and is over: it counts as none, so a lead
+// handed over today is not overdue on arrival and the normal limits run from the hand-over (owner, 2027-01-02). Pure.
+function salesAppFollowupAtGs_(row, colIndex) {
+  const at = parseSlaDateGs_(getVal_(row, colIndex, 'next_followup_at')), given = parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at'));
+  return at && !(given && at < given) ? at : null;
+}
 function salesAppFollowupPassedGs_(row, colIndex, now) {
-  const at = parseSlaDateGs_(getVal_(row, colIndex, 'next_followup_at'));
+  const at = salesAppFollowupAtGs_(row, colIndex);
   return !!at && istDayKeyGs_(at) < istDayKeyGs_(now);
 }
 
@@ -317,7 +323,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
     const notRead = String(getVal_(c.row, colIndex, LEADS_UNREAD_COLUMN_GS_) || '');
     const reason = open && !notRead ? salesAppDueReasonGs_(c.row, colIndex, now, flags) : null;
     const urgent = !!reason && SALES_APP_NOT_URGENT_.indexOf(reason.label) === -1;
-    const nextAt = parseSlaDateGs_(getVal_(c.row, colIndex, 'next_followup_at'));
+    const nextAt = salesAppFollowupAtGs_(c.row, colIndex);
     const visits = {};
     rmPilotActivitiesOfRowGs_(c.row, colIndex, dayStart).forEach(function (a) { visits[a.activity] = true; });
     facts.push({
@@ -339,7 +345,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
       stage: overnightStatusLabelGs_(String(stage || '').trim()), stage_rank: rmPilotStageRankGs_(stage),
       issue: reason ? reason.label : '', issue_rank: reason ? reason.rank : 99, due: !!reason, urgent: urgent,
       calls: calls, contact: salesAppContactGs_(c.row, colIndex, calls),
-      assigned_at: c.at, last_touch_at: lastTouch, followup_at: parseSlaDateGs_(getVal_(c.row, colIndex, 'next_followup_at')), suggestion: '',
+      assigned_at: c.at, last_touch_at: lastTouch, followup_at: salesAppFollowupAtGs_(c.row, colIndex), suggestion: '',
       data_at: dataAt, issue_since: '', own: own, own_updates: own.updates, own_last_at: own.lastAt, own_work_at: [own.lastAt, salesAppCellGs_(parseSlaDateGs_(getVal_(c.row, colIndex, 'last_rm_call_at')))].sort()[1], shared: own.others, team_suggestion: '', cp_flag: '',
     });
   });

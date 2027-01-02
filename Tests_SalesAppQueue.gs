@@ -46,6 +46,11 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2) }), '', 'reason: an opportunity called 2 hours ago is not due');
     TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2), next_followup_at: '2026-12-28 18:00:00' }), 'Follow-up date passed/due/urgent', 'reason: the CRM follow-up date was yesterday');
     TestAssertEqual_(issue({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(2), next_followup_at: '2026-12-29 09:00:00' }), '', 'reason: a follow-up dated today has not passed yet');
+    // a follow-up date from before the hand-over belongs to the earlier RM (owner, 2027-01-02)
+    const handed = function (h, next, o) { return Object.assign({ current_stage: 'Opportunity', lead_assigned_at: ago(h), last_connect_time: ago(900), next_followup_at: next }, o); };
+    TestAssertEqual_([issue(handed(1, '2026-11-29 15:59:59')), one(handed(1, '2026-11-29 15:59:59')).followup_at, issue(handed(30, '2026-11-29 15:59:59')), issue(handed(1, '2026-11-29 15:59:59', { current_stage: 'Suspect' })),
+      issue(handed(1, '2026-11-29 15:59:59', { current_stage: 'Not Updated' }))], ['', null, 'No update for 30 hours/due/urgent', '', ''], 'handed over: an old date does not make it overdue, the normal limits run from the hand-over');
+    TestAssertEqual_([issue(handed(100, '2026-12-28 18:00:00', { last_connect_time: ago(2) })), build([handed(1, '2026-11-29 15:59:59')]).facts[0].followupPassed], ['Follow-up date passed/due/urgent', false], 'handed over: a date after it still counts, and the KPI follows');
     TestAssertEqual_(issue({ current_stage: 'Closed', lead_assigned_at: ago(72) }), 'not listed', 'reason: a closed stage is not listed');
     TestAssertEqual_(issue({ lead_assigned_at: ago(72), lead_closing_reason: 'Budget' }), 'not listed', 'reason: a closing reason is not listed');
     const l1 = TestFixture_leadsHeader_();
