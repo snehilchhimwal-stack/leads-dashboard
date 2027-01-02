@@ -116,7 +116,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `SalesAppActivities.gs` | `99a6e97` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `SalesAppHistory.gs` | `cfb20f6` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `SalesAppKpi.gs` | `5ab4b96` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
-| `SalesAppQueue.gs` | `43abc49` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
+| `SalesAppQueue.gs` | `305f346` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `StaleLeads.gs` | `e6bdcb0` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `UnmatchedCommentLogger.gs` | `935d5c2` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 
@@ -415,3 +415,4 @@ H. Raw control characters in .gs sources and .md docs: 0
 - 2026-12-31 - **RM / TL app: client name on every lead, separate admin entry, Pre Sales leads, live (`9810bb5`), Version 34.** App 33 of 33 and backend 59 of 59 files matched by hash after a reload; the 15:16 list holds 1,113 Pre Sales leads and the names; checked as admin, own screen, one TL and one RM. `applyRmHierarchyReassignmentsNow` run at 15:21: Aarya Sadanam is in Pre Sales (checked in the Sheet).
 - 2027-01-02 - **RM / TL app: Close alert and Close activity, live (`99a6e97`).** App 32 of 32 and backend 59 of 59 files in git matched by hash in fresh tabs; the button and the form seen in the live app (nothing sent).
 - 2027-01-02 - **RM / TL app: "Action done", flashing by managers and its email, live (`2aa5c6f`).** App 32 of 32 and backend 59 of 59 files in git matched by hash in fresh tabs; the new buttons and the "Flashing" column seen in the live app (nothing sent). "Only overdue" in the Team tab (`f5f9f20`): saved and live the same day, 32 of 32 app files matched by hash, both choices seen in the live app. Later that day: one tool instead of three, "Remind team" (`43abc49`), saved and live; app 30 of 30 and backend 59 of 59 files in git matched by hash in fresh tabs, the new button and the "Reminded" column seen in the live app (nothing sent).
+- 2027-01-02 - **RM / TL app: every team in the list, sign-in opened region by region (`305f346`), and a faster load (`c7dad2d`), live as Version 43.** Read from the reloaded editors: all 10 changed app files and the 2 backend files match by hash. Team tab: Pre Sales open, Central partly, 11 teams admins only. An admin load: "work" 3.2-5.3 s before, 0.3 s after; about 4 s in all with 1,853 leads. First list with every team: the 16:46 build, still to be checked.
