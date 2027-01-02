@@ -4,7 +4,7 @@
  */
 function TestSA_world_(rows) {
   const header = TestFixture_leadsHeader_().concat(['row_scope', 'next_followup_at']);
-  ['comments_total', 'transcripts_total', 'last_log_updated_at', 'call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at', 'last_visit_status', 'last_visit_status_at', 'last_visit_date', 'presale_rm'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
+  ['comments_total', 'transcripts_total', 'last_log_updated_at', 'last_rm_call_at', 'call_count', 'call_transcripts', 'last_call_summary', 'refreshed_at', 'repeat_enquiries', 'crm_assigned_rm', 'lead_created_at', 'last_visit_status', 'last_visit_status_at', 'last_visit_date', 'presale_rm'].forEach(function (h) { if (header.indexOf(h) === -1) header.push(h); });
   const ss = TestMockSpreadsheet_({
     'RM_Hierarchy': TestMockSheet_('RM_Hierarchy', TestFixture_rmHierarchyRows_()),
     'Manager_Directory': TestMockSheet_('Manager_Directory', TestFixture_managerDirectoryRows_()),
@@ -51,6 +51,27 @@ function runSalesAppQueueTests_() {
     const l1 = TestFixture_leadsHeader_();
     const emailRow = TestFixture_leadRow_(l1, { lead_assigned_at: ago(5), call_attempts: 4 });
     TestAssertEqual_(one({ lead_assigned_at: ago(5), call_attempts: 4 }).issue, primaryIssueGs_(computeSlaFlags_(emailRow, buildColIndex_(l1), now, null)).label, 'reason: the same issue the emails give the same lead');
+
+    // ---- the 3-hour and 4-hour limits run from 9 AM to 7 PM, and the RM's own call counts without a comment (owner, 2027-01-02) ----
+    {
+    const wh = function (a, b) { return salesAppWorkHoursGs_(new Date('2026-12-' + a + ':00+05:30'), new Date('2026-12-' + b + ':00+05:30')); };
+    TestAssertEqual_([wh('28T20:00', '29T09:45'), wh('28T18:00', '29T10:30'), wh('29T10:00', '29T12:00'), wh('28T22:00', '29T06:00'), wh('27T08:00', '29T20:00'), wh('29T12:00', '29T10:00')],
+      [0.75, 2.5, 2, 0, 30, 0], 'working hours: nights do not count, a day is 10 hours, never below zero');
+    const at = function (t) { return new Date('2026-12-29T' + t + ':00+05:30'); }, day = function (t) { return new Date('2026-12-' + t + ':00+05:30'); };
+    const seen = function (clock, o) { const ss = TestSA_world_([Object.assign({ lead_id: 'L1', client_id: 'C1', call_attempts: 12 }, o)]);
+      const b = salesAppBuildQueueGs_(readLeadsTab_(ss), loadRmHierarchyAndEmails_(ss), at(clock), { tls: [] }); return [b.leads[0].issue, b.leads[0].urgent, b.facts[0].notUpdated, b.facts[0].callsJudged]; };
+    const late = { current_stage: 'Not Updated', lead_assigned_at: day('28T20:00') };
+    TestAssertEqual_([seen('09:45', late), seen('11:59', late), seen('12:00', late)], [['', false, false, false], ['', false, false, false], ['Not Updated', true, true, true]], 'night: a lead taken at 8 PM is due at noon, not at opening time');
+    TestAssertEqual_(seen('09:45', Object.assign({}, late, { call_attempts: 0 }))[0], '', 'night: nor is it behind on calls at opening time');
+    const spoke = { lead_assigned_at: day('28T12:00'), last_connect: 'Ringing', last_connect_time: day('28T18:30') };
+    TestAssertEqual_([seen('12:30', spoke)[0], seen('12:31', spoke)[0]], ['', 'No follow up in last 4 hours'], 'night: the 4-hour limit counts working hours too');
+    const called = function (t) { return Object.assign({}, late, { lead_assigned_at: day('28T10:00'), last_rm_call_at: t }); };
+    TestAssertEqual_([seen('10:00', called(''))[0], seen('09:59', called(day('28T17:00')))[0], seen('10:00', called(day('28T17:00')))[0]], ['Not Updated', '', 'Not Updated'], 'call: the RM called and wrote nothing - 3 more working hours to update the lead');
+    TestAssertEqual_(seen('13:00', Object.assign({}, spoke, { last_rm_call_at: day('29T09:30') }))[0], '', 'call: it counts as a follow-up for the 4-hour limit');
+    TestAssertEqual_([ago(20), ago(30), ''].map(function (t) { return issue({ current_stage: 'Opportunity', lead_assigned_at: ago(500), last_connect_time: ago(50), last_rm_call_at: t }); }),
+      ['', 'No update for 30 hours/due/urgent', 'No update for 2 days/due/urgent'], 'call: an opportunity the RM called in the last 24 hours is not without an update');
+    TestAssertEqual_(primaryIssueGs_(computeSlaFlags_(TestFixture_leadRow_(TestFixture_leadsHeader_(), Object.assign({ call_attempts: 12 }, late)), buildColIndex_(TestFixture_leadsHeader_()), at('09:45'), null)).label, 'Not Updated', 'night: the emails keep their own rule');
+    }
 
     const contact = function (attempts, connected) { return one({ lead_assigned_at: ago(5), call_attempts: attempts, call_count: connected }).contact; };
     TestAssertEqual_([contact(0, 0), contact(3, 0), contact(3, 1), contact(3, '')].join(), 'Not called,Not connected,Connected,Unknown', 'contact: called but never connected is told apart from never called and from no data');

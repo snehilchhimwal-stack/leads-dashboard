@@ -7,6 +7,18 @@ Newest first. Each version's own file in this folder still carries its header as
 **Rule:** every change to the leads import query (`coefficient_leads_import_v*.sql`) adds an entry at the top of this
 file in the same commit: date, what changed and why, the owner's request, and how it was tested in Metabase.
 
+## 2027-01-02 - v10_1_leads: the follow-up date of the edited entry; new last column last_rm_call_at
+
+Owner, after the check of every overdue lead against Metabase: "resolve these first": the wrong follow-up date, and calls without a comment.
+- next_followup_at, last_log_updated_at: the CRM can save one visit as two entries of the same second and then edits only one. The import took the higher id,
+  often the copy nobody edits. Now, within the same second, the entry edited last. Rows, comments and visit columns are unchanged.
+- last_rm_call_at (new, last column): the newest call by the RM the CRM has the lead with, else by the row's RM: every outgoing call, and an incoming one that was
+  answered. Phone app and dialer. The app and the RM email count it as an update; shared leads stay per RM, so another RM's call does not count.
+The scripts also work without the new column. Tested in Metabase against the live query: same 11,913 rows / 9,551 leads and the same checksum over 39 other
+columns, 9 s (the live one: 15 s, run first). Follow-up date corrected on 56 leads, never to an earlier one; on 48 it is now still to come. 26 opportunity rows had
+a call in the last 24 hours and nothing else.
+PASTE `coefficient_leads_import_v10_1_leads_LIVE_2027-01-02.sql` (tab leads). Rollback: `..._LIVE_2026-12-31.sql`.
+
 ## 2026-12-31 - v10_1_leads: every call comment, new last column comments_total; v10_3_transcripts: every transcript of every lead of the tab
 
 Owner: a lead commented on 29 and 30 December was shown as not updated for 15 days, then: "ensure that all comments and all call transcripts are read for each lead,

@@ -195,8 +195,36 @@ function salesAppContactGs_(row, colIndex, calls) {
   return Number(connected) > 0 ? 'Connected' : 'Not connected';
 }
 
-// Why an OPEN lead is on the to-do list, or null: { label, rank }. Below Opportunity: the emails' own checks and priority
-// (computeSlaFlags_). Opportunity and above: nothing logged for 24 hours. Otherwise: the CRM follow-up date has passed. Pure.
+// Hours between two moments that fall in the working day, 9 AM to 7 PM IST (WORK_START_HOUR_ / WORK_END_HOUR_), every day of the week. Pure.
+function salesAppWorkHoursGs_(from, to) {
+  const day = 864e5, ist = 5.5 * 36e5, a = from.getTime() + ist, b = to.getTime() + ist;
+  const upTo = function (t) { // working time from the epoch to t
+    const d = Math.floor(t / day);
+    return d * (WORK_END_HOUR_ - WORK_START_HOUR_) * 36e5 + Math.min(Math.max(t - d * day - WORK_START_HOUR_ * 36e5, 0), (WORK_END_HOUR_ - WORK_START_HOUR_) * 36e5);
+  };
+  return b > a ? (upTo(b) - upTo(a)) / 36e5 : 0;
+}
+// The emails' checks (computeSlaFlags_) with the app's clock (owner, 2027-01-02): the 3-hour and 4-hour limits count working hours only, so a lead
+// taken at 8 PM is not late when the office opens, and the RM's own call starts them again, with or without a comment. The 24-hour and 48-hour limits
+// are as before. It only takes reasons away, never adds one; the emails keep their own rule. Returns a copy. Pure.
+function salesAppFlagsGs_(row, colIndex, now, flags) {
+  const given = parseSlaDateGs_(getVal_(row, colIndex, 'lead_assigned_at'));
+  if (!flags.isOpenLead || !given) return flags;
+  const called = parseSlaDateGs_(getVal_(row, colIndex, 'last_rm_call_at'));
+  const comment = latestCommentTimestamp_(getVal_(row, colIndex, 'internal_status_comments'), getVal_(row, colIndex, 'stage_comments'));
+  const connect = parseSlaDateGs_(getVal_(row, colIndex, 'last_connect_time'));
+  const newest = function (list) { return new Date(Math.max.apply(null, list.filter(Boolean).map(function (d) { return d.getTime(); }))); };
+  const out = Object.assign({}, flags), past = salesAppWorkHoursGs_(given, now) >= LEAD_GRACE_HOURS_;
+  out.pastGrace = past;
+  out.isNotUpdated = flags.isNotUpdated && salesAppWorkHoursGs_(newest([given, called]), now) >= LEAD_GRACE_HOURS_;
+  out.followupOverdue = flags.followupOverdue && past &&
+    salesAppWorkHoursGs_(comment || connect || called ? newest([comment, connect, called]) : given, now) > FOLLOWUP_REVIEW_HOURS_;
+  out.underCalledToday = flags.underCalledToday && past;
+  return out;
+}
+
+// Why an OPEN lead is on the to-do list, or null: { label, rank }. Below Opportunity: the emails' checks and priority, on the app's clock
+// (salesAppFlagsGs_). Opportunity and above: nothing logged for 24 hours. Otherwise: the CRM follow-up date has passed. Pure.
 function salesAppDueReasonGs_(row, colIndex, now, flags) {
   const isOpp = isOppOrAbove_(getVal_(row, colIndex, 'current_stage'), getVal_(row, colIndex, 'closing_reason'), getVal_(row, colIndex, 'lead_closing_reason'));
   if (!isOpp) {
@@ -281,7 +309,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
     const stage = getVal_(c.row, colIndex, 'current_stage');
     const open = !rmPilotIsClosedGs_(c.row, colIndex);
     const isOpp = isOppOrAbove_(stage, getVal_(c.row, colIndex, 'closing_reason'), getVal_(c.row, colIndex, 'lead_closing_reason'));
-    const flags = computeSlaFlags_(c.row, colIndex, now, null);
+    const flags = salesAppFlagsGs_(c.row, colIndex, now, computeSlaFlags_(c.row, colIndex, now, null));
     const notRead = String(getVal_(c.row, colIndex, LEADS_UNREAD_COLUMN_GS_) || '');
     const reason = open && !notRead ? salesAppDueReasonGs_(c.row, colIndex, now, flags) : null;
     const urgent = !!reason && SALES_APP_NOT_URGENT_.indexOf(reason.label) === -1;
@@ -293,7 +321,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
       urgent: urgent && !(nextAt && nextAt > now), // as the app counts it: a follow-up still to come does not flash (saPlanned_, sales-app/Queue.gs)
       opp: isOpp, sevenDay: c.sevenDay,
       notUpdated: flags.isNotUpdated && !notRead, followupPassed: open && !notRead && salesAppFollowupPassedGs_(c.row, colIndex, now),
-      callsJudged: flags.isOpenLead && !notRead && !!c.at && now.getTime() - c.at.getTime() >= LEAD_GRACE_HOURS_ * 36e5, callsBehind: flags.underCalledToday,
+      callsJudged: flags.isOpenLead && !notRead && !!c.at && flags.pastGrace === true, callsBehind: flags.underCalledToday,
       visitsToday: Object.keys(visits).length,
     });
     if (!open) return;

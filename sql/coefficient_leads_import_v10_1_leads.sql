@@ -9,7 +9,8 @@
  *   Last one since 2026-12-24, for the Stale Leads checks: other_lead_visit_done_at.
  *   crm_assigned_rm (2026-12-29) = who the CRM has the lead assigned to now, blank for nobody or someone who left. RM stays the
  *   claimer / assignee of the row. The RM / TL app lists a lead under crm_assigned_rm (SalesAppQueue.gs).
- *   comments_total (2026-12-31, always the last column) = entries in internal_status_comments, so the scripts can check they read them all.
+ *   comments_total (2026-12-31) = entries in internal_status_comments, so the scripts can check they read them all.
+ *   last_rm_call_at (2027-01-02, last column) = newest call by the RM the CRM has the lead with (else the row's RM), with or without a comment.
  * No Coefficient parameter tokens (double-curly-brace syntax) anywhere, comments included.
  * Every change gets an entry at the top of sql/CHANGELOG.md in the same commit.
  */
@@ -108,7 +109,9 @@ ish_ranked AS (
            h.internal_status_id, h.action_date,
            TRIM(REPLACE(REPLACE(REPLACE(COALESCE(h.comment, ''), '\r', ' '), '\n', ' '), '|', '/')) AS comment_clean,
            COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), ''), 'Unknown') AS by_name,
-           ROW_NUMBER() OVER (PARTITION BY h.lead_id ORDER BY h.created_at DESC, h.id DESC) AS rn
+           ROW_NUMBER() OVER (PARTITION BY h.lead_id ORDER BY h.created_at DESC, h.id DESC) AS rn,
+           -- 2027-01-02: the CRM can save one visit as two entries of the same second and then edits only one of them: that one is current
+           ROW_NUMBER() OVER (PARTITION BY h.lead_id ORDER BY h.created_at DESC, h.updated_at DESC, h.id DESC) AS r_edit
     FROM internal_status_history h
     JOIN scope s ON s.lead_id = h.lead_id
     LEFT JOIN users u ON u.id = COALESCE(h.created_by, h.user_id)
@@ -161,7 +164,7 @@ ish_last AS (
            r.followup_date AS next_followup_at,  -- v6
            r.updated_at AS last_log_updated_at   -- v9: the CRM keeps editing a visit-status entry in place
     FROM log_ranked n
-    LEFT JOIN ish_ranked r ON r.lead_id = n.lead_id AND r.rn = 1
+    LEFT JOIN ish_ranked r ON r.lead_id = n.lead_id AND r.r_edit = 1
     WHERE n.rn = 1
 ),
 
@@ -205,6 +208,25 @@ device_calls AS (
     JOIN scope s ON s.lead_id = d.lead_id
     WHERE d.deleted_at IS NULL AND d.call_type = 'Outgoing'
     GROUP BY d.lead_id
+),
+
+-- 2027-01-02: newest call of each RM on the lead. Every outgoing call, and an incoming one that was answered.
+rm_calls AS (
+    SELECT x.lead_id, x.user_id, MAX(x.at) AS last_call_at
+    FROM (
+        SELECT d.lead_id, d.user_id, d.call_date_time AS at
+        FROM engage.device_call_logs d
+        JOIN scope s ON s.lead_id = d.lead_id
+        WHERE d.deleted_at IS NULL AND (d.call_type = 'Outgoing' OR d.duration > 0)
+        UNION ALL
+        SELECT cl.object_id, COALESCE(cd.user_id, cl.user_id), COALESCE(cd.created_at, cl.created_at)
+        FROM engage.call_logs cl
+        JOIN scope s ON s.lead_id = cl.object_id
+        LEFT JOIN engage.call_details cd ON cd.call_log_id = cl.id
+        WHERE cl.type IN (1, 4) AND cl.deleted_at IS NULL
+    ) x
+    WHERE x.at <= NOW()
+    GROUP BY x.lead_id, x.user_id
 ),
 
 -- v6: visits (Visit / Revisit / HPOP / Video Presentation, Arranged or Done)
@@ -379,7 +401,8 @@ SELECT
     NOW()                                                                          AS refreshed_at,       -- v10
     ov.other_lead_visit_done_at,                                                                          -- 2026-12-24
     NULLIF(TRIM(CONCAT(COALESCE(uac.first_name, ''), ' ', COALESCE(uac.last_name, ''))), '') AS crm_assigned_rm,   -- 2026-12-29
-    COALESCE(ia.comments_total, 0)                                                  AS comments_total     -- 2026-12-31
+    COALESCE(ia.comments_total, 0)                                                  AS comments_total,    -- 2026-12-31
+    rc.last_call_at                                                                AS last_rm_call_at     -- 2027-01-02
 FROM base b
 JOIN leads l                     ON l.id = b.lead_id
 LEFT JOIN users u                ON u.id = b.userid
@@ -404,6 +427,7 @@ LEFT JOIN device_calls dc        ON dc.lead_id = b.lead_id
 LEFT JOIN users upr              ON upr.id = l.presale_rm_id
 LEFT JOIN assign_leads ac        ON ac.id = l.assign_id AND ac.deleted_at IS NULL
 LEFT JOIN users uac              ON uac.id = ac.assign_to AND uac.is_active = 1
+LEFT JOIN rm_calls rc            ON rc.lead_id = b.lead_id AND rc.user_id = COALESCE(uac.id, b.userid)
 LEFT JOIN assign_first af        ON af.lead_id = b.lead_id AND af.assign_to = b.userid
 LEFT JOIN visit_agg va           ON va.lead_id = b.lead_id
 LEFT JOIN visit_rows vl          ON vl.lead_id = b.lead_id AND vl.rv = 1

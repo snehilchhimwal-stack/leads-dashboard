@@ -26,6 +26,9 @@ the result.
 - `salesAppDueReasonGs_`: below Opportunity, the emails' own checks and priority (`computeSlaFlags_`, `primaryIssueGs_`: 5 / 10 calls, not
   the pilot's 2 / 4); Opportunity and above, nothing logged for 24 hours; otherwise the CRM follow-up date has passed. "Urgent" (flashes in
   the app) = any of these except Inactive-RM Lead Added, Behind on Today's Calls and Stuck 48h+.
+- `salesAppFlagsGs_` (owner, 2027-01-02): in the app, the 3-hour and 4-hour limits count working hours only (9 AM-7 PM IST, every day) and start again with the
+  RM's own call (import column `last_rm_call_at`), even without a comment. The 24-hour and 48-hour limits are unchanged, and the emails keep their own clock.
+  A lead nobody is assigned to still shows for every RM who claimed it: by design, until it is a confirmed customer.
 - `salesAppWriteQueueGs_`: writes `App_Queue`. An empty leads read keeps the last good list.
 
 ## Trigger schedule
@@ -54,5 +57,6 @@ Paste into the live Apps Script project, then follow `sales-app/README.md`.
 
 ## Version / change reference
 
+- 2027-01-02 - working-hours clock and calls without a comment (`salesAppFlagsGs_`, `salesAppWorkHoursGs_`).
 - 2026-12-31 - two columns at the end, `own_plans` and `team_plans` (`GS-027`).
 - 2026-12-29 - created (RM / TL app, Phase 1). Change record `docs/changes/2026-12-29-sales-app-phase-1.md`.
