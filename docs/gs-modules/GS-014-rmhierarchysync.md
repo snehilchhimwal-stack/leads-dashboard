@@ -7,7 +7,7 @@
 | **Owner** | Snehil |
 | **Component Status** | Active (report-only until `enableRmHierarchySyncApplyNow` is run) |
 | **Record Status** | Closed + Monitored |
-| **Last Verified** | 2026-10-19 against commit `2b67916` - pinned user-confirmed changes (`FN-531`, `RULE-092`, `CFG-147`): the nightly sync never reverts them and lists them every night under PENDING IN HR LIVE until HR matches; `applyRmHierarchyReassignmentsNow`; Sanket Yadav added to the confirmed leavers |
+| **Last Verified** | 2027-01-02 against commit `0f603d2` - region, role and intern checks (see the version entry of that date); before that 2026-10-19 against `2b67916` (pinned changes, `RULE-092`) |
 
 ## Purpose / reason to exist
 
@@ -67,7 +67,7 @@ paste the file, run `setupRmHierarchySync()` once, then `syncRmHierarchyNightlyN
 
 | ID | Rule | Where | Duplicated elsewhere? |
 |---|---|---|---|
-| RULE-038 | A stale `tl`/`tm`/`rh`/`ch` is auto-fixed only when the person's current HR chain holds exactly ONE name and that name's role maps to that field; otherwise it is reported (with a suggestion when the whole chain resolves) | FN-369 | the Python `test/refresh-rm-hierarchy.py` (Section 3) - same rule, kept in step by hand |
+| RULE-038 | A stale `tl`/`tm`/`rh`/`ch` is auto-fixed when the person's current HR chain holds exactly ONE name and that name's role maps to that field, or (since 2027-01-02, not for `ch`) when every name in it has a known, different rank; otherwise it is reported (with a suggestion when the whole chain resolves) | FN-369 | the Python `test/refresh-rm-hierarchy.py` (Section 3) - same rule, kept in step by hand |
 | RULE-039 | A new person is added only when every current-chain name resolves to a distinct tier (HIGH); sales-track roles only; Magnet teams and exited people never | FN-368, FN-369 | `test/refresh-rm-hierarchy.py` `classify_new_joiner`, `SALES_TRACK_ROLES`, `OUT_OF_SCOPE_TEAMS`, `ROLE_TO_FIELD` |
 | RULE-040 | A person missing from the HR sheet or with an Exit date is only reported, never removed; reported on first sight, then every Monday while open | FN-369, FN-373 | — |
 | RULE-041 | A `Manager_Directory` email is filled only when blank; a different HR email is reported; a row is added only for a manager who is in the HR sheet | FN-369 | — |
@@ -156,6 +156,8 @@ Apps Script backend; a time-driven job (23:15 IST) sharing the email jobs' lock,
 - **Status:** Validated 2026-10-08 (locally); live behaviour proven by the first report-only run.
 
 ## Version / change reference
+
+**2027-01-02** (`0f603d2`, user: "update nightly sync to all these issues too"): existing rows are also compared on REGION (written when HR's team is one of our regions, intern teams count as their region; else reported) and ROLE (only a higher sales role is written; a lower one is reported unless HR names them as somebody's manager). Interns in one of our regions are added as S1 (S3 in Pre Sales). The row of an old spelling is compared but never written. New pins: Akash A Ugale (both spellings) and Prajwal Shetty to Harbour; Wasim Shaikh (both spellings) to A1 Firoj Shaikh.
 
 **2026-10-08** (`d897529`, reordered `70f21c4`): file created - nightly HR-roster sync, report-only by default; `EmailInfra.gs`
 `emailJobScheduleGs_` watches it; `RmHierarchy.gs` `rebuildRmHierarchy` refuses to run once the sync is applying (use
