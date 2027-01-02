@@ -4,6 +4,10 @@ const REFRESH_MINUTES = 5, STALE_MINUTES = 180;
 
 function render(){
   const d = App.data;
+  if (d.regions && d.regions.length && !d.region && (App.screen === 'activities' || App.screen === 'todo' && App.rmKey === '*')) { // no region chosen yet: always Home, never Team leads (owner, 2027-01-02)
+    App.screen = 'team';
+    toast('Choose a region first.');
+  }
   $('title').textContent = d.me.viewAs && !d.me.ownView ? 'Viewing as ' + d.me.name : d.me.name;
   $('subtitle').textContent = (d.me.ownView ? roleName(d.me) + ' · ' + d.me.team + ' team' : roleName(d.me)) + (d.dataAt ? ' · CRM data from ' + niceTime(d.dataAt) : '');
   $('tabs').hidden = false;
@@ -50,7 +54,6 @@ async function load(first, background){
     dropLostForm();
     if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
     if (!data.me.isManager && App.screen === 'team') App.screen = 'todo';
-    if (backTo && data.regions.length && !data.region && App.rmKey === '*') App.screen = 'team'; // nothing chosen yet: Home
     if (first && data.me.isManager) App.screen = 'team'; // always the first screen of a manager (owner, 2027-01-02)
     const typing = document.activeElement === $('search') && $('search').selectionStart;
     render();
@@ -86,7 +89,7 @@ function drawRegion(shown){
 const renderRegions = () => h('section', { id: 'noRegion' }, h('h2', {}, 'Choose a region to see its team'), regionGroups().map(([label, names]) => [h('h3', {}, label),
   h('div', { class: 'region-tiles' }, names.map(r => h('button', { type: 'button', 'data-region': r, onclick: () => setRegion(r) }, r)))]).flat());
 function setRegion(region){
-  const screen = App.region ? App.screen : 'team'; // the first choice always opens Home (owner, 2027-01-02); later ones stay on the tab
+  const screen = App.region && region ? App.screen : 'team'; // the first choice always opens Home (owner, 2027-01-02); later ones stay on the tab
   go({ region, screen, rmKey: '*', filtersFolded: App.filtersFolded }); // without the filters and the search of the last region
   App.held = {};
   App.picked.clear();
@@ -150,7 +153,7 @@ setInterval(() => { if (!busy() && (nextReminderDue() || (App.screen === 'todo' 
 
 /* Where somebody was, so that reloading the page comes back to it (owner, 2027-01-02): the tab, region, filters, search and how far down. Kept by the browser for
    this browser tab, and used only within RELOAD_SECONDS after the page was left: the app opened again later, also in the same browser tab, starts on Home. Never what was typed in a form. hash: a tab opened from a number is its own start. */
-const RELOAD_SECONDS = 20, PLACE = 'salesAppPlace', PLACE_KEYS = ['screen', 'viewAs', 'region', 'rmKey', 'filter', 'plan', 'filters', 'search', 'sort', 'filtersFolded'];
+const RELOAD_SECONDS = 60, PLACE = 'salesAppPlace', PLACE_KEYS = ['screen', 'viewAs', 'region', 'rmKey', 'filter', 'plan', 'filters', 'search', 'sort', 'filtersFolded'];
 const FILTER_KEYS = () => Object.keys(LEAD_FILTERS).concat('number', 'reminder', 'people', 'leads');
 let backTo = null, openedWithHash = ''; // backTo: the place to return to, until it is on the screen
 function savePlace(){
@@ -166,6 +169,10 @@ function savedPlace(hash){
     return p;
   } catch (e) { return null; }
 }
+/* Was this browser tab opened with that same number before? Then it is a reload, and the number must not bring it back to Team leads. */
+function openedBefore(hash){
+  try { return JSON.parse(sessionStorage.getItem(PLACE)).hash === hash; } catch (e) { return false; }
+}
 function forgetPlace(){
   backTo = null;
   App.folded.clear();
@@ -175,6 +182,7 @@ function forgetPlace(){
   let timer = 0;
   window.addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(savePlace, 200); }, { passive: true });
   window.addEventListener('pagehide', savePlace);
+  setInterval(savePlace, 15000); // should the browser not say that the page is left
 }
 
 /* Opened from a number in the Team table (ClientNumbers): start with those leads. Google gives the part after the # only through getLocation. */
@@ -185,7 +193,7 @@ function start(hash){
   openedWithHash = String(hash || '');
   backTo = savedPlace(openedWithHash);
   if (backTo) { Object.assign(App, backTo.at, { folded: new Set(backTo.folded) }); load(); return; }
-  const number = numberFromHash(hash);
+  const number = openedBefore(openedWithHash) ? null : numberFromHash(hash);
   App.filtersFolded = isPhone();
   if (number) showNumber(number);
   load(!number);

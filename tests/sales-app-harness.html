@@ -905,7 +905,8 @@ async function screenTests({ fake }) {
   window.__delay = (fn, req) => { asked.push(req.region + '/' + (req.rmKey || 'me')); return 20; };
   w = await openApp('admin@example.test'); d = w.document;
   eq([$('#tabTeam').textContent, $('#tabTeam').getAttribute('aria-current'), $('#noRegion h2').textContent, [...$('#region').options].map(o => o.textContent), !!$('table')], ['Home', 'true', 'Choose a region to see its team', ['Choose a region', 'North', 'South', 'Not in RM_Hierarchy'], false], 'regions: an admin starts on Home, which asks for a region');
-  press('Team leads'); eq([!!$('#noRegion'), $$('.card').length], [true, 0], 'regions: Team leads asks too'); press('Activities'); eq(!!$('#noRegion'), true, 'regions: and Activities'); press('Home');
+  const onHome = () => [!!$('#noRegion'), $('#tabTeam').getAttribute('aria-current'), $('#tabLeads').getAttribute('aria-current')];
+  press('Team leads'); eq(onHome(), [true, 'true', 'false'], 'regions: with none chosen Team leads stays on Home'); press('Activities'); eq(onHome(), [true, 'true', 'false'], 'regions: and so does Activities'); press('Home');
   asked.length = 0; await choose('North'); eq([who(), asked.join(), $('#region').value, !!$('#filters')], ['asha demo,bala demo,chand head,jai speling,jai spelling,tara lead', 'North/*', 'North', true], 'regions: one load brings that team, with its filters');
   const closeAll = () => { let b; while ((b = $$('.popup button').find(x => x.textContent === 'Close'))) b.click(); };
   closeAll(); $('#filter-overdue').value = 'Yes'; $('#filter-overdue').dispatchEvent(new w.Event('change'));
@@ -942,6 +943,11 @@ async function screenTests({ fake }) {
   put({}, { viewAs: 'nobody here' }); await reopen('admin@example.test', '', true); eq([tab(), $('#title').textContent], ['Home', 'admin@example.test'], 'reload: a place that may not be seen any more gives Home, not an error');
   put({}, { filters: { gone: 'x' } }); await reopen('admin@example.test', '', true); eq([tab(), w.eval('App.filters')], ['Activities', {}], 'reload: a filter that no longer exists is dropped');
   await reopen('admin@example.test', '#' + link); await until(() => $('#numberTitle')); press('Home'); await reopen('admin@example.test', '#' + link, true); eq(tab(), 'Home', 'reload: a tab opened from a number stays where the person went');
+  for (const [o, what] of [[{ left: Date.now() - 3600000 }, 'an hour ago'], [{ left: undefined, day: '2027-01-02' }, 'kept by an older version of the app']]) { // seen live, 2027-01-02: Home became Team leads
+    put(Object.assign({ hash: '#' + link }, o)); await reopen('admin@example.test', '#' + link, true); eq([tab(), !!$('#noRegion')], ['Home', true], 'reload: a tab once opened from a number does not go back to Team leads, place ' + what);
+  }
+  await reopen('admin@example.test', '#' + link.replace(/&?region=North/, '')); await until(() => $('#noRegion')); eq(tab(), 'Home', 'opening: a number link without a region asks for one on Home');
+  await reopen('admin@example.test'); await pressRegion('North'); press('Team leads'); await until(() => $('.card')); await choose(''); eq([tab(), !!$('#noRegion')], ['Home', true], 'region: taking the choice away goes to Home');
   await reopen('asha@example.test', '', true); eq([tab(), $('#regionWrap').hidden], ['My to-do', true], 'reload: an RM who takes over the browser tab gets their own list');
   await reopen('asha@example.test'); press('Activities'); await reopen('asha@example.test', '', true); eq(tab(), 'Activities', 'reload: an RM stays on Activities');
   window.__byRegion = false; window.__delay = null; sessionStorage.clear(); fake.reset();
