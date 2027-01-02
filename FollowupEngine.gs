@@ -376,7 +376,9 @@ const OUTCOME_RULES_GS_ = [
       || /\bkoi\s+(propert\w*|propety|flat|ghar)\s+(nahi|nhi|nai)\s+dekh/.test(c)
       // 2026-12-22 (22 Dec 17:00 alert, user-approved): "just exploring, no plan for property now" = not looking now.
       || /\bno\s+plans?\s+(for|of|to)\s+(buy(ing)?\s+)?(any\s+|a\s+|the\s+)?(propert\w*|flats?|home|house)\b/.test(c)
-      || /\bno\s+plans?\s+(as\s+of\s+|right\s+|for\s+)?now\b/.test(c); } },
+      || /\bno\s+plans?\s+(as\s+of\s+|right\s+|for\s+)?now\b/.test(c)
+      // 2027-01-01 (10:00 alert, lead 2306004): "Just enquired not a plan to invest in pune right now". KEEP IN SYNC with the twin.
+      || /\b(not|don'?t\s+have|do(es)?\s+not\s+have|doesn'?t\s+have|not\s+having)\s+(a\s+|any\s+)?plans?\s+(to|of|for)\s+(buy|buying|invest|investing|purchase|purchasing)\b/.test(c); } },
   // 2026-12-22 (22 Dec 17:00 alert, user-approved): "said just exploring, not fixed yet for property" - still deciding. After
   // Not Interested, so a note that also says "no plan for property now" stays Not Interested.
   { outcome: 'Considering', test: function (c) { return /\bjust\s+exploring\b/.test(c) || /\bnot\s+(yet\s+)?fixed\s+(yet\s+)?(for|on)\s+(any\s+|the\s+|a\s+)?(propert\w*|flats?|home|house)\b/.test(c); } },
@@ -590,6 +592,8 @@ const OUTCOME_RULES_GS_ = [
     // 2026-12-21 (20 Dec 17:00 alert, user-approved): "He said hold for this month", "her plan is on hold" - not ready yet.
     // A call put on hold is not a decision on hold.
     test: function (c) { return /\bwill\s+([a-z]+\s+){1,3}get\s+back\b/.test(c)
+      // 2027-01-02 (10:00 alert, lead 2306798): the client said "I was just browsing" on the call - not the RM asking "are you just browsing?".
+      || (/\b(just|only|simply)\s+brows(e|ing)\b/.test(c) && !/\b(are|were)\s+you\s+(just|only|simply)\s+brows/.test(c))
       || ((/\bon\s+hold\b/.test(c) || /\bhold\s+(it\s+)?(for|till|until)\s+(this|next|a|the|some|few|\d)/.test(c)) && !/\bcall\s+(is\s+|was\s+)?(put\s+)?on\s+hold\b/.test(c)); } },
   // 2026-12-29 (29 Dec 10:00 alert, lead 2304794): "Expecting lesser price", "Pricing issue", "Price is concern", "Pricing feel higher" - not
   // "pricing is not a concern" / "no price issue". KEEP IN SYNC with the twin.

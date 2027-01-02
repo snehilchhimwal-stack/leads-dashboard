@@ -145,3 +145,11 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - Lead 2302875: still no change (see 29 Dec).
 - "Not fully read" email (2292427, 2299519): on 2 Jan neither lead is in the leads, leads_calls or leads_transcripts tab any more, so nothing is held back for them. Likely cause, not confirmed: the tabs refresh at different minutes and the leads were at the edge of the import's time window.
 - Tests: headless 5938/0 (also with `--tz UTC` and at 00:00:20 IST), harness 613/0.
+
+## 1 and 2 Jan 2027 alerts
+
+- **Not Interested:** "not a plan to invest in pune right now" (lead 2306004), also "does not have any plan to buy".
+- **Considering:** the client says "I was just browsing" on the call (lead 2306798). The RM's own question about the configuration was read as the client's requirement, so the email asked for a site visit the client had declined. A visit agreed in the same note still wins; "are you just browsing?" does not count.
+- "Not fully read" (1 and 2 Jan, four leads): a call made after the last transcripts refresh. 2306531 was called at 09:01, was 1 of 2 at 09:46 and is complete (2 of 2) since the 09:53 refresh. Works as designed.
+- Import late (1 Jan 09:16): the import had caught up by 10:05, when the 10:00 emails had gone out.
+- Tests: headless 5955/0 (also with `--tz UTC` and at 00:00:20 IST), harness 622/0.
