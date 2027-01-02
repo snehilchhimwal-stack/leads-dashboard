@@ -113,7 +113,7 @@ snippet text itself is the same every time — only the embedded payload changes
 | `RmHierarchy.gs` | `8fae96a` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `RmHierarchySync.gs` | `8fae96a` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `SlaEngine.gs` | `ada2fae` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
-| `SalesAppActivities.gs` | `2f5bbe0` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
+| `SalesAppActivities.gs` | `99a6e97` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `SalesAppHistory.gs` | `cfb20f6` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `SalesAppKpi.gs` | `5ab4b96` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
 | `SalesAppQueue.gs` | `b75a8a2` | 2027-01-02 | read directly from the live editor by hash-match (2027-01-02) |
@@ -413,3 +413,4 @@ H. Raw control characters in .gs sources and .md docs: 0
 - 2026-12-31 - **RM / TL app: Pre Sales team and the "View as" list with filters and rank colours, live (`744824f`), Version 33.** App 33 of 33 and backend 59 of 59 files matched by hash after a reload. Still to run by hand: `applyRmHierarchyReassignmentsNow` (Gaurav Lavate, Tanvi Agarwadkar), after the next save of `RmHierarchySync.gs` (an outdated Omkar Ghate pin was taken out first).
 - 2026-12-31 - **RM hierarchy correction live and applied (`7b04282`).** Backend 59 of 59 files matched by hash after a reload; in RM_Hierarchy Gaurav Lavate is under Manisha rathod, Tanvi Agarwadkar has Snehil Chhimwal as RH, Omkar Ghate unchanged. Next: the sync and the app treat Snehil Chhimwal as RH (Version 34).
 - 2026-12-31 - **RM / TL app: client name on every lead, separate admin entry, Pre Sales leads, live (`9810bb5`), Version 34.** App 33 of 33 and backend 59 of 59 files matched by hash after a reload; the 15:16 list holds 1,113 Pre Sales leads and the names; checked as admin, own screen, one TL and one RM. `applyRmHierarchyReassignmentsNow` run at 15:21: Aarya Sadanam is in Pre Sales (checked in the Sheet).
+- 2027-01-02 - **RM / TL app: Close alert and Close activity, live (`99a6e97`).** App 32 of 32 and backend 59 of 59 files in git matched by hash in fresh tabs; the button and the form seen in the live app (nothing sent).
