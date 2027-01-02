@@ -3,8 +3,8 @@
  * never trusted to say who it is. Fails closed: an unknown, ambiguous or not-yet-invited account gets nothing.
  *
  * RM: their own leads. TL / TM / RH / CH: their own, plus everyone whose RM_Hierarchy row names them in that chain.
- * Only the teams of SA_TLS_ (Config.gs) are in the app at all.
- * Admin: everyone in those teams.
+ * Only the teams of SA_TLS_ (Config.gs) are in the app at all ([] = every team), and only people of an open team may sign in (saOpenKeys_).
+ * Admin: everyone in the app, also in teams that are not open yet.
  * "View as" shows exactly what another person sees: an admin may pick anyone in those teams, a manager only people below them, and a
  * manager can change nothing there (saAppendLog_ refuses).
  */
@@ -39,6 +39,27 @@ function saInTeams_(people) {
   return people.filter(function (p) { return [p.key].concat(p.chain).some(function (k) { return heads.indexOf(k) !== -1; }); });
 }
 
+// What is open now: SA_OPEN_TEAMS_ and the script property SALES_APP_TEAMS. Pure but for that property.
+function saOpenTeams_() {
+  return SA_OPEN_TEAMS_.concat(saProperty_('SALES_APP_TEAMS').split(/[,;\n]+/)).map(saKey_).filter(Boolean);
+}
+// { keys: { person key: true } of everyone who may sign in, unknown: [entries that are no team and no person, e.g. misspelled] }. entries: saOpenTeams_().
+// A team's name opens the team and the managers above its people; a manager's name opens that manager and the people below, nobody above. Pure.
+function saOpenKeys_(people, entries) {
+  const keys = {}, unknown = [];
+  entries.forEach(function (e) {
+    let found = false;
+    people.forEach(function (p) {
+      const inTeam = saKey_(p.team) === e;
+      if (e !== 'all' && !inTeam && p.key !== e && p.chain.indexOf(e) === -1) return;
+      found = keys[p.key] = true;
+      if (inTeam) p.chain.forEach(function (k) { keys[k] = true; });
+    });
+    if (!found) unknown.push(e);
+  });
+  return { keys: keys, unknown: unknown };
+}
+
 // The people rows of one email. Usually one; two spellings of one person share an address and count as that person. Rows whose
 // first names differ mean the address is wrong on one of them, and guessing would show someone else's leads.
 function saPeopleOfEmail_(people, email) {
@@ -58,9 +79,10 @@ function saVisible_(people, self) {
   return out;
 }
 
+// '' = not open to this account | 'team' = if their team is open | 'named' = let in by name.
 function saMayOpen_(email) {
-  const openTo = saProperty_('SALES_APP_OPEN_TO');
-  return openTo.toLowerCase() === 'everyone' || saEmailList_(openTo).indexOf(email) !== -1;
+  const openTo = saEmailList_(saProperty_('SALES_APP_OPEN_TO'));
+  return openTo.indexOf(email) !== -1 ? 'named' : openTo.indexOf('everyone') !== -1 ? 'team' : '';
 }
 
 // The signed-in person for this request. viewAs: a person's key.
@@ -68,11 +90,13 @@ function saSession_(ss, viewAs) {
   const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   if (!email) throw saFail_('Sign in with your Homesfy Google account to open this app.');
   const isAdmin = saEmailList_(saProperty_('SALES_APP_ADMINS')).indexOf(email) !== -1;
-  if (!isAdmin && !saMayOpen_(email)) throw saFail_('This app is still being tested and is not open to you yet.');
+  const way = isAdmin ? 'named' : saMayOpen_(email);
+  if (!way) throw saFail_('This app is still being tested and is not open to you yet.');
 
   const everyone = saReadPeople_(ss), people = saInTeams_(everyone);
   const signedIn = saPeopleOfEmail_(everyone, email);
-  if (!isAdmin && signedIn.length && !saInTeams_(signedIn).length) throw saFail_('This app is not open to your team yet.');
+  const open = saOpenKeys_(people, saOpenTeams_());
+  if (!isAdmin && signedIn.length && !saInTeams_(signedIn).some(function (p) { return way === 'named' || open.keys[p.key]; })) throw saFail_('This app is not open to your team yet.');
   let self = saInTeams_(signedIn);
   const own = saVisible_(people, self); // what the person signed in may see, whoever they view as
   const viewable = people.filter(function (p) { return isAdmin || (own[p.key] && self.indexOf(p) === -1); });
@@ -91,7 +115,7 @@ function saSession_(ss, viewAs) {
   // An admin who also has a place in the hierarchy has two separate screens: Admin (everyone), and their own (only their team).
   const ownKey = isAdmin ? (saInTeams_(signedIn)[0] || { key: '' }).key : '';
   return {
-    ownKey: ownKey, ownView: !!viewAs && !!ownKey && selfKeys.indexOf(ownKey) !== -1,
+    open: open, ownKey: ownKey, ownView: !!viewAs && !!ownKey && selfKeys.indexOf(ownKey) !== -1,
     email: email, isAdmin: isAdmin, viewAs: viewAs ? saKey_(viewAs) : '', seesAll: seesAll, readOnly: !!viewAs && !isAdmin, viewable: viewable, people: people, visible: visible, selfKeys: selfKeys,
     name: self.length ? self[0].name : email, role: seesAll || !self.length ? 'Admin' : self[0].role, team: seesAll || !self.length ? '' : self[0].team,
     actorName: signedIn.length ? signedIn[0].name : email, // who really pressed the button, also in "view as"

@@ -23,7 +23,7 @@ function salesAppLoad(req) {
     took('open');
     const session = saSession_(ss, r.viewAs);
     took('people');
-    const queue = saReadQueue_(ss);
+    const queue = saReadQueue_(ss, saKeysOf_(session));
     took(queue.kept ? 'queue (kept)' : 'queue');
     const noneOwn = !queue.leads.some(function (l) { return session.selfKeys.indexOf(l.rmKey) !== -1; });
     const all = session.isManager && (r.rmKey === '*' || (!r.rmKey && !!r.orTeam && noneOwn));
@@ -39,7 +39,7 @@ function salesAppLoad(req) {
     });
     const leads = saWithAlerts_(queue.leads, logState);
     const team = session.isManager ? saTeamView_(people, leads, entries, logState, now) : [];
-    const reminders = saTeamReminders_(entries, queue.leads, now), missed = session.isManager ? saMissedReminders_(leads, logState, session, now) : [];
+    const reminders = saTeamReminders_(entries, queue.leads, now, !!queue.builtAt), missed = session.isManager ? saMissedReminders_(leads, logState, session, now) : [];
     const answer = {
       appUrl: session.isManager ? saAppUrl_() : '',
       now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
@@ -48,6 +48,7 @@ function salesAppLoad(req) {
         : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey } : null,
       leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session, now),
       team: team,
+      teamsOpen: session.seesAll ? saTeamsOpen_(session) : null,
       missed: missed,
       nextReminder: saNextReminder_(leads, logState, session, now),
       planDays: saPeriodDays_(saStamp_(now).slice(0, 10)), // the dates the Activities tab shows
@@ -66,7 +67,7 @@ function salesAppLoad(req) {
 function salesAppHistory(req) {
   return saRespond_(function () {
     const r = req || {}, ss = saOpen_();
-    const session = saSession_(ss, r.viewAs), leads = saReadQueue_(ss).leads;
+    const session = saSession_(ss, r.viewAs), leads = saReadQueue_(ss, saKeysOf_(session)).leads;
     return saHistory_(saRequireLead_(ss, session, r, leads), saHistoryIndex_(leads), session);
   });
 }
@@ -194,7 +195,7 @@ function saAlertCall_(req) {
 function saRequireLead_(ss, session, req, leads) {
   const rmKey = saKey_(req.rmKey), leadId = String(req.leadId || '').trim();
   saRequireRm_(session, rmKey);
-  const lead = (leads || saReadQueue_(ss).leads).filter(function (l) { return l.rmKey === rmKey && l.leadId === leadId; })[0];
+  const lead = (leads || saReadQueue_(ss, [rmKey]).leads).filter(function (l) { return l.rmKey === rmKey && l.leadId === leadId; })[0];
   if (!lead) throw saFail_('That lead is no longer on this list. Refresh and try again.');
   return lead;
 }

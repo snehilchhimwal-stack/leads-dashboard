@@ -8,15 +8,16 @@
  * Nobody ticks a lead off: it counts as done when the RM writes on it in the CRM or calls after the reminder, or when it is no longer on the RM's open list
  * (closed, or given to someone else).
  */
-// [{ id, at, by, byEmail, text, until, over, rmKey, leadIds, left: [leadIds not done] }], newest first: the running ones, and those that wait for their email. leads: the whole list. Pure.
-function saTeamReminders_(entries, leads, now) {
+// [{ id, at, by, byEmail, text, until, over, rmKey, leadIds, left: [leadIds not done] }], newest first: the running ones, and those that wait for their email. leads: the list of the RMs this session sees.
+// listRead: false = the list could not be read (without it: an empty list means that). Pure.
+function saTeamReminders_(entries, leads, now, listRead) {
   const nowText = saStamp_(now), oldest = saStamp_(new Date(now.getTime() - SA_TEAM_REMINDER_WAIT_HOURS_ * 36e5)), ended = {}, byLead = {};
   entries.forEach(function (e) { if (e.kind === 'team_reminder_end' || e.kind === 'team_reminder_mail') ended[e.ref] = true; });
   leads.forEach(function (l) { byLead[l.rmKey + '|' + l.leadId] = l; });
   return entries.filter(function (e) { return e.kind === 'team_reminder' && !ended[e.ref] && e.remindAt >= oldest; }).map(function (e) {
     const left = e.leadIds.filter(function (id) {
       const l = byLead[e.rmKey + '|' + id];
-      return l ? !(l.ownWorkAt > e.at) : !leads.length; // an empty list means it could not be read, not that everything is done
+      return l ? !(l.ownWorkAt > e.at) : !(listRead === undefined ? leads.length : listRead); // a list that could not be read does not mean that everything is done
     });
     return { id: e.ref, at: e.at, by: e.by, byEmail: e.byEmail, text: e.comment, until: e.remindAt, over: e.remindAt <= nowText, rmKey: e.rmKey, leadIds: e.leadIds, left: left };
   }).reverse();
@@ -52,7 +53,7 @@ function saMayEnd_(session, reminder) { return !session.readOnly && (session.isA
 // Saves a reminder. req: { leads: [{ rmKey, leadId }], text }. Leads that left the list since the page was loaded, or that have a running reminder, are skipped.
 function saRemindTeam_(ss, session, req) {
   const now = new Date(), nowText = saStamp_(now), text = saCheckText_(req.text, 'Write a message for the team.');
-  const entries = saReadLog_(ss), state = saLogState_(entries), leads = saReadQueue_(ss).leads, onList = {}, byRm = {};
+  const entries = saReadLog_(ss), state = saLogState_(entries), leads = saReadQueue_(ss, saKeysOf_(session)).leads, onList = {}, byRm = {};
   let known = 0;
   leads.forEach(function (l) { onList[l.rmKey + '|' + l.leadId] = l; });
   (Array.isArray(req.leads) ? req.leads : []).forEach(function (l) {

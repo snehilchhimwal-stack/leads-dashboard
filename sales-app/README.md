@@ -15,7 +15,8 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 |---|---|
 | Which leads are on the list, and why; what is overdue | `SalesAppQueue.gs` (repo root) |
 | The saved daily KPIs | `SalesAppKpi.gs` (repo root) |
-| **Which teams use the app** (now: Rajkumar Ombase's, with the TL and TM below, and Pre Sales = everyone under Snehil Chhimwal) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
+| **Which teams may sign in** ("Open one more region" below) | the app's script property `SALES_APP_TEAMS`, no deployment; always open: `SA_OPEN_TEAMS_` in `Config.gs` (Rajkumar Ombase's and Snehil Chhimwal's = Pre Sales). The rules: `saOpenKeys_` in `Access.gs`; the line for admins: `teamsOpenNote` in `ClientTeam.html` |
+| Which teams' leads are in the app at all (now `[]` = every team; admins see them all) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
 | Settings, tab names, limits | `Config.gs` |
 | One person under two spellings (shown as one) | `SA_SAME_PERSON_` in `Config.gs` |
 | Sign-in and who sees whom; who may "view as" whom (admin: anyone in the app; a manager: only people below them, look only) | `Access.gs` |
@@ -50,7 +51,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Loading, refresh; which list is shown at once because it was loaded in the last 5 minutes (`heldList`) | `ClientMain.html` |
 | What is loaded when: the lists (`salesAppLoad`) / the text of one client's history, only when it is opened (`salesAppHistory`) | `Api.gs`, `saHistoryLine_` in `History.gs` |
 | How many cards are drawn at once (25, more on scrolling) | `CARDS_AT_ONCE` in `ClientTodo.html` |
-| The copy of the list that is kept between loads, until a newer list is built (never people, access or `App_Log`) | `KeptList.gs` |
+| The copy of the list that is kept between loads, until a newer list is built, one piece per RM so that a load takes only what it needs (never people, access or `App_Log`) | `KeptList.gs` |
 | Why a load is slow | the app project's Executions page: each `salesAppLoad` writes "load: open .., people .., queue .., log .., work .. ms"; "queue (kept)" = the list was not read from the tab (`saStopwatch_`) |
 
 ## Test
@@ -68,8 +69,17 @@ Serve the repo and open `tests/sales-app-harness.html` (real server files and sc
 3. Its **script properties**: `SALES_APP_ADMINS` = the tester's email. Leave `SALES_APP_OPEN_TO` empty: only admins get in.
    Optional: `SALES_APP_DEV_EMAIL` = who gets the shared screenshots (default: the first admin).
 4. **Deploy > New deployment > Web app**, execute as *Me*, access *Anyone within homesfy.in*, and approve the permissions.
-5. Test with "View as". Then a pilot: `SALES_APP_OPEN_TO` = a comma-separated list of emails. Then `everyone` (= everyone in the teams of
-   `SA_TLS_`; no other team gets in, and their leads are not even written to `App_Queue`).
+5. Test with "View as". Then a pilot: `SALES_APP_OPEN_TO` = a comma-separated list of emails (let in whatever their team). Then `everyone` = everybody in
+   the open teams.
+
+## Open one more region (owner, 2027-01-02: "you first, then by region")
+
+1. As an admin, look at the region in the app first: the Region filter, and "View as" its head. Every lead is already listed.
+2. App project > Project Settings > Script properties: add or edit `SALES_APP_TEAMS`, comma-separated, e.g. `Navi Mumbai, Western`. Write a team as in the
+   `team` column of `RM_Hierarchy`; it opens for its people and for the managers above them, who then see **everyone** below them, also in a region that is
+   still closed. A manager's name instead opens only that manager and the people below. `all` = every team.
+3. Press Refresh in the app. The Team tab tells admins who can sign in, and warns about a name that matches nothing. No new deployment.
+To close a region, take its name out again.
 
 RMs must **not** be given access to the Google Sheet: anyone with the Sheet can read every lead.
 

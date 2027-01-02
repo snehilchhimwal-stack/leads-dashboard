@@ -31,6 +31,19 @@ function saForViewer_(lead, cp, session) {
   return l;
 }
 
+// For an admin: which teams may sign in now. { open: [team], part: [team: only some of its people], closed: [team], unknown: [names in SALES_APP_TEAMS that match nothing] }. Pure.
+function saTeamsOpen_(session) {
+  const teams = {}, out = { open: [], part: [], closed: [], unknown: session.open.unknown };
+  session.people.forEach(function (p) {
+    if (!p.team || !p.chain.length) return; // those at the top are in with their people
+    const t = teams[p.team] = teams[p.team] || { all: 0, open: 0 };
+    t.all++;
+    if (session.open.keys[p.key]) t.open++;
+  });
+  Object.keys(teams).sort().forEach(function (n) { out[teams[n].open === teams[n].all ? 'open' : teams[n].open ? 'part' : 'closed'].push(n); });
+  return out;
+}
+
 // One row per person for the team table. people: { key: { name, role, team, chain } }. under: the nearest manager above them who is also in the table.
 function saTeamView_(people, leads, entries, logState, now) {
   const rows = {};

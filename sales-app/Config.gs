@@ -3,15 +3,19 @@
  *
  * Script properties (Project Settings), kept out of this public repo:
  *   SALES_APP_ADMINS   comma-separated emails that may open the app as anyone. Required for the private test.
- *   SALES_APP_OPEN_TO  who else may open it: empty = admins only | a comma-separated list of emails (a pilot) | everyone in SA_TLS_ teams
+ *   SALES_APP_OPEN_TO  who else may open it: empty = admins only | everyone = everybody in the open teams | emails (let in whatever their team) | both, comma-separated
+ *   SALES_APP_TEAMS    the teams that are open besides SA_OPEN_TEAMS_, comma-separated, as written in the team column of RM_Hierarchy ("Pune, Navi Mumbai"),
+ *                      or a manager's name for only the people under them; all = every team. No new deployment needed.
  *   SALES_APP_DEV_EMAIL  who gets "Share with dev" (optional; empty = the first admin)
  */
 const SA_SHEET_ID_ = '1QmYB1VqLMisiQXoed6-vSQqgA9nroGIMHsBInZafKGU';
 const SA_TABS_ = { queue: 'App_Queue', log: 'App_Log', people: 'RM_Hierarchy', managers: 'Manager_Directory' };
 const SA_LOG_HEADERS_ = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 'remind_at', 'by_name', 'by_email', 'ref', 'issue', 'own_last_at', 'leads', 'facts']; // new columns go at the end
-// The managers (TL, TM, RH or CH) whose teams use the app, everyone below them included. Nobody outside them can open it, whatever SALES_APP_OPEN_TO says. [] = every team.
+// The managers (TL, TM, RH or CH) whose teams are in the app at all, everyone below them included. [] = every team (owner, 2027-01-02).
 // Same list as SALES_APP_TLS_ in SalesAppQueue.gs.
-const SA_TLS_ = ['Rajkumar Ombase', 'Snehil Chhimwal'];
+const SA_TLS_ = [];
+// Of those, the teams whose people may sign in: always these, plus the script property SALES_APP_TEAMS. Admins see every team, open or not (owner: "you first, then by region").
+const SA_OPEN_TEAMS_ = ['Rajkumar Ombase', 'Snehil Chhimwal'];
 // One person under two spellings: { other spelling: the name to use }. Their leads are shown together and the other name is not listed.
 // The RM_Hierarchy row of the other spelling must stay: the lead emails need it.
 const SA_SAME_PERSON_ = { 'Ajay Borhade': 'Ajay Boharde', 'Shivani Pathak Nri': 'Shivani Pathak', 'Snehil chhimwal 1': 'Snehil Chhimwal' };

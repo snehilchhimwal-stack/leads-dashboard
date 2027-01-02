@@ -163,3 +163,8 @@ A due reminder shown on the own screen counts as seen. Everybody else is unchang
 **One tool instead of three (owner, 2027-01-02):** "Mark as important" (golden) and "Flash for 3 hours" are gone; "Remind team" does it all, for one lead (on the card), a list, or the
 people chosen in the Team tab. The leads are red and on top of the RM's list for 3 hours, with the message and a pop-up; then the manager gets an email with the progress per person.
 A lead counts as done when the RM writes on it in the CRM or calls, or when it is no longer open with them. A lead has one running reminder at a time. No choice of deadline any more.
+
+**Every team in the app, opened region by region (owner, 2027-01-02: "all", "you first, then by region"):** `App_Queue` now has the open leads of every team (before: Rajkumar Ombase's and
+Pre Sales). Admins see them all; nobody new can sign in until their region is in the script property `SALES_APP_TEAMS`. The two first teams stay open. A Region filter, and for admins a line
+in the Team tab: who can sign in, and a warning for a misspelled name. The kept list is now one piece per RM, so an RM's or manager's load reads only their own people's leads. With 6,000
+made-up leads the page gets 32 KB for an RM, 1.6 MB for a head with 1,500 leads and 6.6 MB for an admin with everything.

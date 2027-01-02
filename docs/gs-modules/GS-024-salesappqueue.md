@@ -19,7 +19,7 @@ the result.
 
 - `urgent` in `App_Queue` ignores planned follow-ups; the app removes those on each load (`saPlanned_`). The KPI count already leaves them out.
 - `suggestion` is built from the RM's own entries only (`salesAppOwnHistoryGs_`); `team_suggestion` from everybody's.
-- `SALES_APP_TLS_`: the managers whose teams are in the app (now Rajkumar Ombase's, with the TL and TM below; `[]` = everyone). Same list as `SA_TLS_` in the app.
+- `SALES_APP_TLS_`: the managers whose teams are in the app (`[]` = every team, since 2027-01-02). Same list as `SA_TLS_` in the app. Who may sign in is decided in the app (`SALES_APP_TEAMS`), not here.
 - `salesAppBuildQueueGs_`: 7-day rows plus Opportunity+ pipeline rows, one copy per RM and lead (the newest), closed leads left out.
 - `not_read` (queue column): what of the lead was not read yet; such a lead has no issue, advice or activity. If the whole import is not fully read, the last list is kept (`leadsReadStopGs_`, `EmailInfra.gs`).
 - `salesAppCurrentRmRowsGs_`: a lead is listed for the RM the CRM has it assigned to (import column `crm_assigned_rm`), whoever claimed it; without the column, as before.

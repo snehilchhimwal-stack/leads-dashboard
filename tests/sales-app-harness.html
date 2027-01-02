@@ -67,7 +67,7 @@ async function makeServer(queueHeaders) {
   if (!tls.real) throw new Error('SA_TLS_ not found in Config.gs');
   const fake = {
     lock: { held: false, busy: false, unsafe: 0, flushed: false }, // unsafe: rows written without the lock
-    email: '', tls, headers: queueHeaders, mail: [], props: { SALES_APP_ADMINS: 'admin@example.test', SALES_APP_OPEN_TO: 'everyone' }, sheets: {},
+    email: '', tls, headers: queueHeaders, mail: [], props: { SALES_APP_ADMINS: 'admin@example.test', SALES_APP_OPEN_TO: 'everyone', SALES_APP_TEAMS: 'all' }, sheets: {},
     cache: new Map(), cacheDown: false, newList: () => fake.cache.clear(), // after changing the list by hand: for real, another list has another build time
     reset(leads) {
       fake.newList(); // the made-up lists all have the same build time
@@ -80,7 +80,7 @@ async function makeServer(queueHeaders) {
   let uuid = 0;
   // bytes are kept as a text with one character per byte. The real gzip only makes it smaller.
   const newBlob = (data, type, name) => ({ data, type, name, getBytes: () => /[^\x00-\xff]/.test(data) || type === 'text/plain' ? unescape(encodeURIComponent(data)) : data, getDataAsString: () => decodeURIComponent(escape(data)) });
-  const cache = { getAll: keys => { if (fake.cacheDown) throw new Error('cache is down'); return Object.fromEntries(keys.filter(k => fake.cache.has(k)).map(k => [k, fake.cache.get(k)])); },
+  const cache = { getAll: keys => { if (fake.cacheDown) throw new Error('cache is down'); fake.asked = (fake.asked || []).concat(keys); return Object.fromEntries(keys.filter(k => fake.cache.has(k)).map(k => [k, fake.cache.get(k)])); },
     putAll: (all, seconds) => { if (fake.cacheDown) throw new Error('cache is down'); if (seconds > 21600) throw new Error('too long'); Object.entries(all).forEach(([k, v]) => { if (k.length > 250 || v.length > 1e5) throw new Error('too big'); fake.cache.set(k, v); }); } };
   const run = new Function('SpreadsheetApp', 'PropertiesService', 'Session', 'Utilities', 'HtmlService', 'console', '__tls', 'MailApp', 'ScriptApp', 'LockService', 'CacheService',
     source + '\nreturn { saLogHeaders_: () => SA_LOG_HEADERS_, ' + [...source.matchAll(/^function (\w+)/gm)].map(m => m[1]).join(', ') + ' };')(
@@ -275,6 +275,35 @@ function serverTests({ fake, run, source }) {
   eq(load('admin@example.test').data.everyone.map(p => p.name).sort(), ['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'teams: an admin can view as that team only');
   eq(ids(load('admin@example.test', { viewAs: 'cyrus demo' })), 'That person is not in a team that uses this app.', 'teams: and not as anyone else');
   fake.tls.length = 0;
+
+  // Every team is in the app, but only the open ones may sign in (SALES_APP_TEAMS; owner, 2027-01-02: "you first, then by region")
+  {
+  const CLOSED = 'This app is not open to your team yet.', out = (...who) => who.map(w => load(w + '@example.test')).map(r => r.ok ? 'in' : r.error === CLOSED ? 'closed' : r.error).join();
+  const set = v => { fake.props.SALES_APP_TEAMS = v; }, opened = () => load('admin@example.test').data.teamsOpen;
+  set('');
+  eq(out('asha', 'tara', 'cyrus', 'chand'), 'closed,closed,closed,closed', 'open teams: with an empty setting nobody of a new team gets in');
+  eq([ids(load('admin@example.test', { rmKey: 'cyrus demo' })), load('admin@example.test', { viewAs: 'cyrus demo' }).ok], [['900020'], true], 'open teams: an admin sees them all the same');
+  eq(as('asha@example.test', 'salesAppMarkDone', { rmKey: 'asha demo', leadId: '900001', text: 'Called' }).error, CLOSED, 'open teams: nor can they save anything');
+  eq(opened(), { open: [], part: [], closed: ['North', 'South'], unknown: ['rajkumar ombase', 'snehil chhimwal'] }, 'open teams: the admin is told which are closed');
+  set(' south ');
+  eq(out('asha', 'tara', 'cyrus', 'other', 'chand'), 'closed,closed,in,in,in', 'open teams: a region lets in its people and the managers above them');
+  eq([names(load('chand@example.test')).includes('Asha Demo'), opened().open, opened().closed], [true, ['South'], ['North']], 'open teams: a manager above two regions sees both');
+  set('Tara Lead');
+  eq(out('asha', 'tara', 'cyrus', 'chand'), 'in,in,closed,closed', 'open teams: a manager\'s name lets in only that manager and the people below');
+  set('Tara Lead, Nrth');
+  eq([out('asha', 'cyrus'), opened().unknown.includes('nrth')], ['in,closed', true], 'open teams: a misspelled name opens nothing, and the admin is told');
+  set('Asha Demo');
+  eq([out('asha', 'bala', 'tara'), opened().part], ['in,closed,closed', ['North']], 'open teams: one person; the region counts as partly open');
+  set('North,South');
+  eq(out('asha', 'cyrus'), 'in,in', 'open teams: several regions');
+  set(''); fake.props.SALES_APP_OPEN_TO = 'everyone, cyrus@example.test';
+  eq([out('asha', 'cyrus'), ids(load('cyrus@example.test'))], ['closed,in', ['900020']], 'open teams: one email can be let in by name, with only their own leads');
+  fake.props.SALES_APP_OPEN_TO = ''; set('all');
+  eq(out('asha'), 'This app is still being tested and is not open to you yet.', 'open teams: "all" does not replace SALES_APP_OPEN_TO');
+  fake.props.SALES_APP_OPEN_TO = 'everyone';
+  eq([load('tara@example.test').data.teamsOpen, load('admin@example.test', { viewAs: 'tara lead' }).data.teamsOpen], [null, null], 'open teams: only the admin screen says it');
+  eq(run.saOpenTeams_().slice(0, 2), ['rajkumar ombase', 'snehil chhimwal'], 'open teams: the two first teams stay open whatever the setting says');
+  }
 
   // Admin
   eq(names(load('admin@example.test')).includes('not listed'), true, 'admin: also sees an RM missing from RM_Hierarchy');
@@ -501,13 +530,17 @@ function serverTests({ fake, run, source }) {
   load('asha@example.test'); tab().getRange = keyed;
   eq([...fake.cache.keys()].every(k => k.includes('18:30')), true, 'kept list: a list written while it is being read is kept under its own time');
   build(new Date(1798635600000)); eq([ids(load('asha@example.test')), ids(load('asha@example.test')), [...fake.cache.keys()].some(k => k.includes('1798635600000'))], [['2'], ['2'], true], 'kept list: also when Google turned the time into a date');
-  const first = [...fake.cache.keys()].find(k => k.includes('1798635600000')); let before = reads();
+  const ofBuild = [...fake.cache.keys()].filter(k => k.includes('1798635600000')), first = ofBuild.find(k => /\|\d+\|\d+$/.test(k)), index = ofBuild.find(k => k !== first && !/\|\d+\|\d+$/.test(k)); let before = reads();
   fake.cache.set(first, '1|rubbish'); eq([ids(load('asha@example.test')), reads() - before], [['2'], 1], 'kept list: a broken copy is not used');
-  fake.cache.set(first, btoa('GZ' + JSON.stringify({ shape: 'an older version', leads: [] })).replace(/^/, '1|')); eq([ids(load('asha@example.test')), reads() - before], [['2'], 2], 'kept list: nor one that another version of the app made');
+  fake.cache.set(index, JSON.stringify({ shape: 'an older version', people: {} })); eq([ids(load('asha@example.test')), reads() - before], [['2'], 2], 'kept list: nor one that another version of the app made');
   fake.reset(Array.from({ length: 450 }, (_, i) => lead('asha demo', String(1000 + i), { suggestion: 'word '.repeat(60) }))); load('asha@example.test');
   const pieces = [...fake.cache.keys()]; before = reads(); eq([pieces.length > 3, load('asha@example.test').data.leads.length, reads() - before], [true, 450, 0], 'kept list: a long one is kept in pieces');
   fake.cache.delete(pieces[2]); eq([load('asha@example.test').data.leads.length, reads() - before], [450, 1], 'kept list: with a piece missing it is read again');
-  fake.reset(Array.from({ length: 2500 }, (_, i) => lead('asha demo', String(1000 + i), { suggestion: 'word '.repeat(60) }))); load('asha@example.test'); eq([fake.cache.size, load('asha@example.test').data.leads.length], [0, 2500], 'kept list: one that is too long is not kept, and still shown');
+  fake.reset([lead('asha demo', '1', {})].concat(Array.from({ length: 450 }, (_, i) => lead('rm ' + i, String(1000 + i), {})))); load('asha@example.test'); eq([fake.cache.size, ids(load('asha@example.test')), load('admin@example.test', { rmKey: '*' }).data.leads.length], [0, ['1'], 451], 'kept list: one in too many pieces is not kept, and still shown');
+  // Each RM's leads are a piece of their own
+  fake.reset([lead('bala demo', '3', URGENT), lead('asha demo', '1', {}), lead('bala demo', '4', {}), lead('asha demo', '2', {})]); load('admin@example.test', { rmKey: '*' });
+  fake.asked = []; before = reads(); eq([ids(load('asha@example.test')), fake.asked.length, reads() - before], [['1', '2'], 2, 0], 'kept list: an RM\'s load takes the index and their own piece only');
+  eq(ids(load('tara@example.test', { rmKey: '*' })), ['3', '1', '4', '2'], 'kept list: a manager gets the pieces in the list\'s own order, most urgent first');
   fake.reset(); fake.cacheDown = true; eq([ids(load('asha@example.test')).length, ids(load('asha@example.test')).length], [4, 4], 'kept list: the app works when the cache is down'); fake.cacheDown = false;
   fake.reset();
   }

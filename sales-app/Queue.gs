@@ -1,12 +1,16 @@
 /** Queue.gs - reads the to-do list (App_Queue) that SalesAppQueue.gs in the leads backend writes every hour. Read only. */
 
-// { builtAt, dataAt, leads: [...], kept } for every RM - callers must filter by access before anything leaves the server.
+// { builtAt, dataAt, leads: [...], kept } of the RMs in rmKeys (null = every RM) - callers must still filter by access before anything leaves the server.
+// Only what is asked for is taken from the kept copy, so an RM's load stays quick however many teams use the app.
 // kept: the list came from the copy that KeptList.gs holds, not from the tab. What depends on the time of day is worked out on every load.
-function saReadQueue_(ss) {
-  const now = new Date(), kept = saKeptList_(saNewestBuild_(ss));
-  const list = kept || saListFromTab_(ss);
-  return { builtAt: list.builtAt, dataAt: list.dataAt, leads: list.leads.map(function (l) { return saPlanned_(l, now); }), kept: !!kept };
+function saReadQueue_(ss, rmKeys) {
+  const now = new Date(), kept = saKeptList_(saNewestBuild_(ss), rmKeys);
+  const list = kept || saListFromTab_(ss), wanted = {};
+  (rmKeys || []).forEach(function (k) { wanted[k] = true; });
+  return { builtAt: list.builtAt, dataAt: list.dataAt, leads: list.leads.filter(function (l) { return !rmKeys || wanted[l.rmKey] === true; }).map(function (l) { return saPlanned_(l, now); }), kept: !!kept };
 }
+// Whose leads a session needs: null = everybody's.
+function saKeysOf_(session) { return session.seesAll ? null : Object.keys(session.visible); }
 function saBuildText_(v) { return String(v instanceof Date ? v.getTime() : v === null || v === undefined ? '' : v); }
 // Which list is in the tab now: the built_at of its first row. One cell instead of the whole tab.
 function saNewestBuild_(ss) {

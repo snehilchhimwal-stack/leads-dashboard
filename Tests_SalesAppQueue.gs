@@ -90,8 +90,8 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(teamOf(['Test A1  One.']), 'T0,T1,T2/3', 'teams: the TL and the RMs under them, in the list and the KPIs; no other team, no senior manager');
     TestAssertEqual_(teamOf([]), 'T0,T1,T2,T3,T4,T5/6', 'teams: an empty setting means everyone');
     TestAssertEqual_(teamOf(['Not A Person']), '/0', 'teams: a name that matches nobody lists nobody, never everybody');
-    TestAssertEqual_(salesAppBuildQueueGs_(readLeadsTab_(TestSA_world_(teamRows)), loadRmHierarchyAndEmails_(TestSA_world_([])), now).leads.length, 0,
-      'teams: the real setting applies when none is passed');
+    TestAssertEqual_(salesAppBuildQueueGs_(readLeadsTab_(TestSA_world_(teamRows)), loadRmHierarchyAndEmails_(TestSA_world_([])), now).leads.length, 6,
+      'teams: the real setting applies when none is passed: every team (owner, 2027-01-02)');
 
     // ---- copies, scopes, order ----
     const mixed = build([
