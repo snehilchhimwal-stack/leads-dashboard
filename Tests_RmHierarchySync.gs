@@ -206,12 +206,9 @@ function runRmHierarchySyncTests_() {
       const world = rmSyncTestWorld_();
       const hr = parseHrRosterGs_(readHrRosterValuesGs_());
       const plan = computeRmHierarchySyncPlanGs_(hr, readRmHierarchyRowsGs_(world.tab), readManagerDirectoryRowsGs_(world.dir));
-      TestAssertEqual_(plan.fixes.length, 1, 'plan: exactly one stale field is safe to fix');
-      TestAssertEqual_([plan.fixes[0].name, plan.fixes[0].field, plan.fixes[0].oldValue, plan.fixes[0].newValue], ['Test A1 Solo', 'tm', 'Test TM Old', 'Test TM Pune'],
-        'plan: a stale TM whose person has ONE current manager, who is a TM, is fixed to that manager');
-      TestAssertEqual_(rmSyncTestNames_(plan.needsHuman).sort(), ['Test S1 Moved', 'Test S1 Override'], 'plan: a stale field on a person with a long chain is NOT written - it needs a person');
-      const moved = plan.needsHuman.filter(function (n) { return n.name === 'Test S1 Moved'; })[0];
-      TestAssertEqual_([moved.field, moved.suggestion], ['tl', 'Test A1 Pune'], 'plan: the flagged field carries a suggestion when the whole HR chain resolves cleanly');
+      TestAssertEqual_(plan.fixes.map(function (f) { return [f.name, f.field, f.oldValue, f.newValue].join('|'); }).sort(), ['Test A1 Solo|tm|Test TM Old|Test TM Pune', 'Test S1 Moved|tl|Test A1 Old|Test A1 Pune'],
+        'plan: a stale manager is fixed when HR Live has one manager, or several who each have a known rank');
+      TestAssertEqual_(rmSyncTestNames_(plan.needsHuman), ['Test S1 Override'], 'plan: a Cluster Head that differs is never written - it needs a person');
       const override = plan.needsHuman.filter(function (n) { return n.name === 'Test S1 Override'; })[0];
       TestAssertEqual_([override.field, override.oldValue], ['ch', 'Test CH Override'], 'plan: a deliberate CH override that differs from the HR chain is flagged, never overwritten');
       TestAssertEqual_(rmSyncTestNames_(plan.leavers).sort(), ['Test Exited', 'Test Gone'], 'plan: someone missing from the HR sheet, or with an Exit date, is a possible leaver; a hand-Excluded row is ignored');
@@ -233,6 +230,60 @@ function runRmHierarchySyncTests_() {
       TestAssertEqual_(world.tab._data.length, rmSyncTestTabRows_().length, 'plan: computing it changes nothing in the tab');
     }
 
+    // ================= regions, roles, interns (2027-01-02) =================
+    {
+      const CH = 'Reg CH', TM = 'Reg TM', A1 = 'Reg Promoted';
+      const hr = parseHrRosterGs_(rmSyncTestHrValues_([
+        { name: CH, role: 'Cluster Head', team: 'North' }, { name: TM, role: 'TM', team: 'South', chain: [CH] },
+        { name: A1, role: 'A1', team: 'South', chain: [TM, CH] },
+        { name: 'Reg S1', role: 'S1', team: 'South', chain: [A1, TM, CH] },
+        { name: 'Reg Same', role: 'S1', team: 'north', chain: [CH] },
+        { name: 'Reg Odd', role: 'S1', team: 'Commercial', chain: [CH] },
+        { name: 'Reg Intern Here', role: 'Intern', team: 'Intern North', chain: [CH] },
+        { name: 'Reg Intern New', role: 'Intern', team: 'Intern - South', chain: [TM, CH], email: 'intern@example.test' },
+        { name: 'Reg Intern Pre', role: 'Intern', team: 'Intern - Pre Sales', chain: [CH] },
+        { name: 'Reg Intern Mkt', role: 'Intern', team: 'Marketing - Intern', chain: [CH] },
+        { name: 'Reg Intern Lost', role: 'Intern', team: 'South', chain: ['Nobody Known'] },
+        { name: 'Reg Leads Team', role: 'S2', team: 'Pre Sales', chain: [CH] }, { name: 'Reg Under Them', role: 'S3', team: 'Pre Sales', chain: ['Reg Leads Team'] },
+        { name: 'Reg Lower', role: 'S1', team: 'North', chain: [CH] },
+        { name: 'Reg Title', role: 'Manager', team: 'North', chain: [CH] },
+        { name: 'Reg Q Spelling', role: 'S1', team: 'South', chain: [TM, CH] },
+        { name: 'Reg Blr', role: 'S1', team: 'Bangalore', chain: [CH] }, { name: 'Mukesh Mishra', role: 'Cluster Head', team: 'Leadership' },
+      ], 0));
+      let n = 1;
+      const row = function (team, role, name, tl, tm, ch) { n++; return { rowNumber: n, team: team, role: role, name: name, tl: tl || '', tm: tm || '', rh: '', ch: ch || '', excluded: false, note: '', email: '' }; };
+      const rows = [row('North', 'Cluster Head', CH), row('South', 'TM', TM, '', '', CH), row('North', 'S1', A1, '', TM, CH), row('North', 'S1', 'Reg S1', 'Reg Old A1', TM, CH), row('North', 'S1', 'Reg Same', '', '', CH),
+        row('North', 'S1', 'Reg Odd', '', '', CH), row('North', 'S1', 'Reg Intern Here', '', '', CH), row('Pre Sales', 'A1', 'Reg Leads Team', '', '', CH), row('Pre Sales', 'S3', 'Reg Under Them', 'Reg Leads Team'),
+        row('North', 'A1', 'Reg Lower', '', '', CH), row('North', 'City Lead', 'Reg Title', '', '', CH), row('North', 'S1', 'Reg Spelling', '', TM, CH), row('North', 'S1', 'Reg Blr', '', '', CH), row('Leadership', 'Cluster Head', 'Mukesh Mishra'), row('Bangalore', 'S1', 'Reg Blr Gone', '', '', 'Mukesh Mishra')];
+      const planOf = function (r, pins) { return computeRmHierarchySyncPlanGs_(hr, r, null, { pins: pins || [] }); };
+      const plan = planOf(rows), of = function (list, name) { return list.filter(function (x) { return x.name === name; }).map(function (x) { return x.field + ':' + x.oldValue + '>' + (x.newValue || x.currentChain.join('+')); }); };
+      TestAssertEqual_(of(plan.fixes, A1), ['role:S1>A1', 'team:North>South'], 'sync: a promotion and a new region are written');
+      TestAssertEqual_(of(plan.fixes, 'Reg S1'), ['team:North>South', 'tl:Reg Old A1>Reg Promoted'], 'sync: and the promoted person can be named as a manager in the same night');
+      TestAssertEqual_([of(plan.fixes, 'Reg Same'), of(plan.fixes, 'Reg Intern Here'), of(plan.needsHuman, 'Reg Intern Here')], [[], [], []], 'sync: capitals, and the intern team of the same region, are no difference');
+      TestAssertEqual_([of(plan.fixes, 'Reg Odd'), of(plan.needsHuman, 'Reg Odd')], [[], ['team:North>Commercial']], 'sync: a team that is not one of our regions is only reported');
+      TestAssertEqual_(plan.newJoiners.map(function (j) { return [j.team, j.role, j.name, j.tm, j.ch, j.email].join('|'); }).sort(), ['Pre Sales|S3|Reg Intern Pre||Reg CH|', 'South|S1|Reg Intern New|Reg TM|Reg CH|intern@example.test', 'South|S1|Reg Q Spelling|Reg TM|Reg CH|'], 'sync: an intern in one of our regions is added there; one in Marketing is not');
+      TestAssertEqual_(rmSyncTestNames_(plan.newJoinersLow), ['Reg Intern Lost'], 'sync: an intern whose manager is unknown is reported');
+      TestAssertEqual_([of(plan.fixes, 'Reg Leads Team'), of(plan.needsHuman, 'Reg Leads Team')], [[], []], 'sync: HR calling somebody who leads a team "S2" changes nothing');
+      TestAssertEqual_([of(plan.fixes, 'Reg Lower'), of(plan.needsHuman, 'Reg Lower')], [[], ['role:A1>S1']], 'sync: a lower role is reported, never written');
+      TestAssertEqual_([of(plan.fixes, 'Reg Title'), of(plan.needsHuman, 'Reg Title')], [[], []], 'sync: an HR job title is no rank');
+      TestAssertEqual_([of(plan.fixes, 'Reg Spelling'), of(plan.needsHuman, 'Reg Spelling')], [[], ['team:North>South']], 'sync: the row of an old spelling is reported, never written');
+      TestAssertEqual_(of(planOf(rows, [{ name: 'Reg Q Spelling', team: 'North', hrTeam: 'South', set: { tl: '', tm: TM, rh: '', ch: CH }, since: '2027-01-02' }]).needsHuman, 'Reg Spelling'), [], 'sync: nor reported when a user-confirmed entry covers that person');
+      TestAssertEqual_(of(plan.fixes, 'Reg Blr'), ['team:North>Bangalore', 'ch:Reg CH>Mukesh Mishra'], 'sync: who moves to Bangalore gets its standing Cluster Head in the same night');
+      TestAssertEqual_(of(planOf(rows, [{ name: A1, team: 'North', hrTeam: 'South', set: { tl: '', tm: TM, rh: '', ch: CH }, since: '2027-01-02' }]).fixes, A1), [], 'sync: a user-confirmed region is not changed back');
+      TestAssertEqual_(planOf(rows.map(function (r) { return Object.assign({}, r, { excluded: true }); })).fixes, [], 'sync: an excluded person is left alone');
+      // Written to the real columns, and nothing left to do the next night.
+      const head = [['team', 'role', 'name', 'tl', 'tm', 'rh', 'ch', 'excluded', 'note', 'email']];
+      const world = rmSyncTestWorld_({ people: [], tabRows: head.concat(rows.map(function (r) { return [r.team, r.role, r.name, r.tl, r.tm, r.rh, r.ch, false, '', '']; })) });
+      const done = applyRmHierarchySyncPlanGs_(world.ss, world.tab, readRmHierarchyRowsGs_(world.tab), null, null, plan, '2027-01-02');
+      const after = readRmHierarchyRowsGs_(world.tab), moved = after.filter(function (r) { return r.name === 'Reg S1'; })[0], promoted = after.filter(function (r) { return r.name === A1; })[0];
+      TestAssertEqual_([done.problems, moved.team, moved.role, moved.tl, promoted.team, promoted.role], [[], 'South', 'S1', A1, 'South', 'A1'], 'sync: region, role and manager land in their own columns and read back');
+      TestAssertContains_(moved.note, 'team North -> South', 'sync: the note says what changed');
+      const next = planOf(after);
+      TestAssertEqual_([next.fixes.length, next.newJoiners.length], [0, 0], 'sync: the next night has nothing left to do');
+      const text = rmSyncChangeLinesGs_(plan).fixes.join('\n');
+      TestAssertContains_(text, 'Region "North" -> "South"', 'sync: the email names the region change');
+    }
+
     // ================= run: report-only (the default) =================
     {
       const world = rmSyncTestWorld_();
@@ -249,16 +300,16 @@ function runRmHierarchySyncTests_() {
       // 2026-12-01: Ashish Ivlekar removed from all emails - the report goes to the two remaining named people.
       TestAssertEqual_(mail.to.split(',').sort(), [TEST_EMAIL_CH_, TEST_EMAIL_PRIMARY_].sort(), 'run: the report goes to the named people (addresses resolved by name), not Ashish Ivlekar');
       TestAssertContains_(mail.subject, 'REPORT-ONLY', 'run: the subject says report-only');
-      TestAssertContains_(mail.subject, '4 change(s)', 'run: the subject counts the pending changes (1 manager change + 3 new people)');
+      TestAssertContains_(mail.subject, '5 change(s)', 'run: the subject counts the pending changes (2 manager changes + 3 new people)');
       TestAssertContains_(mail.body, 'WOULD BE APPLIED', 'run (report-only): the changes are labelled "would be applied"');
       ['Test Abe S1', 'Test Zed A1', 'Test New S1', 'Test A1 Solo'].forEach(function (n) { TestAssertContains_(mail.body, n, 'run: the report names ' + n); });
       TestAssertContains_(mail.body, 'POSSIBLE LEAVERS', 'run: the report has a possible-leavers section');
       TestAssertContains_(mail.body, 'Test Gone', 'run: a missing person is listed as a possible leaver');
       TestAssertContains_(mail.body, 'kept in RM_Hierarchy', 'run: the report says leavers are kept');
-      TestAssertContains_(mail.body, 'Suggested: "Test A1 Pune"', 'run: a flagged field carries its suggestion');
+      TestAssertContains_(mail.body, 'Suggested: "Test CH Pune"', 'run: a flagged field carries its suggestion');
       TestAssertContains_(mail.body, 'MANAGER EMAIL DIFFERENCES', 'run: a differing manager email is reported');
       const state = rmSyncTestState_();
-      TestAssertEqual_(Object.keys(state.items).length, 7, 'run: the 7 items for a person (2 fields, 2 joiners, 2 leavers, 1 email) are remembered');
+      TestAssertEqual_(Object.keys(state.items).length, 6, 'run: the 6 items for a person (1 field, 2 joiners, 2 leavers, 1 email) are remembered');
       TestAssert_(!state.appliedEver, 'run (report-only): the sync is not marked as having applied anything');
       TestAssert_(!rmHierarchySyncIsActiveGs_(), 'run (report-only): the rebuild guard stays off');
 
@@ -290,7 +341,7 @@ function runRmHierarchySyncTests_() {
       const solo = rmSyncTestRow_(world.tab, 'Test A1 Solo');
       TestAssertEqual_(solo.tm, 'Test TM Pune', 'apply: the stale TM is fixed');
       TestAssertContains_(solo.note, 'sync 2026-10-08: tm Test TM Old -> Test TM Pune', 'apply: the change is recorded in the person\'s note');
-      TestAssertEqual_(rmSyncTestRow_(world.tab, 'Test S1 Moved').tl, 'Test A1 Old', 'apply: a field that needs a person is NOT changed');
+      TestAssertEqual_(rmSyncTestRow_(world.tab, 'Test S1 Moved').tl, 'Test A1 Pune', 'apply: a stale TL is fixed although HR Live lists several managers');
       TestAssertEqual_(rmSyncTestRow_(world.tab, 'Test S1 Override').ch, 'Test CH Override', 'apply: a deliberate override is NOT changed');
       const abe = rmSyncTestRow_(world.tab, 'Test Abe S1');
       TestAssertEqual_([abe.tl, abe.tm, abe.rh, abe.ch, abe.excluded], ['Test Zed A1', 'Test TM Pune', 'Test RH Pune', 'Test CH Pune', false], 'apply: a new person is appended with a resolved chain and Excluded off');
@@ -819,7 +870,7 @@ function runRmHierarchySyncTests_() {
         const byName = {};
         real.forEach(function (p) { byName[p.name] = p; });
         sanketPins.forEach(function (p) { byName[p.name] = p; });
-        TestAssertEqual_(real.map(function (p) { return p.name; }).sort(), ['Aarya Sadanam', 'Aditya Shedge', 'Anand Tripathi', 'Angad Yadav', 'Anmol Sah', 'Firoj Shaikh', 'G Anand Kumar', 'G Kumar', 'Gaurav Lavate', 'Krishna Patil', 'Lovkesh Pandey', 'Manan Bhatt', 'Pritesh Shankhat', 'Priya Chaubey', 'Rajesh Gugulothu', 'Sachin Rana', 'Sanket Yadav', 'Shaikh Wasim Shaikh Harun', 'Shubham Raj', 'Tanvi Agarwadkar', 'Tharun Chalumuri', 'Tisha Valecha', 'Vadlapudi Divya', 'Wasim Shaikh', 'Zoya Fathima'], '2026-12-21: + Priya Chaubey leaver, + 6 Pune pins, - Balamurali Sivakumar (left); real pins: 2026-10-19 + 2026-11-03 Sachin Rana team + 2026-11-11 HR Live reassignments + 2026-11-13 Zoya Fathima team / leavers (Bangalore four removed: HR matches)');
+        TestAssertEqual_(real.map(function (p) { return p.name; }).sort(), ['Aarya Sadanam', 'Aditya Shedge', 'Akash A Ugale', 'Akash Ugale', 'Anand Tripathi', 'Angad Yadav', 'Anmol Sah', 'Firoj Shaikh', 'G Anand Kumar', 'G Kumar', 'Gaurav Lavate', 'Krishna Patil', 'Lovkesh Pandey', 'Manan Bhatt', 'Prajwal Shetty', 'Pritesh Shankhat', 'Priya Chaubey', 'Rajesh Gugulothu', 'Sachin Rana', 'Sanket Yadav', 'Shaikh Wasim Shaikh Harun', 'Shubham Raj', 'Tanvi Agarwadkar', 'Tharun Chalumuri', 'Tisha Valecha', 'Vadlapudi Divya', 'Wasim Shaikh', 'Zoya Fathima'], '2027-01-02: + Akash A Ugale (2 spellings), Prajwal Shetty; 2026-12-21: + Priya Chaubey leaver, + 6 Pune pins, - Balamurali Sivakumar (left); real pins: 2026-10-19 + 2026-11-03 Sachin Rana team + 2026-11-11 HR Live reassignments + 2026-11-13 Zoya Fathima team / leavers (Bangalore four removed: HR matches)');
         ['Zoya Fathima', 'Angad Yadav', 'Lovkesh Pandey', 'Vadlapudi Divya', 'G Anand Kumar', 'G Kumar', 'Tharun Chalumuri', 'Rajesh Gugulothu'].forEach(function (n) { TestAssert_(byName[n].leaver === true && RMSYNC_CONFIRMED_LEAVERS_.indexOf(n) !== -1, 'real pins: ' + n + ' is a pinned, confirmed leaver'); });
         TestAssert_(RM_HIERARCHY_RAW_.every(function (r) { return [r[3], r[4], r[5], r[6]].every(function (v) { return normPersonName_(v) !== 'zoya fathima'; }); }), 'real pins: nobody in RM_HIERARCHY_RAW_ still reports to Zoya Fathima');
         // 2026-12-21: Balamurali Sivakumar left (his standing-exception pin is gone); Priya Chaubey left while HR Live still lists her.
@@ -833,8 +884,13 @@ function runRmHierarchySyncTests_() {
           const rr = RM_HIERARCHY_RAW_.filter(function (r) { return normPersonName_(r[2]) === normPersonName_(n); })[0];
           TestAssertEqual_([rr[3], rr[4], rr[5], rr[6]], [byName[n].set.tl, byName[n].set.tm, byName[n].set.rh, byName[n].set.ch], 'real pins: ' + n + '\'s pin equals the RM_HIERARCHY_RAW_ row');
         });
-        ['Firoj Shaikh', 'Wasim Shaikh', 'Shaikh Wasim Shaikh Harun', 'Anand Tripathi', 'Krishna Patil'].forEach(function (n) {
+        ['Firoj Shaikh', 'Anand Tripathi', 'Krishna Patil'].forEach(function (n) {
           TestAssertEqual_(byName[n].was, ['Ayaz Bagwan'], 'real pins: ' + n + ' was under Ayaz Bagwan');
+        });
+        ['Wasim Shaikh', 'Shaikh Wasim Shaikh Harun'].forEach(function (n) { TestAssertEqual_([byName[n].was, byName[n].set.tl], [['Omkar Ghate'], 'Firoj Shaikh'], 'real pins: ' + n + ' moved from Omkar Ghate to Firoj Shaikh'); });
+        ['Akash A Ugale', 'Akash Ugale', 'Prajwal Shetty'].forEach(function (n) {
+          const rr = RM_HIERARCHY_RAW_.filter(function (r) { return r[2] === n; })[0], set = byName[n].set;
+          TestAssertEqual_([rr[0], rr[3], rr[4], rr[5], rr[6]], [byName[n].team, set.tl, set.tm, set.rh, set.ch], 'real pins: ' + n + '\'s pin equals the RM_HIERARCHY_RAW_ row');
         });
         TestAssert_(byName['Sanket Yadav'].leaver === true, 'real pins: Sanket Yadav is a pinned leaver');
         const raw = {};

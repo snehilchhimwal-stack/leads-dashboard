@@ -1377,6 +1377,10 @@ async function screenTests({ fake }) {
     const press1 = key => $('[data-open="' + key + '"]').click();
     press1('other lead'); eq([shown(), d.activeElement.dataset.open], [['Rana Region', 'Moni Middle', 'Other Lead', "Other Lead's own screen", 'Cyrus Demo', 'Dev One', 'Esha Two'], 'other lead'], 'view as: a press on a manager opens their own screen and their RMs');
     press1('other lead'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: and closes them');
+    w.eval("ViewAs.people = ViewAs.people.map(p => p.key === 'other lead' ? Object.assign({}, p, { under: ['moni middle', 'rana region'] }) : p.key === 'moni middle' ? Object.assign({}, p, { under: ['rana region'] }) : p); drawViewAs()");
+    eq([shown(), $('[data-open="rana region"] small').textContent], [['Rana Region'], '4 RMs'], 'view as: a manager below another of the same region is inside, and the number is of everyone below');
+    press1('rana region'); press1('moni middle'); eq(shown(), ['Rana Region', "Rana Region's own screen", 'Moni Middle', "Moni Middle's own screen", 'Other Lead', 'Zed Demo'], 'view as: each level opens the next');
+    $('#viewSearch').value = 'esha'; $('#viewSearch').dispatchEvent(new w.Event('input')); eq(shown().at(-1) + shown().length, 'Esha Two7', 'view as: a search opens every level down to the person'); $('#viewSearch').value = ''; $('#viewSearch').dispatchEvent(new w.Event('input')); w.eval('ViewAs.people = App.data.everyone; drawViewAs()');
     eq([...$('#view-rank').options].map(o => o.textContent + (o.disabled ? '-' : '')), ['All', 'All managers (3)', 'Cluster Head (0)-', 'Regional Head (1)', 'Territory Manager (1)', 'Area Manager (1)', 'RMs (4)'], 'view as: what fits with the other filters, the rest cannot be chosen');
     choose('#view-rank', 'managers'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: only managers');
     choose('#view-rank', 'rm'); choose('#view-under', 'other lead'); eq([shown(), d.activeElement.id], [['Other Lead', "Other Lead's own screen", 'Cyrus Demo', 'Dev One', 'Esha Two'], 'view-under'], 'view as: who reports to one manager');

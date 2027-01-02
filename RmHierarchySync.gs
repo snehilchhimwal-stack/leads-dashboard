@@ -53,7 +53,7 @@ const RMSYNC_HR_CHAIN_COLS_ = [6, 8, 10, 12]; // A1 - 1/S2, A1 - 2, RH, CH/CL (c
 const RMSYNC_HR_HEADER_EXPECT_ = { 1: 'name', 2: 'role', 6: 'a1 - 1/s2', 8: 'a1 - 2', 10: 'rh', 12: 'ch/cl', 15: 'team', 17: 'exit', 35: 'official mail id' };
 const RMSYNC_TAB_HEADER_ = ['team', 'role', 'name', 'tl', 'tm', 'rh', 'ch', 'excluded', 'note', 'email'];
 const RMSYNC_FIELDS_ = ['tl', 'tm', 'rh', 'ch'];
-const RMSYNC_FIELD_COL_ = { tl: 4, tm: 5, rh: 6, ch: 7 }; // 1-based columns in RM_Hierarchy
+const RMSYNC_FIELD_COL_ = { team: 1, role: 2, tl: 4, tm: 5, rh: 6, ch: 7 }; // 1-based columns in RM_Hierarchy
 // The same scope and tier mapping test/refresh-rm-hierarchy.py uses (SALES_TRACK_ROLES / OUT_OF_SCOPE_TEAMS / ROLE_TO_FIELD).
 const RMSYNC_SALES_ROLES_ = ['s1', 's2', 's3', 'a1', 'tl', 'tm', 'rh', 'rm', 'bdm', 'cluster head', 'city lead', 'commercial head'];
 const RMSYNC_OUT_OF_SCOPE_TEAMS_ = ['magnet (mumbai)', 'magnet pune'];
@@ -61,7 +61,7 @@ const RMSYNC_ROLE_TO_FIELD_ = { 'a1': 'tl', 'tl': 'tl', 'tm': 'tm', 'rh': 'rh', 
 // People whose place in the chain is not the one their role gives. Snehil Chhimwal's role "City Lead" has to stay (the emails use it for
 // the leads they hold), but they are an RH (owner, 2026-12-31). Without this the sync put them in a new joiner's CH column.
 const RMSYNC_TIER_AS_ = { 'snehil chhimwal': 'rh' };
-const RMSYNC_FIELD_LABEL_ = { tl: 'TL', tm: 'TM', rh: 'RH', ch: 'CH' };
+const RMSYNC_FIELD_LABEL_ = { team: 'Region', role: 'Role', tl: 'TL', tm: 'TM', rh: 'RH', ch: 'CH' };
 // 2026-12-17 (user): standing Cluster Heads. HR Live's CH/CL column is "-" for every Bangalore and Hyderabad person (Mukesh Mishra
 // is only their P&L), so the sync used to leave CH blank on every new joiner there and the CH-level emails and the 6:30 pm summary
 // put them outside his group. A blank CH on a row of these teams is now filled with the standing CH (new joiners and existing rows),
@@ -78,6 +78,21 @@ function rmSyncStandingChGs_(team) {
   return key ? RMSYNC_STANDING_CH_BY_TEAM_[key] : '';
 }
 
+// 2027-01-02 (user: "update nightly sync to all these issues too"): Harbour's Prajwal Shetty and three S1s stayed in Central because the sync never
+// compared the region or the role of a person who already had a row.
+// The region of an HR team: HR files interns under their own team ("Intern Central", "Intern - Pre Sales"). known: { lower-case name: our spelling }.
+// '' = not a region we have (Commercial, Magnet, ...).
+function rmSyncRegionGs_(team, known) {
+  const t = rmSyncStr_(team).toLowerCase();
+  const bare = t.replace(/\bintern\b/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '').replace(/\s+/g, ' ');
+  return known[t] || known[bare] || '';
+}
+// The role a new person gets: an intern in one of our regions works leads like an S1 (S3 in Pre Sales, as Gaurav Lavate does).
+function rmSyncJoinerRoleGs_(person, region) {
+  return person.role.toLowerCase() === 'intern' && region ? (region.toLowerCase() === 'pre sales' ? 'S3' : 'S1') : person.role;
+}
+const RMSYNC_TIER_RANK_ = { tl: 1, tm: 2, rh: 3, ch: 4 };
+
 // The read-only helpers come FIRST in this file on purpose: the editor's function dropdown lists functions in source order, and a Run
 // that does not pick up the selected function runs the first one (seen on 2026-10-08 with DailyRmIssueLog.gs) - here that is harmless.
 // Read-only: logs the full plan (no email, no writes) so a person can see everything the report truncates.
@@ -91,7 +106,7 @@ function showRmHierarchySyncPlanNow() {
     { pins: rmSyncPinnedOverridesGs_(), pinsDone: readRmSyncStateGs_().pinsDone });
   const lines = rmSyncChangeLinesGs_(plan);
   Logger.log('Mode: ' + (rmHierarchySyncApplyEnabledGs_() ? 'APPLY' : 'report-only') + '. HR people: ' + hr.count + '.');
-  [['New people', lines.joiners], ['Manager changes', lines.fixes], ['Manager_Directory', lines.directory]].forEach(function (s) {
+  [['New people', lines.joiners], ['Changed people (region, role, manager)', lines.fixes], ['Manager_Directory', lines.directory]].forEach(function (s) {
     Logger.log(s[0] + ' (' + s[1].length + '):'); s[1].forEach(function (l) { Logger.log(l); });
   });
   const attention = rmSyncAttentionItemsGs_(plan);
@@ -286,6 +301,8 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
   const nameByKey = {};
   rows.forEach(function (r) { const k = normPersonName_(r.name); roleByKey[k] = RMSYNC_TIER_AS_[k] || r.role.toLowerCase(); nameByKey[k] = r.name; });
   const canon = function (name) { return nameByKey[normPersonName_(name)] || name; };
+  const regions = {};
+  rows.forEach(function (r) { if (r.team && !r.excluded) regions[r.team.toLowerCase()] = regions[r.team.toLowerCase()] || r.team; });
 
   // Pinned, user-confirmed changes (2026-10-19, RULE-092): a pending manager pin protects its row from being "fixed" back to HR;
   // a confirmed leaver (pinned, or in RMSYNC_CONFIRMED_LEAVERS_) is never re-added, never written as anyone's manager, never a directory add.
@@ -297,7 +314,27 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
   RMSYNC_CONFIRMED_LEAVERS_.concat(pinInfo.leaverNames).forEach(function (n) { leaverKeys[normPersonName_(n)] = true; });
   Object.keys(leaverKeys).forEach(function (k) { delete roleByKey[k]; });
 
-  // Existing rows: possible leavers and stale manager fields.
+  // Roles first: whether a manager's name can be placed in a tier depends on the manager's own role. Written only when HR Live lists a higher
+  // sales rank than ours (a promotion). Lower in HR Live is a question for a person, and only when nobody reports to them there: HR calls
+  // some people who do lead a team "S2".
+  const managesInHr = {};
+  hrList.forEach(function (p) { if (!p.exited) p.chainNames.forEach(function (n) { managesInHr[normPersonName_(n)] = true; }); });
+  rows.forEach(function (row) {
+    const key = normPersonName_(row.name), person = people[key];
+    if (row.excluded || !person || person.exited || pinInfo.protectedKeys[key] || leaverKeys[key] || RMSYNC_TIER_AS_[key]) return;
+    const hrRole = person.role.toLowerCase();
+    if (RMSYNC_SALES_ROLES_.indexOf(hrRole) === -1) return; // an HR job title ("Manager", "Director", "Intern") says nothing about the rank
+    const ours = RMSYNC_TIER_RANK_[RMSYNC_ROLE_TO_FIELD_[row.role.toLowerCase()]] || 0, theirs = RMSYNC_TIER_RANK_[RMSYNC_ROLE_TO_FIELD_[hrRole]] || 0;
+    const base = { rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: 'role', oldValue: row.role };
+    if (theirs > ours) {
+      plan.fixes.push(Object.assign(base, { newValue: person.role }));
+      roleByKey[key] = hrRole;
+    } else if (theirs < ours && !managesInHr[key]) {
+      plan.needsHuman.push(Object.assign(base, { currentChain: [person.role], reason: 'a lower role is never written by itself', suggestion: '' }));
+    }
+  });
+
+  // Existing rows: possible leavers, a changed region and stale manager fields.
   rows.forEach(function (row) {
     if (row.excluded) return; // a person hand-flagged Excluded is left entirely alone
     if (pinInfo.protectedKeys[normPersonName_(row.name)]) return; // a pending user-confirmed change: never reverted (reported in PENDING IN HR LIVE)
@@ -306,20 +343,33 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
       // Not in the HR sheet by exact name: an old spelling of ONE current person is not a leaver; zero, several or only-exited matches stay leavers.
       const near = hrList.filter(function (p) { return rmSyncNearNameGs_(row.name, p); });
       const current = near.filter(function (p) { return !p.exited; });
-      if (current.length === 1) { plan.aliases.push({ name: row.name, role: row.role, team: row.team, matchedName: current[0].rawName, matchedCode: current[0].code }); return; }
+      if (current.length === 1) { plan.aliases.push({ name: row.name, role: row.role, team: row.team, matchedName: current[0].rawName, matchedCode: current[0].code, person: current[0] }); return; }
       plan.leavers.push({ name: row.name, role: row.role, team: row.team, reason: 'not in the HR sheet', similar: near.slice(0, 3).map(function (p) { return p.rawName; }) });
       return;
     }
     if (person.exited) { plan.leavers.push({ name: row.name, role: row.role, team: row.team, reason: 'has an Exit date in the HR sheet' }); return; }
     const chainKeys = person.chainNames.map(normPersonName_);
+    // The region. Only between regions we have; anything else HR Live says is for a person.
+    let team = row.team;
+    if (row.team && person.team && person.team !== '-' && row.team.toLowerCase() !== person.team.toLowerCase()) {
+      const region = rmSyncRegionGs_(person.team, regions);
+      const base = { rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: 'team', oldValue: row.team };
+      if (region && region.toLowerCase() !== row.team.toLowerCase()) { plan.fixes.push(Object.assign(base, { newValue: region })); team = region; }
+      else if (!region) plan.needsHuman.push(Object.assign(base, { currentChain: [person.team], reason: 'that is not one of our regions', suggestion: '' }));
+    }
+    const whole = classifyRmSyncJoinerGs_(person, roleByKey);
     RMSYNC_FIELDS_.forEach(function (field) {
       const value = row[field];
       if (!value || chainKeys.indexOf(normPersonName_(value)) !== -1) return;
-      if (field === 'ch' && rmSyncStandingChGs_(row.team)) return; // a standing-CH team: enforced below (see RMSYNC_STANDING_CH_BY_TEAM_)
+      if (field === 'ch' && rmSyncStandingChGs_(team)) return; // a standing-CH team: enforced below (see RMSYNC_STANDING_CH_BY_TEAM_)
       const distinct = rmSyncUnique_(chainKeys);
+      const suggestion = whole.confidence === 'HIGH' && whole.fields[field] && normPersonName_(whole.fields[field]) !== normPersonName_(value) ? canon(whole.fields[field]) : '';
       let newValue = '';
       let why = '';
-      if (distinct.length !== 1) {
+      // 2027-01-02: several managers are fine when every one of them has a known rank, so each can only belong in one column. A Cluster Head
+      // is still a person's decision: ours differ from HR Live on purpose in places.
+      if (suggestion && field !== 'ch' && !leaverKeys[normPersonName_(suggestion)] && normPersonName_(suggestion) !== normPersonName_(row.name)) newValue = suggestion;
+      else if (distinct.length !== 1) {
         why = distinct.length === 0 ? 'the HR sheet lists no current manager for them' : 'the HR sheet lists several current managers, so the tier cannot be told from the column';
       } else {
         const candidateRole = roleByKey[distinct[0]] || '';
@@ -330,8 +380,6 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
         plan.fixes.push({ rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: field, oldValue: value, newValue: newValue });
       } else {
         // Not safe to write on its own, but when the WHOLE chain resolves cleanly (every name has a known tier) the report suggests the value.
-        const whole = classifyRmSyncJoinerGs_(person, roleByKey);
-        const suggestion = whole.confidence === 'HIGH' && whole.fields[field] && normPersonName_(whole.fields[field]) !== normPersonName_(value) ? canon(whole.fields[field]) : '';
         plan.needsHuman.push({ name: row.name, code: person.code, team: row.team, role: row.role, field: field, oldValue: value, currentChain: person.chainNames.slice(), reason: why, suggestion: suggestion });
       }
     });
@@ -348,24 +396,38 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
       if (!field || row[field]) return;
       (fills[field] = fills[field] || []).push(canon(name));
     });
-    if (rmSyncStandingChGs_(row.team)) delete fills.ch; // a standing-CH team: HR's CH never fills it (enforced below)
+    if (rmSyncStandingChGs_(team)) delete fills.ch; // a standing-CH team: HR's CH never fills it (enforced below)
     Object.keys(fills).forEach(function (field) {
       const names = rmSyncUnique_(fills[field].map(normPersonName_));
       if (names.length !== 1) return;
       plan.fixes.push({ rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: field, oldValue: '', newValue: fills[field][0] });
     });
     // 2026-12-17: on a standing-CH team the CH is always the standing CH - a blank or different CH is corrected.
-    const standing = rmSyncStandingChGs_(row.team);
+    const standing = rmSyncStandingChGs_(team);
     if (standing && normPersonName_(row.ch) !== normPersonName_(standing) && !leaverKeys[normPersonName_(standing)] && normPersonName_(standing) !== normPersonName_(row.name)) {
       plan.fixes.push({ rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: 'ch', oldValue: row.ch, newValue: canon(standing) });
     }
+  });
+
+  // An old spelling has its own row, which the emails use. Matched only by a similar name, so a difference is reported, never written.
+  plan.aliases.forEach(function (a) {
+    const person = a.person, key = normPersonName_(a.name);
+    delete a.person;
+    if (pinInfo.protectedKeys[key] || pinInfo.protectedKeys[normPersonName_(a.matchedName)]) return;
+    const row = rows.filter(function (r) { return normPersonName_(r.name) === key; })[0];
+    const region = rmSyncRegionGs_(person.team, regions), whole = classifyRmSyncJoinerGs_(person, roleByKey);
+    const diff = function (field, oldValue, now) {
+      if (now && oldValue && normPersonName_(now) !== normPersonName_(oldValue)) plan.needsHuman.push({ name: a.name, code: a.matchedCode, team: a.team, role: a.role, field: field, oldValue: oldValue, currentChain: [now], reason: 'an old spelling of ' + a.matchedName + ', so check it is the same person', suggestion: canon(now) });
+    };
+    diff('team', row.team, region);
+    if (whole.confidence === 'HIGH') ['tl', 'tm', 'rh'].forEach(function (f) { diff(f, row[f], whole.fields[f]); });
   });
 
   // New joiners: people in the HR sheet, in scope, with no row yet. Passes repeat so a joiner who reports to another joiner resolves.
   const rowKeys = {};
   rows.forEach(function (r) { rowKeys[normPersonName_(r.name)] = true; });
   let pending = Object.keys(people).sort().map(function (k) { return { key: k, person: people[k] }; }).filter(function (p) {
-    const role = p.person.role.toLowerCase();
+    const role = rmSyncJoinerRoleGs_(p.person, rmSyncRegionGs_(p.person.team, regions)).toLowerCase();
     return !rowKeys[p.key] && !leaverKeys[p.key] && !p.person.exited && RMSYNC_SALES_ROLES_.indexOf(role) !== -1 && RMSYNC_OUT_OF_SCOPE_TEAMS_.indexOf(p.person.team.toLowerCase()) === -1;
   });
   for (let pass = 0; pass < 4 && pending.length; pass++) {
@@ -373,14 +435,15 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
     pending = pending.filter(function (p) {
       const c = classifyRmSyncJoinerGs_(p.person, roleByKey);
       if (c.confidence !== 'HIGH') return true;
+      const region = rmSyncRegionGs_(p.person.team, regions), role = rmSyncJoinerRoleGs_(p.person, region);
       plan.newJoiners.push({
-        team: p.person.team, role: p.person.role, name: p.person.rawName, code: p.person.code,
+        team: region || p.person.team, role: role, name: p.person.rawName, code: p.person.code,
         tl: c.fields.tl ? canon(c.fields.tl) : '', tm: c.fields.tm ? canon(c.fields.tm) : '',
         rh: c.fields.rh ? canon(c.fields.rh) : '',
         ch: (function (st) { return st && !leaverKeys[normPersonName_(st)] && normPersonName_(st) !== p.key ? canon(st) : (c.fields.ch ? canon(c.fields.ch) : ''); })(rmSyncStandingChGs_(p.person.team)),
         email: p.person.email.indexOf('@') !== -1 ? p.person.email : '',
       });
-      roleByKey[p.key] = p.person.role.toLowerCase();
+      roleByKey[p.key] = role.toLowerCase();
       nameByKey[p.key] = p.person.rawName;
       progressed = true;
       return false;
@@ -397,7 +460,7 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
     plan.fixes.forEach(function (f) { fixesByRow[f.rowNumber + '|' + f.field] = f.newValue; });
     const finalRows = rows.map(function (r) {
       const copy = Object.assign({}, r);
-      RMSYNC_FIELDS_.forEach(function (f) { const v = fixesByRow[r.rowNumber + '|' + f]; if (v) copy[f] = v; });
+      RMSYNC_FIELDS_.concat('team', 'role').forEach(function (f) { const v = fixesByRow[r.rowNumber + '|' + f]; if (v) copy[f] = v; });
       return copy;
     }).concat(plan.newJoiners.map(function (j) { return Object.assign({ excluded: false }, j); }));
     const managers = {};
@@ -547,7 +610,7 @@ function buildRmHierarchySyncReportGs_(info) {
   if (changeCount || dirCount) {
     body.push(verb + ':');
     if (lines.joiners.length) { body.push(' New people added to RM_Hierarchy (' + lines.joiners.length + '):'); body.push.apply(body, rmSyncLinesGs_(lines.joiners)); }
-    if (lines.fixes.length) { body.push(' Manager changes (' + lines.fixes.length + '):'); body.push.apply(body, rmSyncLinesGs_(lines.fixes)); }
+    if (lines.fixes.length) { body.push(' Changed people: region, role or manager (' + lines.fixes.length + '):'); body.push.apply(body, rmSyncLinesGs_(lines.fixes)); }
     if (lines.directory.length) { body.push(' Manager_Directory (' + lines.directory.length + '):'); body.push.apply(body, rmSyncLinesGs_(lines.directory)); }
     body.push('');
   }
@@ -568,7 +631,7 @@ function buildRmHierarchySyncReportGs_(info) {
     body.push('    Tell Claude the new manager of each (or confirm the HR Live chain above); then the leaver can be removed.');
     body.push('');
   }
-  section('NEEDS A PERSON - a manager field that no longer matches the HR sheet and could not be fixed safely', 'human');
+  section('NEEDS A PERSON - a region, role or manager that no longer matches the HR sheet and could not be fixed safely', 'human');
   section('NEEDS A PERSON - new people the sync could not place safely', 'joiner');
   section('POSSIBLE LEAVERS - kept in RM_Hierarchy; tell Claude which to remove', 'leaver');
   section('OLD SPELLINGS OF CURRENT STAFF - recognised automatically, kept in RM_Hierarchy, nothing to do (check the match is right)', 'alias');
@@ -1020,8 +1083,14 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   // 2026-12-21 (user: follow HR Live): Pune TM Ayaz Bagwan is no longer above these four; HR Live lists A1 Omkar Ghate / CH Sourabh Sareen.
   // Omkar Ghate's own pin was removed 2026-12-31: HR Live has had them under RH Sachindra Wadane since (synced 2026-12-28), and applying the old pin would undo that.
   { name: 'Firoj Shaikh', set: { tl: '', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: reports to Sourabh Sareen (user: follow HR Live)' },
-  { name: 'Wasim Shaikh', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
-  { name: 'Shaikh Wasim Shaikh Harun', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'leads-sheet spelling of Wasim Shaikh (same change)' },
+  // 2027-01-02: HR Live has since moved them from A1 Omkar Ghate to A1 Firoj Shaikh.
+  { name: 'Wasim Shaikh', set: { tl: 'Firoj Shaikh', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Omkar Ghate'], since: '2027-01-02', why: 'HR Live: A1 Firoj Shaikh, CH Sourabh Sareen (user: follow HR Live)' },
+  { name: 'Shaikh Wasim Shaikh Harun', set: { tl: 'Firoj Shaikh', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Omkar Ghate'], since: '2027-01-02', why: 'leads-sheet spelling of Wasim Shaikh (same change)' },
+  // 2027-01-02 (user): Sanjyota Bhosale has two regions, Central under RH Rajkumar Ombase and Harbour under TM Akash A Ugale. HR Live agrees, except
+  // that Akash's own row still says Central (hrTeam: counts as agreeing). The rest of Prajwal Shetty's team needs no entry: the sync moves them.
+  { name: 'Akash A Ugale', team: 'Harbour', hrTeam: 'Central', set: { tl: '', tm: '', rh: '', ch: 'Sanjyota Bhosale' }, since: '2027-01-02', why: 'user: leads Harbour' },
+  { name: 'Akash Ugale', team: 'Harbour', set: { tl: '', tm: '', rh: '', ch: 'Sanjyota Bhosale' }, since: '2027-01-02', why: 'leads-sheet spelling of Akash A Ugale (same change)' },
+  { name: 'Prajwal Shetty', team: 'Harbour', set: { tl: '', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2027-01-02', why: 'A1 of Harbour under TM Akash A Ugale (HR Live)' },
   { name: 'Anand Tripathi', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   // 2026-12-21 (user): Aarya Sadanam - Neha Mishra removed as CH (rest unchanged); Aditya Shedge is under Kundan Singh (HR Live).
   // 2026-12-31 (user): Aarya Sadanam is in our Pre Sales team; HR Live keeps them in Commercial, which counts as agreeing (hrTeam).

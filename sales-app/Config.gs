@@ -18,7 +18,7 @@ const SA_TLS_ = [];
 const SA_OPEN_TEAMS_ = ['Rajkumar Ombase', 'Snehil Chhimwal'];
 // One person under two spellings: { other spelling: the name to use }. Their leads are shown together and the other name is not listed.
 // The RM_Hierarchy row of the other spelling must stay: the lead emails need it.
-const SA_SAME_PERSON_ = { 'Ajay Borhade': 'Ajay Boharde', 'Shivani Pathak Nri': 'Shivani Pathak', 'Snehil chhimwal 1': 'Snehil Chhimwal' };
+const SA_SAME_PERSON_ = { 'Akash Ugale': 'Akash A Ugale', 'Ajay Borhade': 'Ajay Boharde', 'Shivani Pathak Nri': 'Shivani Pathak', 'Snehil chhimwal 1': 'Snehil Chhimwal' };
 // The role to show, where it differs from the one in RM_Hierarchy. The row itself must stay "City Lead": the lead emails need it.
 const SA_ROLE_SHOWN_ = { 'Snehil Chhimwal': 'RH' };
 const SA_COMMENT_MAX_ = 1000;

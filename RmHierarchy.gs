@@ -66,8 +66,8 @@ const RM_HIERARCHY_RAW_ = [
   // -- unclear whether he also left or is a name-variant miss; his tl is
   // cleared to fall through to rh (already on his own row) pending
   // confirmation, same conservative handling as an unconfirmed departure.
-  ['Central','TM','Akash A Ugale','','','','Sanjyota Bhosale'], // 2026-09-16: role formalized from A1 to TM (see the Yash Sharma row's own comment for the promotion this confirms) -- his 8 direct Central S1 reports (Prajwal Shetty, Purvesh Ugawekar, Mustakim Sayyad, Kishan Patel, Sumeet Pal, Farid Shaikh, Shreyang Chudasama, Shresth Bhuwania) are unaffected: their own rows already carry tl:'Akash A Ugale' directly, so this role-label change only affects the primaryRole shown when HE is the resolved primary (his own reports, or Harbour's Yash Sharma) -- it never gates chain resolution itself (see resolveRecipientBucketsForRms_'s own docblock).
-  ['Central','S1','Prajwal Shetty','Akash A Ugale','','','Sanjyota Bhosale'],
+  ['Harbour','TM','Akash A Ugale','','','','Sanjyota Bhosale'], // 2027-01-02 (user): leads Harbour // 2026-09-16: role formalized from A1 to TM (see the Yash Sharma row's own comment for the promotion this confirms) -- his 8 direct Central S1 reports (Prajwal Shetty, Purvesh Ugawekar, Mustakim Sayyad, Kishan Patel, Sumeet Pal, Farid Shaikh, Shreyang Chudasama, Shresth Bhuwania) are unaffected: their own rows already carry tl:'Akash A Ugale' directly, so this role-label change only affects the primaryRole shown when HE is the resolved primary (his own reports, or Harbour's Yash Sharma) -- it never gates chain resolution itself (see resolveRecipientBucketsForRms_'s own docblock).
+  ['Harbour','A1','Prajwal Shetty','','Akash A Ugale','','Sanjyota Bhosale'], // 2027-01-02 HR Live: A1 of Harbour
   ['Navi Mumbai','S1','Ashish Kadam','Avinash Kumar','','','Vidya Jadhav'],
   ['Pune','City Lead','Sourabh Sareen','','','',''],
   ['Loan','Executive','Sachin Kadam','Zahid Shaikh','','','Mayur Panjari'],
@@ -95,7 +95,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Pune','A1','Omkar Ghate','','','Sachindra Wadane','Sourabh Sareen'], // 2026-12-28 HR Live: under RH Sachindra Wadane
   ['Pune','S1','Akshay More','','Rahul Poudel','','Sourabh Sareen'], // was under A1 Prathamesh A Pande — he left 2026-08-31, primary now falls through to his own senior, TM Rahul Poudel
   ['Loan','BDM','Yogesh Choudhari','','','','Mayur Panjari'],
-  ['Thane','S1','Avinash Khare','Ganesh Saroj','','Swapnil Gowalkar','Bipin More'],
+  ['Thane','S1','Avinash Khare','Mayuresh Jadhav','','Swapnil Gowalkar','Bipin More'], // 2027-01-02 HR Live: under Mayuresh Jadhav
   ['Hyderabad','S1','Parusharothu Vinay Varma','','','Rahul Attada','Mukesh Mishra'], // 2026-11-13: Zoya Fathima left (user + HR Live) -- team moved to RH Rahul Attada; CH Mukesh Mishra
   ['Sourcing - Pune','TM','Yash Kalal','','','','Sourabh Sareen'],
   ['Navi Mumbai','S1','Rutuja Daule','','Sampada Pawar','','Vidya Jadhav'],
@@ -153,12 +153,12 @@ const RM_HIERARCHY_RAW_ = [
   ['Bangalore','S1','Mhd Haseebulla','Mainuddin T','','Romen Singh','Mukesh Mishra'], // 2026-09-17: tl Krishna Murthy left the company; falls through to ch (already Mukesh Mishra); 2026-11-11 HR Live: now under A1 Mainuddin T (HR Live); CH Mukesh Mishra kept
   ['Western','S1','Kundan Singh','Prathmesh S Pandey','','','Rahul Gandhi'],
   ['Pune','S1','Somanath Sangle','Nishant Anand','','Sachindra Wadane','Sourabh Sareen'],
-  ['Thane','S1','Divya Rohela','Ganesh Saroj','','Swapnil Gowalkar','Bipin More'],
+  ['Thane','S1','Divya Rohela','Mayuresh Jadhav','','Swapnil Gowalkar','Bipin More'], // 2027-01-02 HR Live: under Mayuresh Jadhav
   ['Pune','S1','Arbaj Shaikh','','Rahul Poudel','','Sourabh Sareen'],
   ['Thane','S1','Kamlesh Tawale','Niraj Patil','','Swapnil Gowalkar','Bipin More'], // 2026-11-11 HR Live: now under A1 Niraj Patil (HR Live)
   ['Pune','S1','Ravi Pandey','Nishant Anand','','Sachindra Wadane','Sourabh Sareen'],
   ['Pune','S1','Vaibhav Bhadkumbe','','Ayaz Bagwan','','Sourabh Sareen'],
-  ['Central','S1','Kishan Patel','Prajwal Shetty','Akash A Ugale','','Sanjyota Bhosale'], // 2026-11-11 HR Live: now under Prajwal Shetty (HR Live)
+  ['Harbour','S1','Kishan Patel','Prajwal Shetty','Akash A Ugale','','Sanjyota Bhosale'], // 2026-11-11 HR Live: now under Prajwal Shetty (HR Live)
   ['Bangalore','RH','Romen Singh','','','','Mukesh Mishra'],
   ['Bangalore','S1','Sippal Khora','Chaithanya M','','Romen Singh','Mukesh Mishra'],
   ['Harbour','S1','Aakash Dhole','Yash Sharma','Akash A Ugale','','Sanjyota Bhosale'], // 2026-11-11 HR Live: TM Akash A Ugale added (HR Live)
@@ -214,7 +214,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Bangalore','S1','Md Muzamil','Mainuddin T','','Romen Singh','Mukesh Mishra'],
   ['Pune','S1','Rajdeep Jalan','Rohit Rathod','','Sachindra Wadane','Sourabh Sareen'],
   ['Central','S1','Sneha Upadhyay','Kumar Babu','','Rajkumar Ombase','Sanjyota Bhosale'],
-  ['Pune','S1','Wasim Shaikh','Omkar Ghate','','','Sourabh Sareen'], // 2026-12-21 HR Live (user: follow HR Live): TM Ayaz Bagwan no longer above them
+  ['Pune','S1','Wasim Shaikh','Firoj Shaikh','','','Sourabh Sareen'], // 2026-12-21 HR Live (user: follow HR Live): TM Ayaz Bagwan no longer above them
   ['HNI','Cluster Head','Abhhijjit Gandhii','','','',''],
   ['Central','S1','Sanjay Gupta','Kumar Babu','','Rajkumar Ombase','Sanjyota Bhosale'],
   ['Bangalore','A1','Rahan Khan','','','Romen Singh','Mukesh Mishra'],
@@ -245,7 +245,7 @@ const RM_HIERARCHY_RAW_ = [
   // rather than the tl:'Zahid Shaikh' Executive shape. Same reasoning as
   // the Pre Sales team addition -- closes a gap before it has a chance to
   // cause a real "no recipient" miss, not in response to one yet.
-  ['Central','S1','Shreyang Chudasama','Prajwal Shetty','Akash A Ugale','','Sanjyota Bhosale'], // 2026-11-11 HR Live: now under Prajwal Shetty (HR Live)
+  ['Harbour','S1','Shreyang Chudasama','Prajwal Shetty','Akash A Ugale','','Sanjyota Bhosale'], // 2026-11-11 HR Live: now under Prajwal Shetty (HR Live)
   ['Pune','S1','Priyangshu Dey','','Ayaz Bagwan','','Sourabh Sareen'],
   ['Pune','S1','Vijay Kshirsagar','Hitesh Choudhary','Rahul Poudel','','Sourabh Sareen'], // 2026-10-13 HR Live: under new A1 Hitesh Choudhary (role change 2026-10-09)
   ['Pune','S1','Pranav Mhatale','','Ayaz Bagwan','','Sourabh Sareen'], // renamed 2026-09-09 from "Pranav Vilas Mhatale" per the fresher HR Live export -- same person, same chain
@@ -266,9 +266,9 @@ const RM_HIERARCHY_RAW_ = [
   // spells these differently than the HR export does), just not
   // previously known/reported until they actually caused a no-recipient
   // failure.
-  ['Central','A1','Akash Ugale','','','','Sanjyota Bhosale'], // leads sheet drops the middle "A" — real row: "Akash A Ugale"
+  ['Harbour','TM','Akash Ugale','','','','Sanjyota Bhosale'], // leads sheet drops the middle "A" — real row: "Akash A Ugale"
   ['Hyderabad','S1','Peddapally Shivaji','','','Rahul Attada','Mukesh Mishra'], // 2026-11-13: Zoya Fathima left (user + HR Live) -- team moved to RH Rahul Attada; CH Mukesh Mishra
-  ['Pune','S1','Shaikh Wasim Shaikh Harun','Omkar Ghate','','','Sourabh Sareen'], // leads sheet uses the full "<given> <father's name>" form — real row: "Wasim Shaikh"
+  ['Pune','S1','Shaikh Wasim Shaikh Harun','Firoj Shaikh','','','Sourabh Sareen'], // leads sheet uses the full "<given> <father's name>" form — real row: "Wasim Shaikh"
   // 2 more, found via auditUnresolvedRmsNow's first real run (2026-08-31).
   ['Pune','City Lead','Sourabh Sareen Pnl','','','',''], // leads sheet appends " Pnl" (P&L) — real row: "Sourabh Sareen"
   ['Leadership','Cluster Head','Mukesh Mishra Admin','','','',''], // confirmed by the user 2026-10-13 -- leads-sheet alias of "Mukesh Mishra" (same person; email resolves via the RmHierarchy.private.gs alias row)
@@ -342,8 +342,8 @@ const RM_HIERARCHY_RAW_ = [
   ['Thane','S1','Asgar Sayyed','','','Swapnil Gowalkar','Bipin More'],
   ['HNI','S1','Bhanu Singh','','','','Abhhijjit Gandhii'], // 2026-12-05 HR Live: A1 Pritesh Shankhat left (user-confirmed) - now reports directly to CH Abhhijjit Gandhii
   ['NRI','S1','Shantanu Patil','','','','Mukesh Mishra'], // 2026-12-05 new joiner (HR Live H6602, chain blank there): user - reports to Saurabh Mishra and Mukesh Mishra; Saurabh Mishra is Leadership (LEADERSHIP_NAMES_, cc'd on every email), so CH = Mukesh Mishra
-  ['Central','S1','Danish Shaikh','Prajwal Shetty','Akash A Ugale','','Sanjyota Bhosale'], // HR spells it "Akash A ugale"; 2026-11-11 HR Live: now under Prajwal Shetty (HR Live)
-  ['Thane','S1','Diksha Bhosle','Ganesh Saroj','','Swapnil Gowalkar','Bipin More'],
+  ['Harbour','S1','Danish Shaikh','Prajwal Shetty','Akash A Ugale','','Sanjyota Bhosale'], // HR spells it "Akash A ugale"; 2026-11-11 HR Live: now under Prajwal Shetty (HR Live)
+  ['Thane','S1','Diksha Bhosle','Mayuresh Jadhav','','Swapnil Gowalkar','Bipin More'], // 2027-01-02 HR Live: under Mayuresh Jadhav
   ['Pune','A1','Hitesh Choudhary','','Rahul Poudel','','Sourabh Sareen'],
   ['Pune','S1','Jay Renaviker','Nayan Pabale','Rahul Poudel','','Sourabh Sareen'], // HR Live's 2026-10-13 spelling -- same person as the "Jay Renavikar" row above, kept so either spelling resolves
   ['Thane','A1','Mayuresh Jadhav','','','','Bipin More'],
