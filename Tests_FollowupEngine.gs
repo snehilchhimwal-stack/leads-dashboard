@@ -169,6 +169,15 @@ function runFollowupEngineTests_() {
     TestAssertEqual_(detectFollowupModifiersGs_('not disclosing his budget, price is too high', 'Update').filter(function (x) { return x.indexOf('budget concern') !== -1; }).length, 1, 'budget concern clause 2026-12-29: not disclosing his budget, price is too high');
     TestAssertEqual_(detectFollowupModifiersGs_('not in budget', 'Update').filter(function (x) { return x.indexOf('budget concern') !== -1; }).length, 1, 'budget concern clause 2026-12-29: not in budget');
     TestAssertEqual_(detectFollowupModifiersGs_('budget is tight', 'Update').filter(function (x) { return x.indexOf('budget concern') !== -1; }).length, 1, 'budget concern clause 2026-12-29: budget is tight');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] he  is only int in Dosti only he bought 3-4 flat in dosti - bt its non cosmo -  i pitch other options bt he denied'), 'No Matching Option', 'inferOutcomeGs_ 2026-12-31: [Call Connected] he  is only int in Dosti only he bought 3-4 flat in dosti - bt its non cosmo -  i pitch other options bt he denied');
+    TestAssertEqual_(inferOutcomeGs_('[Call Connected] Client have visited this project yesterday he just layouts he mentioned he is studying as of now'), 'Visit Completed', 'inferOutcomeGs_ 2026-12-31: [Call Connected] Client have visited this project yesterday he just layouts he mentioned he is studying as of now');
+    TestAssertEqual_(inferOutcomeGs_('he visited our project last week'), 'Visit Completed', 'inferOutcomeGs_ 2026-12-31: he visited our project last week');
+    TestAssertEqual_(inferOutcomeGs_('visited this project, not interested'), 'Not Interested', 'inferOutcomeGs_ 2026-12-31: visited this project, not interested');
+    TestAssertEqual_(inferOutcomeGs_('visited this project, price is too high'), 'Budget Concern', 'inferOutcomeGs_ 2026-12-31: visited this project, price is too high');
+    TestAssert_(inferOutcomeGs_('client has not visited this project') !== 'Visit Completed', 'inferOutcomeGs_ 2026-12-31: (not this) client has not visited this project');
+    TestAssert_(inferOutcomeGs_('haven\'t yet visited our project') !== 'Visit Completed', 'inferOutcomeGs_ 2026-12-31: (not this) haven\'t yet visited our project');
+    TestAssert_(inferOutcomeGs_('will pitch other options tomorrow') !== 'No Matching Option', 'inferOutcomeGs_ 2026-12-31: (not this) will pitch other options tomorrow');
+    TestAssert_(inferOutcomeGs_('need to pitch other options') !== 'No Matching Option', 'inferOutcomeGs_ 2026-12-31: (not this) need to pitch other options');
     TestAssertEqual_(inferOutcomeGs_('[Call Connected] Aaked to connect by 10am'), 'DNP', 'inferOutcomeGs_ 2026-12-30: [Call Connected] Aaked to connect by 10am');
     TestAssertEqual_(inferOutcomeGs_('Speaker-1: sir घर खरीदने के लिए देख रहे हो sir घर। Speaker-: नहीं, गलत phone लगाया है।'), 'Wrong Number', 'inferOutcomeGs_ 2026-12-30 transcript 1');
     TestAssertEqual_(inferOutcomeGs_('Speaker-: तर मग कोणीतरी ना तुमचा नंबर टाकून चुकीची इन्क्वायरी केली आहे Speaker-1: हाँ ठीक है'), 'Junk / Duplicate Lead', 'inferOutcomeGs_ 2026-12-30 transcript 2');

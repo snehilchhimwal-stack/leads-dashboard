@@ -137,3 +137,11 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - A call where only a hello was heard is now named as such: "2 calls since 26 Dec, one answered but only a hello was heard (26 Dec)." Also on an only call, and after an earlier talk (`HISTORY_HELLO_ONLY_GS_`, `historyDecideGs_`). The same call stored twice counts once. The advice itself did not change.
 - Emails and the RM / TL app only (the dashboard does not read transcripts).
 - Tests: headless 5833/0 (also with `--tz UTC` and at 00:00:20 IST), harness 604/0.
+
+## 31 Dec 2026 17:00 alert
+
+- **Visit Completed:** "visited this project" / "visited our project" (lead 2305653), not "has not visited this project". The advice is now to call for feedback.
+- **No Matching Option:** "i pitch other options bt he denied" (lead 2305492), not a plan ("will pitch other options"). The advice is now to ask if a suggested option works, else close.
+- Lead 2302875: still no change (see 29 Dec).
+- "Not fully read" email (2292427, 2299519): on 2 Jan neither lead is in the leads, leads_calls or leads_transcripts tab any more, so nothing is held back for them. Likely cause, not confirmed: the tabs refresh at different minutes and the leads were at the edge of the import's time window.
+- Tests: headless 5938/0 (also with `--tz UTC` and at 00:00:20 IST), harness 613/0.

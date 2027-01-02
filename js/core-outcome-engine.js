@@ -677,7 +677,9 @@ const OUTCOME_RULES = [
   // attendance reminder for a visit that already happened.
   { outcome: 'Visit Completed', signals: [
       'visit done', 'visited site', 'site visited', 'visit completed', 'came for visit', 'visited the project',
-    ] },
+    ],
+    // 2026-12-31 (17:00 alert, lead 2305653): "Client have visited this project yesterday" - not "has not visited this project". KEEP IN SYNC with the twin.
+    test: (c) => { return /\bvisited\s+(this|our)\s+project\b/.test(c) && !/\b(not|never|haven'?t|hasn'?t|didn'?t)\s+(\w+\s+){0,2}visited\b/.test(c); } },
   { outcome: 'Visit Arranged', signals: [
       'site visit', 'visit scheduled', 'visit arranged', 'visit booked', 'visit fixed', 'visit confirmed',
       'will visit', 'coming for visit', 'visit planned',
@@ -796,6 +798,8 @@ const OUTCOME_RULES = [
   // otherwise take the "looking plot in ..." half of such a note.
   { outcome: 'No Matching Option', test: (c) => {
       if (/\b(no|not any|dont have any|do not have any|not having any|no other)\s+(matching\s+|suitable\s+|such\s+)?(option|options|inventory)\b(?!\s+but\b)/.test(c)) return true; // not "no option but to wait"
+      // 2026-12-31 (17:00 alert, lead 2305492): "i pitch other options bt he denied" - not a plan ("will pitch other options"). KEEP IN SYNC with the twin.
+      if (/\bpitch\s+(\d+\s*)?(other|alternate|alternative)\s+options?\b/.test(c) && !/\b(will|shall|to|can|could|should|would|must|pls|please|let\s+me)\s+pitch\b/.test(c)) return true;
       return /\b(suggested|pitched|gave|given)\s+(\d+\s*)?(other\s+|alternate\s+|alternative\s+)?options?\b/.test(c);
     } },
   // 2026-12-28 (28 Dec 10:00 alert; Snehil: "csop is customer sale of property"): "Csop , no funds as of now" - the client must sell their own
