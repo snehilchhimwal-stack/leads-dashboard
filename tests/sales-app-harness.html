@@ -14,7 +14,11 @@ const SERVER_FILES = ['Config', 'Util', 'Access', 'KeptList', 'Queue', 'Followup
 const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppClosePlan', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppHistory', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
-const text = path => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); });
+// Each file is fetched once per page; a dropped connection (not a missing file) is tried 3 times, so a network hiccup does not fail the suite.
+const texts = {};
+const fetchText = (path, left) => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); })
+  .catch(e => { if (!(e instanceof TypeError) || left <= 1) throw e; return new Promise(r => setTimeout(r, 300)).then(() => fetchText(path, left - 1)); });
+const text = path => texts[path] || (texts[path] = fetchText(path, 3));
 
 /* ---------- fake Google ---------- */
 function fakeSheet(name, rows) {
