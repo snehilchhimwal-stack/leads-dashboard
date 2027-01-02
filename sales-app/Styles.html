@@ -24,6 +24,7 @@ button{cursor:pointer}
 .view-row{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:7px 10px;border:0;border-left:4px solid transparent;border-radius:4px;background:none;text-align:left}
 .view-row .who{flex:1;min-width:0;overflow-wrap:anywhere}
 .view-row small{color:var(--soft)}
+.view-kids{margin:0 0 8px 18px;border-left:2px solid var(--line)}
 .view-row:hover{background:var(--bg)}
 .view-row[aria-current=true]{outline:2px solid var(--go);outline-offset:-2px}
 /* Managers: one colour per rank, always with the letters too. */
@@ -51,6 +52,9 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
 .alarm strong{font-size:34px;line-height:1}
 .alarm span{flex:1 1 200px;font-size:17px;font-weight:600}
 
+#regionBar{margin-bottom:16px}
+#regionBar label{display:block;max-width:320px;font-weight:600;font-size:14px}
+#regionBar select{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:16px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 .bar input{flex:1 1 200px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fff}
 .chip{padding:8px 13px;border:1px solid var(--line);border-radius:6px;background:#fff;font-weight:600}

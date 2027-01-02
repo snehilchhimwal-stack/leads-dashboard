@@ -168,3 +168,8 @@ A lead counts as done when the RM writes on it in the CRM or calls, or when it i
 Pre Sales). Admins see them all; nobody new can sign in until their region is in the script property `SALES_APP_TEAMS`. The two first teams stay open. A Region filter, and for admins a line
 in the Team tab: who can sign in, and a warning for a misspelled name. The kept list is now one piece per RM, so an RM's or manager's load reads only their own people's leads. With 6,000
 made-up leads the page gets 32 KB for an RM, 1.6 MB for a head with 1,500 leads and 6.6 MB for an admin with everything.
+
+**Home, one region at a time (owner, 2027-01-02):** the Team tab is called Home and is always a manager's first screen. Who has people in more than one region (an admin, a head
+over several) chooses one there; until then no team is read or sent, and Team leads and Activities ask for it too. The reminders and pop-ups are then about that region. The Region
+filter of the same day is gone. Known limit: the folded history line and "Shared with" name only RMs of the chosen region; the opened history has everybody the person may see.
+"View as" lists only managers; a press on one opens their own screen and the RMs right below them.

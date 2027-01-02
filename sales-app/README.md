@@ -46,7 +46,8 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | The pop-up alerts: who is told what / how many at once, the words, what they open | `Popups.gs` / `ClientPopups.html` |
 | The to-do screen / the team table (on a phone: a block per person, only by `Styles.html`) | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |
-| The "View as" list, its filters and the rank colours | `ClientViewAs.html` (the rank itself: `saReadPeople_` in `Access.gs`) |
+| **One region at a time** (owner, 2027-01-02): a manager always starts on Home (the Team tab until then; the code still says team) and chooses a region; only then that team and its leads are read and sent. No choice for somebody whose people are all in one region | `saRegions_` and `saRegionPeople_` in `Access.gs`, `salesAppLoad` in `Api.gs` / `renderRegion` and `setRegion` in `ClientMain.html` |
+| The "View as" list (managers only; a press opens their own screen and their RMs), its filters and the rank colours | `ClientViewAs.html` (the rank itself: `saReadPeople_` in `Access.gs`) |
 | What a role is called on screen: A1 or TL = Area Manager (badge AM), TM = Territory Manager (owner, 2027-01-02); the data and the code keep TL / TM | `ROLE_NAMES` in `ClientTeam.html`, `RANKS` and `RANK_BADGE` in `ClientViewAs.html` |
 | Loading, refresh; which list is shown at once because it was loaded in the last 5 minutes (`heldList`) | `ClientMain.html` |
 | What is loaded when: the lists (`salesAppLoad`) / the text of one client's history, only when it is opened (`salesAppHistory`) | `Api.gs`, `saHistoryLine_` in `History.gs` |
@@ -74,11 +75,11 @@ Serve the repo and open `tests/sales-app-harness.html` (real server files and sc
 
 ## Open one more region (owner, 2027-01-02: "you first, then by region")
 
-1. As an admin, look at the region in the app first: the Region filter, and "View as" its head. Every lead is already listed.
+1. As an admin, look at the region in the app first: choose it on Home, and "View as" its head. Every lead is already listed.
 2. App project > Project Settings > Script properties: add or edit `SALES_APP_TEAMS`, comma-separated, e.g. `Navi Mumbai, Western`. Write a team as in the
    `team` column of `RM_Hierarchy`; it opens for its people and for the managers above them, who then see **everyone** below them, also in a region that is
    still closed. A manager's name instead opens only that manager and the people below. `all` = every team.
-3. Press Refresh in the app. The Team tab tells admins who can sign in, and warns about a name that matches nothing. No new deployment.
+3. Press Refresh in the app. Home tells admins who can sign in, and warns about a name that matches nothing. No new deployment.
 To close a region, take its name out again.
 
 RMs must **not** be given access to the Google Sheet: anyone with the Sheet can read every lead.

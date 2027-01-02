@@ -23,37 +23,42 @@ function salesAppLoad(req) {
     took('open');
     const session = saSession_(ss, r.viewAs);
     took('people');
-    const queue = saReadQueue_(ss, saKeysOf_(session));
-    took(queue.kept ? 'queue (kept)' : 'queue');
-    const noneOwn = !queue.leads.some(function (l) { return session.selfKeys.indexOf(l.rmKey) !== -1; });
-    const all = session.isManager && (r.rmKey === '*' || (!r.rmKey && !!r.orTeam && noneOwn));
+    const all = session.isManager && (r.rmKey === '*' || (!r.rmKey && !!r.orTeam));
     const rmKey = all ? '' : r.rmKey ? saKey_(r.rmKey) : session.selfKeys[0] || '';
     if (rmKey) saRequireRm_(session, rmKey);
+    // One region at a time: only its leads are read, plus those of the person asked for and the signed-in person's own.
+    const regions = saRegions_(session), byRegion = regions.length > 0 && r.region !== undefined; // undefined: a page from before this existed
+    const region = byRegion && regions.indexOf(r.region) !== -1 ? r.region : '', notListed = region === SA_NOT_LISTED_;
+    const people = byRegion ? saRegionPeople_(session, region) : Object.assign({}, session.visible);
+    const queue = saReadQueue_(ss, !byRegion || notListed ? saKeysOf_(session) : Object.keys(people).concat(rmKey || [], session.selfKeys));
+    took(queue.kept ? 'queue (kept)' : 'queue');
 
     const entries = saReadLog_(ss), logState = saLogState_(entries);
     took('log');
     saMarkSeen_(ss, session, all ? session.selfKeys[0] || '' : rmKey, queue.leads, logState, now); // the pop-up shows it on every screen
-    const people = Object.assign({}, session.visible);
-    if (session.seesAll) queue.leads.forEach(function (l) { // RMs with leads but no RM_Hierarchy row
-      if (!people[l.rmKey]) people[l.rmKey] = { key: l.rmKey, name: l.rm, role: 'Not in RM_Hierarchy', team: '' };
+    if (session.seesAll && (!byRegion || notListed)) queue.leads.forEach(function (l) { // RMs with leads but no RM_Hierarchy row
+      if (!session.visible[l.rmKey]) people[l.rmKey] = { key: l.rmKey, name: l.rm, role: SA_NOT_LISTED_, team: '' };
     });
     const leads = saWithAlerts_(queue.leads, logState);
-    const team = session.isManager ? saTeamView_(people, leads, entries, logState, now) : [];
-    const reminders = saTeamReminders_(entries, queue.leads, now, !!queue.builtAt), missed = session.isManager ? saMissedReminders_(leads, logState, session, now) : [];
+    const inTeam = function (x) { return !byRegion || Object.prototype.hasOwnProperty.call(people, x.rmKey); }, teamLeads = leads.filter(inTeam); // the signed-in person's own leads can be in another region
+    const shown = byRegion ? Object.assign({}, session, { seesAll: false, visible: people }) : session;
+    const team = session.isManager ? saTeamView_(people, teamLeads, entries, logState, now) : [];
+    const reminders = saTeamReminders_(entries, queue.leads, now, !!queue.builtAt), missed = session.isManager ? saMissedReminders_(teamLeads, logState, session, now) : [];
     const answer = {
       appUrl: session.isManager ? saAppUrl_() : '',
       now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
       me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs, readOnly: session.readOnly, team: session.team, ownKey: session.ownKey, ownView: session.ownView },
       rm: all ? { key: '*', name: 'All RMs' }
         : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey } : null,
+      regions: byRegion ? regions : [], region: region, // [] = nothing to choose; '' = not chosen yet
       leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session, now),
       team: team,
       teamsOpen: session.seesAll ? saTeamsOpen_(session) : null,
       missed: missed,
       nextReminder: saNextReminder_(leads, logState, session, now),
       planDays: saPeriodDays_(saStamp_(now).slice(0, 10)), // the dates the Activities tab shows
-      popups: saPopups_(leads, logState, session, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now).concat(saSchedulePopup_(leads, session, now, logState)),
-      reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
+      popups: saPopups_(leads, logState, shown, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now).concat(saSchedulePopup_(teamLeads, session, now, logState)),
+      reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders.filter(inTeam), people, session) : [] },
       everyone: session.viewable.map(function (p) { // the "View as" list. under: the managers above who are in this list too
         return { key: p.key, name: p.name, role: p.role, team: p.team, rank: p.rank, under: p.chain.filter(function (k) { return session.viewable.some(function (v) { return v.key === k; }); }) };
       }),

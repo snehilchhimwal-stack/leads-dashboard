@@ -1,5 +1,5 @@
 <script>
-/* ClientTeam - the manager's table, one block per manager with that team below it. Click a heading to sort inside each team, a name to open that
+/* ClientTeam - the tab "Home" (called Team until 2027-01-02; the code keeps the name team): the manager's table, one block per manager with that team below it. Click a heading to sort inside each team, a name to open that
    person's list, a team's name to fold it. On a phone Styles.html shows each row as a block: the first three numbers large, the others only above zero. */
 const TEAM_COLUMNS = [
   { key: 'name', label: 'Name' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
@@ -90,7 +90,7 @@ function renderTeam(){
   return h('section', {},
     renderToDecide(App.data.team.reduce((n, r) => n + r.disputed, 0)),
     renderSentReminders(),
-    teamsOpenNote(),
+    !(App.data.regions || []).length && teamsOpenNote(),
     h('div', { class: 'totals' }, ['urgent', 'due', 'open', 'failed', 'disputed', 'doneToday'].map(key =>
       h('div', {}, h('b', {}, numberLink({ show: key }, teamSum(people, key))), TEAM_COLUMNS.find(c => c.key === key).label))),
     popupLeadsNote(),

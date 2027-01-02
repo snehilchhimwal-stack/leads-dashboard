@@ -11,12 +11,12 @@ const NUMBER_TESTS = {
 };
 const numberColumn = n => TEAM_COLUMNS.find(c => c.key === n.show).label;
 
-/* A number: { show: column, team or person: whose (neither = everyone in the table), find: the words in the table's search box, as: "view as",
+/* A number: { show: column, team or person: whose (neither = everyone in the table), find: the words in the table's search box, as: "view as", region: the one chosen,
    filters: the table's filters }. In the link a filter is "f." and its key. */
-const numberHash = n => '#' + new URLSearchParams(Object.entries(Object.assign({ as: App.viewAs }, n, { filters: '' })).concat(Object.entries(n.filters || {}).map(([k, v]) => ['f.' + k, v])).filter(([, v]) => v));
+const numberHash = n => '#' + new URLSearchParams(Object.entries(Object.assign({ as: App.viewAs, region: App.region }, n, { filters: '' })).concat(Object.entries(n.filters || {}).map(([k, v]) => ['f.' + k, v])).filter(([, v]) => v));
 function numberFromHash(hash){
   const p = new URLSearchParams(String(hash || '').replace(/^#/, '')), n = {};
-  ['show', 'team', 'person', 'find', 'as'].forEach(k => { n[k] = p.get(k) || ''; });
+  ['show', 'team', 'person', 'find', 'as', 'region'].forEach(k => { n[k] = p.get(k) || ''; });
   n.filters = {};
   Object.keys(LEAD_FILTERS).forEach(k => { if (p.get('f.' + k)) n.filters[k] = p.get('f.' + k); });
   return Object.prototype.hasOwnProperty.call(NUMBER_TESTS, n.show) ? n : null;
@@ -50,7 +50,7 @@ function numberWhose(n){
   const key = n.team || n.person, row = App.data.team.find(r => r.key === key);
   return !key ? (n.find ? 'search "' + n.find + '"' : 'everyone') : (row ? row.name : key) + (n.team ? "'s team" : '');
 }
-function showNumber(n){ go({ viewAs: n.as, rmKey: '*', screen: 'todo', filter: 'all', filters: { number: n } }); }
+function showNumber(n){ go({ viewAs: n.as, region: n.region, rmKey: '*', screen: 'todo', filter: 'all', filters: { number: n } }); }
 
 /* On top of the list in the new tab. */
 function renderNumberTitle(n){

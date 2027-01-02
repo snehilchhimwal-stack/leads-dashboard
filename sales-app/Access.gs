@@ -16,6 +16,7 @@ function saReadPeople_(ss) {
   const add = function (p) { if (p.key && p.key === saPersonKey_(p.key) && !byKey[p.key]) { byKey[p.key] = p; people.push(p); } };
   rows.forEach(function (r) {
     add({
+      listed: true, // in RM_Hierarchy itself; a manager who is only in Manager_Directory can have several regions in one cell
       key: saKey_(r.name), name: String(r.name || '').trim(), role: SA_ROLE_SHOWN_[String(r.name || '').trim()] || String(r.role || '').trim(), team: String(r.team || '').trim(),
       email: String(r.email || '').trim().toLowerCase(), chain: SA_CHAIN_.map(function (c) { return saPersonKey_(r[c]); }).filter(Boolean),
     });
@@ -127,6 +128,26 @@ function saSession_(ss, viewAs) {
 function saRequireRm_(session, rmKey) {
   const allowed = Object.prototype.hasOwnProperty.call(session.visible, rmKey);
   if (!allowed && !session.seesAll) throw saFail_("You can't open that person's leads.");
+}
+
+// ---- One region at a time (owner, 2027-01-02): a region is the team column of RM_Hierarchy ----
+const SA_NOT_LISTED_ = 'Not in RM_Hierarchy'; // for admins: RMs with leads who are in no team
+// The regions this session can choose from; [] = there is nothing to choose, everybody is in one.
+function saRegions_(session) {
+  const names = {};
+  Object.keys(session.visible).forEach(function (k) { if (session.visible[k].listed && session.visible[k].team) names[session.visible[k].team] = true; });
+  const list = Object.keys(names).sort();
+  return !session.isManager || list.length < 2 ? [] : session.seesAll ? list.concat(SA_NOT_LISTED_) : list;
+}
+// The people of one region, { key: person }: its team, and the managers above them who are only in Manager_Directory. '' or an unknown region: nobody. Only people this session may see.
+function saRegionPeople_(session, region) {
+  const all = session.visible, out = {};
+  Object.keys(all).forEach(function (k) {
+    if (!region || !all[k].listed || all[k].team !== region) return;
+    out[k] = all[k];
+    all[k].chain.forEach(function (m) { if (Object.prototype.hasOwnProperty.call(all, m) && !all[m].listed) out[m] = all[m]; });
+  });
+  return out;
 }
 
 // Is this session above that RM? Nobody is their own manager.

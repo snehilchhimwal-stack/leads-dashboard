@@ -1,10 +1,11 @@
 <script>
-/* ClientViewAs - "View as": the button in the header and the list it opens, with a search box and filters. The server decides who is in the list
+/* ClientViewAs - "View as": the button in the header and the list it opens, with a search box and filters. The list shows only the managers; a press on one
+   opens it: first that manager's own screen, then the RMs right below (owner, 2027-01-02). A search that finds an RM opens the manager by itself. The server decides who is in the list
    (Access.gs); nothing here can add anyone. A manager's rank comes from RM_Hierarchy: the highest place somebody's row names them in. */
 const RANKS = { ch: 'Cluster Head', rh: 'Regional Head', tm: 'Territory Manager', tl: 'Area Manager' };
 const RANK_BADGE = { tl: 'AM' }; // owner, 2027-01-02: TL or A1 in the data = Area Manager, TM = Territory Manager
 const RANK_ORDER = ['ch', 'rh', 'tm', 'tl', ''];
-const ViewAs = { people: [], isAdmin: false, ownKey: '', words: '', team: '', rank: '', under: '' };
+const ViewAs = { people: [], isAdmin: false, ownKey: '', words: '', team: '', rank: '', under: '', open: {} }; // open: { manager's key: opened or closed by a press }
 const VIEW_TESTS = {
   team: (p, v) => p.team === v,
   rank: (p, v) => v === 'managers' ? !!p.rank : v === 'rm' ? !p.rank : p.rank === v,
@@ -29,7 +30,7 @@ const rankBadge = p => p.rank ? h('span', { class: 'rank ' + p.rank, title: RANK
 
 function switchView(key){
   closeViewAs();
-  go({ viewAs: key, rmKey: '', screen: 'todo' });
+  go({ viewAs: key, region: '', rmKey: '', screen: 'todo' });
   nameViewAs(ViewAs.people.find(p => p.key === key));
   $('popups').replaceChildren(); // they were about somebody else
   App.picked.clear();
@@ -39,8 +40,8 @@ function switchView(key){
 }
 
 function openViewAs(){
-  ViewAs.words = '';
-  const search = h('input', { type: 'search', id: 'viewSearch', placeholder: 'Search a name', 'aria-label': 'Search a name', oninput: e => { ViewAs.words = e.target.value; drawViewAs(); } });
+  Object.assign(ViewAs, { words: '', open: {} });
+  const search = h('input', { type: 'search', id: 'viewSearch', placeholder: 'Search a name', 'aria-label': 'Search a name', oninput: e => { Object.assign(ViewAs, { words: e.target.value, open: {} }); drawViewAs(); } });
   $('viewAsPanel').replaceChildren(h('div', { class: 'view-head' }, search, h('button', { type: 'button', class: 'btn', onclick: closeViewAs }, 'Close')),
     h('div', { class: 'filters', id: 'viewFilters' }), h('div', { id: 'viewList' }));
   $('viewAsPanel').hidden = false;
@@ -57,7 +58,7 @@ function closeViewAs(){
 /* A filter with how many people each choice leaves; a choice that leaves nobody can't be picked. Left out when there is nothing to choose between. */
 function viewFilter(key, label, options){
   if (options.filter(([v]) => ViewAs.people.some(p => VIEW_TESTS[key](p, v))).length < 2) return false;
-  return h('label', {}, label, h('select', { id: 'view-' + key, onchange: e => { ViewAs[key] = e.target.value; drawViewAs(); $('view-' + key).focus(); } },
+  return h('label', {}, label, h('select', { id: 'view-' + key, onchange: e => { Object.assign(ViewAs, { [key]: e.target.value, open: {} }); drawViewAs(); $('view-' + key).focus(); } },
     h('option', { value: '' }, 'All'),
     options.map(([v, text]) => { const n = viewMatches({ [key]: v }).length; return h('option', { value: v, selected: ViewAs[key] === v, disabled: !n && ViewAs[key] !== v }, text + ' (' + n + ')'); })));
 }
@@ -69,17 +70,29 @@ function drawViewAs(){
     viewFilter('rank', 'Rank', [['managers', 'All managers']].concat(RANK_ORDER.filter(Boolean).map(r => [r, RANKS[r]]), [['rm', 'RMs']])),
     viewFilter('under', 'Reports to', heads.map(m => [m.key, m.name])),
   ].filter(Boolean));
-  const found = viewMatches({}).sort((a, b) => RANK_ORDER.indexOf(a.rank) - RANK_ORDER.indexOf(b.rank) || byName(a, b));
+  const byRank = (a, b) => RANK_ORDER.indexOf(a.rank) - RANK_ORDER.indexOf(b.rank) || byName(a, b), found = viewMatches({}).sort(byRank);
+  const bossOf = p => p.under[0] || '', rmsOf = (list, key) => list.filter(p => !p.rank && bossOf(p) === key).sort(byName);
+  const managers = people.filter(p => p.rank && (found.includes(p) || rmsOf(found, p.key).length)).sort(byRank);
   const row = (key, p, ...kids) => h('button', { type: 'button', class: 'view-row ' + (p ? p.rank : ''), 'data-view': key, 'aria-current': String(App.viewAs === key), onclick: () => switchView(key) }, kids);
+  const person = p => row(p.key, p, h('span', { class: 'who' }, p.name), h('small', {}, roleName(p)));
+  // One manager: the title that opens and closes, and when open the manager's own screen and the RMs.
+  const folder = (key, m, name) => {
+    const hits = rmsOf(found, key), rms = hits.length || (m && !found.includes(m)) ? hits : rmsOf(people, key); // a manager found by name still has all their RMs
+    const open = key in ViewAs.open ? ViewAs.open[key] : hits.length > 0 && (!!ViewAs.words.trim() || ViewAs.rank === 'rm');
+    const title = h('button', { type: 'button', class: 'view-row view-open ' + (m ? m.rank : ''), 'data-open': key, 'aria-expanded': String(open), onclick: () => { ViewAs.open[key] = !open; drawViewAs(); document.querySelector('[data-open="' + CSS.escape(key) + '"]').focus({ preventScroll: true }); } },
+      m ? rankBadge(m) : '', h('span', { class: 'who' }, name), h('small', {}, rms.length ? plural(rms.length, 'RM') : ''), h('span', { class: 'fold', 'aria-hidden': 'true' }, open ? '▾' : '▸'));
+    return [title, open && h('div', { class: 'view-kids' }, m && row(key, null, h('b', { class: 'who' }, m.name + "'s own screen"), h('small', {}, RANKS[m.rank])), ...rms.map(person))].filter(Boolean);
+  };
   const own = people.find(p => p.key === ViewAs.ownKey); // an admin's own place in the hierarchy, apart from the admin screen
   const narrowed = ['words', 'team', 'rank', 'under'].some(k => ViewAs[k].trim());
   $('viewList').replaceChildren(...[
     !narrowed && row('', null, h('b', {}, myselfWords())),
     !narrowed && own && row(own.key, own, rankBadge(own), h('span', { class: 'who' }, 'My own screen'), h('small', {}, own.team + ' team')),
     ...teams.concat('').flatMap(t => {
-      const of = found.filter(p => p.team === t);
-      return of.length ? [h('h2', {}, (t || 'No team') + ' (' + of.length + ')'), ...of.map(p => row(p.key, p, rankBadge(p), h('span', { class: 'who' }, p.name), h('small', {}, RANKS[p.rank] || roleName(p))))] : [];
+      const of = managers.filter(p => p.team === t);
+      return of.length ? [h('h2', {}, t || 'No team'), ...of.flatMap(m => folder(m.key, m, m.name))] : [];
     }),
+    ...(!rmsOf(found, '').length ? [] : people.some(p => p.rank) ? folder('', null, ViewAs.isAdmin ? 'No manager above them' : 'Directly under you') : rmsOf(found, '').map(person)),
     !found.length && h('p', { class: 'empty' }, 'Nobody matches. ', h('button', { type: 'button', class: 'btn', onclick: () => { Object.assign(ViewAs, { team: '', rank: '', under: '' }); openViewAs(); } }, 'Clear filters')),
   ].filter(Boolean));
 }

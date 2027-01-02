@@ -13,7 +13,6 @@ const LEAD_FILTERS = {
   status: { label: 'Alert status', of: l => alertStatus(l) },
   followup: { label: 'CRM follow-up', of: followupGroup },
   contact: { label: 'Client contact', of: l => l.contact },
-  region: { label: 'Region', of: l => l.region || 'No region', only: () => !!App.filters.region || App.data.leads.some(l => l.region !== App.data.leads[0].region) },
   project: { label: 'Project', of: l => l.project || 'No project' },
   cp: { label: 'Channel partner', of: l => !l.cp ? 'No sign' : l.cp.confirmedBy ? 'Confirmed' : 'Possible', only: () => !!App.filters.cp || App.data.leads.some(l => l.cp) },
   shared: { label: 'Assigned / shared', of: l => l.assigned ? 'Assigned' : !l.unassigned ? 'Other leads' : isShared(l) ? 'Shared' : 'One RM', only: () => !!App.filters.shared || App.data.leads.some(l => l.unassigned) }, // managers only
@@ -84,7 +83,7 @@ const popupLeadsNote = () => App.filters.leads && h('p', { class: 'notice', id: 
 /* What the bar says: ['Today', 'Visit', 'Stage: Opportunity']. */
 function filterWords(){
   const words = App.search.trim();
-  return (words ? ['Search: ' + words] : App.screen === 'team' ? [] : App.screen === 'activities' ? [PERIODS[App.plan.period], PLAN_KINDS[App.plan.kind] || 'All activities'] : [FILTERS[App.filter].label])
+  return (App.data.region ? [App.data.region] : []).concat(words ? ['Search: ' + words] : App.screen === 'team' ? [] : App.screen === 'activities' ? [PERIODS[App.plan.period], PLAN_KINDS[App.plan.kind] || 'All activities'] : [FILTERS[App.filter].label])
     .concat(App.filters.reminder ? ['Team reminder'] : [], chosenFilters());
 }
 function drawWords(){

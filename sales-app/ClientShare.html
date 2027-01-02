@@ -90,7 +90,7 @@ async function openShare(){
   box.showModal();
   startIn(comment);
 }
-const shareScreenText = () => [App.screen === 'team' ? 'Team' : 'To-do' + (App.data && App.data.rm ? ' of ' + App.data.rm.name : ''), App.screen === 'todo' && FILTERS[App.filter].label,
+const shareScreenText = () => [App.screen === 'team' ? 'Home' : 'To-do' + (App.data && App.data.rm ? ' of ' + App.data.rm.name : ''), App.screen === 'todo' && FILTERS[App.filter].label,
   window.innerWidth + 'x' + window.innerHeight, navigator.userAgent].filter(Boolean).join(' | ');
 $('share').addEventListener('click', openShare);
 </script>

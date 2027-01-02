@@ -19,15 +19,16 @@ const POPUP_KINDS = [
   { kind: 'overdue', show: { filters: { overdue: 'Yes' } }, one: i => 'Lead ' + leadName(i) + ' is overdue: ' + i.issue + '. ' + issueNeed(i.issue), many: n => n + ' of your leads ' + (n === 1 ? 'is' : 'are') + ' overdue.' },
   { kind: 'overdue', team: true, show: { filters: { overdue: 'Yes' } }, one: i => i.rm + ': lead ' + leadName(i) + ' is overdue: ' + i.issue + '.', many: n => plural(n, 'team lead') + (n === 1 ? ' is' : ' are') + ' overdue.' },
 ];
-const popupState = { who: null, groups: [], seen: new Set(), open: new Set() }; // open: announced or waiting to be, and not closed yet
+const popupState = { who: null, groups: [], seen: new Set(), seenIn: {}, open: new Set() }; // seenIn: what was seen per region, so that going back to one does not announce it all again; open: announced or waiting to be, and not closed yet
 
 /* After every load. quiet: count everything as seen (a tab opened from a number in the Team table). */
 function updatePopups(quiet){
   const p = popupState, now = new Set(App.data.popups.flatMap(g => g.items.map(i => i.id)));
-  if (p.who !== App.viewAs) Object.assign(p, { who: App.viewAs, seen: new Set(), open: new Set() });
+  if (p.who !== App.viewAs) Object.assign(p, { who: App.viewAs, seen: new Set(), seenIn: {}, open: new Set() });
   p.groups = App.data.popups;
-  p.open = new Set([...now].filter(id => p.open.has(id) || (!quiet && !p.seen.has(id)))); // what was solved meanwhile goes away by itself
-  p.seen = now;
+  const before = p.seenIn[App.region] || new Set(), known = id => p.seen.has(id) || before.has(id);
+  p.open = new Set([...now].filter(id => p.open.has(id) || (!quiet && !known(id)))); // what was solved meanwhile goes away by itself
+  p.seen = p.seenIn[App.region] = now;
   renderPopups();
 }
 function popupList(){

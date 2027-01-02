@@ -13,6 +13,7 @@ function render(){
   $('tabLeads').setAttribute('aria-current', String(App.screen === 'todo' && App.rmKey === '*'));
   $('tabActivities').setAttribute('aria-current', String(App.screen === 'activities'));
   App.remindersShown = remindersDueNow();
+  const byRegion = d.regions && d.regions.length > 0 && (App.screen === 'team' || App.rmKey === '*');
   renderViewAs();
   const old = d.dataAt && d.dataAt < istText(Date.now() - STALE_MINUTES * 6e4);
   $('main').replaceChildren(...[
@@ -20,31 +21,33 @@ function render(){
     old && h('p', { class: 'notice' }, 'This lead data is more than ' + STALE_MINUTES / 60 + ' hours old. Check the CRM for the latest.'),
     d.me.readOnly && h('p', { class: 'notice', id: 'lookOnly' }, 'You see what ' + d.me.name + ' sees. You can look, but not change anything here. ',
       btn('Back to my screen', () => switchView(''))),
+    byRegion && renderRegion(),
     ...renderMissed(),
-    App.screen === 'team' ? renderTeam() : App.screen === 'activities' ? renderActivities() : renderTodo(),
+    byRegion && !d.region ? h('p', { class: 'empty', id: 'noRegion' }, 'Choose a region to see its team.') : App.screen === 'team' ? renderTeam() : App.screen === 'activities' ? renderActivities() : renderTodo(),
   ].filter(Boolean));
   drawFilterBar();
 }
 
 let loadNo = 0, waitingFor = ''; // waitingFor: whose list the newest request brings
-const whose = () => App.viewAs + '~' + App.rmKey;
+const whose = () => App.viewAs + '~' + App.region + '~' + App.rmKey;
 /* background: the screen already shows this list, so the answer is dropped if somebody has started to type or choose. */
 async function load(first, background){
   const asked = App.rmKey, mine = ++loadNo; // only the newest request may draw, so a slow old answer can't show the wrong person
   waitingFor = whose();
   $('refresh').disabled = true;
   try {
-    const data = await callServer('salesAppLoad', { rmKey: asked, orTeam: !!first });
+    const data = await callServer('salesAppLoad', { rmKey: asked, region: App.region, orTeam: !!first });
     if (mine !== loadNo) return;
     const got = data.rm && data.rm.key === '*' ? '*' : asked;
     data.loadedAt = Date.now();
     App.held[got] = data;
     if (App.rmKey !== asked || (background && busy())) return; // they moved on to a list that was here already
     App.rmKey = got;
+    App.region = data.region || '';
     App.data = data;
     dropLostForm();
     if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
-    if (first && data.me.isManager && (got === '*' || !data.leads.length)) App.screen = 'team';
+    if (first && data.me.isManager) App.screen = 'team'; // always the first screen of a manager (owner, 2027-01-02)
     const typing = document.activeElement === $('search') && $('search').selectionStart;
     render();
     if (typing !== false && $('search')) { $('search').focus(); $('search').setSelectionRange(typing, typing); }
@@ -60,6 +63,17 @@ async function load(first, background){
 }
 function showOnly(text){ $('main').replaceChildren(h('p', { class: 'empty' }, text)); drawFilterBar(); }
 function go(change){ Object.assign(App, { filtersFolded: isPhone(), filtersOver: false, search: '', openForm: '', formText: '', filters: {} }, change); }
+/* One region at a time (owner, 2027-01-02): the team and its leads are loaded only once a region is chosen. Somebody whose people are all in one region has no list. */
+function renderRegion(){
+  return h('div', { id: 'regionBar' }, teamsOpenNote(), h('label', {}, 'Region', h('select', { id: 'region', onchange: e => setRegion(e.target.value) },
+    h('option', { value: '' }, 'Choose a region'), App.data.regions.map(r => h('option', { value: r, selected: r === App.data.region }, r)))));
+}
+function setRegion(region){
+  go({ region, rmKey: '*', filtersFolded: App.filtersFolded }); // the same screen, without the filters and the search of the last region
+  App.held = {};
+  App.picked.clear();
+  loadFresh();
+}
 /* Clears the screen before another person's leads load, so nobody's list is ever shown under someone else's name. */
 function loadFresh(first){
   App.data = null;

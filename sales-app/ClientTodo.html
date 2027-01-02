@@ -20,11 +20,11 @@ const FILTERS = {
 
 function renderTodo(){
   const d = App.data;
-  if (!d.rm) return h('p', { class: 'empty' }, 'You have no leads of your own. Open the Team tab, or choose a person in "View as".');
+  if (!d.rm) return h('p', { class: 'empty' }, 'You have no leads of your own. Open Home, or choose a person in "View as".');
   if (App.filters.number) return h('section', {}, renderNumberTitle(App.filters.number), renderListTools(), renderCards());
   const overdue = d.leads.filter(l => l.urgent), quiet = d.leads.filter(l => l.quiet && !isAsked(l));
   return h('section', {},
-    App.rmKey && App.rmKey !== '*' && h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: () => showTeam() }, '← Back to team'), h('h2', {}, d.rm.name)),
+    App.rmKey && App.rmKey !== '*' && h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: () => showTeam() }, '← Back to Home'), h('h2', {}, d.rm.name)),
     App.rmKey === '*' && App.filters.status !== ALERT_STATUS.disputed && renderToDecide(d.leads.filter(l => l.alert.state === 'disputed').length),
     renderMyReminders(),
     App.rmKey === '*' && renderSentReminders(),

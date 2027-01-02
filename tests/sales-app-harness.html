@@ -103,7 +103,7 @@ async function pageHtml() {
   const html = (await text('../sales-app/Page.html')).replace(/<\?!= saInclude_\('(\w+)'\) \?>/g, (_, n) => parts[n]);
   // google.script.run: answers later, passes plain data only, and refuses names that end in "_" - as Google does.
   const shim = `<script>(() => { const make = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => make(f, bad) : k === 'withFailureHandler' ? f => make(ok, f)
-    : req => { const p = JSON.parse(JSON.stringify(req)); setTimeout(() => { if (parent.__offline) return bad(new Error('offline')); try { if (String(k).endsWith('_') || !parent.__server.run[k]) throw new Error('not callable');
+    : req => { const p = JSON.parse(JSON.stringify(req)); if (!parent.__byRegion) delete p.region; setTimeout(() => { if (parent.__offline) return bad(new Error('offline')); try { if (String(k).endsWith('_') || !parent.__server.run[k]) throw new Error('not callable');
       ok(JSON.parse(JSON.stringify(parent.__server.run[k](p)))); } catch (e) { bad(e); } }, parent.__delay ? parent.__delay(k, p) : 20); } });
     const every = window.setInterval; window.__timers = []; window.setInterval = (f, ms) => { window.__timers.push({ f, ms }); return every(f, ms); }; window.google = { script: { url: { getLocation: f => setTimeout(() => f({ hash: parent.__hash || '', parameter: {}, parameters: {} }), 5) }, run: make(() => {}, () => {}) } }; })();<\/script>`;
   return html.replace('<head>', () => '<head>' + shim).replace('<base target="_top">', '');
@@ -303,6 +303,31 @@ function serverTests({ fake, run, source }) {
   fake.props.SALES_APP_OPEN_TO = 'everyone';
   eq([load('tara@example.test').data.teamsOpen, load('admin@example.test', { viewAs: 'tara lead' }).data.teamsOpen], [null, null], 'open teams: only the admin screen says it');
   eq(run.saOpenTeams_().slice(0, 2), ['rajkumar ombase', 'snehil chhimwal'], 'open teams: the two first teams stay open whatever the setting says');
+  }
+
+  // One region at a time (owner, 2027-01-02)
+  {
+  const R = (email, region, o) => load(email, Object.assign({ orTeam: true, region }, o)), D = r => r.data;
+  eq([D(R('chand@example.test', '')).regions, D(R('admin@example.test', '')).regions, D(R('tara@example.test', '')).regions, D(R('asha@example.test', '')).regions], [['North', 'South'], ['North', 'South', 'Not in RM_Hierarchy'], [], []], 'regions: what somebody may choose from; nothing to choose with one region, nor a made-up "All"');
+  fake.reset(); load('admin@example.test', { rmKey: '*' }); fake.asked = [];
+  const none = D(R('chand@example.test', ''));
+  eq([none.region, none.team, none.leads, none.popups, none.reminders.sent, fake.asked.length], ['', [], [], [], [], 1], 'regions: none chosen, so nothing of any team is sent or read');
+  const north = D(R('chand@example.test', 'North'));
+  eq([north.region, north.team.map(t => t.key).sort(), ids({ ok: true, data: north }).sort()], ['North', ['asha demo', 'bala demo', 'chand head', 'jai speling', 'jai spelling', 'tara lead'].filter(k => D(load('chand@example.test', { rmKey: '*' })).team.some(t => t.key === k)), ['900001', '900002', '900003', '900004', '900010', '900030']], 'regions: only that region, with the manager above it');
+  eq(D(R('chand@example.test', 'South')).team.map(t => t.key).sort(), ['chand head', 'cyrus demo', 'other lead'], 'regions: the other one');
+  eq(north.team.find(t => t.key === 'asha demo'), D(load('chand@example.test', { rmKey: '*' })).team.find(t => t.key === 'asha demo'), 'regions: the numbers are the same as before');
+  eq(north.popups.filter(g => g.kind === 'overdue').flatMap(g => g.items.map(i => i.leadId)).includes('900020'), false, 'regions: the pop-ups are about that region');
+  eq([D(R('chand@example.test', 'East')).team, D(R('tara@example.test', 'South')).team.map(t => t.key).includes('cyrus demo')], [[], false], 'regions: an unknown one, or one of somebody else, shows nothing of it');
+  eq(D(R('admin@example.test', 'Not in RM_Hierarchy')).team.map(t => t.key), ['not listed'], 'regions: an admin can find the RMs who are in no team');
+  eq(ids(R('chand@example.test', 'North', { rmKey: 'cyrus demo' })), ['900020'], 'regions: a person of another region can still be opened by who may see them');
+  eq(R('tara@example.test', 'South', { rmKey: 'cyrus demo' }).error, OUT, 'regions: and by nobody else');
+  fake.sheets.App_Log = undefined; as('chand@example.test', 'salesAppRemindTeam', { text: 'x', leads: [{ rmKey: 'asha demo', leadId: '900001' }, { rmKey: 'cyrus demo', leadId: '900020' }] });
+  eq(['North', 'South'].map(x => D(R('chand@example.test', x)).reminders.sent.flatMap(s => s.rms.map(p => p.key + p.left.length))), [['asha demo1'], ['cyrus demo1']], 'regions: a reminder shows the progress of that region, and a lead not loaded is never "done"');
+  fake.reset(LEADS.concat(lead('tara lead', '900031', URGENT))); fake.sheets.App_Log = undefined;
+  fake.sheets.RM_Hierarchy.rows.find(x => x[2] === 'Tara Lead')[0] = 'South';
+  const tl = D(R('tara@example.test', 'North'));
+  eq([tl.regions, tl.team.map(t => t.key).sort(), tl.popups.map(g => (g.team ? 'team ' : '') + g.kind + ' ' + g.items.map(i => i.leadId).sort().join())], [['North', 'South'], ['asha demo', 'bala demo', 'jai speling', 'jai spelling'], ['team overdue 900001,900002,900010,900040', 'overdue 900031']], 'regions: a manager\'s own leads in another region are not counted in this one, and still announced to them');
+  fake.reset(); fake.sheets.App_Log = undefined;
   }
 
   // Admin
@@ -624,7 +649,7 @@ async function screenTests({ fake }) {
   let w = await openApp('asha@example.test'), d = w.document;
   const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
   const cardIds = () => $$('.card .lead-id').map(b => b.textContent);
-  const seeAs = key => { if ($('#viewAsPanel').hidden) $('#viewAs').click(); $('[data-view="' + key + '"]').click(); };
+  const seeAs = key => { if ($('#viewAsPanel').hidden) $('#viewAs').click(); const row = () => $('[data-view="' + key + '"]'); while (!row()) $('.view-open[aria-expanded=false]').click(); row().click(); };
   const press = label => { const b = $$('button').find(x => x.textContent.startsWith(label)); if (!b) throw new Error('no button ' + label); b.click(); };
   eq(cardIds(), ['900001', '900002', '900003'], 'screen: the to-do list shows the due leads, overdue first');
   eq([$('.alarm strong').textContent, $$('.card.urgent').length, $$('.flash').length], ['2', 2, 0], 'screen: the big alarm counts the overdue leads and each one is red; nothing flashes');
@@ -696,7 +721,7 @@ async function screenTests({ fake }) {
 
   // The TL decides
   setLead('900002', { cp_flag: 'Noted on lead 5 by Zubin Other, 12 Dec.', team_suggestion: 'Ask Zubin first.' });
-  w = await openApp('tara@example.test'); d = w.document; press('Team');
+  w = await openApp('tara@example.test'); d = w.document; press('Home');
   eq([$('#toDecide').textContent, [...$$('th')].some(t => /Reopened/.test(t.textContent))], ['1 disagreement waits for your decision. Show', true], 'decide: the TL is told');
   $('#toDecide button').click(); await until(() => $('.card'));
   eq([cardIds(), $('#filter-status').value], [['900002'], 'Disagreement to decide'], 'decide: and taken to it');
@@ -770,8 +795,8 @@ async function screenTests({ fake }) {
   says.click(); await down(0); eq([over(), $('#filterHome').contains($('#filters')), shown('#filterBar')], [false, true, false], 'filter bar: back at the top the filters are in the page again');
   press('Done'); eq([shown('#filterBar'), shown('#filters'), box('#cards').top >= box('#filterButton').bottom], [true, false, true], 'filter bar: Done folds them at once, and the bar covers nothing');
   $('#refresh').click(); await until(() => !$('#refresh').disabled); eq([shown('#filterBar'), shown('#filters')], [true, false], 'filter bar: still folded after a refresh');
-  for (const [name, ready] of [['Activities', '#activities'], ['Team', '.table-wrap'], ['My to-do', '#main']]) { press(name); await until(() => $(ready) && !/Loading/.test($('#main').textContent)); eq([name, !$('#filterHome') || shown('#filterPanel')], [name, true], 'filter bar: another screen starts with its filters open'); }
-  press('Team'); await until(() => $('#filters')); press('Done'); eq([shown('#filterBar'), $('#filterButton').textContent], [true, 'Filters▾'], 'filter bar: also on the Team tab');
+  for (const [name, ready] of [['Activities', '#activities'], ['Home', '.table-wrap'], ['My to-do', '#main']]) { press(name); await until(() => $(ready) && !/Loading/.test($('#main').textContent)); eq([name, !$('#filterHome') || shown('#filterPanel')], [name, true], 'filter bar: another screen starts with its filters open'); }
+  press('Home'); await until(() => $('#filters')); press('Done'); eq([shown('#filterBar'), $('#filterButton').textContent], [true, 'Filters▾'], 'filter bar: also on the Team tab');
   w.frameElement.style.width = '375px'; await until(() => w.innerWidth === 375); press('Team leads'); await until(() => $$('.card').length > 5); await down(900);
   eq([box('#head').bottom, box('#tabs').top, box('#filterBar').top === box('#tabs').bottom, d.documentElement.scrollWidth <= 375], [0, 0, true, true], 'filter bar, phone: the dark header scrolls away, the tabs and the bar stay');
   $('#filterButton').click(); eq([over(), box('#filterOver').bottom <= w.innerHeight], [true, true], 'filter bar, phone: opened, it fits the screen and scrolls inside');
@@ -805,14 +830,14 @@ async function screenTests({ fake }) {
 
   // Manager
   w = await openApp('tara@example.test'); d = w.document;
-  press('Team');
+  press('Home');
   const teamNames = () => $$('td .open').map(b => b.textContent);
   eq(teamNames()[0], 'Asha Demo', 'team: most overdue first');
   press('Name');
   eq(teamNames(), ['Asha Demo', 'Bala Demo', 'Jai Speling', 'Jai Spelling', 'Tara Lead'], 'team: click a heading to sort');
   press('Bala Demo'); await until(() => $('.card'));
   eq([cardIds(), $('h2').textContent], [['900010'], 'Bala Demo'], 'team: click a name to open that list');
-  press('← Back to team');
+  press('← Back to Home');
   eq(teamNames().length, 5, 'team: and back');
   const teamNums = who => [...$('[data-person="' + who + '"]').cells].slice(1).map(c => c.textContent);
   const titles = () => $$('[data-team] th').map(t => t.textContent);
@@ -825,12 +850,12 @@ async function screenTests({ fake }) {
   // The last column counts the leads with a manager's reminder
   const reminded1 = { on: true, text: 'x', leads: [{ rmKey: 'asha demo', leadId: fake.sheets.App_Queue.rows.find(r => r.includes('asha demo'))[fake.sheets.App_Queue.rows[0].indexOf('lead_id')] }] };
   eq([teamNums('asha demo').at(-1), $$('thead th').at(-1).textContent.trim()], ['0', 'Reminded'], 'reminded: the last column of the team table');
-  fake.email = 'tara@example.test'; __server.run.salesAppRemindTeam(reminded1); press('Refresh'); await until(() => $('[data-person="asha demo"]') && teamNums('asha demo').at(-1) === '1');
+  fake.email = 'tara@example.test'; __server.run.salesAppRemindTeam(reminded1); await until(() => !$('#refresh').disabled); press('Refresh'); await until(() => $('[data-person="asha demo"]') && teamNums('asha demo').at(-1) === '1');
   eq(teamNums('bala demo').at(-1), '0', 'reminded: counted for the right person');
   fake.reset();
 
   // The hierarchy, seen from the top
-  w = await openApp('chand@example.test'); d = w.document; press('Team'); press('Name');
+  w = await openApp('chand@example.test'); d = w.document; press('Home'); press('Name');
   const outline = () => $$('tbody tr').map(r => (/in(\d)/.exec(r.cells[0].className) || [0, '0'])[1] + ' ' + r.cells[0].querySelector('button').textContent.replace(/^[▾▸]/, ''));
   eq(outline(), ["0 Chand Head's team", '1 Chand Head', "1 Other Lead's team", '2 Cyrus Demo', '2 Other Lead', "1 Tara Lead's team", '2 Asha Demo', '2 Bala Demo', '2 Tara Lead'],
     'hierarchy: each team under its manager, managers\' own leads inside their team, everyone once');
@@ -846,6 +871,29 @@ async function screenTests({ fake }) {
   search('');
   const loop = w.eval("teamTree([{ key: 'a', under: 'b' }, { key: 'b', under: 'a' }, { key: 'c', under: 'c' }]).flatMap(teamPeople).map(r => r.key).sort().join()");
   eq(loop, 'a,b,c', 'hierarchy: two people naming each other as manager are still shown, once each');
+
+  // One region at a time, on the screen
+  {
+  window.__byRegion = true; fake.reset(); fake.sheets.App_Log = undefined;
+  const asked = [], choose = async v => { $('#region').value = v; $('#region').dispatchEvent(new w.Event('change')); await until(() => $('#region') && !/Loading/.test($('main').textContent)); }, who = () => $$('[data-person]').map(x => x.dataset.person).sort().join();
+  window.__delay = (fn, req) => { asked.push(req.region + '/' + (req.rmKey || 'me')); return 20; };
+  w = await openApp('chand@example.test'); d = w.document;
+  eq([$('#tabTeam').textContent, $('#tabTeam').getAttribute('aria-current'), $('#noRegion').textContent, [...$('#region').options].map(o => o.textContent), !!$('table')], ['Home', 'true', 'Choose a region to see its team.', ['Choose a region', 'North', 'South'], false], 'regions: a manager starts on Home, which asks for a region');
+  press('Team leads'); eq([!!$('#noRegion'), $$('.card').length], [true, 0], 'regions: Team leads asks too'); press('Activities'); eq(!!$('#noRegion'), true, 'regions: and Activities'); press('Home');
+  asked.length = 0; await choose('North'); eq([who(), asked.join(), $('#region').value, !!$('#filters')], ['asha demo,bala demo,chand head,tara lead', 'North/*', 'North', true], 'regions: one load brings that team, with its filters');
+  const closeAll = () => { let b; while ((b = $$('.popup button').find(x => x.textContent === 'Close'))) b.click(); };
+  closeAll(); $('#filter-overdue').value = 'Yes'; $('#filter-overdue').dispatchEvent(new w.Event('change'));
+  await choose('South'); eq([who(), $('#filter-overdue').value], ['chand head,cyrus demo,other lead', ''], 'regions: another one takes its place, without the old filters');
+  closeAll(); await choose('North'); eq($$('.popup').length, 0, 'regions: going back does not announce the same alerts again');
+  press('Team leads'); eq([$$('.card').some(c => c.dataset.lead === '900020'), $$('.card').length > 0, $('#region').value], [false, true, 'North'], 'regions: Team leads has the leads of the chosen region only');
+  $('#refresh').click(); await until(() => !$('#refresh').disabled); eq([$('#region').value, asked.at(-1)], ['North', 'North/*'], 'regions: a refresh keeps it');
+  press('Home'); const link = $('[data-person="asha demo"] a.num').getAttribute('href').split('#')[1]; eq(/region=North/.test(link), true, 'regions: a number link knows its region');
+  w = await openApp('chand@example.test', '#' + link); d = w.document; await until(() => $('#numberTitle')); eq([$('#region').value, $$('.card').length > 0], ['North', true], 'regions: so the new tab shows those leads');
+  w = await openApp('admin@example.test'); d = w.document; eq([!!$('#noRegion'), !!$('#teamsOpen')], [true, true], 'regions: the same for an admin'); await choose('North'); seeAs('tara lead'); await until(() => /Viewing/.test($('#title').textContent));
+  eq([$('#region'), $('#tabTeam').getAttribute('aria-current'), who()], [null, 'true', 'asha demo,bala demo,jai speling,jai spelling,tara lead'], 'regions: a manager with one region gets their team at once');
+  seeAs('asha demo'); await until(() => $('.card')); eq([$('#region'), $('#tabTodo').getAttribute('aria-current')], [null, 'true'], 'regions: an RM has none, and starts on their own list');
+  window.__byRegion = false; window.__delay = null; fake.reset();
+  }
 
   // Pop-up alerts on the page
   const some = n => Array.from({ length: n }, (_, i) => lead('asha demo', '70000' + i, URGENT));
@@ -935,7 +983,7 @@ async function screenTests({ fake }) {
 
   // One lead: "Remind" on the card
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', {}), lead('asha demo', '3', URGENT)]); fake.sheets.App_Log = undefined;
-  w = await openApp('tara@example.test'); d = w.document; press('Team'); press('Asha Demo'); await until(() => $('.card')); press('All open leads');
+  w = await openApp('tara@example.test'); d = w.document; press('Home'); press('Asha Demo'); await until(() => $('.card')); press('All open leads');
   eq([cardIds()[2], $('#filter-asked'), $$('button').filter(b => /flash|important/i.test(b.textContent)).length], ['2', null, 0], 'remind one: before, the overdue ones are on top; no other tool is left');
   on('2', 'Remind asha demo').click(); eq([$('#remindTitle').textContent, /For 3 hours these leads are red and on top.*Then you get an email with the progress per person\./.test($('dialog').textContent)], ['Remind asha demo about 1 lead', true], 'remind one: the form says what will happen');
   $('#remindText').value = 'Buyer flies in on Friday'; press('Send reminder'); await until(() => $('.card.asked'));
@@ -953,7 +1001,7 @@ async function screenTests({ fake }) {
 
   // Marking many leads from the Team tab
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', { stage: 'Opportunity' }), lead('bala demo', '3', Object.assign({}, URGENT, { stage: 'Opportunity' })), lead('bala demo', '4', {}), lead('tara lead', '5', { stage: 'Opportunity' })]); fake.sheets.App_Log = undefined;
-  w = await openApp('tara@example.test'); d = w.document; press('Team'); await until(() => $('.pick'));
+  w = await openApp('tara@example.test'); d = w.document; press('Home'); await until(() => $('.pick'));
   const tick = name => $('.pick input[aria-label="Choose ' + name + '"]').click();
   eq([$$('.pick input[aria-label*="Tara Lead (own"]').length, $('#picked')], [0, null], 'mark many: no box for the manager\'s own leads');
   tick('Asha Demo'); tick('Bala Demo');
@@ -961,13 +1009,13 @@ async function screenTests({ fake }) {
   eq($$('#picked .chip').map(b => b.textContent + ' ' + b.getAttribute('aria-pressed')), ['All open leads (4) true', 'Only overdue (2) false'], 'mark many: all open leads, or only the overdue ones');
   press('Only overdue'); eq([/^2 people chosen, 2 overdue leads: /.test($('#picked').textContent), $('#remindTeam').textContent, d.activeElement.dataset.overdue], [true, 'Remind team about these 2 leads', 'true'], 'mark many: the button is then about the overdue ones');
   press('Show 2 leads'); eq([cardIds().sort(), $('#filter-overdue').value], [['1', '3'], 'Yes'], 'mark many: and so is the list');
-  press('Team'); await until(() => $('.pick')); $('#filter-overdue').value = 'Yes'; $('#filter-overdue').dispatchEvent(new w.Event('change'));
+  press('Home'); await until(() => $('.pick')); $('#filter-overdue').value = 'Yes'; $('#filter-overdue').dispatchEvent(new w.Event('change'));
   eq([$$('#picked .chip').length, /^2 people chosen, 2 leads with Overdue: Yes/.test($('#picked').textContent)], [0, true], 'mark many: not asked when the Overdue filter already says it');
   $('#filter-overdue').value = ''; $('#filter-overdue').dispatchEvent(new w.Event('change')); press('All open leads (4)');
   $('#filter-stage').value = 'Opportunity'; $('#filter-stage').dispatchEvent(new w.Event('change'));
   eq([/^2 people chosen, 2 leads with Stage: Opportunity/.test($('#picked').textContent), $('#remindTeam').textContent], [true, 'Remind team about these 2 leads'], 'mark many: with a filter, only the matching leads');
   press('Show 2 leads'); eq([cardIds().sort(), $('#remindTeam').textContent], [['2', '3'], 'Remind team about these 2 leads'], 'mark many: they can be looked at first');
-  press('Team'); await until(() => $('.pick'));
+  press('Home'); await until(() => $('.pick'));
   $('#filter-stage').value = 'Opportunity'; $('#filter-stage').dispatchEvent(new w.Event('change'));
   $('#remindTeam').click(); eq($('#remindWho').textContent, 'asha demo (1), bala demo (1)', 'mark many: the form says whose');
   $('#remindText').value = 'Close this today'; $('dialog .btn.main').click(); await until(() => !$('dialog.share') && !$('#picked'));
@@ -991,7 +1039,7 @@ async function screenTests({ fake }) {
   // The Team table on a computer: the last column stays inside the box
   fake.reset([lead('asha demo', '1', URGENT), lead('bala demo', '3', URGENT)]); fake.sheets.App_Log = undefined;
   fake.email = 'chand@example.test'; __server.run.salesAppRemindTeam({ text: 'x', leads: [{ rmKey: 'asha demo', leadId: '1' }] });
-  w = await openApp('chand@example.test'); d = w.document; press('Team'); await until(() => $('.pick'));
+  w = await openApp('chand@example.test'); d = w.document; press('Home'); await until(() => $('.pick'));
   for (const [px, big] of [[1366], [1024], [1100, true]]) {
     w.frameElement.style.width = px + 'px'; d.body.style.fontFamily = big ? 'Verdana, "DejaVu Sans", monospace' : '';
     const wrap = $('.table-wrap'), edge = wrap.getBoundingClientRect().right;
@@ -1006,7 +1054,7 @@ async function screenTests({ fake }) {
   // The Team table on a phone
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT), lead('bala demo', '3', URGENT), lead('bala demo', '5', URGENT), lead('tara lead', '4', {})]); fake.sheets.App_Log = undefined;
   fake.email = 'asha@example.test'; __server.run.salesAppDisagree({ rmKey: 'asha demo', leadId: '1', text: 'Client is abroad' });
-  w = await openApp('tara@example.test'); d = w.document; press('Team');
+  w = await openApp('tara@example.test'); d = w.document; press('Home');
   const seen = sel => $$(sel).filter(e => e.getClientRects().length && w.getComputedStyle(e).visibility === 'visible');
   const shows = who => seen('[data-person="' + who + '"] .num').map(e => e.textContent + ' ' + e.dataset.label);
   const wide = () => [seen('.table-wrap thead th').length, seen('.sort-phone').length, seen('[data-person="bala demo"] .num').length];
@@ -1049,7 +1097,7 @@ async function screenTests({ fake }) {
   const MANY = Array.from({ length: 70 }, (_, i) => lead('asha demo', String(700000 + i), URGENT));
   fake.reset(MANY.concat(lead('bala demo', '710000', URGENT), lead('bala demo', '710001', {}))); fake.sheets.App_Log = undefined;
   w = await openApp('tara@example.test'); d = w.document; await until(() => $('#filters'));
-  eq([T(), $('#tabTeam').getAttribute('aria-current')], ['Load:me', 'true'], 'split loading: a manager without own leads gets the Team tab and its leads in one load');
+  eq([T(), $('#tabTeam').getAttribute('aria-current')], ['Load:me', 'true'], 'split loading: a manager without own leads gets Home and its leads in one load');
   eq(/^load: open \d+, people \d+, queue( \(kept\))? \d+, log \d+, work \d+ ms$/.test(fake.logged), true, 'split loading: the time of each part is written down, without names');
   press('Team leads'); eq([$$('.card').length >= 25, T()], [true, ''], 'split loading: Team leads opens at once');
   const few = $$('.card').length, all = () => $$('.card').map(c => c.dataset.lead);
@@ -1059,19 +1107,19 @@ async function screenTests({ fake }) {
   w.eval('render()'); eq($$('.card').length, 71, 'split loading: drawing the same list again keeps your place');
   $('#search').value = '7000'; $('#search').dispatchEvent(new w.Event('input')); eq(all().length <= 50, true, 'split loading: another list starts at the top');
   $('#search').value = '700069'; $('#search').dispatchEvent(new w.Event('input')); eq(all(), ['700069'], 'split loading: search finds a lead that was not drawn yet');
-  press('Team'); press('Bala Demo'); eq([all(), $('main h2').textContent], [['710000'], 'Bala Demo'], 'split loading: a person of the team opens at once');
+  press('Home'); press('Bala Demo'); eq([all(), $('main h2').textContent], [['710000'], 'Bala Demo'], 'split loading: a person of the team opens at once');
   await wait(80); eq([T(), all()], ['Load:bala demo', ['710000']], 'split loading: and the full list follows in the background');
-  press('← Back to team'); eq([!!$('#filters'), T()], [true, ''], 'split loading: back to the team without loading');
+  press('← Back to Home'); eq([!!$('#filters'), T()], [true, ''], 'split loading: back to the team without loading');
   press('Asha Demo'); press('Remind me'); const typing = $('.form textarea'); typing.value = 'half typed'; typing.focus(); await wait(80);
   eq([T(), $('.form textarea') === typing, typing.value], ['Load:asha demo', true, 'half typed'], 'split loading: a background answer does not touch a form somebody is typing in');
   $('.form').requestSubmit($('.form .btn.main')); await until(() => !$('.form')); await wait(60); T();
-  press('← Back to team'); await until(() => T().includes('Load:*')); await until(() => $('#filters'));
+  press('← Back to Home'); await until(() => T().includes('Load:*')); await until(() => $('#filters'));
   eq(w.eval('App.data.leads.filter(l => l.myReminder).length'), 1, 'split loading: after a change nothing older is shown again');
   // slow lines: a list on its way is waited for, and a late answer never lands on another screen
   window.__delay = (fn, req) => { asked.push(fn.replace('salesApp', '') + ':' + (req.rmKey || 'me')); return req.rmKey === '*' ? 300 : 20; };
   fake.reset([lead('tara lead', '1', URGENT), lead('bala demo', '2', URGENT)]);
-  w = await openApp('tara@example.test'); d = w.document; T(); press('Team'); press('Team leads'); await until(() => $('.card'));
-  eq([T(), all().sort()], ['Load:*', ['1', '2']], 'split loading: pressing Team leads while they are on their way does not start again');
+  w = await openApp('tara@example.test'); d = w.document; T(); press('Home'); press('Team leads'); await until(() => $('.card'));
+  eq([T(), all().sort()], ['', ['1', '2']], 'split loading: Team leads came with Home, so nothing is loaded again');
   press('My to-do'); eq([all(), $('#tabTodo').getAttribute('aria-current')], [['1'], 'true'], 'split loading: my own list at once');
   await wait(80); T(); press('Team leads'); $('#refresh').click(); press('My to-do'); await wait(500);
   eq([T(), all(), $('#tabTodo').getAttribute('aria-current'), $('#refresh').disabled], ['Load:*', ['1'], 'true', false], 'split loading: an answer for a list they left is kept for later, not drawn');
@@ -1107,11 +1155,11 @@ async function screenTests({ fake }) {
     return [links.length, wrong.map(l => l[2])];
   };
   for (const [email, rows] of [['tara@example.test', 6], ['chand@example.test', 9], ['admin@example.test', 0]]) {
-    w = await openApp(email); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('Team'); // the whole team's leads are loaded, as in the new tab
+    w = await openApp(email); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('Home'); // the whole team's leads are loaded, as in the new tab
     const [links, wrong] = wrongNumbers();
     eq([rows ? links : links > 0, wrong], [rows ? 6 + rows * 8 : true, []], 'numbers: ' + email + ' - all of them, zeros too, open what they count');
   }
-  w = await openApp('chand@example.test'); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('Team'); search('cyrus');
+  w = await openApp('chand@example.test'); d = w.document; press('Team leads'); await until(() => $('#filter-rm')); press('Home'); search('cyrus');
   eq([wrongNumbers()[1], $('[data-team="chand head"] .num').textContent], [[], $('[data-person="cyrus demo"] .num').textContent], 'numbers: while searching too');
   search('');
   const link = (sel, col) => $$(sel + ' .num')[col], asTab = async (email, hash) => { w = await openApp(email, hash); d = w.document; await until(() => $('main section') || $('.empty')); };
@@ -1121,7 +1169,7 @@ async function screenTests({ fake }) {
     [overdueCount, "Overdue: Tara Lead's team", overdueCount + ' leads now', true, false], 'numbers: the new tab shows those leads and says which');
   $('#refresh').click(); await until(() => !$('#refresh').disabled);
   eq(cardIds().length, overdueCount, 'numbers: and still after a refresh');
-  press('Team'); eq(!!$('[data-team="tara lead"]'), true, 'numbers: the table can be opened from there');
+  press('Home'); eq(!!$('[data-team="tara lead"]'), true, 'numbers: the table can be opened from there');
   await asTab('tara@example.test', cyrusOpen);
   eq([cardIds(), $('#numberTitle').textContent], [[], 'You can only open the leads of people in your team.'], 'numbers: a link to another team shows nothing');
   await asTab('other@example.test', taraOverdue);
@@ -1134,13 +1182,13 @@ async function screenTests({ fake }) {
   eq(cardIds(), ['800001'], 'numbers: marked done today');
   await asTab('tara@example.test', '#show=nonsense');
   eq([!!$('#numberTitle'), $('#title').textContent], [false, 'Tara Lead'], 'numbers: an unknown link opens the normal screen');
-  await asTab('chand@example.test'); seeAs('tara lead'); await until(() => /Viewing/.test($('#title').textContent)); press('Team');
+  await asTab('chand@example.test'); seeAs('tara lead'); await until(() => /Viewing/.test($('#title').textContent)); press('Home');
   const viewed = hashOf(link('[data-team="tara lead"]', 2)); await asTab('chand@example.test', viewed);
   eq([$('#title').textContent, $('#viewAs').dataset.who, !!$('#lookOnly'), cardIds().length > 0], ['Viewing as Tara Lead', 'tara lead', true, true], 'numbers: "view as" goes along, still look only');
   fake.newList(); fake.sheets.App_Queue.rows.splice(fake.sheets.App_Queue.rows.findIndex(r => r.includes('800001')), 1);
   await asTab('tara@example.test', '#show=doneToday&person=asha+demo');
   eq([$$('.card').length, /no longer an open lead: 800001/.test($('#numberTitle').textContent)], [0, true], 'numbers: a lead done and gone since is named');
-  fake.noUrl = true; await asTab('tara@example.test'); press('Team');
+  fake.noUrl = true; await asTab('tara@example.test'); press('Home');
   eq([$$('a.num').length, $$('button.num').length > 0], [0, true], 'numbers: without the app\'s address they are buttons');
   link('[data-team="tara lead"]', 0).click(); await until(() => $('#numberTitle'));
   eq($('#numberTitle h2').textContent, "Overdue: Tara Lead's team", 'numbers: that open in the same tab');
@@ -1148,7 +1196,8 @@ async function screenTests({ fake }) {
 
   // Filters in the Team tab
   fake.reset([lead('asha demo', '1', URGENT), lead('asha demo', '2', { stage: 'Opportunity' }), lead('bala demo', '3', Object.assign({}, URGENT, { stage: 'Opportunity' })), lead('bala demo', '4', { source: 'Meta' }), lead('tara lead', '5', { stage: 'Opportunity' }), lead('cyrus demo', '6', { stage: 'Visit done' })]); fake.sheets.App_Log = undefined;
-  w = await openApp('tara@example.test'); d = w.document; press('Team');
+  w = await openApp('tara@example.test'); d = w.document; press('Home');
+  press('Bala Demo'); await until(() => !$('#refresh').disabled); w.eval('App.held = {}'); press('← Back to Home'); // the leads have to be loaded again
   eq([!!$('#filtersWait'), teamNames().length > 3], [true, true], 'team filters: the table is there at once, the filters follow');
   await until(() => $('#filter-stage'));
   const rowOf = key => [...$('[data-person="' + key + '"], [data-team="' + key + '"]').cells].slice(1, 4).map(c => Number(c.textContent));
@@ -1166,7 +1215,7 @@ async function screenTests({ fake }) {
   search('asha'); eq([$('#filter-issue').querySelector('option[value^="No follow up"]')?.disabled ?? true, rowOf('asha demo')], [true, [0, 0, 1]], 'team filters: work together with the search'); search('');
   press('Bala Demo'); await until(() => $('.card'));
   eq([cardIds(), $('#filter-stage').value], [['3'], 'Opportunity'], 'team filters: a name opens the person\'s list with the same filters');
-  press('← Back to team'); eq([rowOf('asha demo'), !!$('#teamFiltered')], [before3[0], false], 'team filters: gone after coming back');
+  press('← Back to Home'); eq([rowOf('asha demo'), !!$('#teamFiltered')], [before3[0], false], 'team filters: gone after coming back');
   await until(() => $('#filter-stage')); press('Team leads'); eq(cardIds().length > 0, true, 'team filters: Team leads opens at once, its leads are already here');
   w = await openApp('tara@example.test', boundLink); d = w.document; await until(() => $('.card'));
   eq([cardIds(), $('#numberTitle h2').textContent], [['3'], 'Overdue: Bala Demo · Stage: Opportunity'], 'team filters: the new tab shows those leads and says which filter');
@@ -1321,16 +1370,19 @@ async function screenTests({ fake }) {
     fake.sheets.RM_Hierarchy.rows.push(['South', 'TM', 'Moni Middle', '', '', '', 'Chand Head', false, '', ''], ['South', 'S1', 'Zed Demo', '', 'Moni Middle', 'Rana Region', '', false, '', ''], ['South', 'RH', 'Rana Region', '', '', '', '', false, '', '']);
     w = await openApp('admin@example.test'); d = w.document; $('#viewAs').click();
     const shown = () => $$('.view-row').map(r => (r.querySelector('.who') || r).textContent), choose = (id, v) => { $(id).value = v; $(id).dispatchEvent(new w.Event('change')); };
-    eq([shown()[0], $$('#viewList h2').map(x => x.textContent)], ['Admin (everyone)', ['All (1)', 'North (5)', 'South (7)']], 'view as: grouped by team, with how many');
+    eq([shown(), $$('#viewList h2').map(x => x.textContent), $('[data-open="other lead"]').getAttribute('aria-expanded')], [['Admin (everyone)', 'Chand Head', 'Tara Lead', 'Rana Region', 'Moni Middle', 'Other Lead'], ['All', 'North', 'South'], 'false'], 'view as: only the managers, by team');
     eq($$('.view-row .rank').map(b => b.textContent).sort(), ['AM', 'AM', 'CH', 'RH', 'TM'], 'view as: a badge on every manager, none on an RM');
     eq(new Set(['ch', 'rh', 'tm', 'tl'].map(r => w.getComputedStyle($('.rank.' + r)).backgroundColor)).size, 4, 'view as: every rank has its own colour');
-    choose('#view-team', 'South'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead', 'Cyrus Demo', 'Dev One', 'Esha Two', 'Zed Demo'], 'view as: one team only, the highest rank first');
+    choose('#view-team', 'South'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: one team only, the highest rank first');
+    const press1 = key => $('[data-open="' + key + '"]').click();
+    press1('other lead'); eq([shown(), d.activeElement.dataset.open], [['Rana Region', 'Moni Middle', 'Other Lead', "Other Lead's own screen", 'Cyrus Demo', 'Dev One', 'Esha Two'], 'other lead'], 'view as: a press on a manager opens their own screen and their RMs');
+    press1('other lead'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: and closes them');
     eq([...$('#view-rank').options].map(o => o.textContent + (o.disabled ? '-' : '')), ['All', 'All managers (3)', 'Cluster Head (0)-', 'Regional Head (1)', 'Territory Manager (1)', 'Area Manager (1)', 'RMs (4)'], 'view as: what fits with the other filters, the rest cannot be chosen');
     choose('#view-rank', 'managers'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: only managers');
-    choose('#view-rank', 'rm'); choose('#view-under', 'other lead'); eq([shown(), d.activeElement.id], [['Cyrus Demo', 'Dev One', 'Esha Two'], 'view-under'], 'view as: who reports to one manager');
+    choose('#view-rank', 'rm'); choose('#view-under', 'other lead'); eq([shown(), d.activeElement.id], [['Other Lead', "Other Lead's own screen", 'Cyrus Demo', 'Dev One', 'Esha Two'], 'view-under'], 'view as: who reports to one manager');
     const type = t => { $('#viewSearch').value = t; $('#viewSearch').dispatchEvent(new w.Event('input')); };
-    type('esha'); eq(shown(), ['Esha Two'], 'view as: search within the filters'); type('asha'); eq([shown(), /Nobody matches/.test($('#viewList').textContent)], [[], true], 'view as: nobody left says so');
-    press('Clear filters'); eq([shown().length, $('#viewSearch').value], [14, ''], 'view as: and one press brings everyone back');
+    $('[data-open="other lead"]').click(); type('esha'); eq(shown(), ['Other Lead', "Other Lead's own screen", 'Esha Two'], 'view as: search within the filters'); type('asha'); eq([shown(), /Nobody matches/.test($('#viewList').textContent)], [[], true], 'view as: nobody left says so');
+    press('Clear filters'); eq([shown().length, $('#viewSearch').value], [6, ''], 'view as: and one press brings everyone back');
     d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' })); eq([$('#viewAsPanel').hidden, d.activeElement.id], [true, 'viewAs'], 'view as: Escape closes it');
     $('#viewAs').click(); $('#main').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true })); eq($('#viewAsPanel').hidden, true, 'view as: so does a press beside it');
     seeAs('tara lead'); eq([$('#viewAsPanel').hidden, $('#viewAs').textContent], [true, 'AMTara Lead▾'], 'view as: the button names the person at once'); await until(() => /Viewing/.test($('#title').textContent));
@@ -1367,7 +1419,7 @@ async function screenTests({ fake }) {
   setLead('1', { own_last_at: hoursAgo(-1) });
   await reload(() => !$('.ask'));
   eq(cardIds(), ['1'], 'remind team: gone when all are done, and the normal list is back');
-  w = await openApp('tara@example.test'); d = w.document; press('Team'); await until(() => $('.ask.sent'));
+  w = await openApp('tara@example.test'); d = w.document; press('Home'); await until(() => $('.ask.sent'));
   press('Progress per person');
   eq($$('.progress li').map(li => li.textContent), ['bala demo0 of 1 done', 'asha demo2 of 2 done'].map(x => x.replace('bala demo', 'Bala Demo').replace('asha demo', 'Asha Demo')), 'remind team: progress per person, who has most left first');
   press('Show the lead left'); await until(() => $('.card'));
@@ -1440,7 +1492,7 @@ async function screenTests({ fake }) {
     // The Team tab while its filters are still loading
     begin([lead('asha demo', '1', URGENT), lead('tara lead', '2', URGENT)]);
     window.__delay = (fn, req) => req.rmKey === '*' ? 400 : 20;
-    await open(TL); press('Team');
+    await open(TL); press('Bala Demo'); await until(() => !$('#refresh').disabled); w.eval('App.held = {}'); press('← Back to Home');
     const early = [!!$('#filtersWait'), $$('tbody input[type=checkbox]').length, !!$('#filters')];
     await until(() => $('#filters'));
     eq([early, !!$('#filtersWait'), $$('tbody input[type=checkbox]').length > 0], [[true, 0, false], false, true], 'Team tab: no tick boxes until the leads they act on are there');
