@@ -26,6 +26,14 @@ function saReadPeople_(ss) {
     if (byKey[key]) { if (!byKey[key].email) byKey[key].email = email; return; }
     add({ key: key, name: String(r.manager_name || '').trim(), role: String(r.roles || '').trim(), team: String(r.regions || '').trim(), email: email, chain: [] });
   });
+  // Who a row names as CH can have a CH too, named only in that person's own row (Loan: Mayur Panjari, under Mukesh Mishra): also above the team, last in the chain.
+  // Only from CH to CH. A blank place lower down is a gap in RM_Hierarchy, and nobody gets to see people because of a gap.
+  const chOf = {};
+  rows.forEach(function (r) { const k = saPersonKey_(r.name); if (k && !(k in chOf)) chOf[k] = saPersonKey_(r.ch); });
+  people.forEach(function (p) {
+    const more = chOf[chOf[p.key]];
+    if (more && more !== p.key && p.chain.indexOf(more) === -1) p.chain.push(more);
+  });
   // rank: the highest place (tl, tm, rh, ch) in which somebody's row names this person, '' = manages nobody.
   const rank = {};
   rows.forEach(function (r) { SA_CHAIN_.forEach(function (c, i) { const k = saPersonKey_(r[c]); if (k) rank[k] = Math.max(rank[k] === undefined ? -1 : rank[k], i); }); });
@@ -146,6 +154,15 @@ function saRegionPeople_(session, region) {
     if (!region || !all[k].listed || all[k].team !== region) return;
     out[k] = all[k];
     all[k].chain.forEach(function (m) { if (Object.prototype.hasOwnProperty.call(all, m) && !all[m].listed) out[m] = all[m]; });
+  });
+  return out;
+}
+
+// The managers above those people who belong to another region (Harbour is under the Cluster Head of Central): in the table only as a title, without their own leads.
+function saHeadsElsewhere_(session, people) {
+  const out = {};
+  Object.keys(people).forEach(function (k) {
+    (people[k].chain || []).forEach(function (m) { if (!people[m] && Object.prototype.hasOwnProperty.call(session.visible, m)) out[m] = session.visible[m]; });
   });
   return out;
 }

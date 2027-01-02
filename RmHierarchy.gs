@@ -33,7 +33,7 @@ const MANAGER_DIRECTORY_SHEET_ = 'Manager_Directory';
 // same export RmHierarchy.private.gs's EMPLOYEE_EMAIL_BY_NAME_RAW_ comes
 // from. Scoped to sales-track people only (S1/S2/S3/A1/TL/TM/RH/RM/BDM/
 // Cluster Head/City Lead/Commercial Head, across the 11 real lead-
-// assignment regions plus Sourcing - Pune and Pre Sales, added 2026-10-01
+// assignment regions plus the Pune sourcing team (in Pune since 2027-01-02, user) and Pre Sales, added 2026-10-01
 // — see its own rows' comment near the end of the table) — a Finance/HR/Marketing/
 // Technology/Magnet/Post Sales/Customer Experience person never appears
 // as anyone's "RM" on a real first-sale Google lead, so their row would
@@ -54,7 +54,7 @@ const RM_HIERARCHY_RAW_ = [
   // ch:'Mukesh Mishra' (his own manager) directly on their own rows, so
   // clearing their tl:'Krishna Murthy' reference is all that's needed --
   // they fall straight through to that existing ch value as the backup.
-  ['Loan','City Lead','Mayur Panjari','','','',''],
+  ['Loan','City Lead','Mayur Panjari','','','','Mukesh Mishra'], // 2027-01-02 (user): the Loan team is under Mukesh Mishra
   // Mukesh Yadav left the company, confirmed by the user 2026-09-21 (same
   // handling as Krishna Murthy, 2026-09-17) -- row removed. His direct
   // reports below (Zeya Shaikh, Karan Shinde, Mayuresh Chavan) were
@@ -97,7 +97,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Loan','BDM','Yogesh Choudhari','','','','Mayur Panjari'],
   ['Thane','S1','Avinash Khare','Mayuresh Jadhav','','Swapnil Gowalkar','Bipin More'], // 2027-01-02 HR Live: under Mayuresh Jadhav
   ['Hyderabad','S1','Parusharothu Vinay Varma','','','Rahul Attada','Mukesh Mishra'], // 2026-11-13: Zoya Fathima left (user + HR Live) -- team moved to RH Rahul Attada; CH Mukesh Mishra
-  ['Sourcing - Pune','TM','Yash Kalal','','','','Sourabh Sareen'],
+  ['Pune','TM','Yash Kalal','','','','Sourabh Sareen'],
   ['Navi Mumbai','S1','Rutuja Daule','','Sampada Pawar','','Vidya Jadhav'],
   ['Navi Mumbai','S1','Chandrakant Bhagat','','Sampada Pawar','','Vidya Jadhav'],
   ['Navi Mumbai','S1','Prachi Chouhan','','Sampada Pawar','','Vidya Jadhav'],
@@ -134,7 +134,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Harbour','S1','Nitin Devariya','Yash Sharma','Akash A Ugale','','Sanjyota Bhosale'], // 2026-11-11 HR Live: TM Akash A Ugale added (HR Live)
   ['Bangalore','S1','Sahil Kumar S','Chaithanya M','','Romen Singh','Mukesh Mishra'],
   // 2026-11-13: Angad Yadav (Loan BDM) left the company (user-confirmed; not in HR Live) -- row removed.
-  ['Sourcing - Pune','S3','Nikhil Jadhav','','Yash Kalal','','Sourabh Sareen'],
+  ['Pune','S3','Nikhil Jadhav','','Yash Kalal','','Sourabh Sareen'],
   ['Western','S1','Arbaz Patel','Prathmesh S Pandey','','','Rahul Gandhi'],
   ['Western','Cluster Head','Rahul Gandhi','','','',''],
   ['Pune','S1','Nikhil Sarwade','','','Sachindra Wadane','Sourabh Sareen'],
@@ -188,7 +188,7 @@ const RM_HIERARCHY_RAW_ = [
   ['HNI','S1','Yashodeep Kubavat','','','','Abhhijjit Gandhii'],
   ['Western','S1','Riya Yadav','','Minas Patel','','Rahul Gandhi'],
   ['Central','S1','Mayuresh Chavan','Kumar Babu','','Rajkumar Ombase','Sanjyota Bhosale'], // 2026-09-21: tl was stale 'Mukesh Yadav' (left); real current manager per HR export is Kumar Babu
-  ['Sourcing - Pune','S3','Anagha Sangole','','Yash Kalal','','Sourabh Sareen'],
+  ['Pune','S3','Anagha Sangole','','Yash Kalal','','Sourabh Sareen'],
   ['Hyderabad','S1','Peddapally Veera Shivaji','','','Rahul Attada','Mukesh Mishra'], // 2026-11-13: Zoya Fathima left (user + HR Live) -- team moved to RH Rahul Attada; CH Mukesh Mishra
   ['Thane','S1','Hitesh Jaiswar','Amit Upadhyay','','','Bipin More'],
   ['Navi Mumbai','S1','Kartik Shirsat','','Sampada Pawar','','Vidya Jadhav'],
@@ -225,7 +225,7 @@ const RM_HIERARCHY_RAW_ = [
   ['Pune','S1','Akash Jogdand','Rohit Rathod','','Sachindra Wadane','Sourabh Sareen'],
   ['Pune','S1','Vivek Solanke','Nishant Anand','','Sachindra Wadane','Sourabh Sareen'],
   ['HNI','S1','Mohd Faizan Shaikh','','','','Abhhijjit Gandhii'],
-  ['Sourcing - Pune','S3','Vidisha Kakade','','Yash Kalal','','Sourabh Sareen'],
+  ['Pune','S3','Vidisha Kakade','','Yash Kalal','','Sourabh Sareen'],
   // 2026-10-19: Thane TM Sanket Yadav removed -- left (address bounced 2026-10-19, confirmed by the user); his 3 S1s reassigned above/below. RMSYNC_CONFIRMED_LEAVERS_ removes him from the live tab.
   ['Pune','S1','Akshay Dawle','Nayan Pabale','Rahul Poudel','','Sourabh Sareen'],
   ['Navi Mumbai','S1','Harshith S','','Sampada Pawar','','Vidya Jadhav'],
@@ -341,7 +341,7 @@ const RM_HIERARCHY_RAW_ = [
   // AUTO-REFRESH 2026-10-13 from the live HR roster sheet: new joiners, single-manager resolution (see test/refresh-rm-hierarchy.py)
   ['Thane','S1','Asgar Sayyed','','','Swapnil Gowalkar','Bipin More'],
   ['HNI','S1','Bhanu Singh','','','','Abhhijjit Gandhii'], // 2026-12-05 HR Live: A1 Pritesh Shankhat left (user-confirmed) - now reports directly to CH Abhhijjit Gandhii
-  ['NRI','S1','Shantanu Patil','','','','Mukesh Mishra'], // 2026-12-05 new joiner (HR Live H6602, chain blank there): user - reports to Saurabh Mishra and Mukesh Mishra; Saurabh Mishra is Leadership (LEADERSHIP_NAMES_, cc'd on every email), so CH = Mukesh Mishra
+  ['Dubai','S1','Shantanu Patil','','','','Mukesh Mishra'], // 2026-12-05 new joiner (HR Live H6602, chain blank there): user - reports to Saurabh Mishra and Mukesh Mishra; Saurabh Mishra is Leadership (LEADERSHIP_NAMES_, cc'd on every email), so CH = Mukesh Mishra
   ['Harbour','S1','Danish Shaikh','Prajwal Shetty','Akash A Ugale','','Sanjyota Bhosale'], // HR spells it "Akash A ugale"; 2026-11-11 HR Live: now under Prajwal Shetty (HR Live)
   ['Thane','S1','Diksha Bhosle','Mayuresh Jadhav','','Swapnil Gowalkar','Bipin More'], // 2027-01-02 HR Live: under Mayuresh Jadhav
   ['Pune','A1','Hitesh Choudhary','','Rahul Poudel','','Sourabh Sareen'],

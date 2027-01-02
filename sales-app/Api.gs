@@ -42,7 +42,7 @@ function salesAppLoad(req) {
     const leads = saWithAlerts_(queue.leads, logState);
     const inTeam = function (x) { return !byRegion || Object.prototype.hasOwnProperty.call(people, x.rmKey); }, teamLeads = leads.filter(inTeam); // the signed-in person's own leads can be in another region
     const shown = byRegion ? Object.assign({}, session, { seesAll: false, visible: people }) : session;
-    const team = session.isManager ? saTeamView_(people, teamLeads, entries, logState, now) : [];
+    const team = session.isManager ? saTeamView_(people, teamLeads, entries, logState, now, byRegion ? saHeadsElsewhere_(session, people) : {}) : [];
     const reminders = saTeamReminders_(entries, queue.leads, now, !!queue.builtAt), missed = session.isManager ? saMissedReminders_(teamLeads, logState, session, now) : [];
     const answer = {
       appUrl: session.isManager ? saAppUrl_() : '',

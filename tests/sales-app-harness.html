@@ -323,6 +323,13 @@ function serverTests({ fake, run, source }) {
   eq(north.team.find(t => t.key === 'asha demo'), D(load('chand@example.test', { rmKey: '*' })).team.find(t => t.key === 'asha demo'), 'regions: the numbers are the same as before');
   eq(north.popups.filter(g => g.kind === 'overdue').flatMap(g => g.items.map(i => i.leadId)).includes('900020'), false, 'regions: the pop-ups are about that region');
   eq([D(R('chand@example.test', 'East')).team, D(R('tara@example.test', 'South')).team.map(t => t.key).includes('cyrus demo')], [[], false], 'regions: an unknown one, or one of somebody else, shows nothing of it');
+  { // A head of another region above this one, and a CH above a CH (owner, 2027-01-02: Harbour under the head of Central; Loan under Mukesh Mishra)
+    fake.sheets.RM_Hierarchy.rows.push(['West', 'City Lead', 'Lona Head', '', '', '', 'Top Boss', false, '', 'lona@example.test'], ['West', 'BDM', 'Wes One', '', '', '', 'Lona Head', false, '', ''], ['Main', 'Cluster Head', 'Top Boss', '', '', '', '', false, '', 'top@example.test']);
+    const top = D(R('top@example.test', 'West')), row = k => top.team.find(t => t.key === k);
+    eq([top.regions, top.team.map(t => t.key).sort(), row('top boss').title, row('lona head').title, row('lona head').under, row('wes one').under], [['Main', 'West'], ['lona head', 'top boss', 'wes one'], true, false, 'top boss', 'lona head'], 'regions: who is above the head of a team sees that team, and is its title');
+    eq([D(R('lona@example.test')).team.map(t => t.key).sort(), D(load('chand@example.test', { rmKey: '*' })).team.some(t => t.key === 'wes one')], [['lona head', 'wes one'], false], 'regions: the head below sees nobody more, nor does another head');
+    fake.sheets.RM_Hierarchy.rows.splice(-3);
+  }
   eq(D(R('admin@example.test', 'Not in RM_Hierarchy')).team.map(t => t.key), ['not listed'], 'regions: an admin can find the RMs who are in no team');
   eq(ids(R('chand@example.test', 'North', { rmKey: 'cyrus demo' })), ['900020'], 'regions: a person of another region can still be opened by who may see them');
   eq(R('tara@example.test', 'South', { rmKey: 'cyrus demo' }).error, OUT, 'regions: and by nobody else');
@@ -331,7 +338,7 @@ function serverTests({ fake, run, source }) {
   fake.reset(LEADS.concat(lead('tara lead', '900031', URGENT))); fake.sheets.App_Log = undefined;
   fake.sheets.RM_Hierarchy.rows.find(x => x[2] === 'Tara Lead')[0] = 'South';
   const tl = D(R('tara@example.test', 'North'));
-  eq([tl.regions, tl.team.map(t => t.key).sort(), tl.popups.map(g => (g.team ? 'team ' : '') + g.kind + ' ' + g.items.map(i => i.leadId).sort().join())], [['North', 'South'], ['asha demo', 'bala demo', 'jai speling', 'jai spelling'], ['team overdue 900001,900002,900010,900040', 'overdue 900031']], 'regions: a manager\'s own leads in another region are not counted in this one, and still announced to them');
+  eq([tl.regions, tl.team.filter(t => !t.title).map(t => t.key).sort(), tl.popups.map(g => (g.team ? 'team ' : '') + g.kind + ' ' + g.items.map(i => i.leadId).sort().join())], [['North', 'South'], ['asha demo', 'bala demo', 'jai speling', 'jai spelling'], ['team overdue 900001,900002,900010,900040', 'overdue 900031']], 'regions: a manager\'s own leads in another region are not counted in this one, and still announced to them');
   fake.reset(); fake.sheets.App_Log = undefined;
   }
 
@@ -1400,23 +1407,24 @@ async function screenTests({ fake }) {
     fake.sheets.RM_Hierarchy.rows.push(['South', 'TM', 'Moni Middle', '', '', '', 'Chand Head', false, '', ''], ['South', 'S1', 'Zed Demo', '', 'Moni Middle', 'Rana Region', '', false, '', ''], ['South', 'RH', 'Rana Region', '', '', '', '', false, '', '']);
     w = await openApp('admin@example.test'); d = w.document; $('#viewAs').click();
     const shown = () => $$('.view-row').map(r => (r.querySelector('.who') || r).textContent), choose = (id, v) => { $(id).value = v; $(id).dispatchEvent(new w.Event('change')); };
-    eq([shown(), $$('#viewList h2').map(x => x.textContent), $('[data-open="other lead"]').getAttribute('aria-expanded')], [['Admin (everyone)', 'Chand Head', 'Tara Lead', 'Rana Region', 'Moni Middle', 'Other Lead'], ['All', 'North', 'South'], 'false'], 'view as: only the managers, by team');
+    eq([shown(), $$('#viewList h2').map(x => x.textContent)], [['Admin (everyone)', 'Chand Head', 'Rana Region'], ['All', 'South']], 'view as: only the managers with nobody above them, by team');
+    $('[data-open="chand head"]').click(); eq([shown(), $('[data-open="other lead"]').getAttribute('aria-expanded'), $('[data-open="tara lead"] small').textContent], [['Admin (everyone)', 'Chand Head', "Chand Head's own screen", 'Tara Lead', 'Moni Middle', 'Other Lead', 'Rana Region'], 'false', 'North · 4 RMs'], 'view as: a head of two regions has the managers of both, each with its region (owner, 2027-01-02: Harbour is under the head of Central)');
     eq($$('.view-row .rank').map(b => b.textContent).sort(), ['AM', 'AM', 'CH', 'RH', 'TM'], 'view as: a badge on every manager, none on an RM');
     eq(new Set(['ch', 'rh', 'tm', 'tl'].map(r => w.getComputedStyle($('.rank.' + r)).backgroundColor)).size, 4, 'view as: every rank has its own colour');
-    choose('#view-team', 'South'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: one team only, the highest rank first');
+    choose('#view-team', 'South'); eq(shown(), ['Chand Head', "Chand Head's own screen", 'Moni Middle', 'Other Lead', 'Rana Region'], 'view as: one team only, under its head');
     const press1 = key => $('[data-open="' + key + '"]').click();
-    press1('other lead'); eq([shown(), d.activeElement.dataset.open], [['Rana Region', 'Moni Middle', 'Other Lead', "Other Lead's own screen", 'Cyrus Demo', 'Dev One', 'Esha Two'], 'other lead'], 'view as: a press on a manager opens their own screen and their RMs');
-    press1('other lead'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: and closes them');
+    press1('other lead'); eq([shown(), d.activeElement.dataset.open], [['Chand Head', "Chand Head's own screen", 'Moni Middle', 'Other Lead', "Other Lead's own screen", 'Cyrus Demo', 'Dev One', 'Esha Two', 'Rana Region'], 'other lead'], 'view as: a press on a manager opens their own screen and their RMs');
+    press1('other lead'); eq(shown().includes('Cyrus Demo'), false, 'view as: and closes them');
     w.eval("ViewAs.people = ViewAs.people.map(p => p.key === 'other lead' ? Object.assign({}, p, { under: ['moni middle', 'rana region'] }) : p.key === 'moni middle' ? Object.assign({}, p, { under: ['rana region'] }) : p); drawViewAs()");
     eq([shown(), $('[data-open="rana region"] small').textContent], [['Rana Region'], '4 RMs'], 'view as: a manager below another of the same region is inside, and the number is of everyone below');
     press1('rana region'); press1('moni middle'); eq(shown(), ['Rana Region', "Rana Region's own screen", 'Moni Middle', "Moni Middle's own screen", 'Other Lead', 'Zed Demo'], 'view as: each level opens the next');
     $('#viewSearch').value = 'esha'; $('#viewSearch').dispatchEvent(new w.Event('input')); eq(shown().at(-1) + shown().length, 'Esha Two7', 'view as: a search opens every level down to the person'); $('#viewSearch').value = ''; $('#viewSearch').dispatchEvent(new w.Event('input')); w.eval('ViewAs.people = App.data.everyone; drawViewAs()');
     eq([...$('#view-rank').options].map(o => o.textContent + (o.disabled ? '-' : '')), ['All', 'All managers (3)', 'Cluster Head (0)-', 'Regional Head (1)', 'Territory Manager (1)', 'Area Manager (1)', 'RMs (4)'], 'view as: what fits with the other filters, the rest cannot be chosen');
-    choose('#view-rank', 'managers'); eq(shown(), ['Rana Region', 'Moni Middle', 'Other Lead'], 'view as: only managers');
-    choose('#view-rank', 'rm'); choose('#view-under', 'other lead'); eq([shown(), d.activeElement.id], [['Other Lead', "Other Lead's own screen", 'Cyrus Demo', 'Dev One', 'Esha Two'], 'view-under'], 'view as: who reports to one manager');
+    choose('#view-rank', 'managers'); eq(shown(), ['Chand Head', "Chand Head's own screen", 'Moni Middle', 'Other Lead', 'Rana Region'], 'view as: only managers');
+    choose('#view-rank', 'rm'); choose('#view-under', 'other lead'); eq([shown(), d.activeElement.id], [['Chand Head', "Chand Head's own screen", 'Other Lead', "Other Lead's own screen", 'Cyrus Demo', 'Dev One', 'Esha Two'], 'view-under'], 'view as: who reports to one manager');
     const type = t => { $('#viewSearch').value = t; $('#viewSearch').dispatchEvent(new w.Event('input')); };
-    $('[data-open="other lead"]').click(); type('esha'); eq(shown(), ['Other Lead', "Other Lead's own screen", 'Esha Two'], 'view as: search within the filters'); type('asha'); eq([shown(), /Nobody matches/.test($('#viewList').textContent)], [[], true], 'view as: nobody left says so');
-    press('Clear filters'); eq([shown().length, $('#viewSearch').value], [6, ''], 'view as: and one press brings everyone back');
+    $('[data-open="other lead"]').click(); type('esha'); eq(shown(), ['Chand Head', "Chand Head's own screen", 'Other Lead', "Other Lead's own screen", 'Esha Two'], 'view as: search within the filters'); type('asha'); eq([shown(), /Nobody matches/.test($('#viewList').textContent)], [[], true], 'view as: nobody left says so');
+    press('Clear filters'); eq([shown().length, $('#viewSearch').value], [3, ''], 'view as: and one press brings everyone back');
     d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' })); eq([$('#viewAsPanel').hidden, d.activeElement.id], [true, 'viewAs'], 'view as: Escape closes it');
     $('#viewAs').click(); $('#main').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true })); eq($('#viewAsPanel').hidden, true, 'view as: so does a press beside it');
     seeAs('tara lead'); eq([$('#viewAsPanel').hidden, $('#viewAs').textContent], [true, 'AMTara Lead▾'], 'view as: the button names the person at once'); await until(() => /Viewing/.test($('#title').textContent));

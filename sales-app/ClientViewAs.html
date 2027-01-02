@@ -1,7 +1,7 @@
 <script>
 /* ClientViewAs - "View as": the button in the header and the list it opens, with a search box and filters. The list shows only the managers; a press on one
-   opens it: first that manager's own screen, then the managers of the same region below them, then the RMs (owner, 2027-01-02). A manager whose own
-   manager is in another region starts that region's list: Harbour stands beside Central, though one Cluster Head has both. A search that finds an RM opens the manager by itself. The server decides who is in the list
+   opens it: first that manager's own screen, then the managers below them, also those of another region (its name is then shown: Harbour under the
+   Cluster Head of Central), then the RMs (owner, 2027-01-02). A search that finds an RM opens the manager by itself. The server decides who is in the list
    (Access.gs); nothing here can add anyone. A manager's rank comes from RM_Hierarchy: the highest place somebody's row names them in. */
 const RANKS = { ch: 'Cluster Head', rh: 'Regional Head', tm: 'Territory Manager', tl: 'Area Manager' };
 const RANK_BADGE = { tl: 'AM' }; // owner, 2027-01-02: TL or A1 in the data = Area Manager, TM = Territory Manager
@@ -74,28 +74,27 @@ function drawViewAs(){
   const byRank = (a, b) => RANK_ORDER.indexOf(a.rank) - RANK_ORDER.indexOf(b.rank) || byName(a, b), found = viewMatches({}).sort(byRank);
   const bossOf = p => p.under[0] || '', rmsOf = (list, key) => list.filter(p => !p.rank && bossOf(p) === key).sort(byName);
   const narrowed = ['words', 'team', 'rank', 'under'].some(k => ViewAs[k].trim());
-  const byKey = Object.fromEntries(people.map(p => [p.key, p]));
-  const parentOf = m => m.under.find(k => byKey[k].team === m.team) || '', below = m => people.filter(p => p.rank && p !== m && parentOf(p) === m.key).sort(byRank);
+  const below = m => people.filter(p => p.rank && p !== m && bossOf(p) === m.key).sort((a, b) => (b.team === m.team) - (a.team === m.team) || a.team.localeCompare(b.team) || byRank(a, b)); // their own region first
   const allRms = m => rmsOf(people, m.key).length + below(m).reduce((n, x) => n + allRms(x), 0);
   const holds = m => rmsOf(found, m.key).length > 0 || below(m).some(x => found.includes(x) || holds(x)); // somebody they are looking for is inside
   const row = (key, p, ...kids) => h('button', { type: 'button', class: 'view-row ' + (p ? p.rank : ''), 'data-view': key, 'aria-current': String(App.viewAs === key), onclick: () => switchView(key) }, kids);
   const person = p => row(p.key, p, h('span', { class: 'who' }, p.name), h('small', {}, roleName(p)));
   // One manager: the title that opens and closes, and when open the manager's own screen and the RMs.
-  const folder = (key, m, name) => {
+  const folder = (key, m, name, region) => { // region: of the manager above, or of the heading
     const inside = m ? below(m).filter(x => found.includes(m) || found.includes(x) || holds(x)) : [];
     const hits = rmsOf(found, key), rms = hits.length || (m && !found.includes(m)) || (narrowed && ViewAs.open[key] === undefined) ? hits : rmsOf(people, key); // pressing a manager found by name still shows all their RMs
-    const open = key in ViewAs.open ? ViewAs.open[key] : !!m && holds(m) && !!(ViewAs.words.trim() || ViewAs.rank || ViewAs.under) || (!m && hits.length > 0 && (!!ViewAs.words.trim() || ViewAs.rank === 'rm'));
+    const open = key in ViewAs.open ? ViewAs.open[key] : !!m && holds(m) && (!found.includes(m) || !!(ViewAs.words.trim() || ViewAs.rank || ViewAs.under)) || (!m && hits.length > 0 && (!!ViewAs.words.trim() || ViewAs.rank === 'rm'));
     const title = h('button', { type: 'button', class: 'view-row view-open ' + (m ? m.rank : ''), 'data-open': key, 'aria-expanded': String(open), onclick: () => { ViewAs.open[key] = !open; drawViewAs(); document.querySelector('[data-open="' + CSS.escape(key) + '"]').focus({ preventScroll: true }); } },
-      m ? rankBadge(m) : '', h('span', { class: 'who' }, name), h('small', {}, (n => n ? plural(n, 'RM') : '')(m ? allRms(m) : rms.length)), h('span', { class: 'fold', 'aria-hidden': 'true' }, open ? '▾' : '▸'));
-    return [title, open && h('div', { class: 'view-kids' }, m && row(key, null, h('b', { class: 'who' }, m.name + "'s own screen"), h('small', {}, RANKS[m.rank])), ...inside.flatMap(x => folder(x.key, x, x.name)), ...rms.map(person))].filter(Boolean);
+      m ? rankBadge(m) : '', h('span', { class: 'who' }, name), h('small', {}, [m && m.team !== region && m.team, (n => n ? plural(n, 'RM') : '')(m ? allRms(m) : rms.length)].filter(Boolean).join(' · ')), h('span', { class: 'fold', 'aria-hidden': 'true' }, open ? '▾' : '▸'));
+    return [title, open && h('div', { class: 'view-kids' }, m && row(key, null, h('b', { class: 'who' }, m.name + "'s own screen"), h('small', {}, RANKS[m.rank])), ...inside.flatMap(x => folder(x.key, x, x.name, m.team)), ...rms.map(person))].filter(Boolean);
   };
   const own = people.find(p => p.key === ViewAs.ownKey); // an admin's own place in the hierarchy, apart from the admin screen
   $('viewList').replaceChildren(...[
     !narrowed && row('', null, h('b', {}, myselfWords())),
     !narrowed && own && row(own.key, own, rankBadge(own), h('span', { class: 'who' }, 'My own screen'), h('small', {}, own.team + ' team')),
     ...teams.concat('').flatMap(t => {
-      const of = people.filter(p => p.rank && p.team === t && !parentOf(p) && (found.includes(p) || holds(p))).sort(byRank);
-      return of.length ? [h('h2', {}, t || 'No team'), ...of.flatMap(m => folder(m.key, m, m.name))] : [];
+      const of = people.filter(p => p.rank && p.team === t && !bossOf(p) && (found.includes(p) || holds(p))).sort(byRank);
+      return of.length ? [h('h2', {}, t || 'No team'), ...of.flatMap(m => folder(m.key, m, m.name, t))] : [];
     }),
     ...(!rmsOf(found, '').length ? [] : people.some(p => p.rank) ? folder('', null, ViewAs.isAdmin ? 'No manager above them' : 'Directly under you') : rmsOf(found, '').map(person)),
     !found.length && h('p', { class: 'empty' }, 'Nobody matches. ', h('button', { type: 'button', class: 'btn', onclick: () => { Object.assign(ViewAs, { team: '', rank: '', under: '' }); openViewAs(); } }, 'Clear filters')),

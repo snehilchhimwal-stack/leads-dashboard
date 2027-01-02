@@ -45,16 +45,17 @@ function saTeamsOpen_(session) {
 }
 
 // One row per person for the team table. people: { key: { name, role, team, chain } }. under: the nearest manager above them who is also in the table.
-function saTeamView_(people, leads, entries, logState, now) {
-  const rows = {};
-  Object.keys(people).forEach(function (k) {
-    const above = (people[k].chain || []).filter(function (m) { return m !== k && Object.prototype.hasOwnProperty.call(people, m); })[0]; // chain runs TL, TM, RH, CH
-    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, under: above || '', open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0, reminded: 0, doneLeads: [] };
+// heads: managers from another region, in the table only as the title of their team (title: true).
+function saTeamView_(people, leads, entries, logState, now, heads) {
+  const rows = {}, all = Object.assign({}, heads, people);
+  Object.keys(all).forEach(function (k) {
+    const p = all[k], above = (p.chain || []).filter(function (m) { return m !== k && Object.prototype.hasOwnProperty.call(all, m); })[0]; // chain runs TL, TM, RH, CH
+    rows[k] = { key: k, name: p.name, role: p.role, team: p.team, title: !people[k], under: above || '', open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0, reminded: 0, doneLeads: [] };
   });
   const nowText = saStamp_(now), today = nowText.slice(0, 10);
   leads.forEach(function (l) {
     const r = rows[l.rmKey];
-    if (!r) return;
+    if (!r || r.title) return;
     r.open++;
     if (l.urgent) r.urgent++;
     if (l.alert.state === 'failed') r.failed++;
@@ -66,7 +67,7 @@ function saTeamView_(people, leads, entries, logState, now) {
   });
   entries.forEach(function (e) {
     const r = rows[e.rmKey];
-    if (r && (e.kind === 'done' || e.kind === 'plan_done') && e.at.slice(0, 10) === today && r.doneLeads.indexOf(e.leadId) === -1) r.doneToday = r.doneLeads.push(e.leadId); // a lead counts once a day
+    if (r && !r.title && (e.kind === 'done' || e.kind === 'plan_done') && e.at.slice(0, 10) === today && r.doneLeads.indexOf(e.leadId) === -1) r.doneToday = r.doneLeads.push(e.leadId); // a lead counts once a day
   });
   return Object.keys(rows).map(function (k) { return rows[k]; });
 }

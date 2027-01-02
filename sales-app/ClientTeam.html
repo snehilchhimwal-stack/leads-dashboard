@@ -9,10 +9,10 @@ const ROLE_NAMES = { A1: 'Area Manager', TL: 'Area Manager', TM: 'Territory Mana
 const roleName = r => ROLE_NAMES[r.role] || r.role;
 const teamWords = r => [r.name, r.role, roleName(r), r.team].join(' ').toLowerCase();
 
-/* The rows as a tree: [{ row, kids }], kids = the people right below. Everyone appears exactly once, even if two rows name each other as manager. */
+/* The rows as a tree: [{ row, kids, own }], kids = the people right below, own: false = a title only (a manager from another region). Everyone appears exactly once, even if two rows name each other as manager. */
 function teamTree(rows){
   const byKey = new Map(rows.map(r => [r.key, r])), seen = new Set();
-  const node = r => { seen.add(r.key); return { row: r, kids: rows.filter(k => k.under === r.key && !seen.has(k.key)).map(k => seen.has(k.key) ? null : node(k)).filter(Boolean) }; };
+  const node = r => { seen.add(r.key); return { row: r, own: !r.title, kids: rows.filter(k => k.under === r.key && !seen.has(k.key)).map(k => seen.has(k.key) ? null : node(k)).filter(Boolean) }; };
   const tops = rows.filter(r => !byKey.has(r.under)).map(node);
   return tops.concat(rows.map(r => seen.has(r.key) ? null : node(r)).filter(Boolean));
 }

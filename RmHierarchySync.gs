@@ -70,7 +70,7 @@ const RMSYNC_FIELD_LABEL_ = { team: 'Region', role: 'Role', tl: 'TL', tm: 'TM', 
 // 2026-12-17 (user: "ensure every new name added to both regions have him as CH"): the standing CH is ENFORCED on these teams, not just
 // a blank-filler - a new joiner gets him even when HR's CH/CL names someone else, a pinned add or reassignment gets him, and the nightly
 // sync corrects any row of these teams whose CH is blank or different. Change this table (not the rows) if the CH ever changes.
-const RMSYNC_STANDING_CH_BY_TEAM_ = { 'bangalore': 'Mukesh Mishra', 'bengaluru': 'Mukesh Mishra', 'hyderabad': 'Mukesh Mishra' };
+const RMSYNC_STANDING_CH_BY_TEAM_ = { 'bangalore': 'Mukesh Mishra', 'bengaluru': 'Mukesh Mishra', 'hyderabad': 'Mukesh Mishra', 'dubai': 'Mukesh Mishra' };
 function rmSyncStandingChGs_(team) {
   const t = rmSyncStr_(team).toLowerCase();
   if (!t) return '';
@@ -80,12 +80,14 @@ function rmSyncStandingChGs_(team) {
 
 // 2027-01-02 (user: "update nightly sync to all these issues too"): Harbour's Prajwal Shetty and three S1s stayed in Central because the sync never
 // compared the region or the role of a person who already had a row.
+// 2027-01-02 (user): teams that HR Live files under another name than ours. The sourcing team belongs to Pune; HR's NRI is our team Dubai.
+const RMSYNC_REGION_AS_ = { 'sourcing - pune': 'Pune', 'nri': 'Dubai' };
 // The region of an HR team: HR files interns under their own team ("Intern Central", "Intern - Pre Sales"). known: { lower-case name: our spelling }.
 // '' = not a region we have (Commercial, Magnet, ...).
 function rmSyncRegionGs_(team, known) {
   const t = rmSyncStr_(team).toLowerCase();
   const bare = t.replace(/\bintern\b/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '').replace(/\s+/g, ' ');
-  return known[t] || known[bare] || '';
+  return RMSYNC_REGION_AS_[t] || RMSYNC_REGION_AS_[bare] || known[t] || known[bare] || '';
 }
 // The role a new person gets: an intern in one of our regions works leads like an S1 (S3 in Pre Sales, as Gaurav Lavate does).
 function rmSyncJoinerRoleGs_(person, region) {
@@ -351,8 +353,8 @@ function computeRmHierarchySyncPlanGs_(hr, rows, directory, opts) {
     const chainKeys = person.chainNames.map(normPersonName_);
     // The region. Only between regions we have; anything else HR Live says is for a person.
     let team = row.team;
-    if (row.team && person.team && person.team !== '-' && row.team.toLowerCase() !== person.team.toLowerCase()) {
-      const region = rmSyncRegionGs_(person.team, regions);
+    if (row.team && person.team && person.team !== '-') {
+      const region = rmSyncRegionGs_(person.team, regions) || (row.team.toLowerCase() === person.team.toLowerCase() ? row.team : '');
       const base = { rowNumber: row.rowNumber, name: row.name, code: person.code, team: row.team, role: row.role, field: 'team', oldValue: row.team };
       if (region && region.toLowerCase() !== row.team.toLowerCase()) { plan.fixes.push(Object.assign(base, { newValue: region })); team = region; }
       else if (!region) plan.needsHuman.push(Object.assign(base, { currentChain: [person.team], reason: 'that is not one of our regions', suggestion: '' }));
@@ -1091,6 +1093,9 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   { name: 'Akash A Ugale', team: 'Harbour', hrTeam: 'Central', set: { tl: '', tm: '', rh: '', ch: 'Sanjyota Bhosale' }, since: '2027-01-02', why: 'user: leads Harbour' },
   { name: 'Akash Ugale', team: 'Harbour', set: { tl: '', tm: '', rh: '', ch: 'Sanjyota Bhosale' }, since: '2027-01-02', why: 'leads-sheet spelling of Akash A Ugale (same change)' },
   { name: 'Prajwal Shetty', team: 'Harbour', set: { tl: '', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2027-01-02', why: 'A1 of Harbour under TM Akash A Ugale (HR Live)' },
+  // 2027-01-02 (user): the Loan team is under Mukesh Mishra. Only Mayur Panjari's own row names him: the rows below keep CH Mayur Panjari, because
+  // their emails go to Mayur alone by that name (LOAN_TEAM_CH_NAME_). HR Live lists no manager for Mayur (hrTeam: that counts as agreeing).
+  { name: 'Mayur Panjari', team: 'Loan', hrTeam: 'Loan', set: { tl: '', tm: '', rh: '', ch: 'Mukesh Mishra' }, since: '2027-01-02', why: 'user: the Loan team is under Mukesh Mishra' },
   { name: 'Anand Tripathi', set: { tl: 'Omkar Ghate', tm: '', rh: '', ch: 'Sourabh Sareen' }, was: ['Ayaz Bagwan'], since: '2026-12-21', why: 'HR Live: A1 Omkar Ghate, CH Sourabh Sareen (user: follow HR Live)' },
   // 2026-12-21 (user): Aarya Sadanam - Neha Mishra removed as CH (rest unchanged); Aditya Shedge is under Kundan Singh (HR Live).
   // 2026-12-31 (user): Aarya Sadanam is in our Pre Sales team; HR Live keeps them in Commercial, which counts as agreeing (hrTeam).
