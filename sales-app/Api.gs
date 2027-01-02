@@ -52,7 +52,7 @@ function salesAppLoad(req) {
       missed: missed,
       nextReminder: saNextReminder_(leads, logState, session, now),
       planDays: saPeriodDays_(saStamp_(now).slice(0, 10)), // the dates the Activities tab shows
-      popups: saPopups_(leads, logState, session, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now).concat(saSchedulePopup_(leads, session, now)),
+      popups: saPopups_(leads, logState, session, session.selfKeys.length ? saRemindersForRm_(reminders, session.selfKeys[0]) : [], missed, now).concat(saSchedulePopup_(leads, session, now, logState)),
       reminders: { mine: saRemindersForRm_(reminders, rmKey), sent: session.isManager ? saRemindersSent_(reminders, people, session) : [] },
       everyone: session.viewable.map(function (p) { // the "View as" list. under: the managers above who are in this list too
         return { key: p.key, name: p.name, role: p.role, team: p.team, rank: p.rank, under: p.chain.filter(function (k) { return session.viewable.some(function (v) { return v.key === k; }); }) };
@@ -72,14 +72,28 @@ function salesAppHistory(req) {
   });
 }
 
-// "Done in CRM" on a lead's alert. Checked against the next CRM data (Alerts.gs). req: { viewAs, rmKey, leadId }.
+// "Close alert", with the reason. Checked against the next CRM data (Alerts.gs). req: { viewAs, rmKey, leadId, text }.
 function salesAppMarkDone(req) {
   return saSave_(function () {
     const c = saAlertCall_(req);
     saRequireSelf_(c.session, c.lead.rmKey);
     if (c.lead.alert.state === 'waiting') return true; // pressed twice
     if (!c.lead.due) throw saFail_('This lead has no alert to close.');
-    saAppendLog_(c.ss, c.session, { kind: 'done', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, issue: c.lead.issue, own_last_at: c.lead.ownLastAt });
+    const reason = saCheckText_(c.req.text, 'Write why you are closing it.');
+    saAppendLog_(c.ss, c.session, { kind: 'done', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: reason, issue: c.lead.issue, own_last_at: c.lead.ownLastAt });
+    return true;
+  });
+}
+
+// "Close activity", with the reason: the RM, or a manager above them, for an activity they can see. Checked like an alert (saPlanClosed_). req: { viewAs, rmKey, leadId, plan: its key, text }.
+function salesAppClosePlan(req) {
+  return saSave_(function () {
+    const r = req || {}, ss = saOpen_(), session = saSession_(ss, r.viewAs), lead = saRequireLead_(ss, session, r);
+    const plan = saPlans_(lead, session, new Date(), saLogState_(saReadLog_(ss))[lead.rmKey + '|' + lead.leadId]).filter(function (p) { return p.key === String(r.plan || ''); })[0];
+    if (!plan) throw saFail_('This activity has changed. Refresh and look again.');
+    if (plan.closed && plan.closed.state === 'waiting') return true; // pressed twice
+    const reason = saCheckText_(r.text, 'Write why you are closing it.');
+    saAppendLog_(ss, session, { kind: 'plan_done', rm_key: lead.rmKey, lead_id: lead.leadId, comment: reason, ref: plan.key, issue: plan.what + ', ' + plan.from, own_last_at: lead.ownLastAt });
     return true;
   });
 }

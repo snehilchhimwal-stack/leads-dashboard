@@ -148,6 +148,14 @@ function salesAppVisitByGs_(row, colIndex, visit) {
   return names.every(function (n) { return n === names[0]; }) ? names[0] || '' : '';
 }
 
+// Was the visit cancelled in a comment written after it was entered? The CRM itself only has "Arranged" and "Done", so a cancelled visit would be listed as missed for ever.
+function salesAppVisitOffGs_(row, colIndex, visit) {
+  return salesAppPlanNotesGs_(row, colIndex).some(function (n) {
+    const t = n.call || n.ts < visit.loggedAt ? '' : fixSpellingGs_(n.text.toLowerCase());
+    return /\bcancel(s|led|ed|ling|ing|lation)?\b/.test(t) && !/\b(not|never|didn'?t|don'?t|won'?t|no)\s+(be\s+|been\s+|to\s+)?cancel/.test(t);
+  });
+}
+
 // Fills own_plans and team_plans of every open lead. After salesAppAddHistoryGs_ (own, managerRow, hide_totals).
 // The visit goes to the RM when they, a manager above them or the presales person who handed the lead over entered it, or when nobody else worked on
 // the lead. To the managers when they may read its author; an unknown author only when no other team is on the lead.
@@ -162,8 +170,8 @@ function salesAppAddPlansGs_(leads, colIndex, byRmNameLower, knownKeys, now) {
     if (visit && visit.arranged) {
       const by = salesAppVisitByGs_(l.row, colIndex, visit), key = by ? salesAppRmKeyGs_(by, knownKeys) : '';
       const plan = { k: 'visit', what: visit.what, from: visit.at.slice(0, 10), to: visit.at.slice(0, 10), time: visit.at.slice(11), by: by };
-      if (!l.own.others || (key && (key === l.rm_key || (above[l.rm_key] || []).indexOf(key) !== -1 || key === l.presales_key))) own.push(plan);
-      if (key ? l.may_read(key) : !l.hide_totals) team.push(plan);
+      if ((!l.own.others || (key && (key === l.rm_key || (above[l.rm_key] || []).indexOf(key) !== -1 || key === l.presales_key))) && !salesAppVisitOffGs_(l.own.row, colIndex, visit)) own.push(plan);
+      if ((key ? l.may_read(key) : !l.hide_totals) && !salesAppVisitOffGs_(l.managerRow, colIndex, visit)) team.push(plan);
     }
     const mine = salesAppProposedGs_(l.own.row, colIndex, visit, now), theirs = salesAppProposedGs_(l.managerRow, colIndex, visit, now);
     if (mine) own.push(mine);

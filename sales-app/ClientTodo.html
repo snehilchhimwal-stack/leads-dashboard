@@ -123,6 +123,7 @@ function renderCard(l){
     renderPlans(l),
     l.quiet && h('p', { class: 'notice quiet' }, 'Follow-up is on ' + dateTime(l.followupAt) + '. No contact in the last ' + QUIET_DAYS + ' days.'),
     renderAlert(l),
+    l.closedBefore && h('p', { class: 'facts' }, closedLine('"' + l.closedBefore.issue.replace(/\d{4}-\d\d-\d\d/, dateTime) + '" was closed', l.closedBefore)),
     l.reminder && l.reminder.comment && h('p', { class: 'facts' }, (theirs ? "RM's reminder note: " : 'Reminder note: ') + l.reminder.comment),
     l.myReminder && l.myReminder.comment && h('p', { class: 'facts' }, 'Your reminder note: ' + l.myReminder.comment),
     l.suggestion && l.alert.state !== 'accepted' && h('div', { class: 'next' }, h('b', {}, 'Next step: '), sentences(l.suggestion).map(t => h('span', {}, t + ' '))),

@@ -63,18 +63,30 @@ function renderNoDay(){
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const planDay = day => DAYS[new Date(day + 'T00:00:00Z').getUTCDay()] + ' ' + dateTime(day);
 const planWhen = p => (p.to === p.from ? withClock(planDay(p.from), p.time) : planDay(p.from) + ' to ' + planDay(p.to));
+/* What closes an activity: the CRM must show it (SalesAppActivities.gs in the backend reads the same). */
+const planNeed = p => (p.crm ? 'in the CRM, mark the ' + planName(p) + ' done or give it a new date.' : 'enter the ' + planName(p) + ' in the CRM, with its date or as done.').replace(/^./, c => c.toUpperCase()) + ' If it was cancelled, log the comment "Visit cancelled".';
+const planName = p => (p.crm ? PLAN_KINDS[p.kind] : p.what).replace(/^[VRM](?!C)/, c => c.toLowerCase());
+function planClosedRows(l, p){
+  const c = p.closed;
+  if (!c) return [];
+  return [closedLine('Activity closed', c), ...(c.state === 'waiting' ? ['It will be checked after the next CRM update. Until then it is not in the Activities tab.']
+    : ['Opened again: ' + (c.noNew ? noUpdate(l) : 'the CRM was updated ' + niceTime(l.ownLastAt) + ', but ' + (p.crm ? 'the ' + planName(p) + ' is still "Arranged" for ' + planWhen(p) + '.' : 'there is no ' + planName(p) + ' in it and no comment that it was cancelled.')), 'To close it: ' + planNeed(p)])];
+}
 /* On every card: a block for each plan, and in it a row for each statement (when, who, the words, what to check). */
 function renderPlans(l){
   return l.plans.map(p => {
-    const missed = p.periods.includes('missed');
+    const missed = p.periods.includes('missed'), waiting = p.closed && p.closed.state === 'waiting';
     const row = (cls, text) => text && h('span', { class: cls }, ' ' + text);
-    const what = p.crm ? (missed ? 'Missed ' + PLAN_KINDS[p.kind].replace(/^[VR]/, c => c.toLowerCase()) : PLAN_KINDS[p.kind] + ' planned') : PLAN_KINDS[p.kind];
+    const what = waiting ? 'Checking with CRM' : p.crm ? (missed ? 'Missed ' + PLAN_KINDS[p.kind].replace(/^[VR]/, c => c.toLowerCase()) : PLAN_KINDS[p.kind] + ' planned') : PLAN_KINDS[p.kind];
     return h('div', { class: 'plan', 'data-kind': p.kind },
-      h('span', { class: 'pill ' + (!p.crm ? 'wait' : missed ? 'alert' : 'ok') }, what),
-      row('plan-when', p.crm ? planWhen(p) : p.what + (missed ? ' was proposed for ' : ', ') + planWhen(p)),
+      h('span', { class: 'pill ' + (!p.crm || waiting ? 'wait' : missed ? 'alert' : 'ok') }, what),
+      p.closed && !waiting && h('span', { class: 'pill alert reopened' }, 'Reopened'),
+      row('plan-when', waiting ? planName(p).replace(/^./, c => c.toUpperCase()) + ', ' + planWhen(p) : p.crm ? planWhen(p) : p.what + (missed ? ' was proposed for ' : ', ') + planWhen(p)),
       row('plan-by', p.crm ? p.by && 'Arranged by ' + p.by : (p.kind === 'call' ? 'Call' : 'Comment') + (p.by ? ' by ' + p.by : '') + ', ' + niceTime(p.said) + ':'),
       row('plan-said', !p.crm && '"' + p.text + '"'),
-      row('plan-note', p.crm ? missed && 'The CRM still says "Arranged".' : 'Not in the CRM, please check.' + (p.periods.includes('noday') ? ' No day fixed yet: call to fix one.' : '')));
+      row('plan-note', p.crm ? missed && 'The CRM still says "Arranged".' : 'Not in the CRM, please check.' + (p.periods.includes('noday') ? ' No day fixed yet: call to fix one.' : '')),
+      p.closed && h('p', { class: 'notice answer' + (waiting ? '' : ' bad') }, planClosedRows(l, p).map(t => h('span', {}, t + ' '))),
+      !waiting && !App.data.me.readOnly && App.openForm !== cardKey(l) + '|closeplan>' + p.key && h('div', { class: 'actions' }, btn('Close activity', openFormOn(l, 'closeplan>' + p.key))));
   });
 }
 

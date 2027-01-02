@@ -1,5 +1,5 @@
 <script>
-/* ClientAlerts - answering an alert: Done in CRM, Disagree, the manager's decision, reminders and the possible-CP check. The rules are in Alerts.gs. */
+/* ClientAlerts - answering an alert: Close alert, Disagree, the manager's decision, reminders and the possible-CP check. The rules are in Alerts.gs. */
 
 /* What clears each issue in the CRM. */
 const ISSUE_NEEDS = [
@@ -14,16 +14,19 @@ const ISSUE_NEEDS = [
 const issueNeed = issue => (ISSUE_NEEDS.find(([start]) => issue.startsWith(start)) || ['', 'Update this lead in the CRM.'])[1];
 
 /* The same words are the options of the "Alert status" filter. */
-const ALERT_STATUS = { waiting: 'Checking with CRM', failed: 'Still not done', disputed: 'Disagreement to decide', accepted: 'Disagreement accepted', rejected: 'Disagreement not accepted' };
+const ALERT_STATUS = { waiting: 'Checking with CRM', failed: 'Reopened', disputed: 'Disagreement to decide', accepted: 'Disagreement accepted', rejected: 'Disagreement not accepted' };
 const alertStatus = l => ALERT_STATUS[l.alert.state] || (l.due ? 'Not answered' : 'No alert');
 const isManagerOf = rmKey => App.data.me.isManager && rmKey !== '*' && rmKey !== App.data.me.key;
 
+/* "Alert closed by you 2 Jan, 14:05 (2 times so far): the reason". Closed before 2 Jan 2027: no reason. */
+const closedLine = (what, c) => what + ' by ' + (c.by === App.data.me.name ? 'you' : c.by) + ' ' + niceTime(c.at) + (c.times > 1 ? ' (' + c.times + ' times so far)' : '') + (c.reason ? ': "' + c.reason + '"' : '');
+const noUpdate = l => (l.ownLastAt ? 'no new CRM update from ' : 'there is no CRM update from ') + (isManagerOf(l.rmKey) ? 'the RM' : 'you') + (l.ownLastAt ? ' since ' + niceTime(l.ownLastAt) : ' yet') + '.';
+/* One text, or a list of them: each is shown on a row of its own. */
 function alertText(l){
   const a = l.alert, manager = isManagerOf(l.rmKey), stop = t => /[.!?]$/.test(t) ? t : t + '.';
   const ending = a.decision && a.decision.note ? ': ' + stop(a.decision.note) : '.';
-  if (a.state === 'waiting') return 'Marked done ' + niceTime(a.at) + '. It will be checked after the next CRM update.';
-  if (a.state === 'failed') return 'Marked done ' + niceTime(a.at) + (a.times > 1 ? ' (' + a.times + ' times so far)' : '') + ', but it is still not done. ' + issueNeed(l.issue)
-    + (!a.noNew ? '' : l.ownLastAt ? ' No new CRM update from ' + (manager ? 'the RM' : 'you') + ' since ' + niceTime(l.ownLastAt) + '.' : ' There is no CRM update from ' + (manager ? 'the RM' : 'you') + ' yet.');
+  if (a.state === 'waiting') return [closedLine('Alert closed', a), 'It will be checked after the next CRM update.'];
+  if (a.state === 'failed') return [closedLine('Alert closed', a), 'Opened again: ' + (a.noNew ? noUpdate(l) : 'the CRM was updated ' + niceTime(l.ownLastAt) + ', but it still shows "' + l.issue + '".'), 'To close it: ' + issueNeed(l.issue)];
   if (a.state === 'disputed') return a.by + ' disagrees: ' + stop(a.reason) + (manager ? '' : ' Waiting for your manager to decide.');
   if (a.state === 'accepted') return a.decision.by + ' accepted the disagreement' + ending + ' Reason given: ' + a.reason;
   if (a.state === 'rejected') return a.decision.by + ' did not accept the disagreement' + ending + ' ' + issueNeed(l.issue);
@@ -39,7 +42,7 @@ function renderAlert(l){
   const text = alertText(l);
   return [
     l.important && h('p', { class: 'notice important' }, importantText(l)),
-    text && h('p', { class: 'notice answer' + (/failed|rejected/.test(l.alert.state) ? ' bad' : '') }, text),
+    text && h('p', { class: 'notice answer' + (/failed|rejected/.test(l.alert.state) ? ' bad' : '') }, [].concat(text).map(t => h('span', {}, t + ' '))),
     l.cp && h('p', { class: 'notice cp' }, l.cp.confirmedBy ? 'Channel partner, confirmed by ' + l.cp.confirmedBy + '. ' + l.cp.sign
       : 'Possible channel partner. ' + l.cp.sign + ' This may be wrong, please check.'),
   ];
@@ -47,12 +50,14 @@ function renderAlert(l){
 
 const send = (e, l, fn, req, doneText) => save(e.target, fn, Object.assign({ rmKey: l.rmKey, leadId: l.leadId }, req), doneText);
 const btn = (text, onclick, main) => h('button', { class: 'btn' + (main ? ' main' : ''), type: 'button', onclick }, text);
+/* kind: a key of FORMS; for an activity with '>' and which one. */
+const openFormOn = (l, kind) => () => { App.openForm = cardKey(l) + '|' + kind; App.formText = ''; render(); const first = document.querySelector('.form textarea, .form input'); if (first) first.focus(); };
 function renderActions(l){
   if (App.data.me.readOnly) return null;
-  const open = kind => () => { App.openForm = cardKey(l) + '|' + kind; App.formText = ''; render(); const first = document.querySelector('.form textarea, .form input'); if (first) first.focus(); };
+  const open = kind => openFormOn(l, kind);
   const manager = isManagerOf(l.rmKey), reminder = manager ? l.myReminder : l.reminder, canAnswer = !manager && l.due && !['waiting', 'disputed'].includes(l.alert.state);
   return h('div', { class: 'actions' },
-    canAnswer && btn('Done in CRM', e => send(e, l, 'salesAppMarkDone', {}, 'It will be checked after the next CRM update'), true),
+    canAnswer && btn('Close alert', open('close'), true),
     canAnswer && btn('Disagree', open('disagree')),
     manager && l.alert.state === 'disputed' && [
       btn('Accept', open('accept'), true),
@@ -65,7 +70,10 @@ function renderActions(l){
     (l.urgent || l.flashOff) && !l.rmFlashOff && manager && flashButton(l.rmKey, l.leadId, l.flashOff, l.flashOff ? 'Turn flashing on' : 'Stop flashing'));
 }
 
+const CLOSE_HINT = 'This does not close the lead in the CRM. The next CRM update checks it: if the CRM shows it, ', CLOSE_DONE = 'Closed. It will be checked after the next CRM update';
 const FORMS = {
+  close: { fn: 'salesAppMarkDone', label: 'Why are you closing this alert?', need: l => issueNeed(l.issue), hint: CLOSE_HINT + 'the lead is only under "All open leads". If not, the alert opens again and says why.', button: 'Close alert', done: CLOSE_DONE, req: () => ({}) },
+  closeplan: { fn: 'salesAppClosePlan', label: 'Why are you closing this activity?', need: (l, key) => l.plans.filter(p => p.key === key).map(planNeed)[0], hint: CLOSE_HINT + 'it leaves the Activities tab. If not, it opens again and says why.', button: 'Close activity', done: CLOSE_DONE, req: (l, key) => ({ plan: key }) },
   disagree: { fn: 'salesAppDisagree', label: 'Why is this alert wrong?', hint: 'Your manager decides. The alert stays quiet until then.', button: 'Send to manager', done: 'Sent to your manager', req: () => ({}) },
   accept: { fn: 'salesAppDecide', label: 'Why was this alert wrong?', hint: 'The alert stays hidden while this issue lasts. Your comment is also used to check why the alert was wrong.', button: 'Accept', done: 'Accepted. The alert is closed', req: l => ({ disputeId: l.alert.id, accept: true }) },
   reject: { fn: 'salesAppDecide', label: 'Reason for the RM', hint: 'The alert comes back for the RM.', button: 'Do not accept', done: 'The alert is back for the RM', req: l => ({ disputeId: l.alert.id, accept: false }) },
@@ -73,16 +81,17 @@ const FORMS = {
   remind: { fn: 'salesAppSetReminder', label: 'Note (optional)', hint: 'The lead flashes on top of the list in 1 hour, while this app is open.', managerHint: 'You get a pop-up in 1 hour, while this app is open. The RM does not see it. To reach the RM, use "Mark as important".', button: 'Remind me in 1 hour', done: 'You will be reminded in 1 hour', req: () => ({}) },
 };
 function renderForm(l){
-  const f = FORMS[App.openForm.split('|').pop()];
+  const [kind, about] = App.openForm.split('|').pop().split('>'), f = FORMS[kind], need = f.need && f.need(l, about);
   const hint = isManagerOf(l.rmKey) && f.managerHint || f.hint;
   // What is typed is kept in App.formText, because every load, filter or button draws the card again.
   const text = h('textarea', { id: 'comment', rows: 2, maxlength: 1000, value: App.formText, oninput: e => { App.formText = e.target.value; } }), error = h('p', { class: 'error', role: 'alert' });
   return h('form', { class: 'form', onsubmit: e => {
     e.preventDefault();
     error.textContent = '';
-    save(e.submitter, f.fn, Object.assign({ rmKey: l.rmKey, leadId: l.leadId, text: text.value }, f.req(l)), f.done, closeForm, error);
+    save(e.submitter, f.fn, Object.assign({ rmKey: l.rmKey, leadId: l.leadId, text: text.value }, f.req(l, about)), f.done, closeForm, error);
   } },
     h('label', {}, f.label, text),
+    need && h('p', { class: 'hint' }, h('b', {}, 'Needed: '), need),
     hint && h('p', { class: 'hint' }, hint),
     error,
     h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, f.button), btn('Cancel', () => { closeForm(); render(); })));

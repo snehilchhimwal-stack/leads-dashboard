@@ -316,6 +316,10 @@ function runSalesAppQueueTests_() {
     TestAssertEqual_(plans([Object.assign({}, V, { last_visit_status: 'Visit Done' })]), '- | -', 'visit: done is no longer planned');
     TestAssertEqual_(plans([Object.assign({}, V, { last_visit_status: 'Video Call Arranged' })]).split(' | ')[0], 'visit Video Call 2027-01-02 16:30 ', 'visit: a video call is one too');
 
+    const after = function (words, at) { return plans([Object.assign({}, V, { internal_status_comments: 'Test RM One:  - 2026-12-28 11:05 | Test RM One: [Call Connected] ' + words + ' - ' + (at || '2026-12-29 10:00') })]); };
+    TestAssertEqual_([after('Visit cancelled'), after('client canceled the visit'), after('sv cancel')].join(), '- | -,- | -,- | -', 'visit: a later comment that it is cancelled takes it off the list');
+    const standing = seenV + 'Test RM One | ' + seenV + 'Test RM One';
+    TestAssertEqual_([after('Visit confirmed'), after('visit not cancelled'), after('do call, don\'t cancel'), after('cancelled', '2026-12-27 10:00'), after('visited')].join('#'), [standing, standing, standing, standing, standing].join('#'), 'visit: any other comment, or an older one, leaves it');
     const noted = function (o) { return plans([Object.assign({ internal_status_comments: 'Test RM One: [Call Connected] Will visit on saturday - 2026-12-28 10:00' }, o)]); };
     TestAssertEqual_(noted({}), 'proposed Visit 2027-01-02 Test RM One | proposed Visit 2027-01-02 Test RM One', 'proposed: from a comment');
     TestAssertEqual_(noted(V), seenV + ' | ' + seenV, 'proposed: not when the CRM has the visit');

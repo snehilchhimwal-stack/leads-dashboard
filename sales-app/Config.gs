@@ -26,7 +26,7 @@ const SA_TEAM_REMINDER_KEEP_DAYS_ = 2; // a team reminder stays this long after 
 const SA_TEAM_REMINDERS_MAX_ = 3; // running at once, per manager
 const SA_NOTES_PER_LEAD_ = 5; // newest notes sent to the page for each lead
 const SA_QUIET_DAYS_ = 7; // a planned lead with no contact for this long shows a reminder; same as QUIET_DAYS in ClientTodo.html
-const SA_CHECK_MARGIN_MINUTES_ = 5; // "Done in CRM" is checked only on CRM data at least this much newer than the press
+const SA_CHECK_MARGIN_MINUTES_ = 5; // "Close alert" and "Close activity" are checked only on CRM data at least this much newer than the press
 const SA_SHOT_MAX_CHARS_ = 6e6; // about 4.5 MB of picture
 const SA_SHARES_PER_DAY_ = { person: 10, all: 40 }; // these emails share the owner's daily Gmail limit with the leads emails
 

@@ -29,22 +29,33 @@ function saActivityKind_(what) {
   return /re-?\s?visit/i.test(what) ? 'revisit' : /hpop/i.test(what) ? 'hpop' : /video|\bvc\b/i.test(what) ? 'vc' : 'visit';
 }
 
-// The planned activities of one lead for this session: [{ kind, what, from, to, time, by, said, call, text, periods }]: at most one from
-// the CRM and one proposal. crm: is it in the CRM?
-function saPlans_(lead, session, now) {
+// Which activity a "Close activity" was about. A new date, or a new proposal, is a new activity.
+function saPlanKey_(p) { return [p.k, p.what, p.from, p.to, p.time || '', p.said || ''].join('~').replace(/[|>]/g, ' '); }
+// What became of closing it: null = never closed, else { state: waiting (no newer CRM data yet) | failed (the CRM still has it, so it is open again), at, by, reason,
+// times, noNew: nothing new from the RM in the CRM }. When the CRM shows it as done, moved or cancelled, the backend no longer lists it at all. Pure.
+function saPlanClosed_(lead, closes) {
+  if (!closes || !closes.length) return null;
+  const last = closes[closes.length - 1];
+  return { state: saChecked_(lead.dataAt, last.at) ? 'failed' : 'waiting', at: last.at, by: last.by, reason: last.reason, times: closes.length, noNew: !(lead.ownLastAt > last.ownLastAt) };
+}
+
+// The planned activities of one lead for this session: [{ key, kind, what, from, to, time, by, said, call, text, periods, closed }]: at most one from
+// the CRM and one proposal. crm: is it in the CRM? One that was closed is in no period until it is checked. s: the lead's part of saLogState_.
+function saPlans_(lead, session, now, s) {
   const days = saPeriodDays_(saStamp_(now).slice(0, 10));
   return saParseList_(saIsManagerOf_(session, lead.rmKey) ? lead.teamPlans : lead.ownPlans).map(function (p) {
-    return { kind: p.k === 'visit' ? saActivityKind_(String(p.what)) : p.call ? 'call' : 'comment', crm: p.k === 'visit', what: String(p.what), from: String(p.from), to: String(p.to), time: String(p.time || ''), by: String(p.by || ''), said: String(p.said || ''), text: String(p.text || '') };
-  }).map(function (p) { return Object.assign(p, { periods: saPeriodsOf_(p.from, p.to, days) }); });
+    const key = saPlanKey_(p);
+    return { key: key, closed: saPlanClosed_(lead, s && s.plansDone && s.plansDone[key]), kind: p.k === 'visit' ? saActivityKind_(String(p.what)) : p.call ? 'call' : 'comment', crm: p.k === 'visit', what: String(p.what), from: String(p.from), to: String(p.to), time: String(p.time || ''), by: String(p.by || ''), said: String(p.said || ''), text: String(p.text || '') };
+  }).map(function (p) { return Object.assign(p, { periods: p.closed && p.closed.state === 'waiting' ? [] : saPeriodsOf_(p.from, p.to, days) }); });
 }
 
 // The managers' summary pop-up: [] when nothing is planned, else one group with the number of leads per period: in the CRM, in a comment, in a call. Counts exactly what the
 // Activities tab lists. One a day: its id is the day.
-function saSchedulePopup_(leads, session, now) {
+function saSchedulePopup_(leads, session, now, logState) {
   const counts = {};
   leads.forEach(function (l) {
     if (!session.seesAll && !Object.prototype.hasOwnProperty.call(session.visible, l.rmKey)) return;
-    saPlans_(l, session, now).forEach(function (p) {
+    saPlans_(l, session, now, logState[l.rmKey + '|' + l.leadId]).forEach(function (p) {
       p.periods.forEach(function (period) { counts[period] = counts[period] || { crm: 0, comment: 0, call: 0 }; counts[period][p.crm ? 'crm' : p.kind]++; });
     });
   });

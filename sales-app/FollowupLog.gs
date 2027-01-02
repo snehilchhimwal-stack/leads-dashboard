@@ -1,7 +1,8 @@
 /**
  * FollowupLog.gs - what people record in the app (tab App_Log). Client updates belong in the CRM and are not typed here.
  * Rows are only ever ADDED, never changed, so two people saving at once cannot overwrite each other. A lead's state is worked out
- * from its rows (saLogState_). Kinds: done ("Done in CRM"; own_last_at = the RM's newest CRM entry at that moment) | dispute (comment = the
+ * from its rows (saLogState_). Kinds: done ("Close alert"; comment = why, empty before 2027-01-02; own_last_at = the RM's newest CRM entry at that moment) |
+ * plan_done ("Close activity"; comment = why, ref = which one (saPlanKey_), issue = it in words) | dispute (comment = the
  * reason; facts = what the alert was based on, for the AI check of accepted ones) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder (ref = the manager it is for, empty = the RM) | reminder_done / reminder_seen (ref = the reminder; seen = the RM's own app showed it once it was due) |
  * flash_off / flash_on (a manager; no lead_id = every lead of that RM) | cp_yes / cp_no (a manager checked the CP sign; comment = the sign) |
  * important / important_off (Important.gs: a manager marks leads for an RM; leads = which, comment = why; off with ref 'left' = the app ended it) |
@@ -17,14 +18,14 @@ function saReadLog_(ss) {
   });
 }
 
-// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null (the RM's own), theirs: { manager: reminder }, flashOff: { by, at } | null, done: [{ at, issue, ownLastAt }] oldest
-// first, dispute: { id, at, issue, reason, by, decision: { ok, by, at, note } | null } | null, cp: { yes, by, sign } | null, important: { id, by, at, note } | null } }.
+// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null (the RM's own), theirs: { manager: reminder }, flashOff: { by, at } | null, done: [{ at, by, reason, issue, ownLastAt }] oldest
+// first, plansDone: { plan key: [the same] }, dispute: { id, at, issue, reason, by, decision: { ok, by, at, note } | null } | null, cp: { yes, by, sign } | null, important: { id, by, at, note } | null } }.
 // 'rmKey|' is the RM as a whole. The newest reminder replaces an older one; answering an alert completes a reminder that is due. Pure.
 function saLogState_(entries) {
   const out = {};
   const of = function (e, leadId) {
     const key = e.rmKey + '|' + leadId;
-    return out[key] = out[key] || { notes: [], reminder: null, theirs: {}, flashOff: null, done: [], dispute: null, cp: null, important: null };
+    return out[key] = out[key] || { notes: [], reminder: null, theirs: {}, flashOff: null, done: [], plansDone: {}, dispute: null, cp: null, important: null };
   };
   entries.forEach(function (e) {
     if (e.kind === 'important' || e.kind === 'important_off') {
@@ -32,6 +33,7 @@ function saLogState_(entries) {
       return;
     }
     const s = of(e, e.leadId);
+    const closed = { at: e.at, by: e.by, reason: e.comment, issue: e.issue, ownLastAt: e.ownLastAt };
     const answered = function () { if (s.reminder && s.reminder.at <= e.at) s.reminder = null; };
     if (e.kind === 'flash_off') s.flashOff = { by: e.by, at: e.at };
     else if (e.kind === 'flash_on') s.flashOff = null;
@@ -41,7 +43,8 @@ function saLogState_(entries) {
       Object.keys(s.theirs).forEach(function (who) { if (s.theirs[who].id === e.ref) delete s.theirs[who]; });
     }
     else if (e.kind === 'reminder_seen') { if (s.reminder && s.reminder.id === e.ref) s.reminder.seen = true; }
-    else if (e.kind === 'done') { s.done.push({ at: e.at, issue: e.issue, ownLastAt: e.ownLastAt }); answered(); }
+    else if (e.kind === 'done') { s.done.push(closed); answered(); }
+    else if (e.kind === 'plan_done') (s.plansDone[e.ref] = s.plansDone[e.ref] || []).push(closed);
     else if (e.kind === 'dispute') { s.dispute = { id: e.id, at: e.at, issue: e.issue, reason: e.comment, by: e.by, decision: null }; answered(); }
     else if (e.kind === 'dispute_ok' || e.kind === 'dispute_no') {
       if (s.dispute && s.dispute.id === e.ref && !s.dispute.decision) s.dispute.decision = { ok: e.kind === 'dispute_ok', by: e.by, at: e.at, note: e.comment };
@@ -53,6 +56,15 @@ function saLogState_(entries) {
     }
   });
   return out;
+}
+
+// The newest answer with a reason that the CRM has confirmed since, so that the reason can still be read: { at, by, reason, issue } or null. A manager's reason on an
+// activity may be about work the RM may not see, so the RM gets only their own. Pure.
+function saClosedBefore_(lead, s, plans, isManager) {
+  const open = plans.map(function (p) { return p.closed && p.closed.at; }).concat(lead.alert.at || '');
+  const byPlan = Object.keys(s.plansDone || {}).reduce(function (all, k) { return all.concat(s.plansDone[k]); }, []).filter(function (c) { return isManager || saPersonKey_(c.by) === lead.rmKey; });
+  const last = (s.done || []).concat(byPlan).filter(function (c) { return c.reason && open.indexOf(c.at) === -1; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; })[0];
+  return last ? { at: last.at, by: last.by, reason: last.reason, issue: last.issue } : null;
 }
 
 // Whose reminder: '' = the RM's own; else the manager who pressed it. A manager's never replaces the RM's, and the RM does not see it.

@@ -10,8 +10,8 @@ function saIsTodo_(l, s, nowText) {
 function saTodoView_(leads, logState, rmKeys, session, now) {
   const byClient = saHistoryIndex_(leads), byLead = saLeadIndex_(leads);
   return leads.filter(function (l) { return Object.prototype.hasOwnProperty.call(rmKeys, l.rmKey); }).map(function (l) {
-    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, theirs: {}, flashOff: null, cp: null, important: null };
-    return Object.assign(saForViewer_(l, s.cp, session), { plans: saPlans_(l, session, now), history: saHistoryLine_(saHistory_(l, byClient, session)), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, myReminder: session.selfKeys.indexOf(l.rmKey) === -1 ? saMyReminder_(s, session, l.rmKey) : null, important: s.important, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) }, saUnassigned_(l, byLead, session));
+    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, theirs: {}, flashOff: null, cp: null, important: null }, plans = saPlans_(l, session, now, s);
+    return Object.assign(saForViewer_(l, s.cp, session), { plans: plans, closedBefore: saClosedBefore_(l, s, plans, saIsManagerOf_(session, l.rmKey)), history: saHistoryLine_(saHistory_(l, byClient, session)), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, myReminder: session.selfKeys.indexOf(l.rmKey) === -1 ? saMyReminder_(s, session, l.rmKey) : null, important: s.important, flashOff: s.flashOff, rmFlashOff: saRmFlashOff_(logState, l.rmKey) }, saUnassigned_(l, byLead, session));
   });
 }
 // An RM gets only what they did themselves (owner, 2026-12-29). What others in the team did, and a possible CP, go to the managers above. Totals that
@@ -55,7 +55,7 @@ function saTeamView_(people, leads, entries, logState, now) {
   });
   entries.forEach(function (e) {
     const r = rows[e.rmKey];
-    if (r && e.kind === 'done' && e.at.slice(0, 10) === today && r.doneLeads.indexOf(e.leadId) === -1) r.doneToday = r.doneLeads.push(e.leadId); // a lead counts once a day
+    if (r && (e.kind === 'done' || e.kind === 'plan_done') && e.at.slice(0, 10) === today && r.doneLeads.indexOf(e.leadId) === -1) r.doneToday = r.doneLeads.push(e.leadId); // a lead counts once a day
   });
   return Object.keys(rows).map(function (k) { return rows[k]; });
 }

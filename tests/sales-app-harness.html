@@ -11,7 +11,7 @@
  *   sales-app-harness.html?demo=admin   just the app, to look at; also ?demo=rm, ?demo=tl
  */
 const SERVER_FILES = ['Config', 'Util', 'Access', 'KeptList', 'Queue', 'FollowupLog', 'Alerts', 'Share', 'Views', 'History', 'Activities', 'Popups', 'Important', 'TeamReminders', 'MissedReminders', 'Api'];
-const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppHistory', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetImportant', 'salesAppSetReminder', 'salesAppShareWithDev'];
+const PUBLIC_FUNCTIONS = ['doGet', 'salesAppCheckCp', 'salesAppClosePlan', 'salesAppDecide', 'salesAppDisagree', 'salesAppEndTeamReminder', 'salesAppHistory', 'salesAppLoad', 'salesAppMarkDone', 'salesAppRemindTeam', 'salesAppReminderDone', 'salesAppSetFlashing', 'salesAppSetImportant', 'salesAppSetReminder', 'salesAppShareWithDev'];
 const ist = ms => new Date(ms + 19800000).toISOString().slice(0, 16).replace('T', ' ');
 const hoursAgo = n => ist(Date.now() - n * 36e5);
 const text = path => fetch(path, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); });
@@ -147,7 +147,7 @@ function serverTests({ fake, run, source }) {
   eq([names(load('tara@example.test')).filter(n => /Ajay/.test(n)), load('tara@example.test').data.everyone.map(p => p.name).filter(n => /Ajay/.test(n)), load('tara@example.test').data.team.find(t => t.key === 'ajay boharde').open], [['Ajay Boharde'], ['Ajay Boharde'], 2],
     'two spellings: one row with the leads of both');
   eq([ids(load('ajay@example.test')), load('ajay@example.test').data.leads[1].rm], [['700001', '700002'], 'Ajay Boharde'], 'two spellings: the RM sees the leads of both');
-  eq([as('ajay@example.test', 'salesAppMarkDone', { rmKey: 'ajay boharde', leadId: '700002' }).ok, load('ajay@example.test').data.leads[1].alert.state], [true, 'waiting'], 'two spellings: and can answer them');
+  eq([as('ajay@example.test', 'salesAppMarkDone', { rmKey: 'ajay boharde', leadId: '700002', text: 'Called the client' }).ok, load('ajay@example.test').data.leads[1].alert.state], [true, 'waiting'], 'two spellings: and can answer them');
   fake.reset(); fake.sheets.App_Log = undefined;
 
   // Nobody assigned in the CRM: "One RM" / "Shared", for managers only, and never a name of another team
@@ -313,16 +313,19 @@ function serverTests({ fake, run, source }) {
   eq(act('bala@example.test', 'salesAppMarkDone').error, OUT, 'done: not on a colleague\'s lead');
   eq(act('asha@example.test', 'salesAppMarkDone', { leadId: '900010' }).ok, false, 'done: not on a lead that is not theirs, even under their own name');
   eq(act('asha@example.test', 'salesAppMarkDone', { leadId: '900004' }).error, 'This lead has no alert to close.', 'done: only where there is an alert');
+  eq(['', '  ', undefined].map(text => act('asha@example.test', 'salesAppMarkDone', { text }).error), Array(3).fill('Write why you are closing it.'), 'done: a reason is needed');
   eq(fake.sheets.App_Log, undefined, 'done: refused requests write nothing');
   one({});
   eq(state(), ['', true, true], 'done: before, the alert flashes');
-  act('asha@example.test', 'salesAppMarkDone'); act('asha@example.test', 'salesAppMarkDone');
+  act('asha@example.test', 'salesAppMarkDone', { text: 'Called the client' }); act('asha@example.test', 'salesAppMarkDone', { text: 'Called the client' });
   eq([state(), count(), fake.sheets.App_Log.rows.length], [['waiting', false, true], [0, 1, 0, 0, 1], 2], 'done: quiet until the next CRM data, for the RM and the TL; a second press writes nothing');
+  eq([first().alert.reason, first().alert.by, load('tara@example.test', { rmKey: 'asha demo' }).data.leads[0].alert.reason], ['Called the client', 'Asha Demo', 'Called the client'], 'done: the reason is kept, for the RM and the TL');
   const doneAt = (at, o, l) => { clearLog(); one(l); logRow(at, 'done', Object.assign({ issue: ISSUE, own_last_at: hoursAgo(6) }, o)); return state(); };
   eq(doneAt(hoursAgo(2), {}, { data_at: hoursAgo(2) }), ['waiting', false, true], 'check: data read at the moment of the press is too early to judge by');
   eq(doneAt(hoursAgo(2), {}, { data_at: hoursAgo(1.5) }), ['failed', true, true], 'check: newer data without an update brings the alert back');
   eq([first().alert.noNew, first().alert.times, count().slice(0, 3)], [true, 1, [1, 1, 1]], 'check: it says nothing new was logged, and the TL counts it');
   eq(doneAt(hoursAgo(2), {}, { data_at: hoursAgo(0.5), issue: '', due: false, urgent: false }), ['', false, false], 'check: an issue the CRM shows as solved is simply gone');
+  eq([first().closedBefore, doneAt(hoursAgo(2), { comment: 'Spoke at 5' }, { data_at: hoursAgo(0.5), issue: '', due: false, urgent: false })[0], first().closedBefore.reason, first().closedBefore.issue], [null, '', 'Spoke at 5', ISSUE], 'check: and the reason can still be read; one without a reason is not shown');
   eq(doneAt(hoursAgo(2), {}, { data_at: hoursAgo(0.5), issue_since: hoursAgo(1) }), ['', true, true], 'check: the same issue back after being solved is a new alert, not a failed one');
   eq(doneAt(hoursAgo(6), { own_last_at: hoursAgo(9) }, { own_last_at: hoursAgo(5.5) }), ['', true, true], 'check: a real update that is over 4 hours old again is a new alert too');
   eq(doneAt(hoursAgo(2), { issue: 'Stuck 48h+' }, Object.assign({ own_last_at: hoursAgo(1.9) }, STUCK)), ['failed', true, true], 'check: an update that did not solve the issue is not enough');
@@ -347,7 +350,7 @@ function serverTests({ fake, run, source }) {
   eq(decide('tara@example.test', { accept: false, text: 'Call once more' }).ok, true, 'decide: not accepted');
   eq([state(), first().alert.decision.by, first().alert.decision.note], [['rejected', true, true], 'Tara Lead', 'Call once more'], 'decide: the alert comes back, with who and why');
   eq(decide('tara@example.test').ok, false, 'decide: not twice');
-  act('asha@example.test', 'salesAppMarkDone');
+  act('asha@example.test', 'salesAppMarkDone', { text: 'Called the client' });
   eq(state()[0], 'waiting', 'decide: the RM can then mark it done');
   const disputed = (l, ok) => { clearLog(); one(l); const ref = logRow(hoursAgo(3), 'dispute', { issue: ISSUE, comment: 'No' }); logRow(hoursAgo(2), ok ? 'dispute_ok' : 'dispute_no', { ref, by_name: 'Tara Lead' }); return state(); };
   eq([disputed({}, true), count().slice(0, 2)], [['accepted', false, false], [0, 0]], 'accepted: off the to-do list, still an open lead');
@@ -365,10 +368,10 @@ function serverTests({ fake, run, source }) {
   eq(first().reminder, null, 'reminder: marked done');
   const later = run.saLogState_([{ id: '1', at: '2026-12-29 09:00', kind: 'note', rmKey: 'a', leadId: '1', comment: 'x', remindAt: '2026-12-29 10:00' }, { id: '2', at: '2026-12-29 10:05', kind: 'done', rmKey: 'a', leadId: '1', issue: 'y' }])['a|1'];
   eq([later.reminder, later.notes.length], [null, 1], 'reminder: answering the alert once it is due completes it; notes typed earlier are still shown');
-  act('admin@example.test', 'salesAppMarkDone', { viewAs: 'asha demo' });
+  act('admin@example.test', 'salesAppMarkDone', { viewAs: 'asha demo', text: 'Called the client' });
   eq(fake.sheets.App_Log.rows.at(-1)[7], 'admin@example.test', 'log: an admin in "view as" signs with their own account');
   fake.sheets.App_Log = fakeSheet('App_Log', [run.saLogHeaders_().slice(0, 10)]);
-  act('asha@example.test', 'salesAppMarkDone');
+  act('asha@example.test', 'salesAppMarkDone', { text: 'Called the client' });
   eq([fake.sheets.App_Log.rows[0], state()[0]], [run.saLogHeaders_(), 'waiting'], 'log: a tab made before the new columns gets their headings');
 
   // An RM sees only what they did; the manager sees the rest
@@ -468,6 +471,25 @@ function serverTests({ fake, run, source }) {
   eq([counts('asha@example.test') || null, counts('admin@example.test').today.crm, counts('admin@example.test', { viewAs: 'tara lead' }).today.crm], [null, 2, 1], 'activities: no pop-up for an RM; an admin counts everyone, and in "view as" that person\'s team');
   const listed = load('tara@example.test', { rmKey: '*' }).data.leads;
   eq(Object.entries(c).every(([period, kinds]) => Object.entries(kinds).every(([kind, n]) => listed.filter(l => l.plans.some(p => (kind === 'crm' ? p.crm : p.kind === kind) && p.periods.includes(period))).length === n)), true, 'activities: every number in the pop-up is the length of its list');
+  // Close activity
+  const TLm = 'tara@example.test', RMa = 'asha@example.test', one = (o, l) => { const saved = fake.sheets.App_Log; fake.reset([lead('asha demo', '1', Object.assign({ data_at: hoursAgo(1), own_last_at: hoursAgo(30), own_plans: T([V('Asha Demo', -1)]), team_plans: T([V('Asha Demo', -1), P('OTHER RM', 1)]) }, l))]); fake.sheets.App_Log = saved; };
+  const planOf = (who, i) => load(who, { rmKey: 'asha demo' }).data.leads[0].plans[i || 0], shut = (who, o) => as(who, 'salesAppClosePlan', Object.assign({ rmKey: 'asha demo', leadId: '1', text: 'Client came at 4' }, o));
+  one(); fake.sheets.App_Log = undefined; const key = planOf(RMa).key, hidden = planOf(TLm, 1).key;
+  eq([shut('bala@example.test', { plan: key }).error, shut('other@example.test', { plan: key }).ok, shut(RMa, { plan: key, text: ' ' }).error, shut(RMa, { plan: hidden }).error, shut(RMa, { plan: 'x' }).error, fake.sheets.App_Log],
+    [OUT, false, 'Write why you are closing it.', 'This activity has changed. Refresh and look again.', 'This activity has changed. Refresh and look again.', undefined], 'close activity: needs a reason; not a colleague, not another team, and the RM cannot close what only the manager sees');
+  eq([shut(RMa, { plan: key }).ok, shut(RMa, { plan: key }).ok, fake.sheets.App_Log.rows.length], [true, true, 2], 'close activity: saved once');
+  const c1 = planOf(TLm); eq([c1.closed.state, c1.closed.reason, c1.closed.by, c1.periods, (counts(TLm) || {}).missed || null], ['waiting', 'Client came at 4', 'Asha Demo', [], null], 'close activity: out of every period and the pop-up until it is checked; the TL reads the reason');
+  eq(load(TLm).data.team.find(r => r.key === 'asha demo').doneToday, 1, 'close activity: counts as closed today');
+  const logAt = n => { const L = fake.sheets.App_Log, i = L.rows[0].indexOf('at'); L.rows.slice(1).forEach(r => { r[i] = hoursAgo(n); }); };
+  logAt(3); fake.newList(); const f = planOf(RMa);
+  eq([f.closed.state, f.closed.noNew, f.periods.includes('missed'), load(RMa).data.popups.filter(g => g.kind === 'planfailed').length, load(TLm).data.popups.filter(g => g.kind === 'planfailed' && g.team).length], ['failed', true, true, 1, 1], 'close activity: the next CRM data still has it, so it is open again in its period, and both are told');
+  one({}, { own_last_at: hoursAgo(1) }); eq([planOf(RMa).closed.state, planOf(RMa).closed.noNew], ['failed', false], 'close activity: an update that left it "Arranged" is not enough');
+  one({}, { own_plans: '', team_plans: '' }); const gone = load(RMa).data.leads[0]; eq([gone.plans.length, gone.closedBefore.reason, gone.closedBefore.by], [0, 'Client came at 4', 'Asha Demo'], 'close activity: gone from the CRM\'s plans, so the lead is only an open lead; the reason stays readable');
+  one({}, { own_plans: T([V('Asha Demo', 2)]), team_plans: T([V('Asha Demo', 2)]) }); eq(planOf(RMa).closed, null, 'close activity: a new date is a new activity');
+  one(); fake.sheets.App_Log = undefined; eq(shut(TLm, { plan: hidden, text: 'SECRET of another RM' }).ok, true, 'close activity: a manager may close one of their team');
+  one({}, { team_plans: T([V('Asha Demo', -1)]) }); logAt(3); fake.newList();
+  eq([/SECRET/.test(raw(RMa)), /SECRET/.test(raw(TLm, { rmKey: '*' }))], [false, true], 'close activity: a manager\'s reason about work the RM may not see is not sent to the RM');
+  fake.sheets.App_Log = undefined;
   fake.reset([lead('asha demo', '1', { followup_at: day(0) + ' 23:59' })]); eq(counts('tara@example.test') || null, null, 'activities: a CRM follow-up alone is no activity');
   fake.reset();
   }
@@ -479,13 +501,13 @@ function serverTests({ fake, run, source }) {
   const direct = all(), again = all();
   eq([reads(), again === direct, /नमस्ते – ₹2 Cr/.test(again), / queue \(kept\) /.test(fake.logged)], [1, true, true, true], 'kept list: the second load does not read the tab and shows the same leads');
   eq([ids(load('asha@example.test')), ids(load('bala@example.test')), load('asha@example.test', { rmKey: 'bala demo' }).error, ids(load('tara@example.test', { rmKey: '*' })), reads()], [['1', '2'], ['3'], OUT, ['1', '2', '3'], 1], 'kept list: everybody still gets only what they may see');
-  eq(as('asha@example.test', 'salesAppMarkDone', { rmKey: 'bala demo', leadId: '3' }).error, OUT, 'kept list: and can change only that');
+  eq(as('asha@example.test', 'salesAppMarkDone', { rmKey: 'bala demo', leadId: '3', text: 'Called the client' }).error, OUT, 'kept list: and can change only that');
   const plan = () => load('asha@example.test').data.leads[1];
   eq([plan().planned, plan().urgent], [true, false], 'kept list: a follow-up still to come');
   const bala = fake.sheets.RM_Hierarchy.rows.find(r => r[2] === 'Bala Demo'); bala[3] = 'Other Lead';
   eq([ids(load('tara@example.test', { rmKey: '*' })), ids(load('other@example.test', { rmKey: '*' })), reads()], [['1', '2'], ['3'], 1], 'kept list: a change of team counts at once');
   bala[3] = 'Tara Lead'; bala[9] = 'gone@example.test'; eq(load('bala@example.test').ok, false, 'kept list: so does an account that is taken away'); bala[9] = 'BALA@example.test';
-  as('bala@example.test', 'salesAppMarkDone', { rmKey: 'bala demo', leadId: '3' }); eq(load('bala@example.test').data.leads[0].alert.state, 'waiting', 'kept list: what is saved in the app shows at once');
+  as('bala@example.test', 'salesAppMarkDone', { rmKey: 'bala demo', leadId: '3', text: 'Called the client' }); eq(load('bala@example.test').data.leads[0].alert.state, 'waiting', 'kept list: what is saved in the app shows at once');
   tab().rows.splice(1, 1); build('2026-12-30 18:00:00');
   eq([ids(load('asha@example.test')), reads(), ids(load('asha@example.test')), reads()], [['2'], 2, ['2'], 2], 'kept list: a new list is used at once, and kept in its turn');
   const keyed = tab().getRange; tab().getRange = (r, c, n, w) => { const x = keyed(r, c, n, w), v = x.getValue; if (n === undefined) x.getValue = () => { const old = v(); build('2026-12-30 18:30:00'); return old; }; return x; }; fake.cache.clear();
@@ -565,7 +587,7 @@ function serverTests({ fake, run, source }) {
     act('asha@example.test', 'salesAppSetReminder');
     fake.sheets.App_Log.rows.at(-1)[6] = hoursAgo(0.2);
     eq(missed('tara@example.test'), [['Asha Demo', ['900001']]], 'missed: a new reminder is new');
-    act('asha@example.test', 'salesAppMarkDone');
+    act('asha@example.test', 'salesAppMarkDone', { text: 'Called the client' });
     eq(missed('tara@example.test'), [], 'missed: not once the RM has answered the alert');
     fake.reset(); delete fake.sheets.App_Log;
   }
@@ -609,12 +631,17 @@ async function screenTests({ fake }) {
   const setLead = (id, o) => { fake.newList(); const q = fake.sheets.App_Queue, r = q.rows.find(x => x[fake.headers.indexOf('lead_id')] === id); Object.entries(o).forEach(([k, v]) => { r[fake.headers.indexOf(k)] = v; }); };
   const reload = async test => { $('#refresh').click(); await until(test); };
   eq([/Log follow-up/.test($('main').textContent), /calls/.test(cardOf('900001').textContent), /2 CRM updates by you/.test(cardOf('900001').textContent)], [false, false, true], 'card: no typing of follow-ups here; the RM sees their own updates, not everybody\'s calls');
-  on('900001', 'Done in CRM').click(); await until(() => $$('.card.flash').length === 1);
-  eq([$('.alarm strong').textContent, /It will be checked after the next CRM update/.test(cardOf('900001').textContent), !!on('900001', 'Done in CRM')], ['1', true, false], 'done: the lead stops flashing, stays listed and says it will be checked');
+  const closeIt = async (id, label, why) => { on(id, label).click(); const form = $('.form').textContent; $('#comment').value = why; $('#comment').dispatchEvent(new w.Event('input')); $('.form').requestSubmit($('.form .btn.main')); await until(() => !$('.form')); return form; };
+  on('900001', 'Close alert').click(); $('.form').requestSubmit($('.form .btn.main')); await until(() => $('.form .error').textContent);
+  eq([$('.form .error').textContent, /Why are you closing this alert\?/.test($('.form').textContent)], ['Write why you are closing it.', true], 'done: asks for the reason and stays open'); press('Cancel');
+  const closeForm = await closeIt('900001', 'Close alert', 'Spoke to the client');
+  eq(/Needed: Call the client and log the result in the CRM\..*This does not close the lead in the CRM/.test(closeForm), true, 'done: the form says what the CRM must show');
+  eq(/Alert closed by you .*: "Spoke to the client"/.test(cardOf('900001').textContent), true, 'done: the card shows the reason');
+  eq([$('.alarm strong').textContent, /It will be checked after the next CRM update/.test(cardOf('900001').textContent), !!on('900001', 'Close alert')], ['1', true, false], 'done: the lead stops flashing, stays listed and says it will be checked');
   const log = fake.sheets.App_Log, atCol = log.rows[0].indexOf('at');
   log.rows[1][atCol] = hoursAgo(3);
   await reload(() => $$('.card.flash').length === 2);
-  eq([/but it is still not done\. Call the client and log the result in the CRM\. No new CRM update from you since/.test(cardOf('900001').textContent), !!on('900001', 'Done in CRM')], [true, true], 'done: the new alert says what is missing');
+  eq([/Alert closed by you .*"Spoke to the client" Opened again: no new CRM update from you since .* To close it: Call the client and log the result in the CRM\./.test(cardOf('900001').textContent), !!on('900001', 'Close alert')], [true, true], 'done: the new alert says what is missing');
 
   // Disagree
   on('900002', 'Disagree').click();
@@ -643,7 +670,7 @@ async function screenTests({ fake }) {
   // The TL decides
   setLead('900002', { cp_flag: 'Noted on lead 5 by Zubin Other, 12 Dec.', team_suggestion: 'Ask Zubin first.' });
   w = await openApp('tara@example.test'); d = w.document; press('Team');
-  eq([$('#toDecide').textContent, [...$$('th')].some(t => /Still not done/.test(t.textContent))], ['1 disagreement waits for your decision. Show', true], 'decide: the TL is told');
+  eq([$('#toDecide').textContent, [...$$('th')].some(t => /Reopened/.test(t.textContent))], ['1 disagreement waits for your decision. Show', true], 'decide: the TL is told');
   $('#toDecide button').click(); await until(() => $('.card'));
   eq([cardIds(), $('#filter-status').value], [['900002'], 'Disagreement to decide'], 'decide: and taken to it');
   eq([/Possible channel partner\. Noted on lead 5 by Zubin Other, 12 Dec\. This may be wrong, please check\./.test(cardOf('900002').textContent), /Ask Zubin first/.test(cardOf('900002').textContent)], [true, true], 'CP: the TL sees the sign as something to check, and everybody\'s history');
@@ -669,9 +696,24 @@ async function screenTests({ fake }) {
   eq(cardIds(), ['900060', '900061', '900099'], 'quiet: sits below the flashing leads and above the rest');
   eq([$$('.card')[1].classList.contains('flash'), $('.card .quiet').textContent, $('#quiet').textContent],
     [false, 'Follow-up is on ' + shownDate + '. No contact in the last 7 days.', '1 lead has a follow-up planned but no contact in the last 7 days.'], 'quiet: says the date, and does not flash');
-  on('900061', 'Done in CRM').click(); await until(() => !$('.quiet'));
+  await closeIt('900061', 'Close alert', 'Visit is fixed'); await until(() => !$('.quiet'));
   eq($('#quiet'), null, 'quiet: marked done, so it waits for the check');
   fake.reset(); $('#refresh').click(); await until(() => cardIds().includes('900002'));
+
+  // Close activity, on the screen
+  { const RMa = 'asha@example.test', gone = ist(Date.now() - 864e5).slice(0, 10);
+    const logAt = n => { const L = fake.sheets.App_Log, i = L.rows[0].indexOf('at'); L.rows.slice(1).forEach(r => { r[i] = hoursAgo(n); }); };
+    fake.reset([lead('asha demo', '1', { data_at: hoursAgo(1), own_last_at: hoursAgo(30), own_plans: JSON.stringify([{ k: 'visit', what: 'Visit', from: gone, to: gone, time: '16:30', by: 'Asha Demo' }]) })]); fake.sheets.App_Log = undefined;
+    const w2 = await openApp(RMa), d2 = w2.document, q = s => d2.querySelector(s), b = l => [...d2.querySelectorAll('button')].find(x => x.textContent.startsWith(l));
+    b('Activities').click(); b('Missed (').click(); await until(() => q('.plan'));
+    b('Close activity').click(); const words = q('.form').textContent; q('#comment').value = 'Client came at 4'; q('.form').requestSubmit(q('.form .btn.main')); await until(() => !q('.card'));
+    eq([/Needed: In the CRM, mark the visit done or give it a new date\. If it was cancelled, log the comment "Visit cancelled"\./.test(words), d2.querySelectorAll('.card').length], [true, 0], 'close activity: the form says what the CRM must show; then it leaves the Activities tab');
+    b('My to-do').click(); b('All open leads').click(); await until(() => q('.card'));
+    eq([/Checking with CRM Visit, .*Activity closed by you .*"Client came at 4" It will be checked/.test(q('.card').textContent), !!b('Close activity')], [true, false], 'close activity: still under All open leads, with the reason');
+    logAt(3); fake.newList(); q('#refresh').click(); await until(() => /Reopened/.test(q('.card').textContent));
+    eq(/Opened again: no new CRM update from you since .* To close it: In the CRM, mark the visit done/.test(q('.card').textContent), true, 'close activity: open again, with why and what closes it');
+    fake.sheets.App_Log = undefined; fake.reset();
+  }
 
   // The header and the filter bar stay at the top
   {
@@ -843,7 +885,7 @@ async function screenTests({ fake }) {
   chip('missedmonth').click(); eq(cardIds(), ['5', '4'], 'activities: last month has what was missed this week too');
   chip('missed').click(); eq([cardIds(), $('.card .plan').textContent.startsWith('Missed video call '), /still says "Arranged"/.test($('.card .plan').textContent), /may have happened/.test($('#activities .notice').textContent)], [['5', '4'], true, true, true], 'activities: missed, the latest first, and the card says so');
   chip('tomorrow').click(); eq([cardIds(), $$('.card .plan').map(p => p.dataset.kind), /Proposed, in comment.*Comment by Asha Demo.*"Will come <b>soon<\/b>" Not in the CRM, please check\./.test($$('.card .plan')[1].textContent), $('.card .plan b')], [['2'], ['visit', 'comment'], true, null], 'activities: a proposal has its own label, who said it, and stays plain text');
-  const rows = [...$$('.card .plan')[1].children].slice(1).map(x => x.getBoundingClientRect());
+  const rows = [...$$('.card .plan')[1].children].slice(1).filter(x => !x.matches('.actions')).map(x => x.getBoundingClientRect());
   eq([rows.length, rows.every((x, i) => !i || x.top >= rows[i - 1].bottom)], [4, true], 'activities: on a card, when, who, the words and what to check are each on a row of their own');
   chip('comment').click(); chip('today').click(); eq([cardIds(), $('#cards .empty').textContent], [[], 'Nothing here for today.'], 'activities: an empty list says so');
   chip('visit').click(); $('#filter-stage').value = 'Opportunity'; $('#filter-stage').dispatchEvent(new w.Event('change')); eq([cardIds(), chip('today').textContent], [['1'], 'Today (1) ' + short(0)], 'activities: the filters work here too, also on the numbers');
@@ -856,7 +898,7 @@ async function screenTests({ fake }) {
   fake.reset([lead('asha demo', '1', T(plan('visit', 0))), lead('asha demo', '2', T(vague(2))), lead('asha demo', '3', T(vague(1, { call: true }))), lead('asha demo', '4', T(plan('visit', 0, { time: '18:00' }), vague(1))), lead('asha demo', '5', T(plan('visit', 1)))]); fake.sheets.App_Log = undefined;
   w = await openApp('asha@example.test'); d = w.document; press('Activities'); await until(() => $('#noday'));
   const group = () => $$('#noday .card').map(c => c.dataset.lead).join();
-  eq([$('[data-plan="today"]').textContent.startsWith('Today (2)'), cardIds().join(), group(), $('#noday h2').textContent, /No day fixed yet: call to fix one\.$/.test($('#noday .plan').textContent)], [true, '1,4,3,2', '3,2', 'No day fixed yet (2)', true], 'activities: an RM sees plans without a day under Today, the first to run out on top, not counted as today and none twice');
+  eq([$('[data-plan="today"]').textContent.startsWith('Today (2)'), cardIds().join(), group(), $('#noday h2').textContent, /No day fixed yet: call to fix one\.(Close activity)?$/.test($('#noday .plan').textContent)], [true, '1,4,3,2', '3,2', 'No day fixed yet (2)', true], 'activities: an RM sees plans without a day under Today, the first to run out on top, not counted as today and none twice');
   const hints = () => [($('[data-plan="today"] .also') || {}).textContent, $('#filterButton .many').textContent];
   eq(hints(), ['+ 2 no day fixed', '2 leads + 2 no day fixed'], 'activities: the Today button and the filter bar say how many more there are without a day');
   $('[data-plan="comment"]').click(); eq(hints(), ['+ 2 no day fixed', '0 leads + 2 no day fixed'], 'activities: the hint follows the kind'); eq(group(), '4,2', 'activities: that group follows the kind too');
@@ -1034,7 +1076,7 @@ async function screenTests({ fake }) {
   fake.reset(LEADS.concat([lead('asha demo', '800001', URGENT), lead('bala demo', '800002', URGENT), lead('cyrus demo', '800003', URGENT)]));
   fake.sheets.App_Log = undefined;
   const call = (email, fn, req) => { fake.email = email; const r = __server.run[fn](req); if (!r.ok) throw new Error(r.error); };
-  call('asha@example.test', 'salesAppMarkDone', { rmKey: 'asha demo', leadId: '800001' });
+  call('asha@example.test', 'salesAppMarkDone', { rmKey: 'asha demo', leadId: '800001', text: 'Called the client' });
   call('bala@example.test', 'salesAppDisagree', { rmKey: 'bala demo', leadId: '800002', text: 'No' });
   const hashOf = a => { const [url, hash] = a.href.split('#'); return url === 'https://app.example.test/exec' && a.target === '_blank' && a.relList.contains('noopener') ? '#' + hash : 'wrong link'; };
   // Follows each number of the open table inside the page (a real tab each would take minutes) and gives those that open another count.
@@ -1325,9 +1367,10 @@ async function screenTests({ fake }) {
     eq([await notice(2.9), await notice(3.1)], [false, true], 'B7: data older than 3 hours is said to be old');
 
     // F10, D11: one save at a time
-    begin([lead('asha demo', '1', Object.assign({ cp_flag: 'SIGN' }, URGENT)), lead('asha demo', '2', URGENT), lead('asha demo', '3', URGENT)]);
+    begin([lead('asha demo', '1', Object.assign({ cp_flag: 'SIGN' }, URGENT)), lead('asha demo', '2', URGENT), lead('asha demo', '3', Object.assign({ own_plans: JSON.stringify([{ k: 'visit', what: 'Visit', from: '2026-12-28', to: '2026-12-28', time: '16:30', by: '' }]) }, URGENT))]);
     const lock = fake.lock, saves = [
-      [RM, 'salesAppMarkDone', A('1')], [RM, 'salesAppDisagree', Object.assign({ text: 'x' }, A('2'))], [RM, 'salesAppSetReminder', A('3')], [TL, 'salesAppSetFlashing', Object.assign({ on: false }, A('3'))], [TL, 'salesAppCheckCp', Object.assign({ sign: 'SIGN', yes: true }, A('1'))],
+      [RM, 'salesAppClosePlan', () => Object.assign({ text: 'x', plan: as(RM, 'salesAppLoad', {}).data.leads.find(l => l.leadId === '3').plans[0].key }, A('3'))],
+      [RM, 'salesAppMarkDone', Object.assign({ text: 'Called the client' }, A('1'))], [RM, 'salesAppDisagree', Object.assign({ text: 'x' }, A('2'))], [RM, 'salesAppSetReminder', A('3')], [TL, 'salesAppSetFlashing', Object.assign({ on: false }, A('3'))], [TL, 'salesAppCheckCp', Object.assign({ sign: 'SIGN', yes: true }, A('1'))],
       [TL, 'salesAppSetImportant', { on: true, leads: [A('1')] }], [TL, 'salesAppRemindTeam', { leads: [A('1')], text: 'x', remindAt: hoursAgo(-5) }],
       [TL, 'salesAppDecide', () => Object.assign({ accept: true, text: 'x', disputeId: as(TL, 'salesAppLoad', A('')).data.leads.find(l => l.leadId === '2').alert.id }, A('2'))],
       [RM, 'salesAppReminderDone', () => Object.assign({ reminderId: as(RM, 'salesAppLoad', {}).data.leads.find(l => l.leadId === '3').reminder.id }, A('3'))],
@@ -1343,7 +1386,7 @@ async function screenTests({ fake }) {
     }), saves.map(([, fn]) => [fn, 'The app is busy. Nothing was saved. Try again.', true, true, 1, 0, false]), 'F10: every save waits for its turn; when it does not come, nothing is written and the person is told');
     begin([lead('asha demo', '1', URGENT)]);
     as(TL, 'salesAppDecide', Object.assign({ accept: true, text: 'x', disputeId: 'none' }, A('1')));
-    eq([lock.held, as(RM, 'salesAppMarkDone', A('1')).ok], [false, true], 'F10: a refused request lets the next one through');
+    eq([lock.held, as(RM, 'salesAppMarkDone', Object.assign({ text: 'Called the client' }, A('1'))).ok], [false, true], 'F10: a refused request lets the next one through');
     begin([lead('asha demo', '1', URGENT)]);
     lock.busy = true; eq(as(RM, 'salesAppLoad', {}).ok, true, 'F10: looking at the list never waits'); lock.busy = false;
     const marked = ['tara@example.test', 'chand@example.test'].map(who => as(who, 'salesAppSetImportant', { on: true, leads: [A('1')] }).ok);
@@ -1358,8 +1401,8 @@ async function screenTests({ fake }) {
 
     // J5: no internet
     begin([lead('asha demo', '1', URGENT)]); await open(RM);
-    window.__offline = true; on('1', 'Done in CRM').click(); await until(() => $('#toast').classList.contains('on'));
-    eq([$('#toast').textContent, on('1', 'Done in CRM').disabled, size()], ["Can't reach the server. Check your connection and refresh.", false, 1], 'J5: no internet: a clear message, and the button works again');
+    window.__offline = true; on('1', 'Remind me').click(); $('.form').requestSubmit($('.form .btn.main')); await until(() => $('.form .error').textContent);
+    eq([$('.form .error').textContent, $('.form .btn.main').disabled, size()], ["Can't reach the server. Check your connection and refresh.", false, 1], 'J5: no internet: a clear message, and the button works again'); [...$('.form').querySelectorAll('button')].find(b => b.textContent === 'Cancel').click();
     on('1', 'Disagree').click(); $('#comment').value = 'my reason'; $('#comment').dispatchEvent(new w.Event('input')); $('.form').requestSubmit($('.form .btn.main'));
     await until(() => $('.form .error').textContent);
     eq([$('.form .error').textContent, $('#comment').value, $('.form .btn.main').disabled], ["Can't reach the server. Check your connection and refresh.", 'my reason', false], 'J5: a form stays open with its text');
@@ -1383,7 +1426,7 @@ async function screenTests({ fake }) {
     window.__delay = null;
 
     // K3: a long log. Measures the app's own work, not Google's time to read the tab.
-    begin(LEADS); as(RM, 'salesAppMarkDone', { rmKey: 'asha demo', leadId: '900001' });
+    begin(LEADS); as(RM, 'salesAppMarkDone', { rmKey: 'asha demo', leadId: '900001', text: 'Called the client' });
     const took = () => { const t = performance.now(); as('admin@example.test', 'salesAppLoad', { rmKey: '*' }); return performance.now() - t; };
     const best = () => Math.min(took(), took(), took());
     const rows = fake.sheets.App_Log.rows, one = rows[1], short = best();
@@ -1408,8 +1451,8 @@ async function screenTests({ fake }) {
     // F1, F2: only the RM answers an alert
     const ONLY_RM = 'Only the RM can answer this alert.';
     begin([lead('asha demo', '1', URGENT)]);
-    eq([as(TL, 'salesAppMarkDone', A('1')).error, as(TL, 'salesAppDisagree', Object.assign({ text: 'x' }, A('1'))).error, as('chand@example.test', 'salesAppMarkDone', A('1')).error, !!fake.sheets.App_Log], [ONLY_RM, ONLY_RM, ONLY_RM, false], 'F1, F2: a manager cannot answer an alert in the RM\'s name');
-    eq([as(RM, 'salesAppMarkDone', A('1')).ok, load(RM).leads[0].alert.state], [true, 'waiting'], 'F1: the RM can');
+    eq([as(TL, 'salesAppMarkDone', Object.assign({ text: 'Called the client' }, A('1'))).error, as(TL, 'salesAppDisagree', Object.assign({ text: 'x' }, A('1'))).error, as('chand@example.test', 'salesAppMarkDone', Object.assign({ text: 'Called the client' }, A('1'))).error, !!fake.sheets.App_Log], [ONLY_RM, ONLY_RM, ONLY_RM, false], 'F1, F2: a manager cannot answer an alert in the RM\'s name');
+    eq([as(RM, 'salesAppMarkDone', Object.assign({ text: 'Called the client' }, A('1'))).ok, load(RM).leads[0].alert.state], [true, 'waiting'], 'F1: the RM can');
 
     // F3: typed text
     begin([lead('asha demo', '1', URGENT), lead('asha demo', '2', URGENT)]);
@@ -1418,7 +1461,7 @@ async function screenTests({ fake }) {
     type('a long reason'); $('#refresh').click(); await until(() => !$('#refresh').disabled);
     const kept = [$('#comment')?.value];
     $('#filter-overdue').value = 'Yes'; $('#filter-overdue').dispatchEvent(new w.Event('change')); kept.push($('#comment')?.value);
-    on('2', 'Done in CRM').click(); await until(() => !cardOf('2')); kept.push($('#comment')?.value);
+    as(RM, 'salesAppMarkDone', Object.assign({ text: 'x' }, A('2'))); $('#refresh').click(); await until(() => !cardOf('2')); kept.push($('#comment')?.value);
     eq(kept, Array(3).fill('a long reason'), 'F3: typed text survives a refresh, a filter and another lead\'s button');
     $('.form').requestSubmit($('.form .btn.main')); await until(() => !$('.form'));
     eq(fake.sheets.App_Log.rows.filter(r => r[2] === 'disagree' || r.includes('a long reason')).length, 1, 'F3: and is what gets sent');
