@@ -74,7 +74,7 @@ function heldList(key){
   if (!all || key === '*') return null;
   const who = key || all.me.key, row = all.team.find(r => r.key === who);
   if (who && !row) return null;
-  return Object.assign({}, all, { part: true, leads: all.leads.filter(l => l.rmKey === who), rm: row ? { key: who, name: row.name, flashOff: row.flashOff } : null, reminders: Object.assign({}, all.reminders, { mine: [] }) });
+  return Object.assign({}, all, { part: true, leads: all.leads.filter(l => l.rmKey === who), rm: row ? { key: who, name: row.name } : null, reminders: Object.assign({}, all.reminders, { mine: [] }) });
 }
 /* Is everybody's list the one on the screen now? */
 const hasTeam = () => App.rmKey === '*' && !!App.data && !!App.data.rm && App.data.rm.key === '*';
@@ -108,7 +108,7 @@ $('refresh').addEventListener('click', () => load());
 /* Not while somebody types or picks from a list: drawing the page again would close it. */
 const busy = () => !App.data || document.hidden || !!document.querySelector('#main .form') || document.activeElement === $('search') || document.activeElement.tagName === 'SELECT';
 setInterval(() => { if (!busy()) load(); }, REFRESH_MINUTES * 6e4);
-/* A reminder that comes due while the page is open starts flashing without waiting for the next load;
+/* A reminder that comes due while the page is open goes to the top without waiting for the next load;
    the load tells the server it was shown, so the manager is not alerted. */
 const remindersDueNow = () => App.data.leads.filter(l => reminderDue(l) || myReminderDue(l)).length;
 const nextReminderDue = () => !!App.data.nextReminder && App.data.nextReminder <= istNow(); // also one on a lead that is not on this screen

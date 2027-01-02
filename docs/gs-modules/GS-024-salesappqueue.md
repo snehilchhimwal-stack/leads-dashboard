@@ -21,14 +21,18 @@ the result.
 - `suggestion` is built from the RM's own entries only (`salesAppOwnHistoryGs_`); `team_suggestion` from everybody's.
 - `SALES_APP_TLS_`: the managers whose teams are in the app (now Rajkumar Ombase's, with the TL and TM below; `[]` = everyone). Same list as `SA_TLS_` in the app.
 - `salesAppBuildQueueGs_`: 7-day rows plus Opportunity+ pipeline rows, one copy per RM and lead (the newest), closed leads left out.
-- `not_read` (last queue column): what of the lead was not read yet; such a lead has no issue, advice or activity. If the whole import is not fully read, the last list is kept (`leadsReadStopGs_`, `EmailInfra.gs`).
+- `not_read` (queue column): what of the lead was not read yet; such a lead has no issue, advice or activity. If the whole import is not fully read, the last list is kept (`leadsReadStopGs_`, `EmailInfra.gs`).
 - `salesAppCurrentRmRowsGs_`: a lead is listed for the RM the CRM has it assigned to (import column `crm_assigned_rm`), whoever claimed it; without the column, as before.
 - `salesAppDueReasonGs_`: below Opportunity, the emails' own checks and priority (`computeSlaFlags_`, `primaryIssueGs_`: 5 / 10 calls, not
-  the pilot's 2 / 4); Opportunity and above, nothing logged for 24 hours; otherwise the CRM follow-up date has passed. "Urgent" (flashes in
+  the pilot's 2 / 4); Opportunity and above, nothing logged for 24 hours; otherwise the CRM follow-up date has passed. "Urgent" (overdue in
   the app) = any of these except Inactive-RM Lead Added, Behind on Today's Calls and Stuck 48h+.
 - `salesAppFlagsGs_` (owner, 2027-01-02): in the app, the 3-hour and 4-hour limits count working hours only (9 AM-7 PM IST, every day) and start again with the
   RM's own call (import column `last_rm_call_at`), even without a comment. The 24-hour and 48-hour limits are unchanged, and the emails keep their own clock.
   A lead nobody is assigned to still shows for every RM who claimed it: by design, until it is a confirmed customer.
+- `salesAppFlashMailsGs_` (owner, 2027-01-02): a manager makes leads flash for 3 hours in the app (`App_Log`, kind `flash`). After an automatic build with CRM
+  data from after those 3 hours, that manager gets one email with the RM and lead ID of each lead without a CRM entry or call from the RM since (`own_work_at`).
+  Once per flash (`flash_mail` is written first); after a failed send up to 3 tries and an ops alert. Follows `TEST_MODE_OVERRIDE_EMAIL_`. Flashes that end at
+  night are mailed after the first build of the morning.
 - `salesAppWriteQueueGs_`: writes `App_Queue`. An empty leads read keeps the last good list.
 
 ## Trigger schedule
@@ -57,6 +61,7 @@ Paste into the live Apps Script project, then follow `sales-app/README.md`.
 
 ## Version / change reference
 
+- 2027-01-02 - email about flashing leads not worked on (`salesAppFlashLateGs_`, `salesAppFlashMailGs_`, `salesAppFlashMailsGs_`), queue column `own_work_at`.
 - 2027-01-02 - working-hours clock and calls without a comment (`salesAppFlagsGs_`, `salesAppWorkHoursGs_`).
 - 2026-12-31 - two columns at the end, `own_plans` and `team_plans` (`GS-027`).
 - 2026-12-29 - created (RM / TL app, Phase 1). Change record `docs/changes/2026-12-29-sales-app-phase-1.md`.

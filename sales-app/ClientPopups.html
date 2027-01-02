@@ -6,17 +6,18 @@ const POPUPS_SHOWN = 2;
 /* The most pressing first. show: the list the pop-up opens. leads: no filter says exactly which leads it counts, so it opens those by name. */
 const POPUP_KINDS = [
   { kind: 'schedule', team: true, many: () => 'Visits, revisits, video calls and HPOP in your team. Tap a number to open it.' }, // its table: ClientActivities
+  { kind: 'flash', leads: true, one: i => i.by + ' asks you to work on lead ' + leadName(i) + ' by ' + niceTime(i.until) + (i.note ? ': ' + i.note : '.'), many: n => n + ' of your leads are flashing. Work on them first: each card says by when.' },
   { kind: 'reminder', team: true, leads: true, one: i => 'Your reminder: lead ' + leadName(i) + ' of ' + i.rm + '.' + (i.note ? ' ' + i.note : ''), many: n => n + ' of your reminders about team leads are due.' },
   { kind: 'reminder', leads: true, one: i => 'Reminder: contact lead ' + leadName(i) + ' now.' + (i.note ? ' ' + i.note : ''), many: n => n + ' of your reminders are due.' },
   { kind: 'message', many: (n, g) => 'Message from ' + g.by + ': ' + g.text + ' ' + plural(n, 'lead') + ', finish by ' + niceTime(g.until) + '.' },
   { kind: 'important', show: { filters: { important: 'Yes' } }, one: i => i.by + ' marked lead ' + leadName(i) + ' as important' + (i.note ? ': ' + i.note : '.'), many: n => n + ' of your leads ' + (n === 1 ? 'is' : 'are') + ' marked important.' },
   { kind: 'disputed', team: true, show: { filters: { status: ALERT_STATUS.disputed } }, one: i => i.rm + ' disagrees with the alert on lead ' + leadName(i) + ': ' + i.note, many: n => plural(n, 'disagreement') + (n === 1 ? ' waits' : ' wait') + ' for your decision.' },
   { kind: 'missed', team: true, leads: true, one: i => i.rm + ' has not opened the app for a reminder on lead ' + leadName(i) + '.', many: n => plural(n, 'reminder') + (n === 1 ? ' was' : ' were') + ' missed in your team.' },
-  { kind: 'failed', show: { filters: { status: ALERT_STATUS.failed } }, one: i => 'Lead ' + leadName(i) + ': the alert you closed is open again. ' + issueNeed(i.issue), many: n => plural(n, 'alert') + ' you closed ' + (n === 1 ? 'is' : 'are') + ' open again.' },
-  { kind: 'planfailed', leads: true, one: i => 'Lead ' + leadName(i) + ': the closed activity (' + i.note + ') is open again. The card says why.', many: n => plural(n, 'closed activity', 'closed activities') + (n === 1 ? ' is' : ' are') + ' open again.' },
+  { kind: 'failed', show: { filters: { status: ALERT_STATUS.failed } }, one: i => 'Lead ' + leadName(i) + ' is back: the action marked done is not in the CRM. ' + issueNeed(i.issue), many: n => plural(n, 'lead') + ' marked done ' + (n === 1 ? 'is' : 'are') + ' back: the action is not in the CRM.' },
+  { kind: 'planfailed', leads: true, one: i => 'Lead ' + leadName(i) + ': the activity marked done (' + i.note + ') is back, as it is not in the CRM. The card says what is needed.', many: n => plural(n, 'activity', 'activities') + ' marked done ' + (n === 1 ? 'is' : 'are') + ' back, not in the CRM.' },
   { kind: 'rejected', show: { filters: { status: ALERT_STATUS.rejected } }, one: i => 'Your disagreement on lead ' + leadName(i) + ' was not accepted' + (i.note ? ': ' + i.note : '.'), many: n => plural(n, 'disagreement') + (n === 1 ? ' was' : ' were') + ' not accepted.' },
-  { kind: 'failed', team: true, show: { filters: { status: ALERT_STATUS.failed } }, one: i => i.rm + ' closed the alert on lead ' + leadName(i) + ', but it is open again.', many: n => plural(n, 'closed alert') + ' in your team ' + (n === 1 ? 'is' : 'are') + ' open again.' },
-  { kind: 'planfailed', team: true, leads: true, one: i => i.rm + ': the closed activity (' + i.note + ') on lead ' + leadName(i) + ' is open again.', many: n => plural(n, 'closed activity', 'closed activities') + ' in your team ' + (n === 1 ? 'is' : 'are') + ' open again.' },
+  { kind: 'failed', team: true, show: { filters: { status: ALERT_STATUS.failed } }, one: i => i.rm + ': lead ' + leadName(i) + ' was marked done, but the action is not in the CRM.', many: n => plural(n, 'team lead') + ' marked done ' + (n === 1 ? 'is' : 'are') + ' back: the action is not in the CRM.' },
+  { kind: 'planfailed', team: true, leads: true, one: i => i.rm + ': the activity marked done (' + i.note + ') on lead ' + leadName(i) + ' is not in the CRM.', many: n => plural(n, 'team activity', 'team activities') + ' marked done ' + (n === 1 ? 'is' : 'are') + ' back, not in the CRM.' },
   { kind: 'overdue', show: { filters: { overdue: 'Yes' } }, one: i => 'Lead ' + leadName(i) + ' is overdue: ' + i.issue + '. ' + issueNeed(i.issue), many: n => n + ' of your leads ' + (n === 1 ? 'is' : 'are') + ' overdue.' },
   { kind: 'overdue', team: true, show: { filters: { overdue: 'Yes' } }, one: i => i.rm + ': lead ' + leadName(i) + ' is overdue: ' + i.issue + '.', many: n => plural(n, 'team lead') + (n === 1 ? ' is' : ' are') + ' overdue.' },
 ];
@@ -51,7 +52,7 @@ function closePopup(x){
   renderPopups();
 }
 function openPopup(x){
-  const only = !x.lead && (x.k.leads || x.group.some) && { leads: x.group.items.map(i => i.rmKey + '|' + i.leadId) };
+  const only = !x.lead && x.k.leads && { leads: x.group.items.map(i => i.rmKey + '|' + i.leadId) };
   const show = x.lead ? { search: x.lead.leadId, filters: x.k.team ? { rm: x.lead.rm } : {} } : only ? { filters: Object.assign({}, x.k.show && x.k.show.filters, only) } : x.k.show || { filters: { reminder: x.group.ref } };
   const rmKey = x.k.team ? '*' : '';
   closePopup(x);

@@ -24,7 +24,7 @@ function saListFromTab_(ss) {
   saKeepList_(build, list); // under the build that was read, which may be newer than the one asked for
   return list;
 }
-// A follow-up still to come in the CRM means the lead is planned, so it does not flash until that time passes (owner, 2026-12-29).
+// A follow-up still to come in the CRM means the lead is planned, so it is not overdue until that time passes (owner, 2026-12-29).
 // quiet: planned, but no comment, call or new assignment for SA_QUIET_DAYS_ days - the card then shows a reminder instead. Worked out
 // on every load, so nothing waits for the next hourly list. Pure.
 function saPlanned_(lead, now) {
@@ -38,7 +38,7 @@ function saLeadOfRow_(r) {
     source: saUncell_(r.source), stage: saUncell_(r.stage), issue: saUncell_(r.issue), due: saBool_(r.due), urgent: saBool_(r.urgent),
     calls: Number(r.calls) || 0, contact: saUncell_(r.contact) || 'Unknown', assignedAt: saStamp_(r.assigned_at), lastTouchAt: saStamp_(r.last_touch_at), followupAt: saStamp_(r.followup_at),
     suggestion: saUncell_(r.suggestion), dataAt: saStamp_(r.data_at) || saStamp_(r.built_at), issueSince: saStamp_(r.issue_since),
-    ownUpdates: Number(r.own_updates) || 0, ownLastAt: saStamp_(r.own_last_at), shared: saBool_(r.shared),
+    ownUpdates: Number(r.own_updates) || 0, ownLastAt: saStamp_(r.own_last_at), ownWorkAt: saStamp_(r.own_work_at) || saStamp_(r.own_last_at), shared: saBool_(r.shared),
     teamSuggestion: saUncell_(r.team_suggestion), cpFlag: saUncell_(r.cp_flag), // managers only: saForViewer_ (Views.gs)
     hideTotals: saBool_(r.hide_totals), clientKey: saUncell_(r.client_key), ownHistory: saUncell_(r.own_history), closedHistory: saUncell_(r.closed_history), // only through History.gs
     assigned: r.assigned === '' || r.assigned === undefined ? null : saBool_(r.assigned), // null: not known

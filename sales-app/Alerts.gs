@@ -1,9 +1,9 @@
 /**
  * Alerts.gs - what happens to an alert after the RM answers it. Pure.
  *
- * "Close alert" (until 2027-01-02 "Done in CRM"), always with a reason: the alert goes quiet until CRM data newer than the press arrives. If the CRM then
- * shows the work, the issue is gone by itself and the lead is only under "All open leads". If the same issue is still there, the alert is open again and says why
- * and what closes it. The lead itself is never closed. Planned activities work the same way: saPlanClosed_ in Activities.gs.
+ * "Action done" (the RM, or a manager above them), always with what was done: the lead is only under "All open leads" until CRM data newer than the press arrives.
+ * If the CRM then shows the work, the issue is gone by itself. If the same issue is still there, the lead is back under "To do" and "Overdue" and says why
+ * and what the CRM must show. The lead itself is never closed. Planned activities work the same way: saPlanClosed_ in Activities.gs.
  * "Disagree": the alert goes quiet until a manager decides. Accepted: hidden for as long as this issue lasts. Not accepted: it comes back.
  * An answer only counts for the issue it was given on; a new issue, or the same one back after being fixed, is a new alert.
  */
@@ -20,7 +20,7 @@ function saChecked_(dataAt, at) { return dataAt >= saStamp_(new Date(saTime_(at)
 // Adds lead.alert ({ state, ... }, '' = not answered) and turns due / urgent on or off to match.
 function saWithAlert_(lead, s) {
   const out = function (state, more, change) { return Object.assign({}, lead, { alert: Object.assign({ state: state }, more) }, change); };
-  const again = { urgent: !lead.planned }; // a planned follow-up still to come never flashes
+  const again = { urgent: !lead.planned }; // a planned follow-up still to come is never overdue
   if (!s || !lead.due) return out('');
   const dispute = s.dispute && saSameIssue_(lead, s.dispute) ? s.dispute : null;
   const decided = dispute && dispute.decision;
@@ -29,7 +29,7 @@ function saWithAlert_(lead, s) {
   const same = s.done.filter(function (d) { return saSameIssue_(lead, d); });
   const last = s.done[s.done.length - 1];
   if (last && !(decided && decided.at > last.at)) {
-    if (!saChecked_(lead.dataAt, last.at)) return out('waiting', { at: last.at, by: last.by, reason: last.reason }, { urgent: false, quiet: false });
+    if (!saChecked_(lead.dataAt, last.at)) return out('waiting', { at: last.at, by: last.by, reason: last.reason }, { urgent: false, due: false, quiet: false });
     const isNew = lead.ownLastAt > last.ownLastAt;
     if (same.indexOf(last) !== -1 && !(isNew && saIssueReturns_(lead.issue))) return out('failed', { at: last.at, by: last.by, reason: last.reason, times: same.length, noNew: !isNew }, again);
   }

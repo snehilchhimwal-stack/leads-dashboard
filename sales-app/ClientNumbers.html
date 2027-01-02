@@ -6,7 +6,7 @@
 /* Which leads a column counts. The same rules as saTeamView_ in Views.gs. */
 const NUMBER_TESTS = {
   urgent: l => l.urgent, due: isTodo, open: () => true,
-  failed: l => l.alert.state === 'failed', disputed: l => l.alert.state === 'disputed', remindersDue: l => reminderDue(l),
+  failed: l => l.alert.state === 'failed', disputed: l => l.alert.state === 'disputed', remindersDue: l => reminderDue(l), flashing: isFlashing,
   doneToday: (l, row) => row.doneLeads.includes(l.leadId),
 };
 const numberColumn = n => TEAM_COLUMNS.find(c => c.key === n.show).label;
@@ -61,6 +61,6 @@ function renderNumberTitle(n){
   const gone = n.show !== 'doneToday' || chosen.length ? [] : people.flatMap(r => r.doneLeads.filter(id => !open.has(r.key + '|' + id)));
   return h('div', { id: 'numberTitle' },
     h('div', { class: 'bar' }, h('h2', {}, [numberColumn(n) + ': ' + numberWhose(n), ...chosen].join(' · ')), h('span', { class: 'pill' }, count + (count === 1 ? ' lead' : ' leads') + ' now')),
-    gone.length > 0 && h('p', { class: 'notice' }, 'Also closed today, but no longer an open lead: ' + gone.join(', ') + '.'));
+    gone.length > 0 && h('p', { class: 'notice' }, 'Also marked done today, but no longer an open lead: ' + gone.join(', ') + '.'));
 }
 </script>

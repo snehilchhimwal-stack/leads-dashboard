@@ -13,14 +13,14 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 
 | To change | Edit |
 |---|---|
-| Which leads are on the list, and why; what flashes | `SalesAppQueue.gs` (repo root) |
+| Which leads are on the list, and why; what is overdue | `SalesAppQueue.gs` (repo root) |
 | The saved daily KPIs | `SalesAppKpi.gs` (repo root) |
 | **Which teams use the app** (now: Rajkumar Ombase's, with the TL and TM below, and Pre Sales = everyone under Snehil Chhimwal) | `SA_TLS_` in `Config.gs` **and** `SALES_APP_TLS_` in `SalesAppQueue.gs` (a test checks they match) |
 | Settings, tab names, limits | `Config.gs` |
 | One person under two spellings (shown as one) | `SA_SAME_PERSON_` in `Config.gs` |
 | Sign-in and who sees whom; who may "view as" whom (admin: anyone in the app; a manager: only people below them, look only) | `Access.gs` |
-| Reading the list; when a planned follow-up stops the flashing | `Queue.gs` (`saPlanned_`) |
-| What happens after "Close alert" (always with a reason) or "Disagree": closed until newer CRM data, then gone or open again with the reason | `Alerts.gs` (the rules) / `ClientAlerts.html` (words, buttons, forms) |
+| Reading the list; when a planned follow-up means not overdue | `Queue.gs` (`saPlanned_`) |
+| What happens after "Action done" (the RM or a manager above, always with what was done) or "Disagree": only under "All open leads" until newer CRM data, then gone or back with the reason | `Alerts.gs` (the rules) / `ClientAlerts.html` (words, buttons, forms) |
 | "Not fully read yet": a lead whose comments or call transcripts are not all in the Sheet | `leadsReadCheckGs_` in `EmailInfra.gs`, `not_read` in `SalesAppQueue.gs` |
 | Which RM a lead is listed for (the CRM's assigned RM, import column `crm_assigned_rm`) | `salesAppCurrentRmRowsGs_` in `SalesAppQueue.gs` |
 | "Assigned" on a Suspect or Not Updated lead the CRM has assigned to that RM (everyone) | `assigned` and `salesAppStageCanBeAssignedGs_` in `SalesAppHistory.gs`; the pill in `ClientTodo.html` |
@@ -29,7 +29,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Whose history on a client is shown to whom (closed: everybody with the client; open: the RM and the managers above) | `SalesAppHistory.gs` (repo root) and `History.gs`; the box on the card: `ClientHistory.html` |
 | The "possible channel partner" sign | `salesAppCpSignsGs_` in `SalesAppQueue.gs` |
 | "Remind team": who may send, what counts as done, how long it stays | `TeamReminders.gs` (the rules) / `ClientRemind.html` (button, form, message, progress) |
-| "Remind me" on a lead (1 hour, the only choice; it reminds who pressed it, so a manager's is separate from the RM's) | `SA_REMINDER_MINUTES_` in `Config.gs`, `saMyReminder_` in `FollowupLog.gs` / `ClientAlerts.html` (words, the flashing alert) |
+| "Remind me" on a lead (1 hour, the only choice; it reminds who pressed it, so a manager's is separate from the RM's) | `SA_REMINDER_MINUTES_` in `Config.gs`, `saMyReminder_` in `FollowupLog.gs` / `ClientAlerts.html` (words, the alert on top) |
 | What "To do" counts (Team table and the RM's tab) | `saIsTodo_` in `Views.gs` **and** `isTodo` in `ClientTodo.html` (a test compares them). "Overdue" is `urgent` everywhere |
 | A reminder that comes due while the RM's app is not open: the alert to their direct manager | `MissedReminders.gs` / `renderMissed` in `ClientAlerts.html` |
 | What is saved (`App_Log`) and how it is read back | `FollowupLog.gs` |
@@ -40,11 +40,11 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | Copying, times, server calls | `ClientCore.html` |
 | The filters above a list and above the Team table (its numbers then count only the matching leads: `teamRows` in `ClientTeam.html`): they offer only what fits together, and a clash is not applied but explained (the bar at the top that says what is chosen and opens them, on every screen: the end of the same file) | `ClientFilters.html` |
 | The Activities tab and the managers' summary: the periods (a week is Monday to Sunday), who gets which plans, the counts / the screens | `Activities.gs` / `ClientActivities.html` |
-| "Close activity" (the RM, or a manager above them): what closing does / what the card says / when a comment cancels a visit | `saPlanClosed_` in `Activities.gs` / `planNeed` in `ClientActivities.html` / `salesAppVisitOffGs_` in `SalesAppActivities.gs` |
+| "Activity done" (the RM, or a manager above them): what it does / what the card says / when a comment cancels a visit | `saPlanClosed_` in `Activities.gs` / `planNeed` in `ClientActivities.html` / `salesAppVisitOffGs_` in `SalesAppActivities.gs` |
 | What counts as a planned visit, and what is read as "Proposed, not in CRM" from a comment or a call summary | `SalesAppActivities.gs` in the backend project |
 | The pop-up alerts: who is told what / how many at once, the words, what they open | `Popups.gs` / `ClientPopups.html` |
 | "Mark as important": golden, on top of the RM's list until a manager removes the mark | `Important.gs` (the rules) / `ClientImportant.html` (many leads, choosing RMs in the Team tab), `ClientAlerts.html` (one lead), `ClientTodo.html` (the order), `Styles.html` (gold, and gold to red when also overdue) |
-| Who may stop the flashing | `saRequireManagerOf_` in `Access.gs`; the buttons: `flashButton` in `ClientTodo.html` |
+| Flashing (owner, 2027-01-02: nothing flashes by itself; a manager makes a lead flash for 3 hours, at most 50 at a time): the rules / the buttons / the email to that manager about leads not worked on | `saFlash_` and `saSetFlashing_` in `Important.gs`, `SA_FLASH_HOURS_` in `Config.gs` / `ClientAlerts.html` (one), `ClientImportant.html` (many) / `salesAppFlashMailGs_` in `SalesAppQueue.gs` (backend) |
 | The to-do screen / the team table (on a phone: a block per person, only by `Styles.html`) | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |
 | The "View as" list, its filters and the rank colours | `ClientViewAs.html` (the rank itself: `saReadPeople_` in `Access.gs`) |
@@ -77,8 +77,8 @@ RMs must **not** be given access to the Google Sheet: anyone with the Sheet can 
 
 ## Known limits
 
-- Lead data is as fresh as the leads import (hourly) plus the next build of `App_Queue`. The app never writes to the CRM. "Close alert" and
-  "Close activity" are checked only once both have run after the press: usually within about an hour and a half.
+- Lead data is as fresh as the leads import (hourly) plus the next build of `App_Queue`. The app never writes to the CRM. "Action done" and
+  "Activity done" are checked only once both have run after the press: usually within about an hour and a half.
 - The channel-partner sign finds only leads that are in the leads import (the last 7 days and the open pipeline), and only written comments
   and closing reasons. It is a hint for the TL to check, never a fact.
 - A presales note counts as someone else's history: the TL sees it, the RM does not.

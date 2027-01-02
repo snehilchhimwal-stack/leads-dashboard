@@ -28,7 +28,7 @@ function runSalesAppQueueTests_() {
 
     // ---- the client's name ----
     TestAssertEqual_([one({ client: '  Test   Client ' }).client_name, one({ client: '' }).client_name], ['Test Client', ''], 'client: the name from the import, spaces tidied; blank when the CRM has none');
-    TestAssertEqual_(SALES_APP_QUEUE_HEADERS_.slice(-2), ['client_name', 'not_read'], 'client: new columns come at the end');
+    TestAssertEqual_(SALES_APP_QUEUE_HEADERS_.slice(-3), ['client_name', 'not_read', 'own_work_at'], 'client: new columns come at the end');
 
     // ---- a lead that is not fully read is listed, but not judged (owner, 2026-12-31) ----
     const short = function (total) { const l = one({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(90), comments_total: total, transcripts_total: 0, refreshed_at: '2026-12-29 13:45:00',
@@ -375,6 +375,29 @@ function runSalesAppQueueTests_() {
       TestAssertEqual_(buildSalesAppQueueScheduled(at('14:00')) + '/' + !!parts._sheets[SALES_APP_QUEUE_SHEET_], 'import/false', 'automatic: an empty transcripts tab keeps the last list');
       parts._sheets['leads_transcripts']._data.push(['A1', '2026-12-29 13:45:00', '']);
       TestAssertEqual_(buildSalesAppQueueScheduled(at('14:00')), 'built', 'automatic: builds once it is back (leads_unassigned is not needed)');
+
+      // ---- flashing leads nobody worked on (owner, 2027-01-02) ----
+      const H = ['id', 'at', 'kind', 'rm_key', 'lead_id', 'comment', 'remind_at', 'by_name', 'by_email', 'ref', 'leads'];
+      const L = function (id, o) { return Object.assign({ rm_key: 'test rm one', rm: 'Test RM One', lead_id: id, client_name: 'Client ' + id, project: 'P', issue: 'Not Updated', own_work_at: '2026-12-29 09:00', data_at: '2026-12-29 14:05' }, o); };
+      const F = function (o) { return Object.assign({ id: 'f1', at: '2026-12-29 11:00', kind: 'flash', rm_key: 'test rm one', remind_at: '2026-12-29 14:00', by_name: 'Test Manager', by_email: 'manager@homesfy.in', leads: 'A1|A2' }, o); };
+      const late = function (log, leads) { return salesAppFlashLateGs_(log, leads || [L('A1'), L('A2')], at('14:16')).map(function (f) { return f.id + ':' + f.leads.map(function (l) { return l.lead_id; }).join('+'); }).join(); };
+      TestAssertEqual_(late([F()]), 'f1:A1+A2', 'flash: nobody worked on them in 3 hours');
+      TestAssertEqual_(late([F()], [L('A1', { data_at: '2026-12-29 13:59' }), L('A2')]), '', 'flash: not judged before CRM data from after the 3 hours');
+      TestAssertEqual_(late([F()], [L('A1', { own_work_at: '2026-12-29 12:30' }), L('A2')]), 'f1:A2', 'flash: a lead the RM wrote on or called is left out');
+      TestAssertEqual_(late([F()], [L('A1', { rm_key: 'test rm two' }), L('A2')]), 'f1:A2', 'flash: so is one that went to another RM');
+      TestAssertEqual_(late([F(), F({ id: 'e', kind: 'flash_end', at: '2026-12-29 12:00', leads: 'A1', remind_at: '' })]), 'f1:A2', 'flash: and one a manager stopped');
+      TestAssertEqual_(late([F(), F({ id: 'e', kind: 'flash_end', at: '2026-12-29 12:00', leads: 'A1', remind_at: '' }), F({ id: 'f2', at: '2026-12-29 10:59', leads: 'A1' })]), 'f1:A2,f2:A1', 'flash: started again after that, it counts again');
+      TestAssertEqual_(late([F({ at: '2026-12-25 11:00', remind_at: '2026-12-25 14:00' })]), '', 'flash: nothing older than 3 days');
+      const bad = function (n) { return F({ id: 'x' + n, kind: 'flash_mail_failed', ref: 'f1' }); }, mailed = F({ id: 'm', kind: 'flash_mail', ref: 'f1' });
+      TestAssertEqual_([late([F(), mailed]), late([F(), mailed, bad(1)]), late([F(), mailed, bad(1), mailed, bad(2), mailed, bad(3)])].join('/'), '/f1:A1+A2/', 'flash: once per flash; after a failure again, 3 times at most');
+
+      const logRows = function (rows) { return TestMockSheet_('App_Log', [H].concat(rows.map(function (o) { return H.map(function (h) { return o[h] === undefined ? '' : o[h]; }); }))); };
+      const world = { _log: logRows([F(), F({ id: 'f2', rm_key: 'test rm two', leads: 'A3' }), F({ id: 'f3', leads: 'A2', by_email: 'other.manager@homesfy.in' })]), getSheetByName: function (n) { return n === 'App_Log' ? this._log : null; } };
+      const list = [L('A1'), L('A2'), L('A3', { rm_key: 'test rm two', rm: 'Test RM Two' })], count = function () { return TestGmailLog_.drafts.length; }, had = count();
+      TestAssertEqual_([salesAppFlashMailsGs_(world, list, at('14:16')), count() - had, salesAppFlashMailsGs_(world, list, at('14:46')), count() - had], [2, 2, 0, 2], 'flash email: one per manager, and only once');
+      const m = TestGmailLog_.drafts[had];
+      TestAssertEqual_([m.to, m.subject, ['Test RM One: lead A1', 'Test RM One: lead A2', 'Test RM Two: lead A3'].every(function (x) { return m.body.indexOf(x) !== -1; })], ['manager@homesfy.in', '3 leads not worked on after flashing for 3 hours', true], 'flash email: to who started it, with the RMs and the lead IDs');
+      TestAssertEqual_(salesAppFlashMailsGs_({ getSheetByName: function () { return null; } }, list, at('14:16')), 0, 'flash email: nothing to do before the app has a log');
     } finally { Array.prototype.push.apply(SALES_APP_TLS_, kept); }
   } catch (e) {
     TestAssert_(false, 'the suite stopped before its end: ' + (e && e.stack || e)); // the return below would hide it

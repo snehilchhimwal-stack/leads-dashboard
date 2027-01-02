@@ -21,12 +21,14 @@ const SA_COMMENT_MAX_ = 1000;
 const SA_SAVE_WAIT_SECONDS_ = 20; // how long a save waits for another person's save (saSave_)
 const SA_REMINDER_MINUTES_ = 60; // "Remind me" on a lead: the only choice (owner, 2026-12-29); the words are in ClientAlerts.html
 const SA_MISSED_MINUTES_ = 5; // a due reminder the RM's app has not shown by then goes to their manager
+const SA_FLASH_HOURS_ = 3; // a manager makes a lead flash for this long (owner, 2027-01-02); the email about the ones not worked on: SalesAppQueue.gs in the backend
+const SA_FLASH_MAX_ = 50; // leads per press, same as FLASH_MAX in ClientImportant.html: when everything flashes, nothing stands out
 const SA_DEADLINE_MAX_DAYS_ = 30; // of a team reminder
 const SA_TEAM_REMINDER_KEEP_DAYS_ = 2; // a team reminder stays this long after its deadline
 const SA_TEAM_REMINDERS_MAX_ = 3; // running at once, per manager
 const SA_NOTES_PER_LEAD_ = 5; // newest notes sent to the page for each lead
 const SA_QUIET_DAYS_ = 7; // a planned lead with no contact for this long shows a reminder; same as QUIET_DAYS in ClientTodo.html
-const SA_CHECK_MARGIN_MINUTES_ = 5; // "Close alert" and "Close activity" are checked only on CRM data at least this much newer than the press
+const SA_CHECK_MARGIN_MINUTES_ = 5; // "Action done" and "Activity done" are checked only on CRM data at least this much newer than the press
 const SA_SHOT_MAX_CHARS_ = 6e6; // about 4.5 MB of picture
 const SA_SHARES_PER_DAY_ = { person: 10, all: 40 }; // these emails share the owner's daily Gmail limit with the leads emails
 

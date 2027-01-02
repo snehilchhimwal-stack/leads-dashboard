@@ -3,12 +3,11 @@
    person's list, a team's name to fold it. On a phone Styles.html shows each row as a block: the first three numbers large, the others only above zero. */
 const TEAM_COLUMNS = [
   { key: 'name', label: 'Name' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
-  { key: 'failed', label: 'Reopened', hot: true }, { key: 'disputed', label: 'To decide', hot: true }, { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'doneToday', label: 'Closed today' },
+  { key: 'failed', label: 'Reopened', hot: true }, { key: 'disputed', label: 'To decide', hot: true }, { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'doneToday', label: 'Marked done today' }, { key: 'flashing', label: 'Flashing', hot: true },
 ];
 const ROLE_NAMES = { A1: 'Area Manager', TL: 'Area Manager', TM: 'Territory Manager', RH: 'Regional Head', CH: 'Cluster Head', S1: 'RM', S2: 'RM', S3: 'RM' };
 const roleName = r => ROLE_NAMES[r.role] || r.role;
 const teamWords = r => [r.name, r.role, roleName(r), r.team].join(' ').toLowerCase();
-const flashCell = r => !isManagerOf(r.key) ? '–' : flashButton(r.key, '', r.flashOff, r.flashOff ? 'Turn on' : 'Stop');
 
 /* The rows as a tree: [{ row, kids }], kids = the people right below. Everyone appears exactly once, even if two rows name each other as manager. */
 function teamTree(rows){
@@ -61,7 +60,7 @@ function renderTeam(){
   const numbers = (value, whose) => TEAM_COLUMNS.slice(1).map(c => h('td', { class: value(c.key) > 0 ? c.hot && 'hot' : 'zero' }, numberLink(Object.assign({ show: c.key }, whose), value(c.key))));
   const personRow = (r, depth, own) => h('tr', { 'data-person': r.key, class: 'd' + Math.min(depth, 4) }, h('td', { class: 'in' + Math.min(depth, 4) },
     pickBox([r.key], r.name + (own ? ' (own leads)' : '')), h('button', { class: 'open', type: 'button', onclick: () => openRm(r.key, App.filters) }, r.name), h('small', {}, own ? 'Own leads' : [roleName(r), r.team].filter(Boolean).join(' · '))),
-    numbers(key => r[key], { person: r.key }), h('td', { 'data-flash': r.key, class: !isManagerOf(r.key) && 'none' }, r.flashOff && h('small', {}, 'Stopped by ' + r.flashOff.by), flashCell(r)));
+    numbers(key => r[key], { person: r.key }));
   // One team: its title with the team's totals, then the manager's own leads and the RMs, then the teams below.
   const block = (n, depth) => {
     if (!n.kids.length) return [personRow(n.row, depth)];
@@ -74,7 +73,7 @@ function renderTeam(){
       h('tr', { class: 'team-title t' + Math.min(depth, 2) + ' d' + Math.min(depth, 4), 'data-team': n.row.key }, h('th', { scope: 'row', class: 'in' + Math.min(depth, 4) },
         pickBox(all.map(r => r.key), 'everyone in ' + n.row.name + "'s team"), h('button', { type: 'button', 'aria-expanded': String(!folded), onclick: () => foldTeam(n.row.key) }, h('span', { class: 'fold' }, folded ? '▸' : '▾'), n.row.name + "'s team"),
         h('small', {}, [roleName(n.row), teamSize(n)].filter(Boolean).join(' · '))),
-        numbers(key => teamSum(all, key), { team: n.row.key }), h('td', {})),
+        numbers(key => teamSum(all, key), { team: n.row.key })),
       ...(folded ? [] : [...direct.sort(order).map(p => personRow(p.row, depth + 1, p.own)), ...teams.sort(order).flatMap(t => block(t.node, depth + 1))]),
     ];
   };
@@ -94,7 +93,7 @@ function renderTeam(){
     renderPicked(),
     people.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, TEAM_COLUMNS.map(c => h('th', { scope: 'col', 'aria-sort': by === c.key && (dir === 1 ? 'ascending' : 'descending') },
-        h('button', { type: 'button', onclick: () => sortTeam(c.key) }, c.label + (by === c.key ? (dir === 1 ? ' ▲' : ' ▼') : '')))), h('th', { scope: 'col' }, 'Flashing'))),
+        h('button', { type: 'button', onclick: () => sortTeam(c.key) }, c.label + (by === c.key ? (dir === 1 ? ' ▲' : ' ▼') : '')))))),
       h('tbody', {}, tops.flatMap(t => block(t.node, 0)))))
       : h('p', { class: 'empty' }, 'Nobody matches "' + App.search.trim() + '".'));
 }

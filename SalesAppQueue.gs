@@ -44,7 +44,9 @@ const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'projec
   // The client's name as the CRM has it (owner, 2026-12-31).
   'client_name',
   // What of the lead was not read yet ('comments 3 of 5'), else empty: such a lead has no issue, advice or activity (owner, 2026-12-31).
-  'not_read'];
+  'not_read',
+  // The RM's newest CRM entry or call, for a lead that a manager made flash (salesAppFlashLateGs_).
+  'own_work_at'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 // Listed, but not flashed: these are not one missed action the RM can clear at once.
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
@@ -318,7 +320,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
     rmPilotActivitiesOfRowGs_(c.row, colIndex, dayStart).forEach(function (a) { visits[a.activity] = true; });
     facts.push({
       rm_key: c.rmKey, rm: c.rm, open: open, due: !!reason,
-      urgent: urgent && !(nextAt && nextAt > now), // as the app counts it: a follow-up still to come does not flash (saPlanned_, sales-app/Queue.gs)
+      urgent: urgent && !(nextAt && nextAt > now), // as the app counts it: a follow-up still to come is not overdue (saPlanned_, sales-app/Queue.gs)
       opp: isOpp, sevenDay: c.sevenDay,
       notUpdated: flags.isNotUpdated && !notRead, followupPassed: open && !notRead && salesAppFollowupPassedGs_(c.row, colIndex, now),
       callsJudged: flags.isOpenLead && !notRead && !!c.at && flags.pastGrace === true, callsBehind: flags.underCalledToday,
@@ -336,7 +338,7 @@ function salesAppBuildQueueGs_(data, hierarchy, now, opts) {
       issue: reason ? reason.label : '', issue_rank: reason ? reason.rank : 99, due: !!reason, urgent: urgent,
       calls: calls, contact: salesAppContactGs_(c.row, colIndex, calls),
       assigned_at: c.at, last_touch_at: lastTouch, followup_at: parseSlaDateGs_(getVal_(c.row, colIndex, 'next_followup_at')), suggestion: '',
-      data_at: dataAt, issue_since: '', own: own, own_updates: own.updates, own_last_at: own.lastAt, shared: own.others, team_suggestion: '', cp_flag: '',
+      data_at: dataAt, issue_since: '', own: own, own_updates: own.updates, own_last_at: own.lastAt, own_work_at: [own.lastAt, salesAppCellGs_(parseSlaDateGs_(getVal_(c.row, colIndex, 'last_rm_call_at')))].sort()[1], shared: own.others, team_suggestion: '', cp_flag: '',
     });
   });
   // The history still knows every RM with an open claim, so nobody gets to read more than before.
@@ -436,5 +438,83 @@ function buildSalesAppQueueScheduled(at) {
     return p.name !== LEADS_UNASSIGNED_TAB_GS_ && (p.level === 'MISSING' || p.level === 'UNKNOWN');
   });
   if (missing.length) { Logger.log('Sales app: the last list is kept - ' + missing.map(function (p) { return p.text; }).join('; ')); return 'import'; }
-  return buildSalesAppQueue_(now, { auto: true }) ? 'built' : 'kept';
+  const built = buildSalesAppQueue_(now, { auto: true });
+  if (!built) return 'kept';
+  try { salesAppFlashMailsGs_(SpreadsheetApp.getActiveSpreadsheet(), built.leads, now); } catch (e) { // the list is written; only the email is missing
+    Logger.log('Sales app: the email about flashing leads failed: ' + e);
+    notifyOpsAlertGs_('The email about flashing leads not worked on failed', [String((e && e.stack) || e)]);
+  }
+  return 'built';
+}
+
+// ---- Flashing leads that nobody worked on (owner, 2027-01-02) ----
+// A manager makes leads flash for 3 hours in the app (sales-app/Important.gs; App_Log kind flash, one row per RM and press). When the time is over and CRM data
+// from after that is in, the manager gets one email with the leads the RM neither wrote on nor called. A lead that was closed or went to another RM is left out.
+const SALES_APP_LOG_SHEET_ = 'App_Log', SALES_APP_FLASH_LOOK_BACK_MS_ = 3 * 864e5, SALES_APP_FLASH_TRIES_ = 3;
+
+// The flashes to report now: [{ id, at, until, by, email, rm, note, leads: [lead] }]. log: rows of App_Log as objects, oldest first; leads: of the list just built. Pure.
+function salesAppFlashLateGs_(log, leads, now) {
+  const text = function (v) { return v instanceof Date ? istFormatGs_(v, 'yyyy-MM-dd HH:mm') : String(v === null || v === undefined ? '' : v).replace(/^'/, '').trim(); };
+  const dataAt = leads.length ? text(leads[0].data_at) : '', oldest = istFormatGs_(new Date(now.getTime() - SALES_APP_FLASH_LOOK_BACK_MS_), 'yyyy-MM-dd HH:mm');
+  const byLead = {}, flashes = {}, sent = {}, failed = {};
+  leads.forEach(function (l) { byLead[l.rm_key + '|' + l.lead_id] = l; });
+  log.forEach(function (r) {
+    const kind = text(r.kind), ids = text(r.leads).split('|').filter(Boolean), ref = text(r.ref);
+    if (kind === 'flash') flashes[text(r.id)] = { id: text(r.id), at: text(r.at), until: text(r.remind_at), by: text(r.by_name), email: text(r.by_email), rmKey: text(r.rm_key), note: text(r.comment), ids: ids };
+    else if (kind === 'flash_end') Object.keys(flashes).forEach(function (id) { // stopped by a manager before the time was over
+      const f = flashes[id];
+      if (f.rmKey === text(r.rm_key) && f.until > text(r.at)) f.ids = f.ids.filter(function (x) { return ids.indexOf(x) === -1; });
+    });
+    else if (kind === 'flash_mail') sent[ref] = true;
+    else if (kind === 'flash_mail_failed') { failed[ref] = (failed[ref] || 0) + 1; if (failed[ref] < SALES_APP_FLASH_TRIES_) sent[ref] = false; }
+  });
+  return Object.keys(flashes).map(function (id) { return flashes[id]; }).filter(function (f) {
+    return !sent[f.id] && f.until && f.at >= oldest && dataAt >= f.until;
+  }).map(function (f) {
+    return Object.assign(f, { leads: f.ids.map(function (id) { return byLead[f.rmKey + '|' + id]; }).filter(function (l) { return l && !(l.own_work_at > f.at); }) });
+  }).filter(function (f) { return f.leads.length; });
+}
+// The email to one manager about their flashes. Pure.
+function salesAppFlashMailGs_(flashes) {
+  const count = flashes.reduce(function (n, f) { return n + f.leads.length; }, 0), many = count + (count === 1 ? ' lead' : ' leads');
+  const cell = function (t, tag) { return '<' + tag + ' style="border:1px solid #d5dde3;padding:6px 10px;text-align:left;font-size:13px;">' + esc_(t) + '</' + tag + '>'; };
+  const rows = [];
+  flashes.forEach(function (f) { f.leads.forEach(function (l) { rows.push([l.rm, l.lead_id, l.client_name || '', l.project || '', l.issue || l.stage || '', f.at.slice(11) + ' to ' + f.until.slice(11), l.own_work_at || 'never']); }); });
+  const heads = ['RM', 'Lead ID', 'Client', 'Project', 'Issue', 'Flashing', 'Last worked on by the RM'];
+  const intro = 'You made ' + (count === 1 ? 'this lead' : 'these leads') + ' flash for 3 hours. The RM did not write on ' + (count === 1 ? 'it' : 'them') + ' in the CRM and did not call in that time.';
+  return {
+    subject: many + ' not worked on after flashing for 3 hours', leadIds: rows.map(function (r) { return r[1]; }),
+    plainBody: intro + '\n\n' + rows.map(function (r) { return r[0] + ': lead ' + r[1] + (r[2] ? ' (' + r[2] + ')' : '') + ', ' + r[4] + ', flashing ' + r[5] + ', last worked on ' + r[6]; }).join('\n'),
+    htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;"><p style="font-size:14px;">' + esc_(intro) + '</p><table style="border-collapse:collapse;"><tr>' + heads.map(function (t) { return cell(t, 'th'); }).join('') + '</tr>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (t) { return cell(t, 'td'); }).join('') + '</tr>'; }).join('') + '</table></div>',
+  };
+}
+// Sends them, one email per manager. It is noted as sent BEFORE it goes out, so that a failing log can never send the same email every half hour; after a failure the
+// next run tries again, SALES_APP_FLASH_TRIES_ times at most. Returns how many were sent.
+function salesAppFlashMailsGs_(ss, leads, now) {
+  const sheet = ss.getSheetByName(SALES_APP_LOG_SHEET_), last = sheet ? sheet.getLastRow() : 0;
+  if (last < 2) return 0;
+  const values = withRetry_(function () { return sheet.getRange(1, 1, last, sheet.getLastColumn()).getValues(); }, 'App_Log'), heads = values[0].map(String);
+  const log = values.slice(1).map(function (r) { const o = {}; heads.forEach(function (h, i) { o[h] = r[i]; }); return o; });
+  const byManager = {};
+  salesAppFlashLateGs_(log, leads, now).forEach(function (f) { (byManager[f.email] = byManager[f.email] || []).push(f); });
+  const note = function (kind, flashes) {
+    flashes.forEach(function (f) {
+      const row = { id: Utilities.getUuid(), at: istFormatGs_(now, 'yyyy-MM-dd HH:mm'), kind: kind, rm_key: f.rmKey, by_name: 'The app', ref: f.id, leads: f.leads.map(function (l) { return l.lead_id; }).join('|') };
+      sheet.appendRow(heads.map(function (h) { return salesAppCellGs_(row[h]); }));
+    });
+  };
+  let sent = 0;
+  Object.keys(byManager).forEach(function (email) {
+    const flashes = byManager[email], mail = salesAppFlashMailGs_(flashes);
+    note('flash_mail', flashes);
+    try {
+      sendGuardedEmailGs_(Object.assign(mail, { to: TEST_MODE_OVERRIDE_EMAIL_ || email }), 'flashing leads not worked on');
+      sent++;
+    } catch (e) {
+      if (!isAmbiguousSendErrorGs_(e)) note('flash_mail_failed', flashes); // it may have arrived otherwise
+      notifyOpsAlertGs_('The email about flashing leads not worked on was not sent', ['To ' + email + ': ' + e]);
+    }
+  });
+  return sent;
 }

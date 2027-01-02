@@ -1,5 +1,5 @@
 <script>
-/* ClientAlerts - answering an alert: Close alert, Disagree, the manager's decision, reminders and the possible-CP check. The rules are in Alerts.gs. */
+/* ClientAlerts - answering an alert: Action done, Disagree, the manager's decision, reminders and the possible-CP check. The rules are in Alerts.gs. */
 
 /* What clears each issue in the CRM. */
 const ISSUE_NEEDS = [
@@ -18,15 +18,15 @@ const ALERT_STATUS = { waiting: 'Checking with CRM', failed: 'Reopened', dispute
 const alertStatus = l => ALERT_STATUS[l.alert.state] || (l.due ? 'Not answered' : 'No alert');
 const isManagerOf = rmKey => App.data.me.isManager && rmKey !== '*' && rmKey !== App.data.me.key;
 
-/* "Alert closed by you 2 Jan, 14:05 (2 times so far): the reason". Closed before 2 Jan 2027: no reason. */
+/* "Marked done by you 2 Jan, 14:05 (2 times so far): what was done". Before 2 Jan 2027 nothing was typed. */
 const closedLine = (what, c) => what + ' by ' + (c.by === App.data.me.name ? 'you' : c.by) + ' ' + niceTime(c.at) + (c.times > 1 ? ' (' + c.times + ' times so far)' : '') + (c.reason ? ': "' + c.reason + '"' : '');
 const noUpdate = l => (l.ownLastAt ? 'no new CRM update from ' : 'there is no CRM update from ') + (isManagerOf(l.rmKey) ? 'the RM' : 'you') + (l.ownLastAt ? ' since ' + niceTime(l.ownLastAt) : ' yet') + '.';
 /* One text, or a list of them: each is shown on a row of its own. */
 function alertText(l){
   const a = l.alert, manager = isManagerOf(l.rmKey), stop = t => /[.!?]$/.test(t) ? t : t + '.';
   const ending = a.decision && a.decision.note ? ': ' + stop(a.decision.note) : '.';
-  if (a.state === 'waiting') return [closedLine('Alert closed', a), 'It will be checked after the next CRM update.'];
-  if (a.state === 'failed') return [closedLine('Alert closed', a), 'Opened again: ' + (a.noNew ? noUpdate(l) : 'the CRM was updated ' + niceTime(l.ownLastAt) + ', but it still shows "' + l.issue + '".'), 'To close it: ' + issueNeed(l.issue)];
+  if (a.state === 'waiting') return [closedLine('Marked done', a), 'It will be checked after the next CRM update.'];
+  if (a.state === 'failed') return [closedLine('Marked done', a), 'Reopened: ' + (a.noNew ? noUpdate(l) : 'the CRM was updated ' + niceTime(l.ownLastAt) + ', but it still shows "' + l.issue + '".'), 'Needed to clear it: ' + issueNeed(l.issue)];
   if (a.state === 'disputed') return a.by + ' disagrees: ' + stop(a.reason) + (manager ? '' : ' Waiting for your manager to decide.');
   if (a.state === 'accepted') return a.decision.by + ' accepted the disagreement' + ending + ' Reason given: ' + a.reason;
   if (a.state === 'rejected') return a.decision.by + ' did not accept the disagreement' + ending + ' ' + issueNeed(l.issue);
@@ -38,9 +38,13 @@ function importantText(l){
   return 'Marked important by ' + m.by + ', ' + niceTime(m.at) + (m.note ? ': ' + m.note + (/[.!?]$/.test(m.note) ? '' : '.') : '.')
     + (!isManagerOf(l.rmKey) ? '' : since ? ' The RM updated the CRM ' + niceTime(l.ownLastAt) + '.' : ' No CRM update from the RM since.');
 }
+/* The RM reads what is wanted and by when; a manager also what happens otherwise. */
+const flashText = l => (isManagerOf(l.rmKey) ? 'Flashing until ' + niceTime(l.flash.until) + ', asked by ' + l.flash.by : l.flash.by + ' asks you to work on this lead by ' + niceTime(l.flash.until))
+  + (l.flash.note ? ': ' + l.flash.note + (/[.!?]$/.test(l.flash.note) ? '' : '.') : '.') + (isManagerOf(l.rmKey) ? ' Without a CRM entry or call from the RM by then, ' + l.flash.by + ' gets an email.' : '');
 function renderAlert(l){
   const text = alertText(l);
   return [
+    isFlashing(l) && h('p', { class: 'notice bad flash-note' }, flashText(l)),
     l.important && h('p', { class: 'notice important' }, importantText(l)),
     text && h('p', { class: 'notice answer' + (/failed|rejected/.test(l.alert.state) ? ' bad' : '') }, [].concat(text).map(t => h('span', {}, t + ' '))),
     l.cp && h('p', { class: 'notice cp' }, l.cp.confirmedBy ? 'Channel partner, confirmed by ' + l.cp.confirmedBy + '. ' + l.cp.sign
@@ -55,10 +59,10 @@ const openFormOn = (l, kind) => () => { App.openForm = cardKey(l) + '|' + kind; 
 function renderActions(l){
   if (App.data.me.readOnly) return null;
   const open = kind => openFormOn(l, kind);
-  const manager = isManagerOf(l.rmKey), reminder = manager ? l.myReminder : l.reminder, canAnswer = !manager && l.due && !['waiting', 'disputed'].includes(l.alert.state);
+  const manager = isManagerOf(l.rmKey), reminder = manager ? l.myReminder : l.reminder, canAnswer = l.due && !['waiting', 'disputed'].includes(l.alert.state);
   return h('div', { class: 'actions' },
-    canAnswer && btn('Close alert', open('close'), true),
-    canAnswer && btn('Disagree', open('disagree')),
+    canAnswer && btn('Action done', open('close'), true),
+    canAnswer && !manager && btn('Disagree', open('disagree')),
     manager && l.alert.state === 'disputed' && [
       btn('Accept', open('accept'), true),
       btn('Do not accept', open('reject'))],
@@ -67,18 +71,20 @@ function renderActions(l){
       btn('Not a CP', e => send(e, l, 'salesAppCheckCp', { sign: l.cp.sign, yes: false }, 'Saved'))],
     manager && (l.important ? btn('Remove important mark', e => send(e, l, 'salesAppSetImportant', { on: false, leads: [{ rmKey: l.rmKey, leadId: l.leadId }] }, 'No longer marked important')) : btn('Mark as important', open('important'))),
     reminder ? btn('Mark reminder done', e => send(e, l, 'salesAppReminderDone', { reminderId: reminder.id }, 'Reminder done')) : btn('Remind me', open('remind')),
-    (l.urgent || l.flashOff) && !l.rmFlashOff && manager && flashButton(l.rmKey, l.leadId, l.flashOff, l.flashOff ? 'Turn flashing on' : 'Stop flashing'));
+    manager && (isFlashing(l) ? btn('Stop flashing', e => send(e, l, 'salesAppSetFlashing', { on: false, leads: [{ rmKey: l.rmKey, leadId: l.leadId }] }, 'Flashing stopped')) : btn('Flash for 3 hours', open('flash'))));
 }
 
-const CLOSE_HINT = 'This does not close the lead in the CRM. The next CRM update checks it: if the CRM shows it, ', CLOSE_DONE = 'Closed. It will be checked after the next CRM update';
+const CLOSE_HINT = 'The lead itself stays open in the CRM. The next CRM update checks it: ', CLOSE_DONE = 'Moved to "All open leads". The next CRM update checks it';
+const FLASH_HINT = 'Only leads that a manager chooses flash. If the RM has not written in the CRM or called by then, you get an email with the RM and the lead ID.';
 const FORMS = {
-  close: { fn: 'salesAppMarkDone', label: 'Why are you closing this alert?', need: l => issueNeed(l.issue), hint: CLOSE_HINT + 'the lead is only under "All open leads". If not, the alert opens again and says why.', button: 'Close alert', done: CLOSE_DONE, req: () => ({}) },
-  closeplan: { fn: 'salesAppClosePlan', label: 'Why are you closing this activity?', need: (l, key) => l.plans.filter(p => p.key === key).map(planNeed)[0], hint: CLOSE_HINT + 'it leaves the Activities tab. If not, it opens again and says why.', button: 'Close activity', done: CLOSE_DONE, req: (l, key) => ({ plan: key }) },
+  close: { fn: 'salesAppMarkDone', label: 'What was done on this lead?', need: l => issueNeed(l.issue), hint: 'The lead moves to "All open leads" now. ' + CLOSE_HINT + 'if the action is not in the CRM, the lead comes back here and says why.', button: 'Action done', done: CLOSE_DONE, req: () => ({}) },
+  closeplan: { fn: 'salesAppClosePlan', label: 'What happened with this activity?', need: (l, key) => l.plans.filter(p => p.key === key).map(planNeed)[0], hint: 'It leaves the Activities tab now. ' + CLOSE_HINT + 'if it is not in the CRM, it comes back and says why.', button: 'Activity done', done: CLOSE_DONE, req: (l, key) => ({ plan: key }) },
   disagree: { fn: 'salesAppDisagree', label: 'Why is this alert wrong?', hint: 'Your manager decides. The alert stays quiet until then.', button: 'Send to manager', done: 'Sent to your manager', req: () => ({}) },
   accept: { fn: 'salesAppDecide', label: 'Why was this alert wrong?', hint: 'The alert stays hidden while this issue lasts. Your comment is also used to check why the alert was wrong.', button: 'Accept', done: 'Accepted. The alert is closed', req: l => ({ disputeId: l.alert.id, accept: true }) },
   reject: { fn: 'salesAppDecide', label: 'Reason for the RM', hint: 'The alert comes back for the RM.', button: 'Do not accept', done: 'The alert is back for the RM', req: l => ({ disputeId: l.alert.id, accept: false }) },
   important: { fn: 'salesAppSetImportant', label: 'Why is it important? (optional)', hint: 'The RM sees this and gets a pop-up. The lead stays on top of their list until you remove the mark.', button: 'Mark as important', done: 'Marked important for the RM', req: l => ({ on: true, leads: [{ rmKey: l.rmKey, leadId: l.leadId }] }) },
-  remind: { fn: 'salesAppSetReminder', label: 'Note (optional)', hint: 'The lead flashes on top of the list in 1 hour, while this app is open.', managerHint: 'You get a pop-up in 1 hour, while this app is open. The RM does not see it. To reach the RM, use "Mark as important".', button: 'Remind me in 1 hour', done: 'You will be reminded in 1 hour', req: () => ({}) },
+  flash: { fn: 'salesAppSetFlashing', label: 'What should the RM do? (optional)', hint: FLASH_HINT, button: 'Flash for 3 hours', done: 'Flashing for 3 hours', req: l => ({ on: true, leads: [{ rmKey: l.rmKey, leadId: l.leadId }] }) },
+  remind: { fn: 'salesAppSetReminder', label: 'Note (optional)', hint: 'You get a pop-up in 1 hour, while this app is open, and the lead goes to the top of the list.', managerHint: 'You get a pop-up in 1 hour, while this app is open. The RM does not see it. To reach the RM, use "Mark as important".', button: 'Remind me in 1 hour', done: 'You will be reminded in 1 hour', req: () => ({}) },
 };
 function renderForm(l){
   const [kind, about] = App.openForm.split('|').pop().split('>'), f = FORMS[kind], need = f.need && f.need(l, about);
@@ -91,7 +97,7 @@ function renderForm(l){
     save(e.submitter, f.fn, Object.assign({ rmKey: l.rmKey, leadId: l.leadId, text: text.value }, f.req(l, about)), f.done, closeForm, error);
   } },
     h('label', {}, f.label, text),
-    need && h('p', { class: 'hint' }, h('b', {}, 'Needed: '), need),
+    need && h('p', { class: 'hint' }, h('b', {}, 'Needed in the CRM: '), need),
     hint && h('p', { class: 'hint' }, hint),
     error,
     h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, f.button), btn('Cancel', () => { closeForm(); render(); })));
@@ -108,14 +114,14 @@ function dropLostForm(){
 /* Reminders that are due, on top of a list: in one person's list theirs and the manager's own; in "Team leads" only the person's own. */
 function renderDueReminders(leads){
   const due = leads.filter(l => myReminderDue(l) || (reminderDue(l) && (App.rmKey !== '*' || !isManagerOf(l.rmKey)))), note = l => (myReminderDue(l) ? l.myReminder : l.reminder).comment;
-  return due.length > 0 && h('div', { class: 'alarm flash', id: 'dueReminders', role: 'alert' },
+  return due.length > 0 && h('div', { class: 'alarm', id: 'dueReminders', role: 'alert' },
     h('span', {}, (due.length === 1 ? 'Reminder: contact lead ' : 'Reminders: contact leads ') + due.map(l => leadName(l) + (note(l) ? ' (' + note(l) + ')' : '')).join(', ') + ' now.'),
     btn(due.length === 1 ? 'Show lead' : 'Show leads', () => { App.filter = 'reminders'; App.filters = {}; App.search = ''; render(); }));
 }
 
 /* For the RM's direct manager: reminders that came due while the RM's app was not open. */
 function renderMissed(){
-  return App.data.missed.map(p => h('div', { class: 'alarm flash', 'data-missed': p.key, role: 'alert' },
+  return App.data.missed.map(p => h('div', { class: 'alarm', 'data-missed': p.key, role: 'alert' },
     h('span', {}, p.name + ' has not opened the app for ' + (p.leads.length === 1 ? 'a reminder' : p.leads.length + ' reminders') + ': '
       + p.leads.map(l => 'lead ' + leadName(l) + ', due ' + niceTime(l.at) + (l.comment ? ' (' + l.comment + ')' : '')).join('; ') + '.'),
     btn('Show', () => { go({ rmKey: p.key, screen: 'todo', filter: 'reminders' }); loadFresh(); })));

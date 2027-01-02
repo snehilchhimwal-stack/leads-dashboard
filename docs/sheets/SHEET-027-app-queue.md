@@ -17,7 +17,7 @@ The RM / TL app's to-do list. Rewritten by every build of `GS-024`; read by the 
 
 `SALES_APP_QUEUE_HEADERS_` (`SalesAppQueue.gs`), read by header name. Rows whose `built_at` differs from the first row's are ignored.
 `data_at` = when the CRM data was imported; `issue_since` = since when the issue is listed without a break (carried over from the previous list,
-so do not clear this tab by hand); `team_suggestion` and `cp_flag` are for managers only and the app never sends them to an RM.
+so do not clear this tab by hand); `team_suggestion` and `cp_flag` are for managers only and the app never sends them to an RM. `own_work_at` (last column) = the RM's newest CRM entry or call; it ends a flash.
 
 ## Data Lifecycle
 

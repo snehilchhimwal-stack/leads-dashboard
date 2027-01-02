@@ -45,8 +45,8 @@ function salesAppLoad(req) {
       appUrl: session.isManager ? saAppUrl_() : '',
       now: saStamp_(now), builtAt: queue.builtAt, dataAt: queue.dataAt,
       me: { name: session.name, role: session.role, key: session.selfKeys[0] || '', isManager: session.isManager, isAdmin: session.isAdmin, viewAs: session.viewAs, readOnly: session.readOnly, team: session.team, ownKey: session.ownKey, ownView: session.ownView },
-      rm: all ? { key: '*', name: 'All RMs', flashOff: null }
-        : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey, flashOff: saRmFlashOff_(logState, rmKey) } : null,
+      rm: all ? { key: '*', name: 'All RMs' }
+        : rmKey ? { key: rmKey, name: people[rmKey] ? people[rmKey].name : rmKey } : null,
       leads: saTodoView_(leads, logState, all ? people : rmKey ? { [rmKey]: true } : {}, session, now),
       team: team,
       missed: missed,
@@ -72,27 +72,27 @@ function salesAppHistory(req) {
   });
 }
 
-// "Close alert", with the reason. Checked against the next CRM data (Alerts.gs). req: { viewAs, rmKey, leadId, text }.
+// "Action done", with what was done: the RM, or a manager above them. Checked against the next CRM data (Alerts.gs). req: { viewAs, rmKey, leadId, text }.
 function salesAppMarkDone(req) {
   return saSave_(function () {
     const c = saAlertCall_(req);
-    saRequireSelf_(c.session, c.lead.rmKey);
     if (c.lead.alert.state === 'waiting') return true; // pressed twice
-    if (!c.lead.due) throw saFail_('This lead has no alert to close.');
-    const reason = saCheckText_(c.req.text, 'Write why you are closing it.');
+    if (!c.lead.due) throw saFail_('This lead has nothing to do right now.');
+    if (c.lead.alert.state === 'disputed') throw saFail_('The RM disagreed with this alert. A manager decides that first.');
+    const reason = saCheckText_(c.req.text, 'Write what was done.');
     saAppendLog_(c.ss, c.session, { kind: 'done', rm_key: c.lead.rmKey, lead_id: c.lead.leadId, comment: reason, issue: c.lead.issue, own_last_at: c.lead.ownLastAt });
     return true;
   });
 }
 
-// "Close activity", with the reason: the RM, or a manager above them, for an activity they can see. Checked like an alert (saPlanClosed_). req: { viewAs, rmKey, leadId, plan: its key, text }.
+// "Activity done", with what happened: the RM, or a manager above them, for an activity they can see. Checked like an alert (saPlanClosed_). req: { viewAs, rmKey, leadId, plan: its key, text }.
 function salesAppClosePlan(req) {
   return saSave_(function () {
     const r = req || {}, ss = saOpen_(), session = saSession_(ss, r.viewAs), lead = saRequireLead_(ss, session, r);
     const plan = saPlans_(lead, session, new Date(), saLogState_(saReadLog_(ss))[lead.rmKey + '|' + lead.leadId]).filter(function (p) { return p.key === String(r.plan || ''); })[0];
     if (!plan) throw saFail_('This activity has changed. Refresh and look again.');
     if (plan.closed && plan.closed.state === 'waiting') return true; // pressed twice
-    const reason = saCheckText_(r.text, 'Write why you are closing it.');
+    const reason = saCheckText_(r.text, 'Write what happened.');
     saAppendLog_(ss, session, { kind: 'plan_done', rm_key: lead.rmKey, lead_id: lead.leadId, comment: reason, ref: plan.key, issue: plan.what + ', ' + plan.from, own_last_at: lead.ownLastAt });
     return true;
   });
@@ -157,17 +157,11 @@ function salesAppReminderDone(req) {
   });
 }
 
-// A manager stops or restarts the flashing of one lead, or (no leadId) of every lead of one RM. The leads stay listed.
-// req: { viewAs, rmKey, leadId, on }.
+// A manager makes leads of their RMs flash for SA_FLASH_HOURS_, or stops it (Important.gs). req: { viewAs, leads: [{ rmKey, leadId }], on, text }.
 function salesAppSetFlashing(req) {
   return saSave_(function () {
     const r = req || {}, ss = saOpen_();
-    const session = saSession_(ss, r.viewAs), rmKey = saKey_(r.rmKey);
-    saRequireManagerOf_(session, rmKey);
-    const leadId = r.leadId ? saRequireLead_(ss, session, r).leadId : '';
-    const state = saLogState_(saReadLog_(ss))[rmKey + '|' + leadId];
-    if (!!(state && state.flashOff) === !r.on) return true; // already so
-    saAppendLog_(ss, session, { kind: r.on ? 'flash_on' : 'flash_off', rm_key: rmKey, lead_id: leadId });
+    saSetFlashing_(ss, saSession_(ss, r.viewAs), r, new Date());
     return true;
   });
 }

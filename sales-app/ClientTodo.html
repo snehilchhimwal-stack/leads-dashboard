@@ -2,21 +2,16 @@
 /* ClientTodo - a list of leads: the alarm, the tabs and the lead cards. What an RM or TL can answer on a card is in ClientAlerts. */
 
 const reminderDue = l => !!l.reminder && l.reminder.at <= istNow();
-/* A manager can stop the flashing of a lead or of all of an RM's leads; a reminder the RM set still flashes when it is due. */
-const flashOff = l => l.rmFlashOff || l.flashOff;
+/* Only a lead that a manager chose flashes, for SA_FLASH_HOURS_ at most (owner, 2027-01-02). The server leaves the flash out once the RM has worked on the lead. */
+const isFlashing = l => !!l.flash && l.flash.until > istNow();
 /* A manager's own reminder on an RM's lead. The RM does not have it. */
 const myReminderDue = l => !!l.myReminder && l.myReminder.at <= istNow();
-/* Overdue means l.urgent everywhere (the Team table, the filter, the red bar), also when a manager stopped the flashing. Flashing is something else: */
-const isFlashing = l => reminderDue(l) || myReminderDue(l) || (l.urgent && !flashOff(l));
+/* Overdue means l.urgent everywhere (the Team table, the filter, the red bar). It is red, but does not flash. */
 /* Twin of saIsTodo_ in Views.gs. */
-const isTodo = l => l.due || l.quiet || !!l.important || reminderDue(l);
+const isTodo = l => l.due || l.quiet || !!l.important || isFlashing(l) || reminderDue(l);
 /* A lead in a sentence: its ID and, when the CRM has one, the client's name. */
 const leadName = l => l.leadId + (l.client ? ' (' + l.client + ')' : '');
 const cardKey = l => l.rmKey + '|' + l.leadId;
-function flashButton(rmKey, leadId, off, text){
-  if (App.data.me.readOnly) return null;
-  return h('button', { class: 'btn', type: 'button', onclick: e => save(e.target, 'salesAppSetFlashing', { rmKey, leadId, on: !!off }, off ? 'Flashing is on again' : 'Flashing stopped') }, text);
-}
 /* Planned in the CRM, but nobody has been in touch for QUIET_DAYS (SA_QUIET_DAYS_ on the server). */
 const QUIET_DAYS = 7;
 const FILTERS = {
@@ -29,16 +24,16 @@ function renderTodo(){
   const d = App.data;
   if (!d.rm) return h('p', { class: 'empty' }, 'You have no leads of your own. Open the Team tab, or choose a person in "View as".');
   if (App.filters.number) return h('section', {}, renderNumberTitle(App.filters.number), renderListTools(), renderCards());
-  const overdue = d.leads.filter(l => l.urgent), quiet = d.leads.filter(l => l.quiet && !isFlashing(l));
+  const overdue = d.leads.filter(l => l.urgent), quiet = d.leads.filter(l => l.quiet && !isFlashing(l)), flashing = d.leads.filter(isFlashing);
   return h('section', {},
-    App.rmKey && App.rmKey !== '*' && h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: () => showTeam() }, '← Back to team'), h('h2', {}, d.rm.name),
-      isManagerOf(d.rm.key) && flashButton(d.rm.key, '', d.rm.flashOff, d.rm.flashOff ? 'Turn flashing on for ' + d.rm.name : 'Stop flashing for ' + d.rm.name)),
-    d.rm.flashOff && h('p', { class: 'notice' }, 'Flashing was stopped by ' + d.rm.flashOff.by + ', ' + niceTime(d.rm.flashOff.at) + '. The leads below still need action.'),
+    App.rmKey && App.rmKey !== '*' && h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: () => showTeam() }, '← Back to team'), h('h2', {}, d.rm.name)),
     App.rmKey === '*' && App.filters.status !== ALERT_STATUS.disputed && renderToDecide(d.leads.filter(l => l.alert.state === 'disputed').length),
     renderMyReminders(),
     App.rmKey === '*' && renderSentReminders(),
     renderDueReminders(d.leads),
-    overdue.length > 0 && h('div', { class: 'alarm' + (overdue.some(l => !flashOff(l)) ? ' flash' : ''), id: 'overdueBar', role: 'alert' },
+    flashing.length > 0 && h('div', { class: 'alarm flash', id: 'flashBar', role: 'alert' },
+      h('strong', {}, String(flashing.length)), h('span', {}, (flashing.length === 1 ? 'lead is' : 'leads are') + ' flashing. ' + (flashing.some(l => !isManagerOf(l.rmKey)) ? 'Work on ' + (flashing.length === 1 ? 'it' : 'them') + ' first. Each card says by when.' : 'Each card says until when.'))),
+    overdue.length > 0 && h('div', { class: 'alarm', id: 'overdueBar', role: 'alert' },
       h('strong', {}, String(overdue.length)), h('span', {}, overdue.length === 1 ? 'lead is overdue. Contact this client now.' : 'leads are overdue. Start with the ones at the top.')),
     quiet.length > 0 && h('p', { class: 'notice', id: 'quiet' }, (quiet.length === 1 ? '1 lead has' : quiet.length + ' leads have')
       + ' a follow-up planned but no contact in the last ' + QUIET_DAYS + ' days.'),
@@ -85,13 +80,13 @@ function renderCards(){
   const words = App.search.trim(), chosen = chosenFilters();
   const list = App.data.leads
     .filter(l => passesFilters(l) && inList(l))
-    .sort(App.screen === 'activities' ? byPlan : (a, b) => !!b.important - !!a.important || isFlashing(b) - isFlashing(a) || (reminderDue(b) || myReminderDue(b)) - (reminderDue(a) || myReminderDue(a)) || b.quiet - a.quiet); // the server's order otherwise
+    .sort(App.screen === 'activities' ? byPlan : (a, b) => isFlashing(b) - isFlashing(a) || !!b.important - !!a.important || (reminderDue(b) || myReminderDue(b)) - (reminderDue(a) || myReminderDue(a)) || b.urgent - a.urgent || b.quiet - a.quiet); // the server's order otherwise
   const without = chosen.length ? App.data.leads.filter(inList).length : 0; // leads the filters keep out
   const nothing = chosen.length ? 'No lead ' + (words ? 'found for "' + words + '"' : 'here') + ' has ' + chosen.join(', ') + '.' + (without ? ' Without the filters: ' + plural(without, 'lead') + '.' : '')
     : Object.values(App.filters).some(Boolean) ? 'No lead matches these filters.' : words ? 'No open lead matches "' + words + '".'
     : App.screen === 'activities' ? 'Nothing here for ' + PERIODS[App.plan.period].toLowerCase() + '.'
     : { due: 'Nothing to do right now. Every open lead is up to date.', reminders: 'No reminders set. Use "Remind me" on a lead to add one.', all: 'No open leads.' }[App.filter];
-  return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list)), list.length ? cardsWithMore(list) : h('p', { class: 'empty' }, nothing),
+  return h('div', { class: 'cards', id: 'cards' }, h('div', { class: 'actions many' }, remindButton(list), markButtons(list), flashMany(list)), list.length ? cardsWithMore(list) : h('p', { class: 'empty' }, nothing),
     renderNoDay());
 }
 
@@ -106,7 +101,7 @@ function renderCard(l){
   const facts = [App.rmKey === '*' && l.rm, l.project, l.source,
     l.calls !== undefined && l.calls + (l.calls === 1 ? ' call' : ' calls'), l.calls === undefined && (l.ownUpdates ? l.ownUpdates + (l.ownUpdates === 1 ? ' CRM update' : ' CRM updates') + byWhom(l) + ', last ' + niceTime(l.ownLastAt) : 'no CRM update' + byWhom(l) + ' yet'), l.assignedAt && (l.assigned === false ? 'claimed ' : 'assigned ') + niceTime(l.assignedAt), l.unassigned && 'nobody assigned in the CRM',
     l.calls !== undefined && l.lastTouchAt && 'last activity ' + niceTime(l.lastTouchAt), l.followupAt && 'CRM follow-up ' + niceTime(l.followupAt)];
-  return h('article', { class: 'card' + (l.important ? ' marked' : '') + (flashing ? ' urgent flash' : ''), 'data-lead': l.leadId, title: 'Double-click to copy the lead ID' },
+  return h('article', { class: 'card' + (l.important ? ' marked' : '') + (flashing || l.urgent || reminderDue(l) || myReminderDue(l) ? ' urgent' : '') + (flashing ? ' flash' : ''), 'data-lead': l.leadId, title: 'Double-click to copy the lead ID' },
     h('div', { class: 'card-head' },
       h('button', { class: 'lead-id', type: 'button', title: 'Copy lead ID', 'aria-label': 'Copy lead ID ' + l.leadId, onclick: () => copyLeadId(l.leadId) }, l.leadId),
       l.client && h('b', { class: 'client' }, l.client),
@@ -118,12 +113,12 @@ function renderCard(l){
       sharedPill(l),
       l.reminder && h('span', { class: 'pill ' + (reminderDue(l) ? 'alert' : 'wait') }, (theirs ? "RM's reminder " : 'Reminder ') + niceTime(l.reminder.at)),
       l.myReminder && h('span', { class: 'pill ' + (myReminderDue(l) ? 'alert' : 'wait') }, 'Your reminder ' + niceTime(l.myReminder.at)),
-      l.urgent && flashOff(l) && h('span', { class: 'pill' }, 'Flashing stopped by ' + flashOff(l).by)),
+      flashing && h('span', { class: 'pill alert' }, 'Flashing until ' + l.flash.until.slice(11))),
     h('p', { class: 'facts' }, facts.filter(Boolean).join(' · ')),
     renderPlans(l),
     l.quiet && h('p', { class: 'notice quiet' }, 'Follow-up is on ' + dateTime(l.followupAt) + '. No contact in the last ' + QUIET_DAYS + ' days.'),
     renderAlert(l),
-    l.closedBefore && h('p', { class: 'facts' }, closedLine('"' + l.closedBefore.issue.replace(/\d{4}-\d\d-\d\d/, dateTime) + '" was closed', l.closedBefore)),
+    l.closedBefore && h('p', { class: 'facts' }, closedLine('"' + l.closedBefore.issue.replace(/\d{4}-\d\d-\d\d/, dateTime) + '" was marked done', l.closedBefore)),
     l.reminder && l.reminder.comment && h('p', { class: 'facts' }, (theirs ? "RM's reminder note: " : 'Reminder note: ') + l.reminder.comment),
     l.myReminder && l.myReminder.comment && h('p', { class: 'facts' }, 'Your reminder note: ' + l.myReminder.comment),
     l.suggestion && l.alert.state !== 'accepted' && h('div', { class: 'next' }, h('b', {}, 'Next step: '), sentences(l.suggestion).map(t => h('span', {}, t + ' '))),
