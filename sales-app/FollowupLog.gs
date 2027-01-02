@@ -4,10 +4,9 @@
  * from its rows (saLogState_). Kinds: done ("Action done"; comment = why, empty before 2027-01-02; own_last_at = the RM's newest CRM entry at that moment) |
  * plan_done ("Activity done"; comment = why, ref = which one (saPlanKey_), issue = it in words) | dispute (comment = the
  * reason; facts = what the alert was based on, for the AI check of accepted ones) | dispute_ok / dispute_no (a manager's decision; ref = the dispute) | reminder (ref = the manager it is for, empty = the RM) | reminder_done / reminder_seen (ref = the reminder; seen = the RM's own app showed it once it was due) |
- * flash / flash_end (Important.gs: a manager makes leads flash; leads = which, remind_at = until when, comment = what to do) | flash_mail / flash_mail_failed (the backend's
- * email about it; ref = the flash) | flash_off / flash_on (before 2027-01-02, when every overdue lead flashed; no longer read) | cp_yes / cp_no (a manager checked the CP sign; comment = the sign) |
- * important / important_off (Important.gs: a manager marks leads for an RM; leads = which, comment = why; off with ref 'left' = the app ended it) |
- * team_reminder / team_reminder_end (TeamReminders.gs) | note (follow-ups typed here before 2026-12-29's change; still shown).
+ * cp_yes / cp_no (a manager checked the CP sign; comment = the sign) |
+ * team_reminder / team_reminder_end (TeamReminders.gs) | team_reminder_mail / team_reminder_mail_failed (the backend's email about one that is over; ref = the reminder) |
+ * important, important_off, flash, flash_end, flash_off, flash_on (until 2027-01-02, no longer read) | note (follow-ups typed here before 2026-12-29's change; still shown).
  */
 function saReadLog_(ss) {
   return saReadTab_(ss, SA_TABS_.log).filter(function (r) { return r.id; }).map(function (r) {
@@ -19,22 +18,22 @@ function saReadLog_(ss) {
   });
 }
 
-// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null (the RM's own), theirs: { manager: reminder }, flash: { id, by, at, until, note } | null, done: [{ at, by, reason, issue, ownLastAt }] oldest
-// first, plansDone: { plan key: [the same] }, dispute: { id, at, issue, reason, by, decision: { ok, by, at, note } | null } | null, cp: { yes, by, sign } | null, important: { id, by, at, note } | null } }.
+// { 'rmKey|leadId': { notes: newest first, reminder: { id, at, comment } | null (the RM's own), theirs: { manager: reminder }, asks: [{ id, by, at, until, note }] (a manager's reminders), done: [{ at, by, reason, issue, ownLastAt }] oldest
+// first, plansDone: { plan key: [the same] }, dispute: { id, at, issue, reason, by, decision: { ok, by, at, note } | null } | null, cp: { yes, by, sign } | null } }.
 // 'rmKey|' is the RM as a whole. The newest reminder replaces an older one; answering an alert completes a reminder that is due. Pure.
 function saLogState_(entries) {
   const out = {};
   const of = function (e, leadId) {
     const key = e.rmKey + '|' + leadId;
-    return out[key] = out[key] || { notes: [], reminder: null, theirs: {}, flash: null, done: [], plansDone: {}, dispute: null, cp: null, important: null };
+    return out[key] = out[key] || { notes: [], reminder: null, theirs: {}, asks: [], done: [], plansDone: {}, dispute: null, cp: null };
   };
   entries.forEach(function (e) {
-    if (e.kind === 'important' || e.kind === 'important_off') {
-      e.leadIds.forEach(function (id) { of(e, id).important = e.kind === 'important' ? { id: e.id, by: e.by, at: e.at, note: e.comment } : null; });
+    if (e.kind === 'team_reminder') {
+      e.leadIds.forEach(function (id) { of(e, id).asks.push({ id: e.ref, by: e.by, at: e.at, until: e.remindAt, note: e.comment }); });
       return;
     }
-    if (e.kind === 'flash' || e.kind === 'flash_end') {
-      e.leadIds.forEach(function (id) { of(e, id).flash = e.kind === 'flash' ? { id: e.id, by: e.by, at: e.at, until: e.remindAt, note: e.comment } : null; });
+    if (e.kind === 'team_reminder_end') {
+      Object.keys(out).forEach(function (key) { out[key].asks = out[key].asks.filter(function (a) { return a.id !== e.ref; }); });
       return;
     }
     const s = of(e, e.leadId);
@@ -104,12 +103,4 @@ function saCheckText_(text, needed) {
   if (!t && needed) throw saFail_(needed);
   if (t.length > SA_COMMENT_MAX_) throw saFail_('Keep the text under ' + SA_COMMENT_MAX_ + ' characters.');
   return t;
-}
-// The deadline of a team reminder.
-function saCheckDeadline_(text, now) {
-  const at = saTime_(text);
-  if (!at) throw saFail_('Choose a valid date and time.');
-  if (at <= now) throw saFail_('Choose a time in the future.');
-  if (at - now > SA_DEADLINE_MAX_DAYS_ * 864e5) throw saFail_('Choose a time within the next ' + SA_DEADLINE_MAX_DAYS_ + ' days.');
-  return saStamp_(at);
 }

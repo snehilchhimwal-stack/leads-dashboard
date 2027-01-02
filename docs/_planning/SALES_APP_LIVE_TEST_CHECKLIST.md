@@ -39,7 +39,7 @@ Use your normal work login. Reply with the number and OK or NOT OK. If something
 **Now**
 1. Open the app and reload it once. Under "Team" you see only your own RMs.
 2. Press the "To do" number of your RM. A list opens with that many leads.
-3. Go to "Team leads" and search lead A. Press "Mark as important", type "test" and press "Mark as important" again. Tell your RM "A is marked".
+3. Go to "Team leads" and search lead A. Press "Remind" and your RM's name, type "test" and press "Send reminder". Tell your RM "A is marked".
 4. When your RM has sent a disagreement, press Refresh. A pop-up says the RM disagrees with the alert on lead C.
 5. Open lead C. Press "Do not accept", type "test, please follow up" and press "Do not accept" again. Tell your RM.
 6. Search lead B. Press "Remind me", type "test", then "Remind me in 1 hour". Ask your RM: they must NOT see this reminder.
@@ -50,7 +50,7 @@ Use your normal work login. Reply with the number and OK or NOT OK. If something
 8. Unlock your phone and press Refresh. You see your own reminder for lead B.
 9. You also see that your RM has not opened the app for a reminder. Now tell your RM "ready".
 10. When your RM has opened the app, press Refresh. That notice is gone.
-11. Tidy up: on lead B press "Mark reminder done", on lead A press "Remove important mark".
+11. Tidy up: on lead B press "Mark reminder done", under "Team leads" press "End reminder" if it still runs.
 
 ---
 
@@ -59,7 +59,7 @@ Use your normal work login. Reply with the number and OK or NOT OK. If something
 **Before the test**
 - Choose an RM and the TL directly above them. With another manager, TL steps 4, 5 and 9 do not work as described.
 - Tell both that leads A, B and C are real. The test never changes the CRM; only the RM's own normal work does.
-- If one of your team reminders is still running, press "End reminder" first, and send none during the test: its pop-up would come before the ones being tested.
+- If one of your team reminders is still running, press "End reminder" first, and send no other during the test: its pop-up would come before the ones being tested.
 
 **What each step proves**
 
@@ -67,7 +67,7 @@ Use your normal work login. Reply with the number and OK or NOT OK. If something
 |---|---|---|---|
 | 1 | 1, 2 | Sign-in and access for somebody other than the owner; numbers open the right leads | A1, A2, H1 |
 | 2 | | Copying on a phone | J4 |
-| 4 | 3, 11 | Important mark and its pop-up | D6 |
+| 4 | 3, 11 | Team reminder and its pop-up | D6 |
 | 5, 10 | | Done in CRM is checked against real CRM data | C1, C2 |
 | 6, 7 | 4, 5 | Disagree and the TL's answer; typed text is kept | C5, C7, D3 |
 | | 6, 8 | A TL's reminder is their own | E3, E8 |

@@ -28,7 +28,7 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | What an RM may see of others' work | `saForViewer_` in `Views.gs`; the RM's own advice: `salesAppOwnHistoryGs_` in `SalesAppQueue.gs` |
 | Whose history on a client is shown to whom (closed: everybody with the client; open: the RM and the managers above) | `SalesAppHistory.gs` (repo root) and `History.gs`; the box on the card: `ClientHistory.html` |
 | The "possible channel partner" sign | `salesAppCpSignsGs_` in `SalesAppQueue.gs` |
-| "Remind team": who may send, what counts as done, how long it stays | `TeamReminders.gs` (the rules) / `ClientRemind.html` (button, form, message, progress) |
+| "Remind team", the only way a manager puts leads in front of their RMs (owner, 2027-01-02): red and on top for 3 hours, then an email to the manager with the progress per person. Who may send, what counts as done, how long | `TeamReminders.gs` (the rules), `SA_TEAM_REMINDER_HOURS_` in `Config.gs` / `ClientRemind.html` (buttons, choosing RMs in the Team tab, form, message, progress) / `Styles.html` (`.card.asked`) / `salesAppReminderMailGs_` in `SalesAppQueue.gs` (backend: the email) |
 | "Remind me" on a lead (1 hour, the only choice; it reminds who pressed it, so a manager's is separate from the RM's) | `SA_REMINDER_MINUTES_` in `Config.gs`, `saMyReminder_` in `FollowupLog.gs` / `ClientAlerts.html` (words, the alert on top) |
 | What "To do" counts (Team table and the RM's tab) | `saIsTodo_` in `Views.gs` **and** `isTodo` in `ClientTodo.html` (a test compares them). "Overdue" is `urgent` everywhere |
 | A reminder that comes due while the RM's app is not open: the alert to their direct manager | `MissedReminders.gs` / `renderMissed` in `ClientAlerts.html` |
@@ -36,15 +36,13 @@ leads tab -> SalesAppQueue.gs (backend project, every 30 minutes) -> App_Queue -
 | "Share screenshot with dev" | `Share.gs` (the email, limits) / `ClientShare.html` (the picture and form) |
 | What each screen receives | `Views.gs` |
 | What the page may call | `Api.gs` - the only file with public functions; all others end in `_` |
-| Colours, layout, flashing | `Styles.html` |
+| Colours, layout | `Styles.html` |
 | Copying, times, server calls | `ClientCore.html` |
 | The filters above a list and above the Team table (its numbers then count only the matching leads: `teamRows` in `ClientTeam.html`): they offer only what fits together, and a clash is not applied but explained (the bar at the top that says what is chosen and opens them, on every screen: the end of the same file) | `ClientFilters.html` |
 | The Activities tab and the managers' summary: the periods (a week is Monday to Sunday), who gets which plans, the counts / the screens | `Activities.gs` / `ClientActivities.html` |
 | "Activity done" (the RM, or a manager above them): what it does / what the card says / when a comment cancels a visit | `saPlanClosed_` in `Activities.gs` / `planNeed` in `ClientActivities.html` / `salesAppVisitOffGs_` in `SalesAppActivities.gs` |
 | What counts as a planned visit, and what is read as "Proposed, not in CRM" from a comment or a call summary | `SalesAppActivities.gs` in the backend project |
 | The pop-up alerts: who is told what / how many at once, the words, what they open | `Popups.gs` / `ClientPopups.html` |
-| "Mark as important": golden, on top of the RM's list until a manager removes the mark | `Important.gs` (the rules) / `ClientImportant.html` (many leads, choosing RMs in the Team tab), `ClientAlerts.html` (one lead), `ClientTodo.html` (the order), `Styles.html` (gold, and gold to red when also overdue) |
-| Flashing (owner, 2027-01-02: nothing flashes by itself; a manager makes a lead flash for 3 hours, at most 50 at a time): the rules / the buttons / the email to that manager about leads not worked on | `saFlash_` and `saSetFlashing_` in `Important.gs`, `SA_FLASH_HOURS_` in `Config.gs` / `ClientAlerts.html` (one), `ClientImportant.html` (many) / `salesAppFlashMailGs_` in `SalesAppQueue.gs` (backend) |
 | The to-do screen / the team table (on a phone: a block per person, only by `Styles.html`) | `ClientTodo.html` / `ClientTeam.html` |
 | What opens when a number in the team table is clicked | `ClientNumbers.html`; the counts: `saTeamView_` in `Views.gs` (the two must count alike) |
 | The "View as" list, its filters and the rank colours | `ClientViewAs.html` (the rank itself: `saReadPeople_` in `Access.gs`) |

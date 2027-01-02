@@ -2,15 +2,15 @@
 
 // "To do": on the RM's list to act on. Twin of isTodo in ClientTodo.html, so that the Team table and the RM's tab show the same number.
 function saIsTodo_(l, s, nowText) {
-  return !!(l.due || l.quiet || (s && (s.important || saFlash_(s, l, nowText) || (s.reminder && s.reminder.at <= nowText))));
+  return !!(l.due || l.quiet || (s && (saAsked_(s, l, nowText) || (s.reminder && s.reminder.at <= nowText))));
 }
 
-// The leads of the RMs in rmKeys ({ key: anything }) with their notes, reminder and whether a manager made it flash, in the queue's order (most urgent first).
+// The leads of the RMs in rmKeys ({ key: anything }) with their notes, reminder and the manager's running reminder about it, in the queue's order (most urgent first).
 function saTodoView_(leads, logState, rmKeys, session, now) {
   const byClient = saHistoryIndex_(leads), byLead = saLeadIndex_(leads);
   return leads.filter(function (l) { return Object.prototype.hasOwnProperty.call(rmKeys, l.rmKey); }).map(function (l) {
-    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, theirs: {}, flash: null, cp: null, important: null }, plans = saPlans_(l, session, now, s);
-    return Object.assign(saForViewer_(l, s.cp, session), { plans: plans, closedBefore: saClosedBefore_(l, s, plans, saIsManagerOf_(session, l.rmKey)), history: saHistoryLine_(saHistory_(l, byClient, session)), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, myReminder: session.selfKeys.indexOf(l.rmKey) === -1 ? saMyReminder_(s, session, l.rmKey) : null, important: s.important, flash: saFlash_(s, l, saStamp_(now)) }, saUnassigned_(l, byLead, session));
+    const s = logState[l.rmKey + '|' + l.leadId] || { notes: [], reminder: null, theirs: {}, asks: [], cp: null }, plans = saPlans_(l, session, now, s);
+    return Object.assign(saForViewer_(l, s.cp, session), { plans: plans, closedBefore: saClosedBefore_(l, s, plans, saIsManagerOf_(session, l.rmKey)), history: saHistoryLine_(saHistory_(l, byClient, session)), notes: s.notes.slice(0, SA_NOTES_PER_LEAD_), reminder: s.reminder, myReminder: session.selfKeys.indexOf(l.rmKey) === -1 ? saMyReminder_(s, session, l.rmKey) : null, asked: saAsked_(s, l, saStamp_(now)) }, saUnassigned_(l, byLead, session));
   });
 }
 // An RM gets only what they did themselves (owner, 2026-12-29). What others in the team did, and a possible CP, go to the managers above. Totals that
@@ -36,7 +36,7 @@ function saTeamView_(people, leads, entries, logState, now) {
   const rows = {};
   Object.keys(people).forEach(function (k) {
     const above = (people[k].chain || []).filter(function (m) { return m !== k && Object.prototype.hasOwnProperty.call(people, m); })[0]; // chain runs TL, TM, RH, CH
-    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, under: above || '', open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0, flashing: 0, doneLeads: [] };
+    rows[k] = { key: k, name: people[k].name, role: people[k].role, team: people[k].team, under: above || '', open: 0, due: 0, urgent: 0, remindersDue: 0, failed: 0, disputed: 0, doneToday: 0, reminded: 0, doneLeads: [] };
   });
   const nowText = saStamp_(now), today = nowText.slice(0, 10);
   leads.forEach(function (l) {
@@ -49,7 +49,7 @@ function saTeamView_(people, leads, entries, logState, now) {
     const s = logState[l.rmKey + '|' + l.leadId];
     if (saIsTodo_(l, s, nowText)) r.due++;
     if (s && s.reminder && s.reminder.at <= nowText) r.remindersDue++;
-    if (saFlash_(s, l, nowText)) r.flashing++;
+    if (saAsked_(s, l, nowText)) r.reminded++;
   });
   entries.forEach(function (e) {
     const r = rows[e.rmKey];

@@ -159,3 +159,7 @@ A due reminder shown on the own screen counts as seen. Everybody else is unchang
 
 **Client name on every lead (owner, 2026-12-31):** the import already had it (column `client`), so the SQL is unchanged. `SalesAppQueue.gs` writes it as the last App_Queue column,
 `client_name`; the app shows it next to the lead ID on the card, in search, reminders and pop-ups. Sent only with leads the person may see. A list built before this has no names.
+
+**One tool instead of three (owner, 2027-01-02):** "Mark as important" (golden) and "Flash for 3 hours" are gone; "Remind team" does it all, for one lead (on the card), a list, or the
+people chosen in the Team tab. The leads are red and on top of the RM's list for 3 hours, with the message and a pop-up; then the manager gets an email with the progress per person.
+A lead counts as done when the RM writes on it in the CRM or calls, or when it is no longer open with them. A lead has one running reminder at a time. No choice of deadline any more.

@@ -33,7 +33,6 @@ function salesAppLoad(req) {
     const entries = saReadLog_(ss), logState = saLogState_(entries);
     took('log');
     saMarkSeen_(ss, session, all ? session.selfKeys[0] || '' : rmKey, queue.leads, logState, now); // the pop-up shows it on every screen
-    saEndLeftMarks_(ss, session, queue, logState);
     const people = Object.assign({}, session.visible);
     if (session.seesAll) queue.leads.forEach(function (l) { // RMs with leads but no RM_Hierarchy row
       if (!people[l.rmKey]) people[l.rmKey] = { key: l.rmKey, name: l.rm, role: 'Not in RM_Hierarchy', team: '' };
@@ -157,25 +156,7 @@ function salesAppReminderDone(req) {
   });
 }
 
-// A manager makes leads of their RMs flash for SA_FLASH_HOURS_, or stops it (Important.gs). req: { viewAs, leads: [{ rmKey, leadId }], on, text }.
-function salesAppSetFlashing(req) {
-  return saSave_(function () {
-    const r = req || {}, ss = saOpen_();
-    saSetFlashing_(ss, saSession_(ss, r.viewAs), r, new Date());
-    return true;
-  });
-}
-
-// A manager marks leads as important for their RMs, or takes the mark off (Important.gs). req: { viewAs, leads: [{ rmKey, leadId }], on, text }.
-function salesAppSetImportant(req) {
-  return saSave_(function () {
-    const r = req || {}, ss = saOpen_();
-    saSetImportant_(ss, saSession_(ss, r.viewAs), r);
-    return true;
-  });
-}
-
-// A manager's message to the RMs about some of their leads (TeamReminders.gs). req: { viewAs, leads: [{ rmKey, leadId }], remindAt, text }.
+// A manager's message to the RMs about some of their leads for SA_TEAM_REMINDER_HOURS_ (TeamReminders.gs). req: { viewAs, leads: [{ rmKey, leadId }], text }.
 function salesAppRemindTeam(req) {
   return saSave_(function () {
     const r = req || {}, ss = saOpen_();

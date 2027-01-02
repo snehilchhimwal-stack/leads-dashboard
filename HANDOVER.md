@@ -1114,8 +1114,8 @@ A third part of the system: a web app for RMs and their managers, in `sales-app/
 exposes every public function of its project, and this backend's send emails). `SalesAppQueue.gs` (`GS-024`, hourly, in the backend) writes
 `App_Queue` with the same rules and suggestions as the emails, and `SalesAppKpi.gs` (`GS-025`) saves `App_KPI_Daily`. The app reads
 `App_Queue` + `RM_Hierarchy`, shows each person only the RMs at or below them, and adds follow-ups and reminders to `App_Log`. It never
-writes to the CRM. The backend also reads `App_Log`: leads a manager made flash for 3 hours and nobody worked on go to that manager by email
-(`salesAppFlashMailsGs_`, after the list is built in `emailJobWatchdog`, 2027-01-02). What to edit for each change, tests and go-live steps: `sales-app/README.md`.
+writes to the CRM. The backend also reads `App_Log`: when a manager's 3-hour "Remind team" is over, that manager gets the progress per person by email
+(`salesAppReminderMailsGs_`, after the list is built in `emailJobWatchdog`, 2027-01-02). What to edit for each change, tests and go-live steps: `sales-app/README.md`.
 
 ### Project reports - Danube Dubai Event, Vir Codename Opportunity (2026-11-26)
 

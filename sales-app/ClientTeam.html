@@ -3,7 +3,7 @@
    person's list, a team's name to fold it. On a phone Styles.html shows each row as a block: the first three numbers large, the others only above zero. */
 const TEAM_COLUMNS = [
   { key: 'name', label: 'Name' }, { key: 'urgent', label: 'Overdue', hot: true }, { key: 'due', label: 'To do' }, { key: 'open', label: 'Open leads' },
-  { key: 'failed', label: 'Reopened', hot: true }, { key: 'disputed', label: 'To decide', hot: true }, { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'doneToday', label: 'Marked done today' }, { key: 'flashing', label: 'Flashing', hot: true },
+  { key: 'failed', label: 'Reopened', hot: true }, { key: 'disputed', label: 'To decide', hot: true }, { key: 'remindersDue', label: 'Reminders due', hot: true }, { key: 'doneToday', label: 'Marked done today' }, { key: 'reminded', label: 'Reminded', hot: true },
 ];
 const ROLE_NAMES = { A1: 'Area Manager', TL: 'Area Manager', TM: 'Territory Manager', RH: 'Regional Head', CH: 'Cluster Head', S1: 'RM', S2: 'RM', S3: 'RM' };
 const roleName = r => ROLE_NAMES[r.role] || r.role;

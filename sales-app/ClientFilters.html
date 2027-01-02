@@ -9,7 +9,7 @@ const LEAD_FILTERS = {
   stage: { label: 'Stage', of: l => l.stage },
   issue: { label: 'Issue', of: l => !l.issue ? 'No issue' : l.issue.startsWith('No update for') ? 'No update for 24 hours or more' : l.issue },
   overdue: { label: 'Overdue', of: l => l.urgent ? 'Yes' : 'No' },
-  important: { label: 'Important', of: l => l.important ? 'Yes' : 'No', only: () => !!App.filters.important || App.data.leads.some(l => l.important) },
+  asked: { label: 'Team reminder', of: l => isAsked(l) ? 'Yes' : 'No', only: () => !!App.filters.asked || App.data.leads.some(isAsked) },
   status: { label: 'Alert status', of: l => alertStatus(l) },
   followup: { label: 'CRM follow-up', of: followupGroup },
   contact: { label: 'Client contact', of: l => l.contact },

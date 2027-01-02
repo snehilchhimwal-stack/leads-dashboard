@@ -1,5 +1,5 @@
 <style>
-:root{--mark:#e0a800;--ink:#16202e;--soft:#5a6677;--line:#d9dfe7;--bg:#f2f4f7;--card:#fff;--go:#0b5f66;--alert:#c62d16;--alert-bg:#fdebe7;--wait:#8a5a00;--wait-bg:#fff3d6;
+:root{--ink:#16202e;--soft:#5a6677;--line:#d9dfe7;--bg:#f2f4f7;--card:#fff;--go:#0b5f66;--alert:#c62d16;--alert-bg:#fdebe7;--wait:#8a5a00;--wait-bg:#fff3d6;
   font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -46,15 +46,10 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
 .notice.answer span + span{margin-top:5px}
 .empty{padding:34px 0;color:var(--soft)}
 
-/* The big alert. It pulses under once a second; "reduce motion" turns the pulse off and keeps the colour. */
+/* The big alert. Nothing flashes (owner, 2027-01-02). */
 .alarm{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:16px;padding:18px 20px;border-radius:10px;background:var(--alert);color:#fff}
 .alarm strong{font-size:34px;line-height:1}
 .alarm span{flex:1 1 200px;font-size:17px;font-weight:600}
-@keyframes alarm{0%,100%{background:var(--alert)}50%{background:#ff6a4d}}
-@keyframes edge{0%,100%{box-shadow:0 0 0 0 rgba(198,45,22,.0)}50%{box-shadow:0 0 0 5px rgba(198,45,22,.38)}}
-.flash.alarm{animation:alarm 1.4s ease-in-out infinite}
-.flash.card{animation:edge 1.4s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.flash.alarm,.flash.card{animation:none}.flash.card{box-shadow:0 0 0 3px rgba(198,45,22,.38)}}
 
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 .bar input{flex:1 1 200px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fff}
@@ -86,13 +81,11 @@ main *{scroll-margin-top:var(--under,0px)} /* not for the bar itself: the page w
 th{font-size:13px;font-weight:650;color:var(--soft)}
 
 /* A manager's message to the team: on top of the RM's list, and with its progress for the manager. */
-.ask{display:grid;gap:6px;justify-items:start;margin-bottom:14px;padding:14px 16px;border:1px solid var(--go);border-radius:10px;background:#e3f1f2}
-.ask.late{border-color:var(--alert);background:var(--alert-bg)}
+.ask{display:grid;gap:6px;justify-items:start;margin-bottom:14px;padding:14px 16px;border:2px solid var(--alert);border-radius:10px;background:var(--alert-bg)}
 .ask-from{font-size:13px;color:var(--soft)}
 .ask-text{max-width:75ch;font-size:17px;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
 .ask .actions{margin-top:4px}
-.ask.sent{background:#fff}
-.ask.sent.late{background:var(--alert-bg)}
+.ask.sent{border:1px solid var(--go);background:#fff}
 .progress{display:grid;gap:4px;width:min(420px,100%);margin:4px 0 0;padding:0;list-style:none}
 .progress li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-top:1px solid var(--line)}
 .actions.many{margin-top:0}
@@ -101,14 +94,10 @@ th{font-size:13px;font-weight:650;color:var(--soft)}
 .cards{display:grid;gap:12px}
 .card{padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .card.urgent{border-color:var(--alert)}
-/* Golden: marked important by a manager. Red: the app's own alert. Both: from gold to red. */
-.card.marked{border:2px solid var(--mark);background:#fff9e3}
-.card.marked.urgent{border-color:transparent;background:linear-gradient(90deg,#fff3c9,#fde3dc) padding-box,linear-gradient(90deg,var(--mark),var(--alert)) border-box}
-.card.marked.flash{animation-name:edge-both}
-@keyframes edge-both{0%,100%{box-shadow:0 0 0 3px rgba(224,168,0,.55)}50%{box-shadow:0 0 0 5px rgba(198,45,22,.42)}}
-.pill.marked{background:var(--mark);color:#2e2100}
-.notice.important{background:#ffefb8;color:#4d3800}
-.popup.marked{border-left-color:var(--mark)}
+/* Red all over: a manager's reminder is running. Only a red edge: overdue, or the person's own reminder is due. */
+.card.asked{border:2px solid var(--alert);background:var(--alert-bg)}
+.card.asked .notice.bad{background:#fff}
+.card.asked .pill.alert{background:var(--alert);color:#fff}
 .pick{display:inline-flex;padding:6px 8px 6px 0;vertical-align:middle;cursor:pointer}
 .pick input{width:18px;height:18px;margin:0;accent-color:var(--go);cursor:pointer}
 .card-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}

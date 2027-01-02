@@ -1,7 +1,11 @@
 <script>
-/* ClientRemind - "Remind team": the manager's button and form, the message on top of an RM's list, and the progress. The rules are in TeamReminders.gs. */
+/* ClientRemind - "Remind team": the manager's buttons and form, the RMs chosen in the Team tab, the message on top of an RM's list, the red cards, and the progress.
+   The rules are in TeamReminders.gs. */
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
-const TODAY_END = ' 18:00', TOMORROW_NOON = ' 12:00';
+/* A lead with a manager's running reminder: red and on top. The server leaves it out once the RM has worked on the lead. */
+const isAsked = l => !!l.asked && l.asked.until > istNow();
+const withDot = t => /[.!?]$/.test(t) ? t : t + '.';
+const askedText = l => l.asked.by + (isManagerOf(l.rmKey) ? ' reminded ' + l.rm + ', until ' : ' asks you to finish this by ') + niceTime(l.asked.until) + ': ' + withDot(l.asked.note) + (isManagerOf(l.rmKey) ? ' No CRM entry or call since.' : '');
 
 /* "Show" on a reminder is a filter like the others: App.filters.reminder = its id. */
 let reminderSet = { data: null }; // worked out once per load, as every filter asks for it
@@ -18,11 +22,11 @@ const hasReminder = id => [...App.data.reminders.mine, ...App.data.reminders.sen
 /* On top of the RM's list. A manager who opens the RM's list sees the same. */
 function renderMyReminders(){
   return App.data.reminders.mine.map(r => {
-    const late = r.until < istNow(), n = r.left.length, on = App.filters.reminder === r.id;
-    return h('div', { class: 'ask' + (late ? ' late' : ''), 'data-reminder': r.id, role: 'status' },
+    const n = r.left.length, on = App.filters.reminder === r.id;
+    return h('div', { class: 'ask', 'data-reminder': r.id, role: 'status' },
       h('p', { class: 'ask-from' }, 'Message from ' + r.by + ', ' + niceTime(r.at)),
       h('p', { class: 'ask-text' }, r.text),
-      h('p', {}, (late ? 'The deadline was ' : 'Finish by ') + niceTime(r.until) + '. ' + (r.total - n) + ' of ' + r.total + ' done.'),
+      h('p', {}, 'Finish by ' + niceTime(r.until) + '. ' + (r.total - n) + ' of ' + r.total + ' done.'),
       btn(on ? 'Show all my leads' : n === 1 ? 'Show this lead' : 'Show these ' + n + ' leads',
         () => { App.filters = on ? {} : { reminder: r.id }; App.filter = on ? 'due' : 'all'; App.search = ''; render(); }));
   });
@@ -31,12 +35,12 @@ function renderMyReminders(){
 /* For a manager: what was sent and how far each RM is. */
 function renderSentReminders(){
   return App.data.reminders.sent.map(r => {
-    const total = r.rms.reduce((n, p) => n + p.total, 0), left = r.rms.reduce((n, p) => n + p.left.length, 0), late = r.until < istNow() && left > 0;
+    const total = r.rms.reduce((n, p) => n + p.total, 0), left = r.rms.reduce((n, p) => n + p.left.length, 0);
     const open = App.openReminders.has(r.id);
-    return h('div', { class: 'ask sent' + (late ? ' late' : ''), 'data-reminder': r.id },
+    return h('div', { class: 'ask sent', 'data-reminder': r.id },
       h('p', { class: 'ask-from' }, 'Team reminder from ' + r.by + ', ' + niceTime(r.at)),
       h('p', { class: 'ask-text' }, r.text),
-      h('p', {}, h('b', {}, (total - left) + ' of ' + total + ' done'), (r.until < istNow() ? '. The deadline was ' : '. Finish by ') + niceTime(r.until) + '.'),
+      h('p', {}, h('b', {}, (total - left) + ' of ' + total + ' done'), (r.over ? '. Ended ' + niceTime(r.until) + '. The email with the progress per person comes after the next CRM update.' : '. Runs until ' + niceTime(r.until) + '.')),
       h('div', { class: 'actions' },
         h('button', { class: 'btn', type: 'button', 'aria-expanded': String(open), onclick: () => { open ? App.openReminders.delete(r.id) : App.openReminders.add(r.id); render(); } }, open ? 'Hide progress' : 'Progress per person'),
         left > 0 && btn(left === 1 ? 'Show the lead left' : 'Show the ' + left + ' left', () => { go({ rmKey: '*', screen: 'todo', filter: 'all', filters: { reminder: r.id } }); loadFresh(); }),
@@ -46,39 +50,65 @@ function renderSentReminders(){
   });
 }
 
-/* The button is about the leads on the screen, minus the manager's own. */
-function remindButton(list){
-  const leads = App.data.me.readOnly ? [] : list.filter(l => isManagerOf(l.rmKey));
-  return leads.length > 0 && h('button', { class: 'btn', id: 'remindTeam', type: 'button', onclick: () => openRemind(leads) },
+/* The button is about the leads given, minus the manager's own and those that have a running reminder. */
+function remindButton(list, done){
+  const leads = App.data.me.readOnly ? [] : list.filter(l => isManagerOf(l.rmKey) && !isAsked(l));
+  return leads.length > 0 && h('button', { class: 'btn', id: 'remindTeam', type: 'button', onclick: () => openRemind(leads, done) },
     App.rmKey === '*' ? 'Remind team about ' + (leads.length === 1 ? 'this lead' : 'these ' + leads.length + ' leads') : 'Remind ' + App.data.rm.name + ' about ' + (leads.length === 1 ? 'this lead' : 'these ' + leads.length + ' leads'));
 }
 
-function openRemind(leads){
+function openRemind(leads, done){
   const counts = {};
   leads.forEach(l => { counts[l.rm] = (counts[l.rm] || 0) + 1; });
   const names = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
-  const day = plus => istText(Date.now() + plus * 864e5).slice(0, 10), today = day(0) + TODAY_END, tomorrow = day(1) + TOMORROW_NOON;
   const text = h('textarea', { id: 'remindText', rows: 3, maxlength: 1000 }, App.filters.followup === 'Follow-up missed' ? 'Please clear these missed follow-ups first.' : 'Please work on these leads first.');
-  const until = h('input', { id: 'remindUntil', type: 'datetime-local', required: true, min: istNow().replace(' ', 'T'), value: (today > istNow() ? today : tomorrow).replace(' ', 'T') });
-  const pick = (label, at) => h('button', { class: 'chip', type: 'button', onclick: () => { until.value = at.replace(' ', 'T'); } }, label);
   const error = h('p', { class: 'error', role: 'alert' });
   const box = h('dialog', { class: 'share', 'aria-labelledby': 'remindTitle', onclose: () => box.remove() },
     h('form', { class: 'form', onsubmit: e => {
       e.preventDefault();
       error.textContent = '';
-      save(e.submitter, 'salesAppRemindTeam', { leads: leads.map(l => ({ rmKey: l.rmKey, leadId: l.leadId })), remindAt: until.value, text: text.value },
-        'Reminder sent to ' + plural(names.length, 'person', 'people'), () => box.close(), error);
+      save(e.submitter, 'salesAppRemindTeam', { leads: leads.map(l => ({ rmKey: l.rmKey, leadId: l.leadId })), text: text.value },
+        'Reminder sent to ' + plural(names.length, 'person', 'people'), () => { box.close(); if (done) done(); }, error);
     } },
       h('h2', { id: 'remindTitle' }, 'Remind ' + (names.length === 1 ? names[0] : 'team') + ' about ' + plural(leads.length, 'lead')),
       h('p', { class: 'hint', id: 'remindWho' }, names.map(n => n + ' (' + counts[n] + ')').join(', ')),
       h('label', {}, 'Message', text),
-      h('label', {}, 'Finish by (India time)', until),
-      h('div', { class: 'actions' }, today > istNow() && pick('Today' + TODAY_END, today), pick('Tomorrow' + TOMORROW_NOON, tomorrow)),
-      h('p', { class: 'hint' }, 'Each person sees this on top of their list in this app, with only their own leads. No email or WhatsApp is sent. A lead counts as done once the RM updates it in the CRM.'),
+      h('p', { class: 'hint' }, 'For 3 hours these leads are red and on top of each person\'s list, with your message. Then you get an email with the progress per person. A lead counts as done once the RM writes on it in the CRM or calls.'),
       error,
       h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'submit' }, 'Send reminder'), h('button', { class: 'btn', type: 'button', onclick: () => box.close() }, 'Cancel'))));
   document.body.append(box);
   box.showModal();
   startIn(text);
+}
+
+/* Choosing RMs in the Team tab: a box before each name, and one before a team's name for everyone in it. */
+const mayPick = key => !App.data.me.readOnly && hasTeam() && isManagerOf(key);
+function pickBox(keys, name){
+  const all = keys.filter(mayPick), chosen = all.filter(k => App.picked.has(k));
+  if (!all.length) return null;
+  const box = h('input', { type: 'checkbox', 'aria-label': 'Choose ' + name, checked: chosen.length === all.length, onchange: e => {
+    all.forEach(k => { if (e.target.checked) App.picked.add(k); else App.picked.delete(k); });
+    render();
+    [...document.querySelectorAll('.pick input')].find(x => x.getAttribute('aria-label') === 'Choose ' + name)?.focus();
+  } });
+  box.indeterminate = chosen.length > 0 && chosen.length < all.length;
+  return h('label', { class: 'pick' }, box);
+}
+/* What can be done with the leads of the RMs chosen: all open ones or only the overdue ones; with filters on, only the matching ones. */
+function renderPicked(){
+  const people = App.data.team.filter(r => App.picked.has(r.key) && mayPick(r.key));
+  if (!people.length) return null;
+  const keys = people.map(r => r.key), all = App.data.leads.filter(l => keys.includes(l.rmKey) && matches(l, App.filters)), words = chosenFilters(), late = all.filter(l => l.urgent);
+  const ask = !App.filters.overdue, only = ask && App.pickedOverdue, leads = only ? late : all; // the Overdue filter already says which
+  const clear = () => { App.picked.clear(); App.pickedOverdue = false; };
+  const choice = (overdue, label) => h('button', { class: 'chip', type: 'button', 'data-overdue': String(overdue), 'aria-pressed': String(only === overdue),
+    onclick: () => { App.pickedOverdue = overdue; render(); document.querySelector('#picked [data-overdue="' + overdue + '"]').focus(); } }, label);
+  return h('div', { class: 'ask sent', id: 'picked', role: 'status' },
+    h('p', {}, h('b', {}, plural(people.length, 'person', 'people') + ' chosen, ' + plural(leads.length, only ? 'overdue lead' : 'lead')), (words.length ? ' with ' + words.join(', ') : '') + ': ' + people.map(r => r.name).join(', ')),
+    ask && h('div', { class: 'actions', role: 'group', 'aria-label': 'Which of their leads' }, choice(false, 'All open leads (' + all.length + ')'), choice(true, 'Only overdue (' + late.length + ')')),
+    h('div', { class: 'actions' },
+      remindButton(leads, clear),
+      leads.length > 0 && btn('Show ' + plural(leads.length, 'lead'), () => { go({ rmKey: '*', screen: 'todo', filter: 'all', filters: Object.assign({}, App.filters, only && { overdue: 'Yes' }, { people: keys }) }); render(); }),
+      btn('Clear choice', () => { clear(); render(); })));
 }
 </script>
