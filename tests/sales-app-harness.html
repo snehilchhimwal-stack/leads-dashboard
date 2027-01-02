@@ -306,7 +306,7 @@ function serverTests({ fake, run, source }) {
   eq(out('asha'), 'This app is still being tested and is not open to you yet.', 'open teams: "all" does not replace SALES_APP_OPEN_TO');
   fake.props.SALES_APP_OPEN_TO = 'everyone';
   eq([load('tara@example.test').data.teamsOpen, load('admin@example.test', { viewAs: 'tara lead' }).data.teamsOpen], [null, null], 'open teams: only the admin screen says it');
-  set(' Central, Harbour , Pre Sales'); eq(run.saOpenTeams_(), ['central', 'harbour', 'pre sales'], 'open teams: only what the setting says, no team is open in the code (owner, 2027-01-02)');
+  set(' Central, Harbour , Pre Sales'); eq(run.saOpenTeams_(), ['central', 'harbour', 'pre sales'], 'open teams: only what the setting says, no team is open in the code (owner, 2027-01-02)'); set('all');
   }
 
   // One region at a time (owner, 2027-01-02)
