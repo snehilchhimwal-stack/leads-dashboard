@@ -888,7 +888,7 @@ function runRmHierarchySyncTests_() {
           TestAssertEqual_(byName[n].was, ['Ayaz Bagwan'], 'real pins: ' + n + ' was under Ayaz Bagwan');
         });
         ['Wasim Shaikh', 'Shaikh Wasim Shaikh Harun'].forEach(function (n) { TestAssertEqual_([byName[n].was, byName[n].set.tl], [['Omkar Ghate'], 'Firoj Shaikh'], 'real pins: ' + n + ' moved from Omkar Ghate to Firoj Shaikh'); });
-        ['Akash A Ugale', 'Akash Ugale', 'Prajwal Shetty'].forEach(function (n) {
+        ['Akash A Ugale', 'Akash Ugale', 'Prajwal Shetty', 'Anmol Sah'].forEach(function (n) {
           const rr = RM_HIERARCHY_RAW_.filter(function (r) { return r[2] === n; })[0], set = byName[n].set;
           TestAssertEqual_([rr[0], rr[3], rr[4], rr[5], rr[6]], [byName[n].team, set.tl, set.tm, set.rh, set.ch], 'real pins: ' + n + '\'s pin equals the RM_HIERARCHY_RAW_ row');
         });

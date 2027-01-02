@@ -1101,7 +1101,7 @@ const RMSYNC_PINNED_OVERRIDES_ = [
   // 2026-12-31: the nightly sync had put Snehil Chhimwal in Tanvi's CH column; HR Live and the rest of the team have them as RH.
   { name: 'Tanvi Agarwadkar', set: { tl: 'Manisha rathod', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-31', why: 'new joiner under Manisha rathod, RH Snehil Chhimwal (HR Live)' },
   { name: 'Gaurav Lavate', add: true, team: 'Pre Sales', hrTeam: 'Intern - Pre Sales', role: 'S3', set: { tl: 'Manisha rathod', tm: '', rh: 'Snehil Chhimwal', ch: '' }, since: '2026-12-31', why: 'new joiner, Pre Sales intern; user: under Manisha rathod' },
-  { name: 'Anmol Sah', add: true, team: 'Central', hrTeam: 'Intern Central', role: 'S1', set: { tl: '', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2026-12-26', why: 'new joiner, Central intern (HR Live)' },
+  { name: 'Anmol Sah', add: true, team: 'Harbour', hrTeam: 'Intern Central', role: 'S1', set: { tl: '', tm: 'Akash A Ugale', rh: '', ch: 'Sanjyota Bhosale' }, since: '2027-01-02', why: 'user: intern in Harbour, under Akash A Ugale' },
 ];
 // Indirection so the tests can supply their own pins (the real ones name live people).
 function rmSyncPinnedOverridesGs_() { return RMSYNC_PINNED_OVERRIDES_; }
