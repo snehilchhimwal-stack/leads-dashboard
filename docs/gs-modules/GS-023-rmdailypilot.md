@@ -7,7 +7,7 @@
 | **Owner** | Snehil |
 | **Component Status** | Pilot |
 | **Record Status** | Draft |
-| **Last Verified** | 2026-12-12 - local suite (4 clock variants) and 6 mutations |
+| **Last Verified** | 2027-01-02 - `94f32d0`, local suite and 6 mutations |
 
 ## Purpose / reason to exist
 
