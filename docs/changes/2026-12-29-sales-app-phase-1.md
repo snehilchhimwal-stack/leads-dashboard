@@ -173,3 +173,8 @@ made-up leads the page gets 32 KB for an RM, 1.6 MB for a head with 1,500 leads 
 over several) chooses one there; until then no team is read or sent, and Team leads and Activities ask for it too. The reminders and pop-ups are then about that region. The Region
 filter of the same day is gone. Known limit: the folded history line and "Shared with" name only RMs of the chosen region; the opened history has everybody the person may see.
 "View as" lists only managers; a press on one opens their own screen and the RMs right below them.
+
+**Regions in a side panel, and a reload comes back to the same place (owner, 2027-01-02):** the region is chosen in a panel at the left that stays while scrolling; on a phone or a
+narrow window it is one drop-down line. For admins the panel groups the regions by who can sign in, instead of the sentence on top. Opening the app gives Home; reloading the page
+gives the same tab, region, filters and place on the page. That is kept in the browser's `sessionStorage`, so it ends with the browser tab or the day; text typed in a form is not kept.
+If the browser keeps nothing, or the place may not be seen any more, the app starts on Home.

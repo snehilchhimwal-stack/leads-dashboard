@@ -112,10 +112,11 @@ async function pageHtml() {
     const every = window.setInterval; window.__timers = []; window.setInterval = (f, ms) => { window.__timers.push({ f, ms }); return every(f, ms); }; window.google = { script: { url: { getLocation: f => setTimeout(() => f({ hash: parent.__hash || '', parameter: {}, parameters: {} }), 5) }, run: make(() => {}, () => {}) } }; })();<\/script>`;
   return html.replace('<head>', () => '<head>' + shim).replace('<base target="_top">', '');
 }
-async function openApp(email, hash) {
+async function openApp(email, hash, reload) { // reload: the same browser tab again, so what it keeps (sessionStorage) is still there
   window.__hash = hash || '';
   __server.fake.email = email;
   document.querySelector('iframe')?.remove();
+  if (!reload) sessionStorage.clear();
   const frame = document.createElement('iframe');
   frame.allow = 'clipboard-write';
   frame.srcdoc = await pageHtml();
@@ -893,10 +894,35 @@ async function screenTests({ fake }) {
   $('#refresh').click(); await until(() => !$('#refresh').disabled); eq([$('#region').value, asked.at(-1)], ['North', 'North/*'], 'regions: a refresh keeps it');
   press('Home'); const link = $('[data-person="asha demo"] a.num').getAttribute('href').split('#')[1]; eq(/region=North/.test(link), true, 'regions: a number link knows its region');
   w = await openApp('chand@example.test', '#' + link); d = w.document; await until(() => $('#numberTitle')); eq([$('#region').value, $$('.card').length > 0], ['North', true], 'regions: so the new tab shows those leads');
-  w = await openApp('admin@example.test'); d = w.document; eq([!!$('#noRegion'), !!$('#teamsOpen')], [true, true], 'regions: the same for an admin'); await choose('North'); seeAs('tara lead'); await until(() => /Viewing/.test($('#title').textContent));
+  w = await openApp('admin@example.test'); d = w.document; eq([!!$('#noRegion'), $('#teamsOpen')], [true, null], 'regions: the same for an admin');
+  eq($$('.region-list h3, .region-list button').map(x => x.textContent), ['Can sign in', 'North', 'South', 'Other', 'Not in RM_Hierarchy'], 'side panel: an admin sees there who can sign in, not in a text on top'); await choose('North'); seeAs('tara lead'); await until(() => /Viewing/.test($('#title').textContent));
   eq([$('#region'), $('#tabTeam').getAttribute('aria-current'), who()], [null, 'true', 'asha demo,bala demo,jai speling,jai spelling,tara lead'], 'regions: a manager with one region gets their team at once');
   seeAs('asha demo'); await until(() => $('.card')); eq([$('#region'), $('#tabTodo').getAttribute('aria-current')], [null, 'true'], 'regions: an RM has none, and starts on their own list');
-  window.__byRegion = false; window.__delay = null; fake.reset();
+  // The side panel, and coming back after a reload (owner, 2027-01-02)
+  const pressRegion = async r => { $$('.region-list button').find(b => b.textContent === r).click(); const during = [$('#side').hidden, $('.region-list [aria-current=true]').textContent, $('main').textContent]; await until(() => !/Loading/.test($('main').textContent)); return during; };
+  const marked = () => $$('.region-list [aria-current=true]').map(b => b.textContent).join(), tab = () => $('.tabs [aria-current=true]').textContent;
+  const reopen = async (email, hash, reload) => { window.__delay = (fn, req) => { asked.push(req.region + '/' + (req.rmKey || 'me')); return 20; }; w = await openApp(email, hash, reload); d = w.document; };
+  await reopen('chand@example.test'); eq([$('#side').hidden, marked(), $$('.region-list button').map(b => b.textContent)], [false, '', ['North', 'South']], 'side panel: a manager gets the regions, none marked');
+  eq(await pressRegion('South'), [false, 'South', 'Loading…'], 'side panel: stays while the region loads, with the new one marked'); eq([who(), marked()], ['chand head,cyrus demo,other lead', 'South'], 'side panel: a press brings that region');
+  press('My to-do'); eq($('#side').hidden, true, 'side panel: not on the own to-do list');
+  press('Team leads'); await until(() => $('.card')); press('All open leads'); $('#filter-stage').value = [...$('#filter-stage').options].filter(o => o.value && !o.disabled).at(-1).value; $('#filter-stage').dispatchEvent(new w.Event('change'));
+  const before = () => [tab(), marked(), $('#filter-stage').value, $$('.card').map(c => c.dataset.lead).join()], was = before();
+  asked.length = 0; await reopen('chand@example.test', '', true); eq([before(), asked], [was, ['South/*']], 'reload: the same tab, region, filter and leads, with one load');
+  d.body.style.minHeight = '4000px'; w.scrollTo(0, 300); await new Promise(r => setTimeout(r, 350)); eq(JSON.parse(sessionStorage.salesAppPlace).y, 300, 'reload: how far down is kept');
+  press('Activities'); await reopen('chand@example.test', '', true); eq(tab(), 'Activities', 'reload: Activities too');
+  await reopen('chand@example.test'); eq([tab(), marked(), !!$('#noRegion')], ['Home', '', true], 'opening: a new browser tab starts on Home');
+  await pressRegion('North'); await reopen('chand@example.test', '', true); eq([tab(), marked(), who()], ['Home', 'North', 'asha demo,bala demo,chand head,tara lead'], 'reload: Home keeps its region');
+  { const f = document.querySelector('iframe'), drop = () => getComputedStyle($('.region-drop')).display !== 'none'; f.style.width = '390px'; w.eval('App.filtersFolded = true; render()'); await new Promise(r => setTimeout(r, 200));
+  eq([drop(), $('#region').value, $('#filterBar').hidden, $('#region').getBoundingClientRect().top >= $('#filterBar').getBoundingClientRect().bottom, $('.totals').getBoundingClientRect().top > $('#region').getBoundingClientRect().bottom], [true, 'North', false, true, true], 'phone: the regions are one drop-down, not under the filter bar');
+  f.style.width = '1300px'; await new Promise(r => setTimeout(r, 200)); eq([drop(), $('#side').getBoundingClientRect().right <= $('#main').getBoundingClientRect().left + 1], [false, true], 'computer: the regions are beside the page'); f.style.width = ''; w.eval('App.filtersFolded = false; render()'); }
+  const place = JSON.parse(sessionStorage.salesAppPlace), put = (o, at) => { document.querySelector('iframe').remove(); /* a closing page saves its own place first */ sessionStorage.salesAppPlace = JSON.stringify(Object.assign({}, place, o, { at: Object.assign({}, place.at, { screen: 'activities' }, at) })); };
+  put({ day: '2020-01-01' }); await reopen('chand@example.test', '', true); eq(tab(), 'Home', 'reload: the next day starts on Home');
+  put({}, { viewAs: 'nobody here' }); await reopen('chand@example.test', '', true); eq([tab(), $('#title').textContent], ['Home', 'Chand Head'], 'reload: a place that may not be seen any more gives Home, not an error');
+  put({}, { filters: { gone: 'x' } }); await reopen('chand@example.test', '', true); eq([tab(), w.eval('App.filters')], ['Activities', {}], 'reload: a filter that no longer exists is dropped');
+  await reopen('chand@example.test', '#' + link); await until(() => $('#numberTitle')); press('Home'); await reopen('chand@example.test', '#' + link, true); eq(tab(), 'Home', 'reload: a tab opened from a number stays where the person went');
+  await reopen('asha@example.test', '', true); eq([tab(), $('#side').hidden], ['My to-do', true], 'reload: an RM who takes over the browser tab gets their own list');
+  await reopen('asha@example.test'); press('Activities'); await reopen('asha@example.test', '', true); eq(tab(), 'Activities', 'reload: an RM stays on Activities');
+  window.__byRegion = false; window.__delay = null; sessionStorage.clear(); fake.reset();
   }
 
   // Pop-up alerts on the page

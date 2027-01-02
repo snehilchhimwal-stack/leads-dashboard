@@ -21,11 +21,13 @@ function render(){
     old && h('p', { class: 'notice' }, 'This lead data is more than ' + STALE_MINUTES / 60 + ' hours old. Check the CRM for the latest.'),
     d.me.readOnly && h('p', { class: 'notice', id: 'lookOnly' }, 'You see what ' + d.me.name + ' sees. You can look, but not change anything here. ',
       btn('Back to my screen', () => switchView(''))),
-    byRegion && renderRegion(),
+    byRegion && unknownTeamsNote(),
     ...renderMissed(),
     byRegion && !d.region ? h('p', { class: 'empty', id: 'noRegion' }, 'Choose a region to see its team.') : App.screen === 'team' ? renderTeam() : App.screen === 'activities' ? renderActivities() : renderTodo(),
   ].filter(Boolean));
+  drawSide(byRegion);
   drawFilterBar();
+  savePlace();
 }
 
 let loadNo = 0, waitingFor = ''; // waitingFor: whose list the newest request brings
@@ -47,14 +49,17 @@ async function load(first, background){
     App.data = data;
     dropLostForm();
     if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
+    if (!data.me.isManager && App.screen === 'team') App.screen = 'todo';
     if (first && data.me.isManager) App.screen = 'team'; // always the first screen of a manager (owner, 2027-01-02)
     const typing = document.activeElement === $('search') && $('search').selectionStart;
     render();
     if (typing !== false && $('search')) { $('search').focus(); $('search').setSelectionRange(typing, typing); }
+    if (backTo) { window.scrollTo(0, backTo.y); backTo = null; savePlace(); }
     updatePopups(first === false); // false: this tab was opened from a number (start)
     if (App.screen === 'team') needTeamLeads();
   } catch (e) {
     if (mine !== loadNo) return;
+    if (backTo) { forgetPlace(); return load(true); } // e.g. that list may not be seen any more: start as usual
     if (App.data && !first) toast(e.message);
     else showOnly(e.message);
   } finally {
@@ -64,19 +69,39 @@ async function load(first, background){
 function showOnly(text){ $('main').replaceChildren(h('p', { class: 'empty' }, text)); drawFilterBar(); }
 function go(change){ Object.assign(App, { filtersFolded: isPhone(), filtersOver: false, search: '', openForm: '', formText: '', filters: {} }, change); }
 /* One region at a time (owner, 2027-01-02): the team and its leads are loaded only once a region is chosen. Somebody whose people are all in one region has no list. */
-function renderRegion(){
-  return h('div', { id: 'regionBar' }, teamsOpenNote(), h('label', {}, 'Region', h('select', { id: 'region', onchange: e => setRegion(e.target.value) },
-    h('option', { value: '' }, 'Choose a region'), App.data.regions.map(r => h('option', { value: r, selected: r === App.data.region }, r)))));
+/* They stand in a panel at the left; on a phone or a narrow window the same choice is one drop-down (Styles.html shows one of the two). */
+function regionGroups(){
+  const all = App.data.regions, t = App.data.teamsOpen;
+  if (!t) return [['', all]];
+  const groups = [['Can sign in', t.open], ['Only some can sign in', t.part], ['Admins only', t.closed]].map(([label, names]) => [label, all.filter(r => names.includes(r))]);
+  return groups.concat([['Other', all.filter(r => !groups.some(g => g[1].includes(r)))]]).filter(g => g[1].length);
+}
+function drawSide(shown){
+  $('side').hidden = !shown;
+  document.body.classList.toggle('with-side', !!shown);
+  if (!shown) return $('side').replaceChildren();
+  const groups = regionGroups(), at = $('side').scrollTop, focused = document.activeElement.dataset.region;
+  const option = r => h('option', { value: r, selected: r === App.region }, r);
+  $('side').replaceChildren(
+    h('label', { class: 'region-drop' }, 'Region', h('select', { id: 'region', onchange: e => setRegion(e.target.value) }, h('option', { value: '' }, 'Choose a region'),
+      groups.flatMap(([label, names]) => label ? [h('optgroup', { label }, names.map(option))] : names.map(option)))),
+    h('div', { class: 'region-list' }, h('h2', {}, 'Region'), groups.flatMap(([label, names]) => [label && h('h3', {}, label),
+      ...names.map(r => h('button', { type: 'button', 'data-region': r, 'aria-current': String(r === App.region), onclick: () => r === App.region || setRegion(r) }, r))])));
+  $('side').scrollTop = at;
+  const again = focused && [...document.querySelectorAll('[data-region]')].find(b => b.dataset.region === focused);
+  if (again) again.focus({ preventScroll: true });
 }
 function setRegion(region){
   go({ region, rmKey: '*', filtersFolded: App.filtersFolded }); // the same screen, without the filters and the search of the last region
   App.held = {};
   App.picked.clear();
+  drawSide(true); // stays while the region loads, with the new one marked
   loadFresh();
 }
 /* Clears the screen before another person's leads load, so nobody's list is ever shown under someone else's name. */
 function loadFresh(first){
   App.data = null;
+  if (first) drawSide(false); // another person's regions
   showOnly('Loading…');
   if (waitingFor !== whose()) load(first); // else it is on its way already
 }
@@ -128,11 +153,43 @@ const remindersDueNow = () => App.data.leads.filter(l => reminderDue(l) || myRem
 const nextReminderDue = () => !!App.data.nextReminder && App.data.nextReminder <= istNow(); // also one on a lead that is not on this screen
 setInterval(() => { if (!busy() && (nextReminderDue() || (App.screen === 'todo' && remindersDueNow() !== App.remindersShown))) { render(); load(); } }, 15000);
 
+/* Where somebody was, so that reloading the page comes back to it (owner, 2027-01-02): the tab, region, filters, search and how far down. Kept by the browser for
+   this browser tab and this day only; a newly opened app always starts on Home. Never what was typed in a form. hash: a tab opened from a number is its own start. */
+const PLACE = 'salesAppPlace', PLACE_KEYS = ['screen', 'viewAs', 'region', 'rmKey', 'filter', 'plan', 'filters', 'search', 'sort', 'filtersFolded'];
+const FILTER_KEYS = () => Object.keys(LEAD_FILTERS).concat('number', 'reminder', 'people', 'leads');
+let backTo = null, openedWithHash = ''; // backTo: the place to return to, until it is on the screen
+function savePlace(){
+  if (!App.data || backTo) return;
+  const at = Object.fromEntries(PLACE_KEYS.map(k => [k, App[k]]));
+  try { sessionStorage.setItem(PLACE, JSON.stringify({ day: istNow().slice(0, 10), hash: openedWithHash, y: Math.round(window.scrollY), folded: [...App.folded], at })); } catch (e) { /* the browser keeps nothing: Home, as on opening */ }
+}
+function savedPlace(hash){
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PLACE));
+    if (!p || p.day !== istNow().slice(0, 10) || p.hash !== hash) return null;
+    p.at.filters = Object.fromEntries(Object.entries(p.at.filters).filter(([k]) => FILTER_KEYS().includes(k))); // the app can be newer than the saved place
+    return p;
+  } catch (e) { return null; }
+}
+function forgetPlace(){
+  backTo = null;
+  App.folded.clear();
+  go({ screen: 'todo', viewAs: '', region: '', rmKey: '', filter: 'due', plan: { period: 'today', kind: '' }, sort: { by: 'urgent', dir: -1 } });
+}
+{
+  let timer = 0;
+  window.addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(savePlace, 200); }, { passive: true });
+  window.addEventListener('pagehide', savePlace);
+}
+
 /* Opened from a number in the Team table (ClientNumbers): start with those leads. Google gives the part after the # only through getLocation. */
 let started = false;
 function start(hash){
   if (started) return;
   started = true;
+  openedWithHash = String(hash || '');
+  backTo = savedPlace(openedWithHash);
+  if (backTo) { Object.assign(App, backTo.at, { folded: new Set(backTo.folded) }); load(); return; }
   const number = numberFromHash(hash);
   App.filtersFolded = isPhone();
   if (number) showNumber(number);

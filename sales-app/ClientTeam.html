@@ -52,13 +52,16 @@ function teamSize(n){
   return [managers && count(managers, 'manager'), rest && count(rest, 'RM')].filter(Boolean).join(', ');
 }
 
-/* For an admin: who can sign in now. A name in the setting that matches nothing is said out loud, or a region would stay closed without anybody knowing why. */
+/* For an admin: who can sign in now; with a choice of regions the side panel says it (drawSide in ClientMain). A name in the setting that matches nothing is said out loud, or a region would stay closed without anybody knowing why. */
 function teamsOpenNote(){
   const t = App.data.teamsOpen;
   if (!t) return null;
   const line = (label, names) => names.length > 0 && h('span', {}, h('b', {}, label), names.join(', ') + '. ');
-  return h('div', { id: 'teamsOpen' }, h('p', { class: 'hint' }, line('Can sign in: ', t.open), line('Only some people: ', t.part), line('Not open yet, admins only: ', t.closed)),
-    t.unknown.length > 0 && h('p', { class: 'notice', role: 'alert' }, 'No team or manager has the name: ' + t.unknown.join(', ') + '. Check the setting SALES_APP_TEAMS.'));
+  return h('div', { id: 'teamsOpen' }, h('p', { class: 'hint' }, line('Can sign in: ', t.open), line('Only some people: ', t.part), line('Not open yet, admins only: ', t.closed)), unknownTeamsNote());
+}
+function unknownTeamsNote(){
+  const t = App.data.teamsOpen;
+  return !!t && t.unknown.length > 0 && h('p', { class: 'notice', role: 'alert', id: 'unknownTeams' }, 'No team or manager has the name: ' + t.unknown.join(', ') + '. Check the setting SALES_APP_TEAMS.');
 }
 
 function renderTeam(){
