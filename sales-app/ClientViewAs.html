@@ -33,6 +33,7 @@ function switchView(key){
   nameViewAs(ViewAs.people.find(p => p.key === key));
   $('popups').replaceChildren(); // they were about somebody else
   App.picked.clear();
+  App.pickedOverdue = false;
   App.held = {};
   loadFresh(true);
 }

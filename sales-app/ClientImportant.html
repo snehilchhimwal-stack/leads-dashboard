@@ -59,17 +59,22 @@ function pickBox(keys, name){
   box.indeterminate = chosen.length > 0 && chosen.length < all.length;
   return h('label', { class: 'pick' }, box);
 }
-/* What can be done with the leads of the RMs chosen; with filters on, only the matching ones. */
+/* What can be done with the leads of the RMs chosen: all open ones or only the overdue ones; with filters on, only the matching ones. */
 function renderPicked(){
   const people = App.data.team.filter(r => App.picked.has(r.key) && mayPick(r.key));
   if (!people.length) return null;
-  const keys = people.map(r => r.key), leads = App.data.leads.filter(l => keys.includes(l.rmKey) && matches(l, App.filters)), words = chosenFilters();
-  const clear = () => { App.picked.clear(); };
+  const keys = people.map(r => r.key), all = App.data.leads.filter(l => keys.includes(l.rmKey) && matches(l, App.filters)), words = chosenFilters(), late = all.filter(l => l.urgent);
+  const ask = !App.filters.overdue, only = ask && App.pickedOverdue, leads = only ? late : all; // the Overdue filter already says which
+  const clear = () => { App.picked.clear(); App.pickedOverdue = false; };
+  const choice = (overdue, label) => h('button', { class: 'chip', type: 'button', 'data-overdue': String(overdue), 'aria-pressed': String(only === overdue),
+    onclick: () => { App.pickedOverdue = overdue; render(); document.querySelector('#picked [data-overdue="' + overdue + '"]').focus(); } }, label);
   return h('div', { class: 'ask sent', id: 'picked', role: 'status' },
-    h('p', {}, h('b', {}, plural(people.length, 'person', 'people') + ' chosen, ' + plural(leads.length, 'lead')), (words.length ? ' with ' + words.join(', ') : '') + ': ' + people.map(r => r.name).join(', ')),
+    h('p', {}, h('b', {}, plural(people.length, 'person', 'people') + ' chosen, ' + plural(leads.length, only ? 'overdue lead' : 'lead')), (words.length ? ' with ' + words.join(', ') : '') + ': ' + people.map(r => r.name).join(', ')),
+    ask && h('div', { class: 'actions', role: 'group', 'aria-label': 'Which of their leads' }, choice(false, 'All open leads (' + all.length + ')'), choice(true, 'Only overdue (' + late.length + ')')),
     h('div', { class: 'actions' },
       markButtons(leads, clear), flashMany(leads, clear), remindButton(leads),
-      leads.length > 0 && btn('Show ' + plural(leads.length, 'lead'), () => { go({ rmKey: '*', screen: 'todo', filter: 'all', filters: Object.assign({}, App.filters, { people: keys }) }); render(); }),
-      btn('Clear choice', () => { clear(); render(); })));
+      leads.length > 0 && btn('Show ' + plural(leads.length, 'lead'), () => { go({ rmKey: '*', screen: 'todo', filter: 'all', filters: Object.assign({}, App.filters, only && { overdue: 'Yes' }, { people: keys }) }); render(); }),
+      btn('Clear choice', () => { clear(); render(); })),
+    leads.filter(l => !isFlashing(l)).length > FLASH_MAX && h('p', { class: 'hint' }, 'To make leads flash, choose ' + FLASH_MAX + ' or fewer.'));
 }
 </script>
