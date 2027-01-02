@@ -327,6 +327,12 @@ function rmPilotOnlyHelloGs_(text) {
   const greetingOnly = of(other).every(function (x) { return !x.said.replace(/hello|हेलो|हैलो|हलो|[\s.,!?।\-]/gi, ''); });
   return greetingOnly && of(last).reduce(function (n, x) { return n + x.n; }, 0) <= 3;
 }
+const RM_PILOT_CUT_CALL_MINS_ = 5;
+// True when neither the transcript nor the AI verdict says what came of the call. Pure.
+function rmPilotSaysNothingGs_(text, aiVerdict) {
+  const o = historyEntryOutcomeGs_({ comment: text + (aiVerdict ? HISTORY_AI_MARK_GS_ + aiVerdict + ']]' : '') });
+  return o === 'Update' || o === 'No Real Update';
+}
 function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   const raw = String(getVal_(row, colIndex, 'call_transcripts') || '');
   const ci = colIndex.internal_status_comments;
@@ -338,6 +344,14 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
   const noteTimes = rmPilotWordedNoteTimesGs_(row, colIndex);
   let added = [];
   const recs = []; // the transcripts added, for the recorded-twice check below
+  let cuts = null; // minutes at which the RM logged a cut call; read only when a transcript says nothing
+  const cutTimes = function () {
+    if (!cuts) {
+      cuts = historyEntriesGs_(getVal_(row, colIndex, 'internal_status_comments'), getVal_(row, colIndex, 'stage_comments'))
+        .filter(function (e) { return e.outcome === 'Call Declined' || e.outcome === 'Disconnected'; }).map(function (e) { return rmPilotMinutesGs_(String(e.ts).slice(0, 16)); });
+    }
+    return cuts;
+  };
   // 2026-12-19 (phase B2): the AI summary belongs to the NEWEST call, which is the first transcript in the list.
   const aiVerdict = rmPilotAiSummaryVerdictGs_(getVal_(row, colIndex, 'last_call_summary'));
   raw.split(' || ').forEach(function (e, idx) {
@@ -361,6 +375,9 @@ function rmPilotRowWithTranscriptsGs_(row, colIndex) {
       !(idx === 0 && aiVerdict && HISTORY_STOP_GS_[inferOutcomeGs_(aiVerdict)]);
     const helloEntry = m[2].replace(/:/g, ' ').trim() + ': ' + HISTORY_HELLO_ONLY_GS_ + ', call disconnected - ' + m[1];
     if (hello && added.indexOf(helloEntry) !== -1) return; // the same call stored twice counts once
+    // 2027-01-02 (17:00 alert, lead 2265172): the client cut the call after the greeting and the RM logged it ("[Call Declined] call disc"). When the
+    // transcript says nothing either, it is that cut call - not a new talk that hides what the client said before ("not looking for property").
+    if (!hello && rmPilotSaysNothingGs_(text, idx === 0 ? aiVerdict : '') && cutTimes().some(function (t) { return t >= t0 && t <= t0 + RM_PILOT_CUT_CALL_MINS_; })) return;
     recs.push({ i: added.length, key: m[1] + '|' + m[2], text: text.slice(0, RM_PILOT_TX_MAX_CHARS_), hello: hello });
     if (hello) {
       added.push(helloEntry);

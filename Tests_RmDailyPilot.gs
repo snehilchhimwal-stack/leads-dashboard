@@ -264,6 +264,17 @@ function runRmDailyPilotTests_() {
     TestAssertEqual_(inferOutcomeGs_(helloCall), 'Requirement Noted (No Status)', 'only hello: the raw text really reads as a requirement (the fault)');
     TestAssertEqual_(hiOut(helloCall), 'Disconnected', 'only hello: read as a dropped call');
     TestAssert_(hintOf(hiRow(helloCall)).indexOf('BHK') === -1 && hintOf(hiRow(helloCall)).indexOf('requirement') === -1, 'only hello: no requirement in the advice: ' + hintOf(hiRow(helloCall)));
+    // 2027-01-02 (17:00 alert, lead 2265172): a cut call whose transcript says nothing does not hide the earlier "not looking".
+    const cutTx = 'Speaker-1: Hello sir, Speaker-: हाँ बोलो Speaker-1: आपली इक्वयरी आई ती सर';
+    const cutRow = function (internal, text, ai) { return rmPilotRowWithTranscriptsGs_(['Test RM One', internal, '2026-12-11 17:07 Phone Other Person [quality 1.78/5]: ' + text, ai || ''], bci)[1]; };
+    const cutSaid = 'Other Person: [Call Connected] not looking for property - 2026-12-11 13:22';
+    const cutLog = cutSaid + ' | Other Person: [Call Declined] call disc - 2026-12-11 17:0';
+    TestAssert_(cutRow(cutLog + '7', cutTx).indexOf('Call transcript') === -1, 'cut call: the empty transcript is left out');
+    TestAssertContains_(historyDecideGs_(historyEntriesGs_(cutRow(cutLog + '7', cutTx), ''), 'Test RM One', 2, 0, 0, '2026-12-11 08:00:00', 'Suspect', new Date('2026-12-12T13:00:00+05:30')), 'Confirm it is final, then close it', 'cut call: the earlier no decides');
+    TestAssertContains_(cutRow(cutSaid, cutTx), 'Call transcript', 'cut call: without a logged cut the transcript stays');
+    TestAssertContains_(cutRow(cutLog + '6', cutTx), 'Call transcript', 'cut call: a cut logged before this call is another call');
+    TestAssertContains_(cutRow(cutLog + '7', cutTx + ' Speaker-: call me tomorrow'), 'Call transcript', 'cut call: a transcript with a result stays');
+    TestAssertContains_(cutRow(cutLog + '7', cutTx, '**Client Summary** - **Intent Level**: not interested'), 'Call transcript', 'cut call: an AI verdict keeps it');
     // 2026-12-30 (17:00 email): that call was answered, so the advice must not say "none answered".
     const helloAdvice = function (internal, entries, dials) {
       const r = rmPilotRowWithTranscriptsGs_(['Test RM One', internal, entries.join(' || '), ''], bci);

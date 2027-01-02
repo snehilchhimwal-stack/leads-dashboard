@@ -252,7 +252,10 @@ const HINDI_SCRIPT_PHRASES = [
   ['(?:बाद\\s+में|बाद\\s+मे)\\s+(?:कॉल|फोन|फ़ोन|call)', 'call later'],
   ['(?:कॉल|फोन|फ़ोन|call)\\s+(?:बाद\\s+में|बाद\\s+मे)', 'call later'],
   ['(?:पहले\\s+ही|ऑलरेडी|already)\\s+(?:बुक्ड|बुकिंग|बुक|ले\\s+लिया|खरीद\\s+लिया|ख़रीद\\s+लिया|booked)', 'already bought'],
-  ['(?:इंक्वायरी|इन्क्वायरी|एंक्वायरी|enquiry|inquiry)\\s+(?:नहीं|नही|नाही)\\s+(?:की|किया|केली|करी)', 'not enquired'],
+  ['(?:इंक्वायरी|इन्क्वायरी|इन्क्वयरी|एंक्वायरी|enquiry|inquiry)\\s+(?:नहीं|नही|नाही)\\s+(?:की|किया|केली|करी)', 'not enquired'],
+  // 2027-01-02 (17:00 alert, lead 2276363): Marathi "तुम्ही इन्क्वयरी नाही", "इन्क्वायरी केली नाही" - not the question "... नाही का?".
+  ['(?:इंक्वायरी|इन्क्वायरी|इन्क्वयरी|एंक्वायरी|enquiry|inquiry)\\s+केली\\s+(?:नाही|नाहीये)(?!\\s+का(?:\\s|[?।.]|$))', 'not enquired'],
+  ['(?:मी|तुम्ही|आम्ही)\\s+(?:इंक्वायरी|इन्क्वायरी|इन्क्वयरी|एंक्वायरी|enquiry|inquiry)\\s+नाही(?!\\s+का(?:\\s|[?।.]|$))', 'not enquired'],
   ['(?:शहर\\s+से\\s+बाहर|बाहर\\s+गांव|बाहरगांव|आउट\\s+ऑफ\\s+स्टेशन)', 'out of town'],
   // 2026-12-30 (30 Dec 10:00 alert): "गलत phone लगाया है" (2305239), "someone put your number, चुकीची इन्क्वायरी" (2284646), "हम लोग लिए already हो गए" (2282803).
   ['(?:गलत|ग़लत|रॉन्ग|wrong)\\s+(?:phone|call|फोन|फ़ोन|कॉल)\\s+(?:लगाया|लगा|लग\\s+गया|किया)', 'wrong number'],
@@ -757,6 +760,8 @@ const OUTCOME_RULES = [
       if (/\bconnect\s+(on|at|after|tomorrow|back|evening|later)\b/.test(c)) return true;
       // 2026-12-29 (29 Dec 17:00 alert, lead 2305065): "Currently at travel call them latter".
       if (/\bcall\s+(him|her|them|back)\s+(up\s+)?later\b/.test(c)) return true;
+      // 2027-01-02 (17:00 alert, lead 2307006): "still driving" - the client could not talk, call back later. Not "is driving distance".
+      if (/\b(is|was|still|currently|while)\s+driving\b(?!\s+distance)/.test(c)) return true;
       if (/\bcall\s*karo\b/.test(c)) return true; // Hindi/Hinglish "call karo" = "call [me]"
       // 2026-12-16: "need to call thursday" / "call on monday" - a call agreed for a named day (13:00 generic-advice alert).
       if (/\bcall\s+(on\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(c)) return true;
@@ -1202,6 +1207,11 @@ function historyEntries(internalComments, stageComments){
     e.outcome = historyEntryOutcome(e);
     // 2026-12-16 (17:00 alert: "Called her by Homesfy Dialer also, same reply"): "same reply/response" repeats the previous note's result.
     if (i > 0 && (e.outcome === 'Update' || e.outcome === 'No Real Update') && /\bsame\s+(reply|response|answer|thing|status)\b/i.test(String(e.comment || ''))) e.outcome = out[i - 1].outcome;
+    // 2027-01-02 (17:00 alert, lead 2307006): a bare "follow up" says nothing new, so the talk logged just before it on the same day still decides
+    // ("driving, asked to call back"). Not after a no-answer or a reason to stop. KEEP IN SYNC with the twin.
+    const p = i > 0 ? out[i - 1] : null;
+    if (p && e.outcome === 'Update' && e.ts.slice(0, 10) === p.ts.slice(0, 10) && /^\W*(follow(ed|ing)?[\s-]*ups?|f\/?up?)\W*$/i.test(String(e.comment || ''))
+      && historyKind(p) === 'conversation') e.outcome = p.outcome;
   });
   return out;
 }

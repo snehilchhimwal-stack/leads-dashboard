@@ -153,3 +153,12 @@ will ask who enquired"). Before this, the note matched nothing and got the gener
 - "Not fully read" (1 and 2 Jan, four leads): a call made after the last transcripts refresh. 2306531 was called at 09:01, was 1 of 2 at 09:46 and is complete (2 of 2) since the 09:53 refresh. Works as designed.
 - Import late (1 Jan 09:16): the import had caught up by 10:05, when the 10:00 emails had gone out.
 - Tests: headless 5955/0 (also with `--tz UTC` and at 00:00:20 IST), harness 622/0.
+
+## 2 Jan 2027 17:00 alert
+
+- **Callback (DNP):** "still driving" / "is driving" (lead 2307006), not "driving distance".
+- **Bare "follow up" note:** says nothing new, so the talk logged just before it on the same day decides (2307006). Not after a no-answer or a reason to stop.
+- **Junk / Duplicate Lead:** Marathi "तुम्ही इन्क्वयरी नाही", "इन्क्वायरी केली नाही" = did not enquire (2276363), not the question "... नाही का?".
+- **Cut call (emails and the app only):** the RM logged the call as cut ("[Call Declined] call disc") within 5 minutes and the transcript says nothing: the transcript is left out, so the client's earlier "not looking for property" decides (2265172).
+- No change: 2282177 (the recording has only the RM's opening words) and 2302875 (see 29 Dec).
+- Tests: headless 6015/0 (also with `--tz UTC` and at 00:00:20 IST), harness 636/0.
