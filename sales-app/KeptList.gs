@@ -15,8 +15,13 @@ const SA_KEEP_LIST_SECONDS_ = 2700; // a new list comes every 30 minutes; older 
 const SA_KEEP_BATCH_ = 50; // pieces per question to Google
 
 // Changes when a new version of the app reads the rows differently: a copy made by the old version is then not used.
-function saListShape_() { return 'per RM' + String(saLeadOfRow_) + JSON.stringify(SA_SAME_PERSON_); }
+function saListShape_() { return 'per RM, whole' + String(saLeadOfRow_) + JSON.stringify(SA_SAME_PERSON_); }
 
+// The build of the last whole list that was kept, '' = none. It is used while a newer one is still being written.
+const SA_KEEP_LAST_ = 'list|last';
+function saLastKept_() {
+  try { return CacheService.getScriptCache().getAll([SA_KEEP_LAST_])[SA_KEEP_LAST_] || ''; } catch (e) { return ''; }
+}
 function saKeepName_(build) { return 'list|' + build; }
 // The cache keys of one RM's pieces. place: [the RM's number, how many pieces].
 function saKeepKeys_(build, place) {
@@ -68,7 +73,8 @@ function saKeepList_(build, list) {
     saBatches_(keys).forEach(function (some) { put(some, pieces); });
     const name = saKeepName_(build), last = {};
     last[name] = JSON.stringify(index);
-    put([name], last); // last: with it, everything is there
+    last[SA_KEEP_LAST_] = build;
+    put([name, SA_KEEP_LAST_], last); // last: with it, everything is there
   } catch (e) {
     console.error('saKeepList_: ' + e.message);
   }

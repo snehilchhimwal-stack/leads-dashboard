@@ -46,7 +46,9 @@ const SALES_APP_QUEUE_HEADERS_ = ['built_at', 'rm_key', 'rm', 'lead_id', 'projec
   // What of the lead was not read yet ('comments 3 of 5'), else empty: such a lead has no issue, advice or activity (owner, 2026-12-31).
   'not_read',
   // The RM's newest CRM entry or call, for a team reminder (salesAppRemindersOverGs_).
-  'own_work_at'];
+  'own_work_at',
+  // how many rows this list has: Google writes a long list in parts, and the app does not use one that is not all there yet (2027-01-02).
+  'build_rows'];
 const SALES_APP_FOLLOWUP_PASSED_ = 'Follow-up date passed';
 // Listed, but not flashed: these are not one missed action the RM can clear at once.
 const SALES_APP_NOT_URGENT_ = ['Inactive-RM Lead Added', "Behind on Today's Calls", 'Stuck 48h+'];
@@ -372,8 +374,8 @@ function salesAppCellGs_(v) {
   if (v === null || v === undefined) return '';
   return typeof v === 'string' && /^[=+\-@']/.test(v) ? "'" + v : v;
 }
-function salesAppQueueRowGs_(lead, builtAt) {
-  return SALES_APP_QUEUE_HEADERS_.map(function (h) { return h === 'built_at' ? builtAt : salesAppCellGs_(lead[h]); });
+function salesAppQueueRowGs_(lead, builtAt, rows) {
+  return SALES_APP_QUEUE_HEADERS_.map(function (h) { return h === 'built_at' ? builtAt : h === 'build_rows' ? rows : salesAppCellGs_(lead[h]); });
 }
 // The tab, created with its header when missing, with room for `rowsNeeded` rows. Shared with SalesAppKpi.gs.
 function salesAppSheetGs_(ss, name, headers, rowsNeeded) {
@@ -385,7 +387,7 @@ function salesAppSheetGs_(ss, name, headers, rowsNeeded) {
   return sheet;
 }
 // Writes over the old list, then clears what is left below. Every row carries built_at and the app keeps only the first row's
-// build, so a page opened between the two steps never shows a mix.
+// build, and only when all of its build_rows rows are there, so a page opened while this runs never shows a mix or a part.
 function salesAppWriteQueueGs_(ss, leads, now) {
   const width = SALES_APP_QUEUE_HEADERS_.length;
   const sheet = salesAppSheetGs_(ss, SALES_APP_QUEUE_SHEET_, SALES_APP_QUEUE_HEADERS_, leads.length + 1);
@@ -393,7 +395,7 @@ function salesAppWriteQueueGs_(ss, leads, now) {
   const builtAt = istFormatGs_(now, 'yyyy-MM-dd HH:mm:ss');
   const range = sheet.getRange(2, 1, leads.length, width);
   range.setNumberFormat('@'); // keep ids and times as plain text
-  range.setValues(leads.map(function (l) { return salesAppQueueRowGs_(l, builtAt); }));
+  range.setValues(leads.map(function (l) { return salesAppQueueRowGs_(l, builtAt, leads.length); }));
   if (oldLast > leads.length + 1) sheet.getRange(leads.length + 2, 1, oldLast - leads.length - 1, width).clearContent();
 }
 

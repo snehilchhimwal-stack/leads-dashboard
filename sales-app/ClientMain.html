@@ -23,9 +23,9 @@ function render(){
       btn('Back to my screen', () => switchView(''))),
     byRegion && unknownTeamsNote(),
     ...renderMissed(),
-    byRegion && !d.region ? h('p', { class: 'empty', id: 'noRegion' }, 'Choose a region to see its team.') : App.screen === 'team' ? renderTeam() : App.screen === 'activities' ? renderActivities() : renderTodo(),
+    byRegion && !d.region ? renderRegions() : App.screen === 'team' ? renderTeam() : App.screen === 'activities' ? renderActivities() : renderTodo(),
   ].filter(Boolean));
-  drawSide(byRegion);
+  drawRegion(byRegion);
   drawFilterBar();
   savePlace();
 }
@@ -50,6 +50,7 @@ async function load(first, background){
     dropLostForm();
     if (App.filters.reminder && !hasReminder(App.filters.reminder)) Object.assign(App, { filters: {}, filter: 'due' }); // finished or ended since
     if (!data.me.isManager && App.screen === 'team') App.screen = 'todo';
+    if (backTo && data.regions.length && !data.region && App.rmKey === '*') App.screen = 'team'; // nothing chosen yet: Home
     if (first && data.me.isManager) App.screen = 'team'; // always the first screen of a manager (owner, 2027-01-02)
     const typing = document.activeElement === $('search') && $('search').selectionStart;
     render();
@@ -69,39 +70,33 @@ async function load(first, background){
 function showOnly(text){ $('main').replaceChildren(h('p', { class: 'empty' }, text)); drawFilterBar(); }
 function go(change){ Object.assign(App, { filtersFolded: isPhone(), filtersOver: false, search: '', openForm: '', formText: '', filters: {} }, change); }
 /* One region at a time (owner, 2027-01-02): the team and its leads are loaded only once a region is chosen. Somebody whose people are all in one region has no list. */
-/* They stand in a panel at the left; on a phone or a narrow window the same choice is one drop-down (Styles.html shows one of the two). */
+/* The choice is a drop-down in the header, and before the first one also buttons in the page. For admins grouped by who can sign in. */
 function regionGroups(){
   const all = App.data.regions, t = App.data.teamsOpen;
   if (!t) return [['', all]];
   const groups = [['Can sign in', t.open], ['Only some can sign in', t.part], ['Admins only', t.closed]].map(([label, names]) => [label, all.filter(r => names.includes(r))]);
   return groups.concat([['Other', all.filter(r => !groups.some(g => g[1].includes(r)))]]).filter(g => g[1].length);
 }
-function drawSide(shown){
-  $('side').hidden = !shown;
-  document.body.classList.toggle('with-side', !!shown);
-  if (!shown) return $('side').replaceChildren();
-  const groups = regionGroups(), at = $('side').scrollTop, focused = document.activeElement.dataset.region;
+function drawRegion(shown){
+  $('regionWrap').hidden = !shown;
   const option = r => h('option', { value: r, selected: r === App.region }, r);
-  $('side').replaceChildren(
-    h('label', { class: 'region-drop' }, 'Region', h('select', { id: 'region', onchange: e => setRegion(e.target.value) }, h('option', { value: '' }, 'Choose a region'),
-      groups.flatMap(([label, names]) => label ? [h('optgroup', { label }, names.map(option))] : names.map(option)))),
-    h('div', { class: 'region-list' }, h('h2', {}, 'Region'), groups.flatMap(([label, names]) => [label && h('h3', {}, label),
-      ...names.map(r => h('button', { type: 'button', 'data-region': r, 'aria-current': String(r === App.region), onclick: () => r === App.region || setRegion(r) }, r))])));
-  $('side').scrollTop = at;
-  const again = focused && [...document.querySelectorAll('[data-region]')].find(b => b.dataset.region === focused);
-  if (again) again.focus({ preventScroll: true });
+  $('regionWrap').replaceChildren(...(shown ? ['Region', h('select', { id: 'region', onchange: e => setRegion(e.target.value) }, h('option', { value: '' }, 'Choose a region'),
+    regionGroups().flatMap(([label, names]) => label ? [h('optgroup', { label }, names.map(option))] : names.map(option)))] : []));
 }
+const renderRegions = () => h('section', { id: 'noRegion' }, h('h2', {}, 'Choose a region to see its team'), regionGroups().map(([label, names]) => [h('h3', {}, label),
+  h('div', { class: 'region-tiles' }, names.map(r => h('button', { type: 'button', 'data-region': r, onclick: () => setRegion(r) }, r)))]).flat());
 function setRegion(region){
-  go({ region, rmKey: '*', filtersFolded: App.filtersFolded }); // the same screen, without the filters and the search of the last region
+  const screen = App.region ? App.screen : 'team'; // the first choice always opens Home (owner, 2027-01-02); later ones stay on the tab
+  go({ region, screen, rmKey: '*', filtersFolded: App.filtersFolded }); // without the filters and the search of the last region
   App.held = {};
   App.picked.clear();
-  drawSide(true); // stays while the region loads, with the new one marked
+  drawRegion(true); // stays while the region loads, with the new one chosen
   loadFresh();
 }
 /* Clears the screen before another person's leads load, so nobody's list is ever shown under someone else's name. */
 function loadFresh(first){
   App.data = null;
-  if (first) drawSide(false); // another person's regions
+  if (first) drawRegion(false); // another person's regions
   showOnly('Loading…');
   if (waitingFor !== whose()) load(first); // else it is on its way already
 }
@@ -154,19 +149,19 @@ const nextReminderDue = () => !!App.data.nextReminder && App.data.nextReminder <
 setInterval(() => { if (!busy() && (nextReminderDue() || (App.screen === 'todo' && remindersDueNow() !== App.remindersShown))) { render(); load(); } }, 15000);
 
 /* Where somebody was, so that reloading the page comes back to it (owner, 2027-01-02): the tab, region, filters, search and how far down. Kept by the browser for
-   this browser tab and this day only; a newly opened app always starts on Home. Never what was typed in a form. hash: a tab opened from a number is its own start. */
-const PLACE = 'salesAppPlace', PLACE_KEYS = ['screen', 'viewAs', 'region', 'rmKey', 'filter', 'plan', 'filters', 'search', 'sort', 'filtersFolded'];
+   this browser tab, and used only within RELOAD_SECONDS after the page was left: the app opened again later, also in the same browser tab, starts on Home. Never what was typed in a form. hash: a tab opened from a number is its own start. */
+const RELOAD_SECONDS = 20, PLACE = 'salesAppPlace', PLACE_KEYS = ['screen', 'viewAs', 'region', 'rmKey', 'filter', 'plan', 'filters', 'search', 'sort', 'filtersFolded'];
 const FILTER_KEYS = () => Object.keys(LEAD_FILTERS).concat('number', 'reminder', 'people', 'leads');
 let backTo = null, openedWithHash = ''; // backTo: the place to return to, until it is on the screen
 function savePlace(){
   if (!App.data || backTo) return;
   const at = Object.fromEntries(PLACE_KEYS.map(k => [k, App[k]]));
-  try { sessionStorage.setItem(PLACE, JSON.stringify({ day: istNow().slice(0, 10), hash: openedWithHash, y: Math.round(window.scrollY), folded: [...App.folded], at })); } catch (e) { /* the browser keeps nothing: Home, as on opening */ }
+  try { sessionStorage.setItem(PLACE, JSON.stringify({ left: Date.now(), hash: openedWithHash, y: Math.round(window.scrollY), folded: [...App.folded], at })); } catch (e) { /* the browser keeps nothing: Home, as on opening */ }
 }
 function savedPlace(hash){
   try {
     const p = JSON.parse(sessionStorage.getItem(PLACE));
-    if (!p || p.day !== istNow().slice(0, 10) || p.hash !== hash) return null;
+    if (!p || !(Date.now() - p.left < RELOAD_SECONDS * 1000) || p.hash !== hash) return null;
     p.at.filters = Object.fromEntries(Object.entries(p.at.filters).filter(([k]) => FILTER_KEYS().includes(k))); // the app can be newer than the saved place
     return p;
   } catch (e) { return null; }

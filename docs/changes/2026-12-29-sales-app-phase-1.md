@@ -174,7 +174,9 @@ over several) chooses one there; until then no team is read or sent, and Team le
 filter of the same day is gone. Known limit: the folded history line and "Shared with" name only RMs of the chosen region; the opened history has everybody the person may see.
 "View as" lists only managers; a press on one opens their own screen and the RMs right below them.
 
-**Regions in a side panel, and a reload comes back to the same place (owner, 2027-01-02):** the region is chosen in a panel at the left that stays while scrolling; on a phone or a
-narrow window it is one drop-down line. For admins the panel groups the regions by who can sign in, instead of the sentence on top. Opening the app gives Home; reloading the page
-gives the same tab, region, filters and place on the page. That is kept in the browser's `sessionStorage`, so it ends with the browser tab or the day; text typed in a form is not kept.
+**Region in the header, and a reload comes back to the same place (owner, 2027-01-02):** the region is a drop-down in the header; before one is chosen, Home shows the regions as
+buttons, for admins grouped by who can sign in. (A panel at the left was live for an hour; the owner found it took too much space.) The first region chosen always opens Home.
+Reloading the page gives the same tab, region, filters and place on the page; the app opened again later starts on Home. Text typed in a form is not kept.
+**A half-written list is not used (2027-01-02):** Google writes `App_Queue` in parts. The app was opened while that ran, read half of it, and kept that for half an hour. Every row now
+says how many there are (`build_rows`); until all are there the app shows the last whole list.
 If the browser keeps nothing, or the place may not be seen any more, the app starts on Home.

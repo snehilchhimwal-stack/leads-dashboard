@@ -28,7 +28,7 @@ function runSalesAppQueueTests_() {
 
     // ---- the client's name ----
     TestAssertEqual_([one({ client: '  Test   Client ' }).client_name, one({ client: '' }).client_name], ['Test Client', ''], 'client: the name from the import, spaces tidied; blank when the CRM has none');
-    TestAssertEqual_(SALES_APP_QUEUE_HEADERS_.slice(-3), ['client_name', 'not_read', 'own_work_at'], 'client: new columns come at the end');
+    TestAssertEqual_(SALES_APP_QUEUE_HEADERS_.slice(-4), ['client_name', 'not_read', 'own_work_at', 'build_rows'], 'client: new columns come at the end');
 
     // ---- a lead that is not fully read is listed, but not judged (owner, 2026-12-31) ----
     const short = function (total) { const l = one({ current_stage: 'Opportunity', lead_assigned_at: ago(100), last_connect_time: ago(90), comments_total: total, transcripts_total: 0, refreshed_at: '2026-12-29 13:45:00',
@@ -251,6 +251,7 @@ function runSalesAppQueueTests_() {
     salesAppWriteQueueGs_(ss, [lead('1', '=1+1'), lead('2', 'P'), lead('3', 'P')], now);
     const tab = ss._sheets[SALES_APP_QUEUE_SHEET_];
     TestAssertEqual_(tab._data[0].join(), SALES_APP_QUEUE_HEADERS_.join(), 'tab: header row');
+    TestAssertEqual_(tab._data.slice(1, 4).map(function (r) { return String(r[SALES_APP_QUEUE_HEADERS_.indexOf('build_rows')]); }), ['3', '3', '3'], 'tab: every row says how many there are, so that the app can tell when some are still missing');
     TestAssertEqual_(tab._data[1][SALES_APP_QUEUE_HEADERS_.indexOf('project')], "'=1+1", 'tab: text that looks like a formula is stored as text');
     TestAssertEqual_(tab._data[1][SALES_APP_QUEUE_HEADERS_.indexOf('assigned_at')], '2026-12-29 09:00', 'tab: times are written as IST text');
     salesAppWriteQueueGs_(ss, [lead('9', 'P')], now);

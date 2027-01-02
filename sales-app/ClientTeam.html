@@ -52,7 +52,7 @@ function teamSize(n){
   return [managers && count(managers, 'manager'), rest && count(rest, 'RM')].filter(Boolean).join(', ');
 }
 
-/* For an admin: who can sign in now; with a choice of regions the side panel says it (drawSide in ClientMain). A name in the setting that matches nothing is said out loud, or a region would stay closed without anybody knowing why. */
+/* For an admin: who can sign in now; with a choice of regions the list of regions says it (regionGroups in ClientMain). A name in the setting that matches nothing is said out loud, or a region would stay closed without anybody knowing why. */
 function teamsOpenNote(){
   const t = App.data.teamsOpen;
   if (!t) return null;

@@ -91,7 +91,7 @@ async function makeServer(queueHeaders) {
     { openById: () => ss, flush: () => { fake.lock.flushed = true; } },
     { getScriptProperties: () => ({ getProperty: k => fake.props[k] ?? null }) },
     { getActiveUser: () => ({ getEmail: () => fake.email }) },
-    { getUuid: () => 'id-' + (++uuid), formatDate: d => { fake.formatted = (fake.formatted || 0) + 1; return ist(d.getTime()); }, base64Decode: t => atob(t), base64Encode: b => btoa(b), newBlob,
+    { sleep: ms => { fake.slept = (fake.slept || 0) + ms; if (fake.onSleep) fake.onSleep(); }, getUuid: () => 'id-' + (++uuid), formatDate: d => { fake.formatted = (fake.formatted || 0) + 1; return ist(d.getTime()); }, base64Decode: t => atob(t), base64Encode: b => btoa(b), newBlob,
       gzip: b => newBlob('GZ' + b.getBytes(), 'application/x-gzip'), ungzip: b => { if (b.type !== 'application/x-gzip' || !b.getBytes().startsWith('GZ')) throw new Error('not zipped'); return newBlob(b.getBytes().slice(2)); } }, {},
     { error: m => { fake.lastError = m; }, log: m => { fake.logged = m; } }, tls, { sendEmail: m => { if (fake.mailFails) throw new Error('quota'); fake.mail.push(m); } },
     { getService: () => ({ getUrl: () => { if (fake.noUrl) throw new Error('no permission'); return 'https://app.example.test/exec'; } }) },
@@ -565,7 +565,7 @@ function serverTests({ fake, run, source }) {
   eq([ids(load('asha@example.test')), reads(), ids(load('asha@example.test')), reads()], [['2'], 2, ['2'], 2], 'kept list: a new list is used at once, and kept in its turn');
   const keyed = tab().getRange; tab().getRange = (r, c, n, w) => { const x = keyed(r, c, n, w), v = x.getValue; if (n === undefined) x.getValue = () => { const old = v(); build('2026-12-30 18:30:00'); return old; }; return x; }; fake.cache.clear();
   load('asha@example.test'); tab().getRange = keyed;
-  eq([...fake.cache.keys()].every(k => k.includes('18:30')), true, 'kept list: a list written while it is being read is kept under its own time');
+  eq([...fake.cache.keys()].filter(k => k !== 'list|last').every(k => k.includes('18:30')), true, 'kept list: a list written while it is being read is kept under its own time');
   build(new Date(1798635600000)); eq([ids(load('asha@example.test')), ids(load('asha@example.test')), [...fake.cache.keys()].some(k => k.includes('1798635600000'))], [['2'], ['2'], true], 'kept list: also when Google turned the time into a date');
   const ofBuild = [...fake.cache.keys()].filter(k => k.includes('1798635600000')), first = ofBuild.find(k => /\|\d+\|\d+$/.test(k)), index = ofBuild.find(k => k !== first && !/\|\d+\|\d+$/.test(k)); let before = reads();
   fake.cache.set(first, '1|rubbish'); eq([ids(load('asha@example.test')), reads() - before], [['2'], 1], 'kept list: a broken copy is not used');
@@ -577,6 +577,16 @@ function serverTests({ fake, run, source }) {
   fake.reset(Array.from({ length: 200 }, (_, i) => lead('asha demo', String(1000 + i), URGENT))); fake.formatted = 0; load('admin@example.test', { rmKey: '*' });
   eq(fake.formatted < 5, true, 'speed: a load does not ask Google for the time once per lead');
   eq([run.saStamp_(new Date('2026-12-31T18:29:59Z')), run.saStamp_(new Date('2026-12-31T18:30:00Z')), run.saStamp_(new Date(NaN)), run.saStamp_('2027-01-02T16:21:05')], ['2026-12-31 23:59', '2027-01-01 00:00', '', '2027-01-02 16:21'], 'times: IST, also across midnight');
+  { // A list that Google is still writing (seen live, 2027-01-02: half the leads for half an hour)
+    const N = fake.headers.indexOf('build_rows'), three = () => [lead('asha demo', '1', {}), lead('asha demo', '2', {}), lead('bala demo', '3', {})], seen = () => ids(load('admin@example.test', { rmKey: '*' }));
+    const size = n => tab().rows.forEach((r, i) => { if (i) r[N] = String(n); });
+    fake.reset(three()); size(3); eq([N > 0, seen()], [true, ['1', '2', '3']], 'half a list: a whole one is shown'); fake.slept = 0;
+    const rest = tab().rows.splice(2); build('2026-12-30 19:00:00'); eq([seen(), seen(), fake.slept], [['1', '2', '3'], ['1', '2', '3'], 0], 'half a list: the last whole one stays while the next is written');
+    tab().rows.push(...rest); build('2026-12-30 19:00:00'); tab().rows[3][3] = '9'; eq(seen(), ['1', '2', '9'], 'half a list: and the new one is shown once it is all there');
+    fake.reset(three()); size(3); const late = tab().rows.splice(2); fake.onSleep = () => { if (fake.slept >= 6000) tab().rows.push(...late.splice(0)); }; eq([seen(), fake.slept], [['1', '2', '3'], 6000], 'half a list: with nothing kept, the load waits for it');
+    fake.onSleep = null; fake.reset(three()); size(3); tab().rows.splice(2); eq(seen(), 'The lead list is being renewed right now. Refresh in a minute.', 'half a list: never shown as if it were everything');
+    eq(fake.cache.size, 0, 'half a list: nor kept');
+  }
   // Each RM's leads are a piece of their own
   fake.reset([lead('bala demo', '3', URGENT), lead('asha demo', '1', {}), lead('bala demo', '4', {}), lead('asha demo', '2', {})]); load('admin@example.test', { rmKey: '*' });
   fake.asked = []; before = reads(); eq([ids(load('asha@example.test')), fake.asked.length, reads() - before], [['1', '2'], 2, 0], 'kept list: an RM\'s load takes the index and their own piece only');
@@ -890,7 +900,7 @@ async function screenTests({ fake }) {
   const asked = [], choose = async v => { $('#region').value = v; $('#region').dispatchEvent(new w.Event('change')); await until(() => $('#region') && !/Loading/.test($('main').textContent)); }, who = () => $$('[data-person]').map(x => x.dataset.person).sort().join();
   window.__delay = (fn, req) => { asked.push(req.region + '/' + (req.rmKey || 'me')); return 20; };
   w = await openApp('chand@example.test'); d = w.document;
-  eq([$('#tabTeam').textContent, $('#tabTeam').getAttribute('aria-current'), $('#noRegion').textContent, [...$('#region').options].map(o => o.textContent), !!$('table')], ['Home', 'true', 'Choose a region to see its team.', ['Choose a region', 'North', 'South'], false], 'regions: a manager starts on Home, which asks for a region');
+  eq([$('#tabTeam').textContent, $('#tabTeam').getAttribute('aria-current'), $('#noRegion h2').textContent, [...$('#region').options].map(o => o.textContent), !!$('table')], ['Home', 'true', 'Choose a region to see its team', ['Choose a region', 'North', 'South'], false], 'regions: a manager starts on Home, which asks for a region');
   press('Team leads'); eq([!!$('#noRegion'), $$('.card').length], [true, 0], 'regions: Team leads asks too'); press('Activities'); eq(!!$('#noRegion'), true, 'regions: and Activities'); press('Home');
   asked.length = 0; await choose('North'); eq([who(), asked.join(), $('#region').value, !!$('#filters')], ['asha demo,bala demo,chand head,tara lead', 'North/*', 'North', true], 'regions: one load brings that team, with its filters');
   const closeAll = () => { let b; while ((b = $$('.popup button').find(x => x.textContent === 'Close'))) b.click(); };
@@ -902,16 +912,16 @@ async function screenTests({ fake }) {
   press('Home'); const link = $('[data-person="asha demo"] a.num').getAttribute('href').split('#')[1]; eq(/region=North/.test(link), true, 'regions: a number link knows its region');
   w = await openApp('chand@example.test', '#' + link); d = w.document; await until(() => $('#numberTitle')); eq([$('#region').value, $$('.card').length > 0], ['North', true], 'regions: so the new tab shows those leads');
   w = await openApp('admin@example.test'); d = w.document; eq([!!$('#noRegion'), $('#teamsOpen')], [true, null], 'regions: the same for an admin');
-  eq($$('.region-list h3, .region-list button').map(x => x.textContent), ['Can sign in', 'North', 'South', 'Other', 'Not in RM_Hierarchy'], 'side panel: an admin sees there who can sign in, not in a text on top'); await choose('North'); seeAs('tara lead'); await until(() => /Viewing/.test($('#title').textContent));
+  eq([$$('#noRegion h3, #noRegion button').map(x => x.textContent), [...$('#region').querySelectorAll('optgroup')].map(x => x.label)], [['Can sign in', 'North', 'South', 'Other', 'Not in RM_Hierarchy'], ['Can sign in', 'Other']], 'region buttons: an admin sees there who can sign in, not in a text on top'); await choose('North'); seeAs('tara lead'); await until(() => /Viewing/.test($('#title').textContent));
   eq([$('#region'), $('#tabTeam').getAttribute('aria-current'), who()], [null, 'true', 'asha demo,bala demo,jai speling,jai spelling,tara lead'], 'regions: a manager with one region gets their team at once');
   seeAs('asha demo'); await until(() => $('.card')); eq([$('#region'), $('#tabTodo').getAttribute('aria-current')], [null, 'true'], 'regions: an RM has none, and starts on their own list');
   // The side panel, and coming back after a reload (owner, 2027-01-02)
-  const pressRegion = async r => { $$('.region-list button').find(b => b.textContent === r).click(); const during = [$('#side').hidden, $('.region-list [aria-current=true]').textContent, $('main').textContent]; await until(() => !/Loading/.test($('main').textContent)); return during; };
-  const marked = () => $$('.region-list [aria-current=true]').map(b => b.textContent).join(), tab = () => $('.tabs [aria-current=true]').textContent;
+  const pressRegion = async r => { $$('[data-region]').find(b => b.textContent === r).click(); const during = [$('#regionWrap').hidden, $('#region').value, $('main').textContent]; await until(() => !/Loading/.test($('main').textContent)); return during; };
+  const marked = () => ($('#region') || {}).value, tab = () => $('.tabs [aria-current=true]').textContent;
   const reopen = async (email, hash, reload) => { window.__delay = (fn, req) => { asked.push(req.region + '/' + (req.rmKey || 'me')); return 20; }; w = await openApp(email, hash, reload); d = w.document; };
-  await reopen('chand@example.test'); eq([$('#side').hidden, marked(), $$('.region-list button').map(b => b.textContent)], [false, '', ['North', 'South']], 'side panel: a manager gets the regions, none marked');
-  eq(await pressRegion('South'), [false, 'South', 'Loading…'], 'side panel: stays while the region loads, with the new one marked'); eq([who(), marked()], ['chand head,cyrus demo,other lead', 'South'], 'side panel: a press brings that region');
-  press('My to-do'); eq($('#side').hidden, true, 'side panel: not on the own to-do list');
+  await reopen('chand@example.test'); eq([marked(), $$('[data-region]').map(b => b.textContent)], ['', ['North', 'South']], 'region buttons: a manager gets their regions');
+  press('Team leads'); eq(await pressRegion('South'), [false, 'South', 'Loading…'], 'region: the choice stays while it loads'); eq([tab(), who(), marked(), $$('[data-region]').length], ['Home', 'chand head,cyrus demo,other lead', 'South', 0], 'region: the first one chosen always opens Home, and the buttons go');
+  press('My to-do'); eq([$('#regionWrap').hidden, $('#region')], [true, null], 'region: not on the own to-do list');
   press('Team leads'); await until(() => $('.card')); press('All open leads'); $('#filter-stage').value = [...$('#filter-stage').options].filter(o => o.value && !o.disabled).at(-1).value; $('#filter-stage').dispatchEvent(new w.Event('change'));
   const before = () => [tab(), marked(), $('#filter-stage').value, $$('.card').map(c => c.dataset.lead).join()], was = before();
   asked.length = 0; await reopen('chand@example.test', '', true); eq([before(), asked], [was, ['South/*']], 'reload: the same tab, region, filter and leads, with one load');
@@ -919,15 +929,15 @@ async function screenTests({ fake }) {
   press('Activities'); await reopen('chand@example.test', '', true); eq(tab(), 'Activities', 'reload: Activities too');
   await reopen('chand@example.test'); eq([tab(), marked(), !!$('#noRegion')], ['Home', '', true], 'opening: a new browser tab starts on Home');
   await pressRegion('North'); await reopen('chand@example.test', '', true); eq([tab(), marked(), who()], ['Home', 'North', 'asha demo,bala demo,chand head,tara lead'], 'reload: Home keeps its region');
-  { const f = document.querySelector('iframe'), drop = () => getComputedStyle($('.region-drop')).display !== 'none'; f.style.width = '390px'; w.eval('App.filtersFolded = true; render()'); await new Promise(r => setTimeout(r, 200));
-  eq([drop(), $('#region').value, $('#filterBar').hidden, $('#region').getBoundingClientRect().top >= $('#filterBar').getBoundingClientRect().bottom, $('.totals').getBoundingClientRect().top > $('#region').getBoundingClientRect().bottom], [true, 'North', false, true, true], 'phone: the regions are one drop-down, not under the filter bar');
-  f.style.width = '1300px'; await new Promise(r => setTimeout(r, 200)); eq([drop(), $('#side').getBoundingClientRect().right <= $('#main').getBoundingClientRect().left + 1], [false, true], 'computer: the regions are beside the page'); f.style.width = ''; w.eval('App.filtersFolded = false; render()'); }
-  const place = JSON.parse(sessionStorage.salesAppPlace), put = (o, at) => { document.querySelector('iframe').remove(); /* a closing page saves its own place first */ sessionStorage.salesAppPlace = JSON.stringify(Object.assign({}, place, o, { at: Object.assign({}, place.at, { screen: 'activities' }, at) })); };
-  put({ day: '2020-01-01' }); await reopen('chand@example.test', '', true); eq(tab(), 'Home', 'reload: the next day starts on Home');
+  { const f = document.querySelector('iframe'); f.style.width = '390px'; await new Promise(r => setTimeout(r, 200)); const box = $('#region').getBoundingClientRect();
+  eq([d.documentElement.scrollWidth <= 390, box.right <= 390, box.bottom <= $('#tabs').getBoundingClientRect().top, $('#main').getBoundingClientRect().left], [true, true, true, 0], 'phone: the region is in the header, and nothing is beside the page'); f.style.width = ''; }
+  const place = JSON.parse(sessionStorage.salesAppPlace), put = (o, at) => { o = Object.assign({ left: Date.now() }, o); document.querySelector('iframe').remove(); /* a closing page saves its own place first */ sessionStorage.salesAppPlace = JSON.stringify(Object.assign({}, place, o, { at: Object.assign({}, place.at, { screen: 'activities' }, at) })); };
+  put({ left: Date.now() - 60000 }); await reopen('chand@example.test', '', true); eq([tab(), marked()], ['Home', ''], 'opening: the app opened again later in the same browser tab starts on Home');
+  put({ left: Date.now() }, { screen: 'todo', region: '' }); await reopen('chand@example.test', '', true); eq([tab(), !!$('#noRegion')], ['Home', true], 'reload: with no region chosen it is Home, not Team leads');
   put({}, { viewAs: 'nobody here' }); await reopen('chand@example.test', '', true); eq([tab(), $('#title').textContent], ['Home', 'Chand Head'], 'reload: a place that may not be seen any more gives Home, not an error');
   put({}, { filters: { gone: 'x' } }); await reopen('chand@example.test', '', true); eq([tab(), w.eval('App.filters')], ['Activities', {}], 'reload: a filter that no longer exists is dropped');
   await reopen('chand@example.test', '#' + link); await until(() => $('#numberTitle')); press('Home'); await reopen('chand@example.test', '#' + link, true); eq(tab(), 'Home', 'reload: a tab opened from a number stays where the person went');
-  await reopen('asha@example.test', '', true); eq([tab(), $('#side').hidden], ['My to-do', true], 'reload: an RM who takes over the browser tab gets their own list');
+  await reopen('asha@example.test', '', true); eq([tab(), $('#regionWrap').hidden], ['My to-do', true], 'reload: an RM who takes over the browser tab gets their own list');
   await reopen('asha@example.test'); press('Activities'); await reopen('asha@example.test', '', true); eq(tab(), 'Activities', 'reload: an RM stays on Activities');
   window.__byRegion = false; window.__delay = null; sessionStorage.clear(); fake.reset();
   }

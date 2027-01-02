@@ -10,6 +10,7 @@
 <div id="stick">
 <header class="top" id="head">
   <div class="top-who"><h1 id="title">Sales to-do</h1><p id="subtitle"></p></div>
+  <label id="regionWrap" class="region-drop" hidden></label>
   <div class="view-as" id="viewAsWrap" hidden><span id="viewAsLabel">View as</span> <button type="button" id="viewAs" aria-expanded="false" aria-controls="viewAsPanel" aria-describedby="viewAsLabel"></button><div id="viewAsPanel" role="dialog" aria-label="View as" hidden></div></div>
   <button class="btn" id="share" type="button">Share screenshot with dev</button>
   <button class="btn" id="refresh" type="button">Refresh</button>
@@ -25,10 +26,7 @@
   <div id="filterOver" hidden></div>
 </div>
 </div>
-<div id="page">
-<nav id="side" aria-label="Regions" hidden></nav>
 <main id="main"><p class="empty">Loading your leads…</p></main>
-</div>
 <div class="popups" id="popups"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <?!= saInclude_('ClientCore') ?>

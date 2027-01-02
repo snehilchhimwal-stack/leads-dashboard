@@ -4,8 +4,17 @@
 // Only what is asked for is taken from the kept copy, so an RM's load stays quick however many teams use the app.
 // kept: the list came from the copy that KeptList.gs holds, not from the tab. What depends on the time of day is worked out on every load.
 function saReadQueue_(ss, rmKeys) {
-  const now = new Date(), kept = saKeptList_(saNewestBuild_(ss), rmKeys);
-  const list = kept || saListFromTab_(ss), wanted = {};
+  const now = new Date();
+  let kept = saKeptList_(saNewestBuild_(ss), rmKeys), list = kept || saListFromTab_(ss);
+  // Google writes the long list in parts (seen live, 2027-01-02). Until it is all there, the last whole one is shown, or the load waits for it.
+  for (let i = 0; !kept && !list.whole; i++) {
+    kept = saKeptList_(saLastKept_(), rmKeys);
+    if (kept) { list = kept; break; }
+    if (i >= 5) throw saFail_('The lead list is being renewed right now. Refresh in a minute.');
+    Utilities.sleep(3000);
+    list = saListFromTab_(ss);
+  }
+  const wanted = {};
   (rmKeys || []).forEach(function (k) { wanted[k] = true; });
   return { builtAt: list.builtAt, dataAt: list.dataAt, leads: list.leads.filter(function (l) { return !rmKeys || wanted[l.rmKey] === true; }).map(function (l) { return saPlanned_(l, now); }), kept: !!kept };
 }
@@ -19,13 +28,14 @@ function saNewestBuild_(ss) {
 }
 function saListFromTab_(ss) {
   const rows = saReadTab_(ss, SA_TABS_.queue);
-  if (!rows.length) return { builtAt: '', dataAt: '', leads: [] };
+  if (!rows.length) return { builtAt: '', dataAt: '', leads: [], whole: true };
   const build = saBuildText_(rows[0].built_at);
   const leads = rows.filter(function (r) { // rows left from an older build are ignored
     return saBuildText_(r.built_at) === build && String(r.lead_id) !== '';
   }).map(saLeadOfRow_);
   const list = { builtAt: saStamp_(rows[0].built_at), dataAt: saStamp_(rows[0].data_at) || saStamp_(rows[0].built_at), leads: leads };
-  saKeepList_(build, list); // under the build that was read, which may be newer than the one asked for
+  list.whole = !Number(rows[0].build_rows) || leads.length >= Number(rows[0].build_rows); // no number: a list from before the column
+  if (list.whole) saKeepList_(build, list); // under the build that was read, which may be newer than the one asked for
   return list;
 }
 // A follow-up still to come in the CRM means the lead is planned, so it is not overdue until that time passes (owner, 2026-12-29).

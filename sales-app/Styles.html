@@ -52,26 +52,14 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 60px}
 .alarm strong{font-size:34px;line-height:1}
 .alarm span{flex:1 1 200px;font-size:17px;font-weight:600}
 
-/* The regions: a panel at the left of the page; on a phone or a narrow window one line with a drop-down (drawSide in ClientMain). */
-#side{padding:12px 20px 0}
-.region-list{display:none}
-.region-drop{display:flex;align-items:center;gap:10px;max-width:420px;font-weight:600;font-size:14px}
-.region-drop select{flex:1;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:16px}
-@media (min-width:1001px){
-.with-side #page{display:grid;grid-template-columns:208px minmax(0,1080px);justify-content:center}
-.with-side main{width:100%;margin:0}
-.with-side #side{position:sticky;top:calc(var(--under,56px) - 56px);align-self:start;max-height:calc(100vh - var(--under,56px) + 56px);padding:18px 4px 24px 20px;overflow-y:auto;overscroll-behavior:contain} /* 56px: BAR_ROOM in ClientFilters */
-.with-side #filterBar{left:calc(max(0px,(100% - 1288px)/2) + 208px)}
-.with-side #filterButton,.with-side #filterOver{margin-left:0}
-.region-drop{display:none}
-.region-list{display:grid;gap:2px}
-.region-list h2{margin-bottom:2px;font-size:15px;font-weight:650}
-.region-list h3{margin:12px 0 2px;font-size:12.5px;font-weight:650;color:var(--soft)}
-.region-list h2 + h3{margin-top:4px}
-.region-list button{min-height:34px;padding:6px 10px;border:0;border-left:4px solid transparent;border-radius:4px;background:none;text-align:left;overflow-wrap:anywhere}
-.region-list button:hover{background:#e6eaef}
-.region-list button[aria-current=true]{border-left-color:var(--go);background:#dcebed;font-weight:650}
-}
+/* The region: a drop-down in the header; before one is chosen, buttons in the page (ClientMain). */
+.region-drop{display:flex;align-items:center;gap:8px;font-size:13px}
+.region-drop select{max-width:200px;min-height:34px;padding:5px 8px;border:0;border-radius:6px;background:#fff;color:var(--ink);font-size:14px}
+#noRegion h2{font-size:18px}
+#noRegion h3{margin:18px 0 8px;font-size:13.5px;font-weight:650;color:var(--soft)}
+.region-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.region-tiles button{min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:600;text-align:left}
+.region-tiles button:hover{border-color:var(--go);color:var(--go)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 .bar input{flex:1 1 200px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fff}
 .chip{padding:8px 13px;border:1px solid var(--line);border-radius:6px;background:#fff;font-weight:600}
@@ -95,7 +83,6 @@ main *{scroll-margin-top:var(--under,0px)} /* not for the bar itself: the page w
 #filterHome #filterPanel{margin-bottom:14px}
 .folded #filterHome{display:none}
 .folded main{padding-top:62px}
-@media (max-width:1000px){.folded.with-side #side{padding-top:58px}.folded.with-side main{padding-top:18px}} /* there the regions are above the page, so they make the room for the bar */
 .plans{position:relative;padding-left:86px}
 .row-name{position:absolute;left:0;top:9px;font-size:13px;font-weight:600;color:var(--soft)}
 /* An iPhone zooms the page in when a box with text under 16px is tapped. */
